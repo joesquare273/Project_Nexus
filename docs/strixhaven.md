@@ -1,24 +1,3 @@
-## SOC4d: Silverquill Influence, part four (built 2026-11-25)
-
-Angelic Destiny, Sage's Reverie, Chains of Custody, Sheltered by Ghosts,
-Flickering Ward, Darksteel Mutation, Land Tax, Keen Duelist, Shielded by
-Faith and Pearl-Ear, Imperial Advisor. 20 Silverquill cards left.
-
-- **Target `ThisCardFromBattlefield`:** the source card, if it went from the
-  battlefield to a graveyard since the ability triggered (Angelic Destiny:
-  "return this card to its owner's hand").
-- **Flickering Ward:** static `protectionFromChosenColor` (the color chosen
-  as it enters); `canAttach` lets the Aura stay ("this effect doesn't remove
-  this Aura").
-- **Darksteel Mutation:** static `setCardTypes` (layer 4: exactly artifact
-  creature, keeping only creature subtypes) with `setCreatureTypes`,
-  `basePowerToughness`, `losesAllAbilities` and indestructible.
-- **Count** `AurasYouControlAttachedToCreatures` (Sage's Reverie).
-- **Keen Duelist:** the effect `KeenDuel`.
-- **Pearl-Ear:** spellCostReduction per Aura on enchantment spells (affinity
-  for Auras) and SpellCast `ifSpellTargetsMatching` (a modified permanent you
-  control).
-
 # Secrets of Strixhaven (SOS)
 
 Secrets of Strixhaven (released 2026-04-24; user's next set, 2026-11-20) is a
@@ -35,179 +14,6 @@ Archive (SOA), the ten Special Guests (SPG 149-158) and the Collector
 Boosters' Commander cards (SOC 1-108), 129 more `notBuilt` definitions (the
 four SOC cycling dual lands were built automatically). Still to import: the
 other tokens (TSOC) and promos (PSOS).
-
-## SOC4e: Silverquill Influence, part five (built 2026-11-25)
-
-Screams from Within, Ghoulish Impetus, Gift of Immortality, Forum
-Filibuster, Ajani's Chosen, Armored Skyhunter, Songbirds' Blessing and Herald
-of Amity. 12 Silverquill cards left.
-
-- **Rule 303.4f:** an Aura put onto the battlefield without being cast (and
-  not told what to attach to) has its controller choose what it enchants as
-  it enters: the choice `auraHost` among `auraHosts` (the permanents it could
-  legally enchant; not targeted). With nothing legal it stays where it was.
-  State-based actions leave it alone while that choice is open. Used by
-  ReturnToBattlefield, LookAtTopPutMatching onto the battlefield and
-  RevealUntil.
-- **ReturnToBattlefield** `attachToSubject` (Gift of Immortality's delayed
-  return, attached to the creature) and `attachToCreatedToken` (Forum
-  Filibuster's reflexive trigger, fixed to the token as it triggers).
-- **Armored Skyhunter:** LookAtTopPutMatching `attachEquipmentToYourCreature`.
-- **Songbirds' Blessing:** RevealUntil `mayBattlefieldElseHand` (choice
-  `battlefieldElseHand`).
-- **Herald of Amity:** the effect `ExileTopCastOneFree` (castFree choice with
-  `restToBottom`); attacking, +X/+X for Auras you control.
-- **Ajani's Chosen:** the effect `AttachSubjectToCreatedToken`; Cat token
-  `cat-token-soc` (tsoc 2).
-- Known simplification (docs/decisions.md): if Herald's chosen Aura isn't cast
-  when you get the chance, it stays in exile.
-
-## SOC4f: Silverquill Influence, part six (built 2026-11-25)
-
-Scriv, the Obligator, Eiganjo Dynastorian (Replenish), Defacing Duskmage
-(Vandal's Edit), Intermediate Chirography, Inkshield and Shadrix
-Silverquill. 6 Silverquill cards left.
-
-- **Scriv's Contract:** token `contract-token-soc` (tsoc 3), an Aura token
-  created attached to the chosen target (CreateToken `attachToPreviousTarget`
-  after ChooseTarget). Its attack trigger uses the effect condition
-  `ifAttackingYourOpponent` (true: +2/+0; false: its controller loses 2).
-- **Replenish:** each returned Aura chooses what it enchants (rule 303.4f).
-- **Intermediate Chirography:** trigger `YouLoseLife` with
-  `firstTimeEachTurn`; trigger condition `ifModifiedCreatureDiedThisTurn`
-  (PlayerState `modifiedCreatureDiedTurn`, set as a modified creature dies).
-- **Inkshield:** the effect `PreventCombatDamageToYouMakeTokens` (PlayerState
-  `inkshield`): combat damage to you this turn is prevented, and each 1
-  prevented makes an Inkling for you.
-- **Shadrix Silverquill:** an optional "choose two" trigger with
-  `modesTargetDifferentPlayers` (the target choices and the check refuse the
-  same player twice).
-
-## SOC4g: Silverquill Influence, done (built 2026-11-26)
-
-Eidolon of Countless Battles, Sentinel's Eyes, Animate Dead, Hateful
-Eidolon, Changing Loyalty and Fallen Ideal finish Silverquill Influence, the
-fourth complete Strixhaven deck: a free starter choice and a deck the
-computer opponents can get.
-
-- **Bestow** (rule 702.103): alternativeCost `bestow`; cast that way the card
-  is `bestowed`, an Aura spell targeting a creature and an Aura while
-  attached (types, Aura subtype, enchant creature in `currentDefinition`).
-  Unattached, it's the creature again and stays on the battlefield. With its
-  target gone it resolves as a creature.
-- **Escape** (rule 702.138): `def.escape` {cost, exileOthers}; the graveyard
-  way `escape`. Legal actions list it once, with `costPool` (every other
-  card in your graveyard): the browser picks the cards one at a time and the
-  engine accepts any legal set, so every pair can be chosen.
-- **Animate Dead:** `enchantGraveyardCreature` (an Aura spell targeting a
-  creature card in any graveyard); as it resolves, the card returns under
-  your control with the Aura attached (`animatedBy`), and the Aura's
-  leaves-the-battlefield trigger (`SacrificeAnimatedCreature`) sacrifices it.
-- **Hateful Eidolon:** CardInstance `lastAurasBy` (the controllers of the
-  Auras on a permanent as it left); trigger condition `ifSubjectWasEnchanted`
-  and amount `subjectAurasYouControlled`.
-- **Replicate** (rule 702.56): `replicate` with `multikicker` as its cost; a
-  cast trigger copies the spell once per payment (amount `subjectKicks`);
-  copies of the Aura become tokens and may choose new targets.
-- **Fallen Ideal:** static `grantsActivated` (abilities the enchanted creature
-  has, added after its own).
-- Known simplification (docs/decisions.md): Animate Dead's return happens as
-  the Aura resolves rather than in a separate enters trigger.
-
-## SOC5a: Witherbloom Pestilence, part one (built 2026-11-26)
-
-Witherbloom Campus, Grim Backwoods, Assassin's Trophy, Mortality Spear,
-Blood Artist, Zulaport Cutthroat, Viscera Seer, Sakura-Tribe Elder,
-Moldervine Reclamation, Haywire Mite, Pawn of Ulamog, Awakening Zone,
-Ophiomancer, Dina, Soul Steeper, Yahenni, Undying Partisan, Witherbloom
-Charm and Teacher's Pest. 36 Witherbloom cards left.
-
-- **Mortality Spear:** costReduction `ifGainedLifeThisTurn`.
-- **Eldrazi Spawn** (`eldrazi-spawn-token-soc`, tsoc 1): manaAbility `noTap`
-  with `sacrifice` ("Sacrifice this creature: Add {C}"): no {T}, so a
-  summoning-sick or tapped Spawn can make mana.
-- **Snake** token `snake-token-soc` (tsoc 11).
-
-## SOC5b: Witherbloom Pestilence, part two (built 2026-11-26)
-
-Feral Appetite, Blight Mound, Pest Rescuer, Beledros Witherbloom, Trudge
-Garden, Veinwitch Coven, Defiling Daemogoth, Blossoming Bogbeast, Witch of
-the Moors, Jadar, Ghoulcaller of Nephalia and Bloodghast. 25 Witherbloom
-cards left.
-
-- **Tokens:** `pest-token-soc` (tsoc 23: "When this creature dies, you gain 1
-  life"), `fungus-beast-token-soc` (tsoc 17), `zombie-decayed-token-soc`
-  (tsoc 12).
-- **Decayed** (rule 702.147): the keyword `Decayed`; it can't block, and
-  attacking marks it to be sacrificed at end of combat.
-- **Pest Rescuer:** static `lifeGainPlus`. With a doubler too, the +1 is
-  applied first (the larger total; the player chooses the order, rule 616.1).
-- **Bloodghast:** static condition `opponentAtMostTenLife`; landfall from the
-  graveyard.
-
-## SOC5c: Witherbloom Pestilence, part three (built 2026-11-26)
-
-Smothering Abomination, Merchant of Venom, Dina, Essence Brewer, Wight of the
-Reliquary, Ohran Frostfang, Creakwood Liege, Mycoloth, Ribtruss Roaster,
-Eccentric Pestfinder (Turn Stones), Woe Strider and Witherbloom Command.
-13 Witherbloom cards left.
-
-- **Devour N** (Mycoloth, Ribtruss Roaster): `def.devour`, alongside devour
-  land; as it enters from being cast, you choose any number of your creatures
-  to sacrifice (the browser says how many counters each gives; the bots only
-  devour tokens).
-- **Escape with counters:** `escape.counters` (Woe Strider).
-- **Data fixes:** Creakwood Liege's hybrid cost {1}{B/G}{B/G}{B/G} and
-  Smothering Abomination's devoid (no colors) were missing from the import.
-- **Tokens:** Saproling (tsoc 18), Worm (tsoc 26), Goat (tsoc 4).
-
-## SOC5d: Witherbloom Pestilence, part four (built 2026-11-26)
-
-Casualties of War, Final Act, Gorma, the Gullet, Nether Traitor, Gyome,
-Master Chef, Gilded Goose, Tendershoot Dryad and Ominous Harvest. 6
-Witherbloom cards left.
-
-- **Shadow** (rule 702.28): the keyword; blocking needs both or neither.
-- **Ascend** (rule 702.131): `def.ascend`; a state check gives the city's
-  blessing (PlayerState `cityBlessing`) for good once you control ten
-  permanents and one with ascend. Static condition `cityBlessing`.
-- **Gravestorm:** count `PermanentsPutIntoGraveyardThisTurn` (GameState
-  `permanentsToGraveyardThisTurn`) in a cast trigger that copies the spell.
-- **Gorma:** count `CreaturesYouControlDiedThisTurn` with the static
-  `entersWithExtraCountersFromCount`.
-- **Gyome:** count `NontokenCreaturesEnteredUnderYourControlThisTurn`
-  (still here, plus `enteredAndLeftThisTurn` for ones that left).
-- **Gilded Goose:** manaAbility `sacrificeLand` with `sacrificeFilter` (a Food).
-- **Final Act:** the effects `ExileAllGraveyards` and
-  `OpponentsLoseAllCounters` (poison is the only player counter here).
-  "Destroy all battles" is offered but finds nothing: the engine has no
-  battles (docs/decisions.md).
-
-## SOC5e: Witherbloom Pestilence, done (built 2026-11-27)
-
-Priest of Forgotten Gods, Culling Ritual, Deadly Brew, Stensian Sanguinist
-(Exsanguinate), Immoral Bargain and Plumb the Forbidden finish Witherbloom
-Pestilence, the fifth and last Strixhaven deck: a free starter choice and a
-deck the computer opponents can get.
-
-- **Any number of targets on activated abilities** (Priest of Forgotten
-  Gods): `expandAbilityTargets` turns it into an "up to one" slot per possible
-  target, as for triggers; a group now refuses the same player twice
-  (`groupProblem`). LoseLife `thenSacrifice`: each of those players then
-  sacrifices a creature of their choice.
-- **Culling Ritual:** AddMana `chooseEach`: each mana's color is chosen on
-  its own (pending chooseMana `each`), with amount `destroyedThisWay`.
-- **Deadly Brew:** ReturnFromGraveyardToHand `excludeSacrificedThisWay`
-  (Resolving `sacrificedCards`).
-- **Stensian Sanguinist:** a delayed trigger with `onlyKeptSubject` (only the
-  creature that got deathtouch). It lasts the turn, which covers "this
-  combat" unless there's a second combat (docs/decisions.md).
-- **Sacrifice X creatures** (Immoral Bargain, Plumb the Forbidden):
-  additionalCost `sacrificeX`; X is how many, from none to all you could
-  sacrifice; the legal actions list each X once with `costPool`, and the
-  browser picks the creatures one at a time ("sacrificing N creatures").
-  Immoral Bargain's targets use `repeatX` with `exactX` (exactly X). Plumb's
-  copies come from a cast trigger (amount `subjectX`).
 
 ## Commander decks (imported 2026-11-20)
 
@@ -305,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends | |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -463,6 +269,27 @@ New: CreateTokenCopy `from` (Echocasting Symposium: the copy goes to the
 player chosen for that target) and `ExileUntilManaValueCastFree`
 (Improvisation Capstone: the spells among the exiled cards are castable free
 right away, before passing priority).
+
+## SOS6a: white (built 2026-11-28)
+
+Ajani's Response, Antiquities on the Loose, Ascendant Dustspeaker,
+Daydream, Dig Site Inventory, Eager Glyphmage, Ennis, Debate Moderator,
+Erode, Group Project, Harsh Annotation, Interjection, Owlin Historian,
+Practiced Offense, Rapier Wit, Shattered Acolyte, Soaring Stoneglider, Stand
+Up for Yourself, Stone Docent and Summoned Dromedary: every white main-set
+card. 130 main-set cards left.
+
+- **Group Project:** `flashbackTapCreatures` ("Flashback—Tap three untapped
+  creatures you control"); the legal actions carry every untapped creature
+  as `costPool` and the browser picks them one at a time.
+- **Soaring Stoneglider:** additionalCost `exileGraveyard` with `orMana`:
+  exile two other cards from your graveyard (picked from `costPool`) or pay
+  {1}{W} more; the browser asks which.
+- **Daydream:** ExileAndReturn `counters`.
+- **Ennis:** count `CardsExiledThisTurn` (GameState `cardsExiledThisTurn`,
+  cards only, not tokens).
+- Practiced Offense uses ChooseKeyword; Antiquities on the Loose `if:
+  'notCastFromHand'`.
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 
@@ -960,7 +787,6 @@ and Killian, Ink Duelist. 44 Silverquill cards left.
   `fromGraveyard`: {2}{W} from the graveyard, never from the hand.
 - **Killian, Ink Duelist:** spellCostReduction `ifTargetsCreature`.
 
-
 ## SOC4b: Silverquill Influence, part two (built 2026-11-25)
 
 Coercive Impetus, Martial Impetus, Parasitic Impetus, Redemption Arc,
@@ -977,7 +803,6 @@ Sun's Grace and Doomwake Giant. 36 Silverquill cards left.
 - **Pegasus token:** `pegasus-token-soc` (tsoc 5).
 - **Eldrazi Conscription:** annihilator 2 is the Aura's attack trigger, and
   the card has no Kindred type or Eldrazi subtype yet (docs/decisions.md).
-
 
 ## SOC4c: Silverquill Influence, part three (built 2026-11-25)
 
@@ -1001,3 +826,196 @@ Enforcer, Tomik, Wielder of Law, Firemane Commando and Breena, the Demagogue.
 - **Breena's counters:** AddCounters `chooseOne` (chosen, not targeted).
 - **Inkling token:** `inkling-token-soc` (tsoc 22, a 2/1).
 
+## SOC4d: Silverquill Influence, part four (built 2026-11-25)
+
+Angelic Destiny, Sage's Reverie, Chains of Custody, Sheltered by Ghosts,
+Flickering Ward, Darksteel Mutation, Land Tax, Keen Duelist, Shielded by
+Faith and Pearl-Ear, Imperial Advisor. 20 Silverquill cards left.
+
+- **Target `ThisCardFromBattlefield`:** the source card, if it went from the
+  battlefield to a graveyard since the ability triggered (Angelic Destiny:
+  "return this card to its owner's hand").
+- **Flickering Ward:** static `protectionFromChosenColor` (the color chosen
+  as it enters); `canAttach` lets the Aura stay ("this effect doesn't remove
+  this Aura").
+- **Darksteel Mutation:** static `setCardTypes` (layer 4: exactly artifact
+  creature, keeping only creature subtypes) with `setCreatureTypes`,
+  `basePowerToughness`, `losesAllAbilities` and indestructible.
+- **Count** `AurasYouControlAttachedToCreatures` (Sage's Reverie).
+- **Keen Duelist:** the effect `KeenDuel`.
+- **Pearl-Ear:** spellCostReduction per Aura on enchantment spells (affinity
+  for Auras) and SpellCast `ifSpellTargetsMatching` (a modified permanent you
+  control).
+
+## SOC4e: Silverquill Influence, part five (built 2026-11-25)
+
+Screams from Within, Ghoulish Impetus, Gift of Immortality, Forum
+Filibuster, Ajani's Chosen, Armored Skyhunter, Songbirds' Blessing and Herald
+of Amity. 12 Silverquill cards left.
+
+- **Rule 303.4f:** an Aura put onto the battlefield without being cast (and
+  not told what to attach to) has its controller choose what it enchants as
+  it enters: the choice `auraHost` among `auraHosts` (the permanents it could
+  legally enchant; not targeted). With nothing legal it stays where it was.
+  State-based actions leave it alone while that choice is open. Used by
+  ReturnToBattlefield, LookAtTopPutMatching onto the battlefield and
+  RevealUntil.
+- **ReturnToBattlefield** `attachToSubject` (Gift of Immortality's delayed
+  return, attached to the creature) and `attachToCreatedToken` (Forum
+  Filibuster's reflexive trigger, fixed to the token as it triggers).
+- **Armored Skyhunter:** LookAtTopPutMatching `attachEquipmentToYourCreature`.
+- **Songbirds' Blessing:** RevealUntil `mayBattlefieldElseHand` (choice
+  `battlefieldElseHand`).
+- **Herald of Amity:** the effect `ExileTopCastOneFree` (castFree choice with
+  `restToBottom`); attacking, +X/+X for Auras you control.
+- **Ajani's Chosen:** the effect `AttachSubjectToCreatedToken`; Cat token
+  `cat-token-soc` (tsoc 2).
+- Known simplification (docs/decisions.md): if Herald's chosen Aura isn't cast
+  when you get the chance, it stays in exile.
+
+## SOC4f: Silverquill Influence, part six (built 2026-11-25)
+
+Scriv, the Obligator, Eiganjo Dynastorian (Replenish), Defacing Duskmage
+(Vandal's Edit), Intermediate Chirography, Inkshield and Shadrix
+Silverquill. 6 Silverquill cards left.
+
+- **Scriv's Contract:** token `contract-token-soc` (tsoc 3), an Aura token
+  created attached to the chosen target (CreateToken `attachToPreviousTarget`
+  after ChooseTarget). Its attack trigger uses the effect condition
+  `ifAttackingYourOpponent` (true: +2/+0; false: its controller loses 2).
+- **Replenish:** each returned Aura chooses what it enchants (rule 303.4f).
+- **Intermediate Chirography:** trigger `YouLoseLife` with
+  `firstTimeEachTurn`; trigger condition `ifModifiedCreatureDiedThisTurn`
+  (PlayerState `modifiedCreatureDiedTurn`, set as a modified creature dies).
+- **Inkshield:** the effect `PreventCombatDamageToYouMakeTokens` (PlayerState
+  `inkshield`): combat damage to you this turn is prevented, and each 1
+  prevented makes an Inkling for you.
+- **Shadrix Silverquill:** an optional "choose two" trigger with
+  `modesTargetDifferentPlayers` (the target choices and the check refuse the
+  same player twice).
+
+## SOC4g: Silverquill Influence, done (built 2026-11-26)
+
+Eidolon of Countless Battles, Sentinel's Eyes, Animate Dead, Hateful
+Eidolon, Changing Loyalty and Fallen Ideal finish Silverquill Influence, the
+fourth complete Strixhaven deck: a free starter choice and a deck the
+computer opponents can get.
+
+- **Bestow** (rule 702.103): alternativeCost `bestow`; cast that way the card
+  is `bestowed`, an Aura spell targeting a creature and an Aura while
+  attached (types, Aura subtype, enchant creature in `currentDefinition`).
+  Unattached, it's the creature again and stays on the battlefield. With its
+  target gone it resolves as a creature.
+- **Escape** (rule 702.138): `def.escape` {cost, exileOthers}; the graveyard
+  way `escape`. Legal actions list it once, with `costPool` (every other
+  card in your graveyard): the browser picks the cards one at a time and the
+  engine accepts any legal set, so every pair can be chosen.
+- **Animate Dead:** `enchantGraveyardCreature` (an Aura spell targeting a
+  creature card in any graveyard); as it resolves, the card returns under
+  your control with the Aura attached (`animatedBy`), and the Aura's
+  leaves-the-battlefield trigger (`SacrificeAnimatedCreature`) sacrifices it.
+- **Hateful Eidolon:** CardInstance `lastAurasBy` (the controllers of the
+  Auras on a permanent as it left); trigger condition `ifSubjectWasEnchanted`
+  and amount `subjectAurasYouControlled`.
+- **Replicate** (rule 702.56): `replicate` with `multikicker` as its cost; a
+  cast trigger copies the spell once per payment (amount `subjectKicks`);
+  copies of the Aura become tokens and may choose new targets.
+- **Fallen Ideal:** static `grantsActivated` (abilities the enchanted creature
+  has, added after its own).
+- Known simplification (docs/decisions.md): Animate Dead's return happens as
+  the Aura resolves rather than in a separate enters trigger.
+
+## SOC5a: Witherbloom Pestilence, part one (built 2026-11-26)
+
+Witherbloom Campus, Grim Backwoods, Assassin's Trophy, Mortality Spear,
+Blood Artist, Zulaport Cutthroat, Viscera Seer, Sakura-Tribe Elder,
+Moldervine Reclamation, Haywire Mite, Pawn of Ulamog, Awakening Zone,
+Ophiomancer, Dina, Soul Steeper, Yahenni, Undying Partisan, Witherbloom
+Charm and Teacher's Pest. 36 Witherbloom cards left.
+
+- **Mortality Spear:** costReduction `ifGainedLifeThisTurn`.
+- **Eldrazi Spawn** (`eldrazi-spawn-token-soc`, tsoc 1): manaAbility `noTap`
+  with `sacrifice` ("Sacrifice this creature: Add {C}"): no {T}, so a
+  summoning-sick or tapped Spawn can make mana.
+- **Snake** token `snake-token-soc` (tsoc 11).
+
+## SOC5b: Witherbloom Pestilence, part two (built 2026-11-26)
+
+Feral Appetite, Blight Mound, Pest Rescuer, Beledros Witherbloom, Trudge
+Garden, Veinwitch Coven, Defiling Daemogoth, Blossoming Bogbeast, Witch of
+the Moors, Jadar, Ghoulcaller of Nephalia and Bloodghast. 25 Witherbloom
+cards left.
+
+- **Tokens:** `pest-token-soc` (tsoc 23: "When this creature dies, you gain 1
+  life"), `fungus-beast-token-soc` (tsoc 17), `zombie-decayed-token-soc`
+  (tsoc 12).
+- **Decayed** (rule 702.147): the keyword `Decayed`; it can't block, and
+  attacking marks it to be sacrificed at end of combat.
+- **Pest Rescuer:** static `lifeGainPlus`. With a doubler too, the +1 is
+  applied first (the larger total; the player chooses the order, rule 616.1).
+- **Bloodghast:** static condition `opponentAtMostTenLife`; landfall from the
+  graveyard.
+
+## SOC5c: Witherbloom Pestilence, part three (built 2026-11-26)
+
+Smothering Abomination, Merchant of Venom, Dina, Essence Brewer, Wight of the
+Reliquary, Ohran Frostfang, Creakwood Liege, Mycoloth, Ribtruss Roaster,
+Eccentric Pestfinder (Turn Stones), Woe Strider and Witherbloom Command.
+13 Witherbloom cards left.
+
+- **Devour N** (Mycoloth, Ribtruss Roaster): `def.devour`, alongside devour
+  land; as it enters from being cast, you choose any number of your creatures
+  to sacrifice (the browser says how many counters each gives; the bots only
+  devour tokens).
+- **Escape with counters:** `escape.counters` (Woe Strider).
+- **Data fixes:** Creakwood Liege's hybrid cost {1}{B/G}{B/G}{B/G} and
+  Smothering Abomination's devoid (no colors) were missing from the import.
+- **Tokens:** Saproling (tsoc 18), Worm (tsoc 26), Goat (tsoc 4).
+
+## SOC5d: Witherbloom Pestilence, part four (built 2026-11-26)
+
+Casualties of War, Final Act, Gorma, the Gullet, Nether Traitor, Gyome,
+Master Chef, Gilded Goose, Tendershoot Dryad and Ominous Harvest. 6
+Witherbloom cards left.
+
+- **Shadow** (rule 702.28): the keyword; blocking needs both or neither.
+- **Ascend** (rule 702.131): `def.ascend`; a state check gives the city's
+  blessing (PlayerState `cityBlessing`) for good once you control ten
+  permanents and one with ascend. Static condition `cityBlessing`.
+- **Gravestorm:** count `PermanentsPutIntoGraveyardThisTurn` (GameState
+  `permanentsToGraveyardThisTurn`) in a cast trigger that copies the spell.
+- **Gorma:** count `CreaturesYouControlDiedThisTurn` with the static
+  `entersWithExtraCountersFromCount`.
+- **Gyome:** count `NontokenCreaturesEnteredUnderYourControlThisTurn`
+  (still here, plus `enteredAndLeftThisTurn` for ones that left).
+- **Gilded Goose:** manaAbility `sacrificeLand` with `sacrificeFilter` (a Food).
+- **Final Act:** the effects `ExileAllGraveyards` and
+  `OpponentsLoseAllCounters` (poison is the only player counter here).
+  "Destroy all battles" is offered but finds nothing: the engine has no
+  battles (docs/decisions.md).
+
+## SOC5e: Witherbloom Pestilence, done (built 2026-11-27)
+
+Priest of Forgotten Gods, Culling Ritual, Deadly Brew, Stensian Sanguinist
+(Exsanguinate), Immoral Bargain and Plumb the Forbidden finish Witherbloom
+Pestilence, the fifth and last Strixhaven deck: a free starter choice and a
+deck the computer opponents can get.
+
+- **Any number of targets on activated abilities** (Priest of Forgotten
+  Gods): `expandAbilityTargets` turns it into an "up to one" slot per possible
+  target, as for triggers; a group now refuses the same player twice
+  (`groupProblem`). LoseLife `thenSacrifice`: each of those players then
+  sacrifices a creature of their choice.
+- **Culling Ritual:** AddMana `chooseEach`: each mana's color is chosen on
+  its own (pending chooseMana `each`), with amount `destroyedThisWay`.
+- **Deadly Brew:** ReturnFromGraveyardToHand `excludeSacrificedThisWay`
+  (Resolving `sacrificedCards`).
+- **Stensian Sanguinist:** a delayed trigger with `onlyKeptSubject` (only the
+  creature that got deathtouch). It lasts the turn, which covers "this
+  combat" unless there's a second combat (docs/decisions.md).
+- **Sacrifice X creatures** (Immoral Bargain, Plumb the Forbidden):
+  additionalCost `sacrificeX`; X is how many, from none to all you could
+  sacrifice; the legal actions list each X once with `costPool`, and the
+  browser picks the creatures one at a time ("sacrificing N creatures").
+  Immoral Bargain's targets use `repeatX` with `exactX` (exactly X). Plumb's
+  copies come from a cast trigger (amount `subjectX`).

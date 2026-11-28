@@ -271,6 +271,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
     s.triggeredThisTurn = s.triggeredThisTurn.filter((key) => !key.startsWith(`${id}#`));
   }
   if (from === 'battlefield' && !c.isToken && lastTypes?.includes('creature') && c.enteredTurn === s.turnNumber) s.enteredAndLeftThisTurn = { ...s.enteredAndLeftThisTurn, [c.controller]: (s.enteredAndLeftThisTurn?.[c.controller] ?? 0) + 1 };
+  if (to === 'exile' && from !== 'exile' && !c.isToken) s.cardsExiledThisTurn = (s.cardsExiledThisTurn ?? 0) + 1;
   if (from === 'battlefield' && to === 'graveyard') s.permanentsToGraveyardThisTurn = (s.permanentsToGraveyardThisTurn ?? 0) + 1;
   if (from === 'battlefield' && to === 'graveyard' && lastTypes?.includes('creature')) {
     s.creaturesDiedThisTurn += 1;

@@ -242,14 +242,19 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
         const retrace = way === 'retrace';
         const discard = (def.additionalCost?.discard ?? 0) + (alternative ? (def.alternativeCost?.discard ?? 0) : 0) + (retrace ? 1 : 0) + (way === 'flashback' ? def.flashbackDiscard ?? 0 : 0);
         // Escape: any other cards in your graveyard; the first ones are listed, and `costPool` offers every choice.
-        const escapePool = way === 'escape' ? s.players[playerId]!.graveyard.filter((k) => k !== c.id)
+        const tapFlashback = way === 'flashback' && def.flashbackTapCreatures;
+        const exileOrPay = way !== 'flashback' && def.additionalCost?.exileGraveyard;
+        const escapePool = way === 'escape' || exileOrPay ? s.players[playerId]!.graveyard.filter((k) => k !== c.id)
           // Sacrifice X creatures: any X of them, chosen from the pool.
           : def.additionalCost?.sacrificeX ? battlefield(s).filter((k) => k.controller === playerId && !k.phasedOut && matchesObject(s, def.additionalCost!.sacrificeX, k, { controller: playerId })).map((k) => k.id)
+          // Group Project: untapped creatures you control to tap.
+          : tapFlashback ? battlefield(s).filter((k) => k.controller === playerId && !k.phasedOut && !k.tapped && hasType(s, k, 'creature')).map((k) => k.id)
           : undefined;
-        const poolNeed = way === 'escape' ? def.escape!.exileOthers : (x ?? 0);
-        if (escapePool && escapePool.length < poolNeed) continue;
+        const poolNeed = way === 'escape' ? def.escape!.exileOthers : exileOrPay ? def.additionalCost!.exileGraveyard! : tapFlashback ? def.flashbackTapCreatures! : (x ?? 0);
+        if (escapePool && escapePool.length < poolNeed && !exileOrPay) continue;
         const discards = escapePool
-          ? [escapePool.slice(0, poolNeed)]
+          // Soaring Stoneglider: exile the cards, or pay the mana with none.
+          ? exileOrPay ? [...(escapePool.length >= poolNeed ? [escapePool.slice(0, poolNeed)] : []), []] : [escapePool.slice(0, poolNeed)]
           : alternative && def.alternativeCost?.exileFromHand
           ? exileFromHandChoices(s, def, playerId, c.id).map((id) => [id])
           : def.additionalCost?.chooseCreatureOrWarped
@@ -272,7 +277,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
             if (!payments.has(paymentKey)) payments.set(paymentKey, helpedPayments(s, playerId, def, c, cost, tapCreatures));
             for (const pay of payments.get(paymentKey)!) {
               out.push({
-                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...(escapePool && poolNeed > 0 ? { costPool: escapePool } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
+                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
                 cost: pay.cost,
                 forEquipment: isEquipment(s, c),
                 forNoncreatureSpell: !def.types.includes('creature'),

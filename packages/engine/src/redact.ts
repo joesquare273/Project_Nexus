@@ -384,6 +384,7 @@ const GAME_FIELDS = {
   attackBans: 'copy',
   creaturesDiedThisTurn: 'copy',
   permanentsToGraveyardThisTurn: 'copy',
+  cardsExiledThisTurn: 'copy',
   enteredAndLeftThisTurn: 'copy',
   nextCopyId: 'copy',
   creatureDeathsByController: 'copy',

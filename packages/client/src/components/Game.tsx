@@ -534,13 +534,27 @@ export function Game({
     const pooled = forMode.map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && !!a.costPool);
     if (costKey === undefined && pooled?.costPool) {
       const need = pooled.costCards?.length ?? 0;
+      // What happens to the chosen cards: Group Project taps creatures, sacrifice-X sacrifices them, escape and Stoneglider exile.
+      const fromGraveyard = s.cards[pooled.card]?.zone === 'graveyard';
+      const verb = def.flashbackTapCreatures && fromGraveyard ? 'tap which creature' : def.additionalCost?.sacrificeX ? 'sacrifice which creature' : 'exile which card from your graveyard';
       const pickNext = (chosen: InstanceId[]) => {
         if (chosen.length >= need) { startPlay(play, modeKey, JSON.stringify(chosen)); return; }
         setMenu({
-          title: `${def.name}: exile which card from your graveyard? (${chosen.length + 1} of ${need})`,
+          title: `${def.name}: ${verb}? (${chosen.length + 1} of ${need})`,
           options: pooled.costPool!.filter((id) => !chosen.includes(id)).map((id) => ({ label: cardName(s, id), pick: () => pickNext([...chosen, id]) })),
         });
       };
+      // Soaring Stoneglider: exile the cards, or pay the mana instead.
+      if (costKeys.includes('[]') && def.additionalCost?.orMana) {
+        setMenu({
+          title: `${def.name}: pay its additional cost`,
+          options: [
+            { label: `Exile ${need} cards from your graveyard`, pick: () => pickNext([]) },
+            { label: `Pay ${def.additionalCost.orMana} instead`, pick: () => startPlay(play, modeKey, '[]') },
+          ],
+        });
+        return;
+      }
       pickNext([]);
       return;
     }
@@ -567,7 +581,7 @@ export function Game({
       });
       return;
     }
-    const forCost = pooled?.costPool && costKey !== undefined
+    const forCost = pooled?.costPool && costKey !== undefined && costKey !== '[]'
       ? forMode.map((c) => (c.action.type === 'CastSpell' ? { ...c, action: { ...c.action, costCards: JSON.parse(costKey) as InstanceId[] } } : c))
       : forMode.filter((c) => costKey === undefined || costOf(c) === costKey);
     // "Any number of target creatures" (Twinflame): how many targets first.

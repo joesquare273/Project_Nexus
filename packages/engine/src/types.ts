@@ -865,6 +865,8 @@ export const COUNT_KINDS = [
   'AurasYouControl',
   /** Creatures that died under your control this turn (Gorma). */
   'CreaturesYouControlDiedThisTurn',
+  /** Cards put into exile this turn, from anywhere (Ennis). */
+  'CardsExiledThisTurn',
   /** Nontoken creatures you had enter under your control this turn, including any that have left since (Gyome). */
   'NontokenCreaturesEnteredUnderYourControlThisTurn',
   /** Permanents put into a graveyard from the battlefield this turn (gravestorm). */
@@ -2622,6 +2624,8 @@ export interface CardDefinition {
   flashbackDiscard?: number;
   /** "Flashback—[cost], Pay N life" (Deep Analysis). */
   flashbackLife?: number;
+  /** "Flashback—Tap N untapped creatures you control" (Group Project): chosen with `costCards` (summoning sickness doesn't matter). */
+  flashbackTapCreatures?: number;
   /** "X can't be greater than the number of players in the game" (Open the Way). */
   maxXIsPlayers?: boolean;
   /** Strive (Twinflame): the spell costs this much more for each target beyond the first. */
@@ -2725,7 +2729,7 @@ export interface CardDefinition {
    * permanent matching `sacrifice` (chosen with `costCards`); with `orMana`,
    * paying that mana instead of sacrificing ("sacrifice a legendary creature or pay {2}").
    */
-  additionalCost?: { discard?: number; lifeX?: boolean; sacrifice?: ObjectFilter; orMana?: string; /** "Behold a Jace or pay {1}": a permanent with this subtype you control, or a card with it in your hand (chosen with `costCards`), or `orMana`. */ behold?: string; /** "Choose a creature you control or a warped creature card you own in exile" (Close Encounter): chosen with `costCards`; nothing happens to it. */ chooseCreatureOrWarped?: boolean; /** "Sacrifice X creatures" (Immoral Bargain) or "you may sacrifice one or more creatures" (Plumb the Forbidden): X is how many, chosen with `costCards`. */ sacrificeX?: ObjectFilter };
+  additionalCost?: { discard?: number; lifeX?: boolean; sacrifice?: ObjectFilter; orMana?: string; /** "Behold a Jace or pay {1}": a permanent with this subtype you control, or a card with it in your hand (chosen with `costCards`), or `orMana`. */ behold?: string; /** "Choose a creature you control or a warped creature card you own in exile" (Close Encounter): chosen with `costCards`; nothing happens to it. */ chooseCreatureOrWarped?: boolean; /** "Sacrifice X creatures" (Immoral Bargain) or "you may sacrifice one or more creatures" (Plumb the Forbidden): X is how many, chosen with `costCards`. */ sacrificeX?: ObjectFilter; /** "Exile two cards from your graveyard or pay {1}{W}" (Soaring Stoneglider): this many other graveyard cards, chosen with `costCards`, or `orMana` with none. */ exileGraveyard?: number };
   /** "Kicker—Sacrifice an artifact or creature": with `kicker` "{0}", kicking sacrifices a permanent matching this (chosen with `costCards`). */
   kickerSacrifice?: ObjectFilter;
   /** Protection from multicolored (Stonecoil Serpent): from sources with two or more colors. */
@@ -3886,6 +3890,8 @@ export interface GameState {
   creaturesDiedThisTurn: number;
   /** Gravestorm: permanents put into a graveyard from the battlefield this turn. */
   permanentsToGraveyardThisTurn?: number;
+  /** Cards (not tokens) put into exile this turn (Ennis, Debate Moderator). */
+  cardsExiledThisTurn?: number;
   /** Nontoken creatures that entered this turn and have left again, by the player who controlled them (Gyome). */
   enteredAndLeftThisTurn?: Record<PlayerId, number>;
   /** Numbers the copies of spells (their ids). */

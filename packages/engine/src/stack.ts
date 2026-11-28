@@ -1489,6 +1489,16 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (!ways.some((way) => way.length === costCards.length && way.every((k, i) => costCards[i] === k))) {
       reject(ways.length === 0 ? `You have nothing to sacrifice for ${def.name}.` : `Choose a permanent to sacrifice for ${def.name}.`);
     }
+  } else if (def.additionalCost?.exileGraveyard && way !== 'flashback') {
+    // Soaring Stoneglider: exile that many other cards from your graveyard, or pay the mana instead (none chosen).
+    const others = player(s, playerId).graveyard.filter((k) => k !== id);
+    const n = def.additionalCost.exileGraveyard;
+    if (costCards.length !== 0 && (costCards.length !== n || new Set(costCards).size !== n || costCards.some((k) => !others.includes(k)))) reject(`Choose ${n} other cards in your graveyard to exile for ${def.name}, or pay ${def.additionalCost.orMana ?? ''} instead.`);
+  } else if (way === 'flashback' && def.flashbackTapCreatures) {
+    // Group Project: "Flashback—Tap three untapped creatures you control."
+    const able = battlefield(s).filter((c) => c.controller === playerId && !c.phasedOut && !c.tapped && hasType(s, c, 'creature')).map((c) => c.id);
+    const n = def.flashbackTapCreatures;
+    if (costCards.length !== n || new Set(costCards).size !== n || costCards.some((k) => !able.includes(k))) reject(`Choose ${n} untapped creatures you control to tap for ${def.name}'s flashback.`);
   } else if (def.additionalCost?.sacrificeX) {
     // "Sacrifice X creatures": X is the number sacrificed.
     const able = battlefield(s).filter((c) => c.controller === playerId && !c.phasedOut && matchesObject(s, def.additionalCost!.sacrificeX, c, { controller: playerId })).map((c) => c.id);
@@ -1583,7 +1593,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
       if (s.cards[paid]!.zone === 'hand') ctx.ev.push({ type: 'CardRevealed', player: playerId, card: paid, defId: s.cards[paid]!.defId });
       continue;
     }
-    if (exileCost || way === 'escape') moveCard(ctx, paid, 'exile');
+    if (exileCost || way === 'escape' || (def.additionalCost?.exileGraveyard && way !== 'flashback')) moveCard(ctx, paid, 'exile');
+    else if (way === 'flashback' && def.flashbackTapCreatures) tap(ctx, s.cards[paid]!);
     else if (def.additionalCost?.sacrificeX) sacrifice(ctx, paid);
     else if (sacrificing && def.kickerReturnsToHand && kicks > 0 && !def.additionalCost?.sacrifice) moveCard(ctx, paid, 'hand');
     else if (sacrificing) sacrifice(ctx, paid);
@@ -2021,7 +2032,7 @@ export function spellSacrificeChoices(s: GameState, playerId: PlayerId, def: Car
 
 /** The mana a spell's additional cost adds for these cost cards ("or pay {2}" when nothing was sacrificed). */
 export function additionalManaFor(def: CardDefinition, costCards: readonly InstanceId[]): string | undefined {
-  return (def.additionalCost?.sacrifice || def.additionalCost?.behold) && def.additionalCost.orMana && costCards.length === 0 ? def.additionalCost.orMana : undefined;
+  return (def.additionalCost?.sacrifice || def.additionalCost?.behold || def.additionalCost?.exileGraveyard) && def.additionalCost.orMana && costCards.length === 0 ? def.additionalCost.orMana : undefined;
 }
 
 /** Behold a [subtype] (rule 701.4x): a permanent with it you control, or a card with it in your hand (not this one). */
@@ -4158,6 +4169,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         moveCard(ctx, id, 'battlefield', { controller: c.owner, transformed: effect.transformed ?? false });
         c.summoningSick = true;
         if (entersTapped(s, c)) c.tapped = true;
+        // Daydream: "with a +1/+1 counter on it".
+        if (effect.counters) addCounters(ctx, id, effect.counters, item.controller, effect.counter);
       }
       return;
     case 'AnimateVehicle':

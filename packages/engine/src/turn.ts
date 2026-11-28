@@ -352,6 +352,7 @@ export function startNextTurn(ctx: Ctx): void {
   s.triggeredThisTurn = [];
   s.creaturesDiedThisTurn = 0;
   delete s.permanentsToGraveyardThisTurn;
+  delete s.cardsExiledThisTurn;
   delete s.enteredAndLeftThisTurn;
   delete s.creatureDeathsByController;
   s.combatDamageHistory = [];

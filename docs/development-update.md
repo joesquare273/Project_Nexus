@@ -18,6 +18,11 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6a: white (2026-11-28)
+
+- All 19 white main-set cards: removal (Ajani's Response, Erode, Harsh Annotation, Stand Up for Yourself), flashback (Antiquities on the Loose, Daydream, Dig Site Inventory, Group Project's tap-three-creatures flashback, Practiced Offense), Soaring Stoneglider's exile-two-or-pay cost, graveyard abilities (Stone Docent, Summoned Dromedary) and more. 130 main-set cards left. docs/strixhaven.md.
+- docs/strixhaven.md's Silverquill and Witherbloom sections had been written at the top of the file; they're back in order after SOC4c.
+
 ### Strixhaven Commander SOC5e: Witherbloom Pestilence complete; all five decks built (2026-11-27)
 
 - Priest of Forgotten Gods (any number of target players on an ability), Culling Ritual (each mana chosen separately), Deadly Brew, Stensian Sanguinist, Immoral Bargain and Plumb the Forbidden (sacrifice X creatures). Witherbloom Pestilence is the fifth complete Strixhaven deck; all five are free starter choices and bot decks. docs/strixhaven.md.

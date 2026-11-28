@@ -1172,3 +1172,102 @@ describe('SOS5b: Paradigm', () => {
     expect(s.cards[graff]!.zone).toBe('battlefield');
   });
 });
+
+describe('SOS6a: white', () => {
+  const field = (s: GameState, defId: string, who = 'P1') => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === defId);
+  const casts = (s: GameState, id: string) => getLegalActions(s).filter((a): a is Extract<typeof a, { type: 'CastSpell' }> => a.type === 'CastSpell' && a.card === id);
+
+  it('Ajani\'s Response costs {3} less against a tapped creature; Harsh Annotation gives the controller an Inkling; Erode lets them find a basic', () => {
+    let s = newGame();
+    const rat = put(s, 'P2', 'rank-rat', 'battlefield', { tapped: true });
+    const resp = put(s, 'P1', 'ajanis-response', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: resp, targets: [card(rat)] }).state;
+    expect(s.cards[rat]!.zone).toBe('graveyard');
+    const foe = put(s, 'P2', 'rank-rat');
+    const harsh = put(s, 'P1', 'harsh-annotation', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: harsh, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.zone, field(s, 'inkling-token-sos', 'P2').length]).toEqual(['graveyard', 1]);
+    const other = put(s, 'P2', 'rank-rat');
+    const basic = put(s, 'P2', 'plains', 'library');
+    const erode = put(s, 'P1', 'erode', 'hand');
+    mana(s, 'P1', { W: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: erode, targets: [card(other)] }).state;
+    expect([s.cards[other]!.zone, s.cards[basic]!.zone, s.cards[basic]!.tapped]).toEqual(['graveyard', 'battlefield', true]);
+  });
+
+  it('Antiquities on the Loose: two Spirits, and with flashback a counter on each Spirit; Group Project\'s flashback taps three creatures', () => {
+    let s = newGame();
+    const loose = put(s, 'P1', 'antiquities-on-the-loose', 'graveyard');
+    mana(s, 'P1', { W: 2, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: loose, targets: [] }).state;
+    expect(field(s, 'spirit-token-sos').map((c) => c.counters)).toEqual([1, 1]);
+    expect(s.cards[loose]!.zone).toBe('exile');
+    const project = put(s, 'P1', 'group-project', 'graveyard');
+    const rats = [put(s, 'P1', 'rank-rat'), put(s, 'P1', 'rank-rat')];
+    const flash = casts(s, project)[0];
+    expect([flash?.costPool?.length, flash?.costCards?.length]).toEqual([4, 3]);
+    s = cast(s, { ...flash!, costCards: [rats[0]!, rats[1]!, field(s, 'spirit-token-sos')[0]!.id] }).state;
+    expect([s.cards[rats[0]!]!.tapped, s.cards[rats[1]!]!.tapped, field(s, 'spirit-token-sos').length]).toEqual([true, true, 3]);
+  });
+
+  it('Daydream blinks a creature with a +1/+1 counter; Ennis exiles one until the end step and grows when a card was exiled this turn', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const dream = put(s, 'P1', 'daydream', 'hand');
+    mana(s, 'P1', { W: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dream, targets: [card(rat)] }).state;
+    expect([s.cards[rat]!.zone, s.cards[rat]!.counters]).toEqual(['battlefield', 1]);
+    const ennis = put(s, 'P1', 'ennis-debate-moderator', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ennis }, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && t[0].card === rat) ?? o[0]! }).state;
+    expect(s.cards[rat]!.zone).toBe('exile');
+    s = settle(goTo(s, 'end')).state;
+    expect([s.cards[rat]!.zone, s.cards[ennis]!.counters]).toEqual(['battlefield', 1]);
+  });
+
+  it('Soaring Stoneglider costs two graveyard cards exiled or {1}{W} more', () => {
+    const s = newGame();
+    const bird = put(s, 'P1', 'soaring-stoneglider', 'hand');
+    put(s, 'P1', 'plains', 'graveyard');
+    put(s, 'P1', 'plains', 'graveyard');
+    mana(s, 'P1', { W: 1, C: 2 });
+    const ways = casts(s, bird);
+    expect(ways.some((a) => (a.costCards?.length ?? 0) === 2 && a.costPool?.length === 2)).toBe(true);
+    expect(ways.some((a) => (a.costCards?.length ?? 0) === 0)).toBe(false); // {1}{W} more isn't affordable here
+    mana(s, 'P1', { W: 1, C: 1 });
+    expect(casts(s, bird).some((a) => (a.costCards?.length ?? 0) === 0)).toBe(true);
+  });
+
+  it('Practiced Offense: a counter on each creature of the target player, and your choice of double strike or lifelink', () => {
+    let s = newGame();
+    const a = put(s, 'P1', 'rank-rat');
+    const b = put(s, 'P1', 'rank-rat');
+    const offense = put(s, 'P1', 'practiced-offense', 'hand');
+    mana(s, 'P1', { W: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: offense, targets: [{ kind: 'player', player: 'P1' }, card(a)] });
+    s = settle(s).state;
+    expect(s.pending.kind).toBe('chooseOption');
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: 'Lifelink' })).state;
+    expect([s.cards[a]!.counters, s.cards[b]!.counters, hasKeyword(s, s.cards[a]!, 'Lifelink')]).toEqual([1, 1, true]);
+  });
+
+  it('Rapier Wit stuns on your turn and draws; Stone Docent and Summoned Dromedary work from the graveyard; Owlin Historian grows when cards leave your graveyard', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'rank-rat');
+    const wit = put(s, 'P1', 'rapier-wit', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wit, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.tapped, s.cards[foe]!.namedCounters?.stun]).toEqual([true, 1]);
+    const owl = put(s, 'P1', 'owlin-historian');
+    const docent = put(s, 'P1', 'stone-docent', 'graveyard');
+    const camel = put(s, 'P1', 'summoned-dromedary', 'graveyard');
+    mana(s, 'P1', { W: 1 });
+    s = settle(act(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === docent)!), { surveilToGraveyard: false }).state;
+    expect([s.cards[docent]!.zone, s.players.P1!.life, powerOf(s, s.cards[owl]!)]).toEqual(['exile', 22, 3]);
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === camel)!).state;
+    expect(s.cards[camel]!.zone).toBe('hand');
+  });
+});
