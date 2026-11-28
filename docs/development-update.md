@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6b: blue (2026-11-28)
+
+- 16 of the 20 blue main-set cards: counters (Brush Off with a colored cost reduction, Essence Scatter), stun (Homesickness, Procrastinate, Rapier Wit), Mathemagics (2^X), Run Behind (owner chooses top or bottom), Wisdom of Ages (no maximum hand size), Orysa, Flow State, Fractal Anomaly and more. Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential are still to do. 114 main-set cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOS6a: white (2026-11-28)
 
 - All 19 white main-set cards: removal (Ajani's Response, Erode, Harsh Annotation, Stand Up for Yourself), flashback (Antiquities on the Loose, Daydream, Dig Site Inventory, Group Project's tap-three-creatures flashback, Practiced Offense), Soaring Stoneglider's exile-two-or-pay cost, graveyard abilities (Stone Docent, Summoned Dromedary) and more. 130 main-set cards left. docs/strixhaven.md.

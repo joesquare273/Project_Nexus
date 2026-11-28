@@ -494,6 +494,10 @@ function effectText(e: EffectSpec): string {
       return 'each opponent loses all counters';
     case 'ExileAllGraveyards':
       return 'exile all graveyards';
+    case 'OwnerPutsOnTopOrBottom':
+      return "its owner puts it on the top or bottom of their library";
+    case 'NoMaximumHandSizeForGame':
+      return 'you have no maximum hand size for the rest of the game';
     case 'KeenDuel':
       return 'you and target opponent each reveal the top card of your library, each lose life equal to the mana value of the card the other revealed, and each put yours into your hand';
     case 'RevealTopToHandLoseLife': return 'reveal the top card of your library and put it into your hand; you lose life equal to its mana value';

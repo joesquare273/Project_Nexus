@@ -406,6 +406,12 @@ function isAuraCard(s: GameState, id: InstanceId): boolean {
   return !!defOf(s, s.cards[id]!).subtypes?.includes('Aura');
 }
 
+/** Flow State: an instant card and a sorcery card in this player's graveyard. */
+function instantAndSorceryInGraveyard(s: GameState, playerId: PlayerId): boolean {
+  const types = player(s, playerId).graveyard.map((id) => defOf(s, s.cards[id]!).types);
+  return types.some((t) => t.includes('instant')) && types.some((t) => t.includes('sorcery'));
+}
+
 /** War Room: the number of colors in the color identity of the commanders this player owns. */
 export function commanderColorCount(s: GameState, playerId: PlayerId): number {
   const colors = new Set<string>();
@@ -1285,6 +1291,16 @@ export function spellCost(
   // Commander tax: {2} more for each earlier cast from the command zone (rule 903.8).
   if (from === 'command' && card) {
     cost = { ...cost, generic: cost.generic + 2 * (s.players[payer!]!.commanderCasts[card.id] ?? 0) };
+  }
+  // Brush Off: "{1}{U} less if it targets an instant or sorcery spell"; Run Behind: an attacking creature; Orysa: total toughness 10.
+  const cr = def.costReduction;
+  const conditional = !!cr && card !== undefined && (
+    (!!cr.ifTargetsInstantOrSorcerySpell && targets.some((t) => t.kind === 'card' && s.cards[t.card]?.zone === 'stack' && ['instant', 'sorcery'].some((ty) => defOf(s, s.cards[t.card]!).types.includes(ty as never)))) ||
+    (!!cr.ifTargetsAttackingCreature && targets.some((t) => t.kind === 'card' && !!s.combat?.attacks.some((a) => a.attacker === t.card))) ||
+    (!!cr.ifCountAtLeast && countOf(s, cr.ifCountAtLeast.count, payer!) >= cr.ifCountAtLeast.atLeast));
+  if (conditional && cr) {
+    cost = reduceGeneric(cost, cr.generic);
+    for (const [color, n] of Object.entries(cr.colored ?? {})) cost = { ...cost, [color]: Math.max(0, (cost[color as 'W'] ?? 0) - (n ?? 0)) };
   }
   if (def.costReduction?.ifTargetsTappedCreature) {
     const tapped = targets.some((t) => t.kind === 'card' && isCreatureOnBattlefield(s, s.cards[t.card]) && s.cards[t.card]!.tapped);
@@ -2473,6 +2489,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
               ? (r.item.kind === 'ability' && r.item.subject ? (s.cards[r.item.subject]?.colorsSpentToCast ?? 0) : 0)
               : a.of === 'previousTargetPlusOneCounters'
               ? (r.previousTarget?.kind === 'card' ? (s.cards[r.previousTarget.card]?.counters ?? 0) : 0)
+              : a.of === 'twoToTheX'
+              ? 2 ** ((r.item.kind === 'spell' ? r.item.x : r.item.x ?? s.cards[sourceOf(r.item)]?.xPaid) ?? 0)
               : a.of === 'subjectKicks'
               ? (r.item.kind === 'ability' && r.item.subject ? (s.stack.find((i): i is SpellItem => i.kind === 'spell' && i.card === (r.item as AbilityItem).subject)?.kicks ?? 0) : 0)
               : a.of === 'subjectAurasYouControlled'
@@ -3293,6 +3311,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     case 'Tap':
       for (const id of onBattlefield) if (!s.cards[id]!.tapped) tap(ctx, s.cards[id]!);
+      // Homesickness, Procrastinate: "Put a stun counter on each of them" (or twice X).
+      if (effect.stun) for (const id of onBattlefield) addCounters(ctx, id, amount, item.controller, 'stun');
+      return;
+    case 'OwnerPutsOnTopOrBottom':
+      for (const id of onBattlefield) s.pending = { kind: 'chooseOption', player: s.cards[id]!.owner, card: source, options: ['Top', 'Bottom'], resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'topOrBottom', moving: id };
+      return;
+    case 'NoMaximumHandSizeForGame':
+      player(s, item.controller).noMaxHandSize = true;
       return;
     case 'Goad':
       for (const id of onBattlefield) s.cards[id]!.goadedUntil = [...new Set([...(s.cards[id]!.goadedUntil ?? []), item.controller])];
@@ -4236,7 +4262,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const defender = item.kind === 'ability' ? item.defender : undefined;
       const attacking = effect.lookAttacking && defender && s.combat ? { lookAttacking: true, attackDefender: defender } : {};
       // Atraxa: one card for each card type.
-      const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : 1, matching.length);
+      const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : effect.takeTwoIfInstantAndSorceryInGraveyard && instantAndSorceryInGraveyard(s, item.controller) ? 2 : 1, matching.length);
       r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneToThis ? { attachOneToSource: true } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}) }];
       return;
     }
@@ -6389,6 +6415,19 @@ export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: str
     if (next) {
       s.pending = { ...pending, player: next };
       return;
+    }
+    s.pending = pending.resume;
+    continueResolving(ctx);
+    return;
+  }
+  if (pending.forResolution === 'topOrBottom') {
+    // Run Behind: the owner puts it on top or on the bottom of their library.
+    ctx.ev.push({ type: 'OptionChosen', player: playerId, card: pending.card, option });
+    const id = pending.moving;
+    if (id && s.cards[id]?.zone === 'battlefield') {
+      moveCard(ctx, id, 'library');
+      const lib = player(s, s.cards[id]!.owner).library;
+      if (lib.includes(id)) { lib.splice(lib.indexOf(id), 1); if (option === 'Top') lib.unshift(id); else lib.push(id); }
     }
     s.pending = pending.resume;
     continueResolving(ctx);

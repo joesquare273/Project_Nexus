@@ -1271,3 +1271,103 @@ describe('SOS6a: white', () => {
     expect(s.cards[camel]!.zone).toBe('hand');
   });
 });
+
+describe('SOS6b: blue', () => {
+  const field = (s: GameState, defId: string, who = 'P1') => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === defId);
+  const casts = (s: GameState, id: string) => getLegalActions(s).filter((a): a is Extract<typeof a, { type: 'CastSpell' }> => a.type === 'CastSpell' && a.card === id);
+
+  it('Brush Off costs {1}{U} less against an instant or sorcery spell', () => {
+    let s = newGame();
+    const quick = put(s, 'P2', 'quick-study', 'hand');
+    s.players.P2!.manaPool.U = 1; s.players.P2!.manaPool.C = 2;
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: quick, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    const brush = put(s, 'P1', 'brush-off', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    expect(casts(s, brush).length).toBeGreaterThan(0);
+    s = settle(act(s, casts(s, brush)[0]!)).state;
+    expect(s.cards[quick]!.zone).toBe('graveyard');
+  });
+
+  it('Homesickness draws two and taps and stuns up to two creatures; Procrastinate puts twice X stun counters', () => {
+    let s = newGame();
+    const a = put(s, 'P2', 'rank-rat');
+    const b = put(s, 'P2', 'rank-rat');
+    const home = put(s, 'P1', 'homesickness', 'hand');
+    mana(s, 'P1', { U: 2, C: 4 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: home, targets: [{ kind: 'player', player: 'P1' }, card(a), card(b)] }).state;
+    expect([s.players.P1!.hand.length - hand, s.cards[a]!.namedCounters?.stun, s.cards[b]!.namedCounters?.stun, s.cards[a]!.tapped]).toEqual([1, 1, 1, true]);
+    const c = put(s, 'P2', 'rank-rat');
+    const pro = put(s, 'P1', 'procrastinate', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pro, x: 2, targets: [card(c)] }).state;
+    expect(s.cards[c]!.namedCounters?.stun).toBe(4);
+  });
+
+  it('Mathemagics draws 2^X; Wisdom of Ages returns your instants and sorceries and removes your maximum hand size', () => {
+    let s = newGame();
+    const math = put(s, 'P1', 'mathemagics', 'hand');
+    mana(s, 'P1', { U: 2, C: 4 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: math, x: 2, targets: [{ kind: 'player', player: 'P1' }] }).state;
+    expect(s.players.P1!.hand.length - hand).toBe(-1 + 4);
+    const old = put(s, 'P1', 'quick-study', 'graveyard');
+    const wisdom = put(s, 'P1', 'wisdom-of-ages', 'hand');
+    mana(s, 'P1', { U: 3, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wisdom, targets: [] }).state;
+    expect([s.cards[old]!.zone, s.cards[wisdom]!.zone, s.players.P1!.noMaxHandSize]).toEqual(['hand', 'exile', true]);
+  });
+
+  it('Run Behind costs less against an attacker, and its owner chooses top or bottom', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const run = put(s, 'P2', 'run-behind', 'hand');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat, defender: 'P2' }] })).state;
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s.players.P2!.manaPool.U = 1; s.players.P2!.manaPool.C = 2;
+    s = act(s, { type: 'CastSpell', player: 'P2', card: run, targets: [card(rat)] });
+    s = settle(s).state;
+    expect([s.pending.kind, (s.pending as { player?: string }).player]).toEqual(['chooseOption', 'P1']);
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: 'Top' })).state;
+    expect(s.players.P1!.library[0]).toBe(rat);
+  });
+
+  it('Orysa costs {3} less with total toughness 10; Fractal Anomaly makes a Fractal with a counter per card drawn this turn; Matterbending Mage can\'t be blocked after an {X} spell', () => {
+    let s = newGame();
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'killian-ink-duelist', 'battlefield', { counters: 1 }); // 3 toughness each = 12
+    const orysa = put(s, 'P1', 'orysa-tide-choreographer', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    expect(casts(s, orysa).length).toBeGreaterThan(0);
+    s.players.P1!.cardsDrawnThisTurn = 2;
+    const anomaly = put(s, 'P1', 'fractal-anomaly', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: anomaly, targets: [] }).state;
+    expect(field(s, 'fractal-token-sos').map((c) => c.counters)).toEqual([2]);
+    const mage = put(s, 'P1', 'matterbending-mage');
+    const pro = put(s, 'P1', 'procrastinate', 'hand');
+    const foe = put(s, 'P2', 'rank-rat');
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pro, x: 1, targets: [card(foe)] }).state;
+    expect(s.temporaryEffects.some((e) => e.affected === mage && e.flags?.includes('cantBeBlocked'))).toBe(true);
+  });
+
+  it('Divergent Equation returns up to X instants and sorceries; Flow State takes two with an instant and a sorcery in your graveyard', () => {
+    let s = newGame();
+    const a = put(s, 'P1', 'quick-study', 'graveyard');
+    const b = put(s, 'P1', 'procrastinate', 'graveyard');
+    const eq = put(s, 'P1', 'divergent-equation', 'hand');
+    mana(s, 'P1', { U: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: eq, x: 2, targets: [card(a), card(b)] }).state;
+    expect([s.cards[a]!.zone, s.cards[b]!.zone, s.cards[eq]!.zone]).toEqual(['hand', 'hand', 'exile']);
+    put(s, 'P1', 'quick-study', 'graveyard');
+    put(s, 'P1', 'procrastinate', 'graveyard');
+    const flow = put(s, 'P1', 'flow-state', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: flow, targets: [] });
+    s = settle(s).state;
+    expect([s.pending.kind, (s.pending as { max?: number }).max]).toEqual(['chooseCards', 2]);
+  });
+});

@@ -305,6 +305,7 @@ const PLAYER_FIELDS = {
   lifeManaTurn: 'copy',
   lighthouseTurn: 'copy',
   cityBlessing: 'copy',
+  noMaxHandSize: 'copy',
   modifiedCreatureDiedTurn: 'copy',
   inkshield: 'copy',
   opalMana: 'copy',

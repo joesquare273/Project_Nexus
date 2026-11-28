@@ -253,6 +253,10 @@ export const EFFECT_KINDS = [
   'KeenDuel',
   /** Final Act: "Each opponent loses all counters" (their poison counters, the only player counters here). */
   'OpponentsLoseAllCounters',
+  /** Run Behind: the target's owner puts it on the top or bottom of their library, their choice. */
+  'OwnerPutsOnTopOrBottom',
+  /** Wisdom of Ages: "You have no maximum hand size for the rest of the game." */
+  'NoMaximumHandSizeForGame',
   /** Final Act: exile every graveyard. */
   'ExileAllGraveyards',
   /** Animate Dead: "When this Aura leaves the battlefield, that creature's controller sacrifices it." */
@@ -867,6 +871,8 @@ export const COUNT_KINDS = [
   'CreaturesYouControlDiedThisTurn',
   /** Cards put into exile this turn, from anywhere (Ennis). */
   'CardsExiledThisTurn',
+  /** The total toughness of creatures you control (Orysa). */
+  'TotalToughnessOfCreaturesYouControl',
   /** Nontoken creatures you had enter under your control this turn, including any that have left since (Gyome). */
   'NontokenCreaturesEnteredUnderYourControlThisTurn',
   /** Permanents put into a graveyard from the battlefield this turn (gravestorm). */
@@ -1000,6 +1006,8 @@ export type Amount =
         | 'subjectX'
         /** Times the triggering spell's kicker or replicate cost was paid (replicate). */
         | 'subjectKicks'
+        /** 2 to the power of the spell's X (Mathemagics: "draws 2ˣ cards"). */
+        | 'twoToTheX'
         /** The Auras you controlled that were attached to the triggering creature as it died (Hateful Eidolon). */
         | 'subjectAurasYouControlled'
         /** The +1/+1 counters on the previous target (Tanazir Quandrix: "double the number of +1/+1 counters on target creature"). */
@@ -1203,6 +1211,10 @@ export interface EffectSpec {
   fromTargetPlayer?: boolean;
   /** LookAtTopPutMatching: up to this many instead of one if you gained life this turn (Follow the Lumarets). */
   takeIfGainedLife?: number;
+  /** LookAtTopPutMatching: two instead of one if there's an instant card and a sorcery card in your graveyard (Flow State). */
+  takeTwoIfInstantAndSorceryInGraveyard?: boolean;
+  /** Tap: put this many stun counters on each tapped creature (Homesickness, Procrastinate: `amount`). */
+  stun?: boolean;
   /** LookAtTopPutMatching: the cards taken have total mana value at most this (Ao, the Dawn Sky). */
   maxTotalManaValue?: number;
   /** LookAtTopPutMatching: cards not taken stay on top of the library, in order ("look at the top card ... you may put it into your hand"). */
@@ -2669,7 +2681,7 @@ export interface CardDefinition {
    */
   /** `perMatching`: affinity, {1} less for each permanent you control matching it ("for each Town you control"). */
   /** `ifCastAnotherSpell`: "if you've cast another spell this turn" (Gigastorm Titan). */
-  costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true };
+  costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; /** "If it targets an instant or sorcery spell" (Brush Off). */ ifTargetsInstantOrSorcerySpell?: true; /** "If it targets an attacking creature" (Run Behind). */ ifTargetsAttackingCreature?: true; /** "If creatures you control have total toughness 10 or greater" (Orysa). */ ifCountAtLeast?: { count: CountKind; atLeast: number }; /** Colored mana it costs less too (Brush Off: {1}{U} less is generic 1 and this). */ colored?: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G', number>>; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true };
   /** "Choose two" / "Choose one or more": how many of `modes` the caster picks. Default: exactly one. */
   /** `maxWithCommander`: more modes if you control a commander as you cast it (Akroma's Will). */
   chooseModes?: { min: number; max: number; maxWithCommander?: number };
@@ -3292,6 +3304,8 @@ export interface PlayerState {
   lighthouseTurn?: number;
   /** Ascend (rule 702.131): the city's blessing, kept for the rest of the game. */
   cityBlessing?: boolean;
+  /** Wisdom of Ages: no maximum hand size for the rest of the game. */
+  noMaxHandSize?: boolean;
   /** Intermediate Chirography: the turn a modified creature died under this player's control. */
   modifiedCreatureDiedTurn?: number;
   /** Inkshield: this turn, combat damage to this player is prevented, and each 1 prevented makes this token for them. */
@@ -3789,7 +3803,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom'; /** topOrBottom: the card that goes there. */ moving?: InstanceId }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.

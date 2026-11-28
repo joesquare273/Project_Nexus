@@ -236,6 +236,7 @@ export function advanceStep(ctx: Ctx): void {
 
 /** The default is seven; "no maximum" is an active continuous ability. */
 export function maximumHandSize(s: GameState, playerId: PlayerId): number | null {
+  if (s.players[playerId]?.noMaxHandSize) return null;
   return battlefield(s).some((c) => c.controller === playerId && !c.phasedOut && currentDefinition(s, c).statics?.some((spec) => spec.noMaximumHandSize)) ? null : 7;
 }
 

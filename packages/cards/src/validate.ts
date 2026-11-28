@@ -131,6 +131,7 @@ function validateAmount(a: Amount | undefined, err: Err): void {
       'previousTargetCommanderCasts',
       'subjectX',
       'subjectKicks',
+      'twoToTheX',
       'subjectAurasYouControlled',
       'previousTargetPlusOneCounters',
       'x',
@@ -313,7 +314,7 @@ export function validateCardDefinition(raw: unknown): string[] {
   }
   if (c.costReduction) {
     if (!isNonNegativeInt(c.costReduction.generic)) err('costReduction needs a whole-number generic amount.');
-    if (!c.costReduction.ifTargetsTappedCreature && !c.costReduction.perCount && !c.costReduction.perMatching && c.costReduction.ifOpponentGraveyardAtLeast === undefined && !c.costReduction.ifCastAnotherSpell && !c.costReduction.ifVoid && c.costReduction.ifOpponentsControlCreatures === undefined && !c.costReduction.ifYourTurn && !c.costReduction.ifTargetsBlockingCreature && !c.costReduction.ifYouControl && !c.costReduction.ifCastNoncreatureThisTurn && !c.costReduction.ifGainedLifeThisTurn) {
+    if (!c.costReduction.ifTargetsTappedCreature && !c.costReduction.perCount && !c.costReduction.perMatching && c.costReduction.ifOpponentGraveyardAtLeast === undefined && !c.costReduction.ifCastAnotherSpell && !c.costReduction.ifVoid && c.costReduction.ifOpponentsControlCreatures === undefined && !c.costReduction.ifYourTurn && !c.costReduction.ifTargetsBlockingCreature && !c.costReduction.ifYouControl && !c.costReduction.ifCastNoncreatureThisTurn && !c.costReduction.ifGainedLifeThisTurn && !c.costReduction.ifTargetsInstantOrSorcerySpell && !c.costReduction.ifTargetsAttackingCreature && !c.costReduction.ifCountAtLeast) {
       err('costReduction needs a condition, perCount or perMatching.');
     }
     if (c.costReduction.perCount && !COUNT_KINDS.includes(c.costReduction.perCount)) err(`unknown count "${c.costReduction.perCount}".`);

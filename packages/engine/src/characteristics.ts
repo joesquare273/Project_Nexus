@@ -114,6 +114,8 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
       }).length;
     case 'CardTypesInAllGraveyards':
       return new Set(s.turnOrder.flatMap((pid) => s.players[pid]!.graveyard.flatMap((id) => def(s, s.cards[id]!).types))).size;
+    case 'TotalToughnessOfCreaturesYouControl':
+      return yours().filter(creature).reduce((n, c) => n + characteristics(s, c).toughness, 0);
     case 'CardsExiledThisTurn':
       return s.cardsExiledThisTurn ?? 0;
     case 'CreaturesYouControlDiedThisTurn':

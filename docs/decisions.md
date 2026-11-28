@@ -178,6 +178,7 @@ choices keep opponents' hand identities hidden.
 | "Loses all abilities" (Observed Stasis) | Removes the abilities in its own definition; abilities granted by other permanents or effects still apply | Also removes abilities granted earlier by timestamp (rule 613.1f) |
 | Kefka's life loss | As each spell is cast | After all the spells are cast |
 | Dig Through Time | The cards not taken go on the bottom in the order they were on top | Any order |
+| "Put the rest on the bottom of your library in any order" (Flow State and other look-at-the-top cards) | A random order | The player chooses the order |
 | Emet-Selch's "once each turn" | Counts only when you say yes | Counts whenever you cast a spell this way |
 | Multikicker | Offered up to 6 times, as far as your mana could pay | Any number of times |
 | Escalate | The legal list taps your first untapped creatures that don't make mana | The player chooses which creatures |

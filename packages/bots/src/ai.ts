@@ -825,6 +825,8 @@ export function basicAi(_seed = 0): Bot {
         const score = (odd: boolean) => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && def(s, c).types.includes('creature') && (Math.abs(powerOf(s, c)) % 2 === 1) === odd).reduce((n, c) => n + (c.controller === pending.player ? -1 : 1), 0);
         return options.find((a) => a.option === (score(true) >= score(false) ? 'Odd' : 'Even')) ?? options[0] ?? legal[0]!;
       }
+      // Run Behind: our own creature goes on top to draw it again.
+      if (pending.forResolution === 'topOrBottom') return options.find((a) => a.option === 'Top') ?? options[0] ?? legal[0]!;
       // Dance with Calamity: keep exiling while the total is comfortably under 13.
       if (pending.forResolution === 'exileMore') {
         const total = s.resolving?.exiledAsChosen?.total ?? 0;

@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -290,6 +290,29 @@ card. 130 main-set cards left.
   cards only, not tokens).
 - Practiced Offense uses ChooseKeyword; Antiquities on the Loose `if:
   'notCastFromHand'`.
+
+## SOS6b: blue (built 2026-11-28)
+
+Banishing Betrayal, Brush Off, Chase Inspiration, Divergent Equation,
+Essence Scatter, Flow State, Fractal Anomaly, Homesickness, Mathemagics,
+Matterbending Mage, Muse's Encouragement, Orysa, Tide Choreographer,
+Procrastinate, Quick Study, Run Behind and Wisdom of Ages. 114 main-set
+cards left. Still to do in blue: Fractalize (becomes a Fractal with base
+P/T X+1), Hydro-Channeler (mana only for instants and sorceries, and a paid
+ability), Mana Sculpt (mana at your next main phase) and Tester of the
+Tangential (an {X} trigger cost).
+
+- **Cost reductions:** costReduction `ifTargetsInstantOrSorcerySpell` with
+  `colored` (Brush Off: {1}{U} less, colored mana too), `ifTargetsAttackingCreature`
+  (Run Behind) and `ifCountAtLeast` (Orysa: count
+  `TotalToughnessOfCreaturesYouControl`).
+- **Stun:** Tap `stun` (Homesickness one each, Procrastinate twice X).
+- **Mathemagics:** amount `twoToTheX`.
+- **Run Behind:** the effect `OwnerPutsOnTopOrBottom` (the owner's choice
+  `topOrBottom`).
+- **Wisdom of Ages:** `NoMaximumHandSizeForGame` (PlayerState `noMaxHandSize`).
+- **Flow State:** LookAtTopPutMatching `takeTwoIfInstantAndSorceryInGraveyard`.
+  "The rest on the bottom in any order" is a random order (docs/decisions.md).
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 
