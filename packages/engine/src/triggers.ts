@@ -291,7 +291,9 @@ function matchesFilter(
   if (o.subject === undefined) return false;
   if (!filter) return o.subject === source;
   const subject=o.damageSource?.card ?? s.cards[o.subject]!;
-  const viewpoint={controller,source,...(o.damageSource ? {power:o.damageSource.power,toughness:o.damageSource.toughness} : {})};
+  // A creature that died is looked at as it last existed on the battlefield (rule 603.10a).
+  const lastKnown=o.when === 'Dies' && !o.damageSource && subject.zone !== 'battlefield' && subject.lastPower !== undefined ? {power:subject.lastPower,toughness:subject.lastToughness ?? 0} : {};
+  const viewpoint={controller,source,...lastKnown,...(o.damageSource ? {power:o.damageSource.power,toughness:o.damageSource.toughness} : {})};
   const definition=o.lastTypes ? {...(subject.lastDefinition??defOf(s,subject)),types:o.lastTypes} : undefined;
   if (filter.equippedBySource && o.when === 'Dies') {
     // "Whenever equipped creature dies": look back at what was attached when it died (rule 603.10a).

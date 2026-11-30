@@ -330,7 +330,22 @@ export function startNextTurn(ctx: Ctx): void {
     const pid = s.extraTurns.pop()!;
     if (!s.players[pid]!.eliminated) extra = pid;
   }
-  s.activePlayer = extra ?? nextAlive(s, s.activePlayer);
+  let next = extra ?? nextAlive(s, s.activePlayer);
+  // Rule 500.11: a player who skips turns doesn't take them; an extra turn can be the one skipped.
+  for (let guard = 0; guard < 1000 && (s.players[next]!.skipTurns ?? 0) > 0; guard++) {
+    const p = s.players[next]!;
+    p.skipTurns = p.skipTurns! - 1;
+    if (p.skipTurns === 0) delete p.skipTurns;
+    if (extra) {
+      extra = undefined;
+      while (s.extraTurns?.length && !extra) {
+        const pid = s.extraTurns.pop()!;
+        if (!s.players[pid]!.eliminated) extra = pid;
+      }
+      next = extra ?? nextAlive(s, s.activePlayer);
+    } else next = nextAlive(s, next);
+  }
+  s.activePlayer = next;
   s.turnNumber += 1;
   // Rule 722: control of a player lasts their next turn, then ends.
   if (s.turnControl?.length) {

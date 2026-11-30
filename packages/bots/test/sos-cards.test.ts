@@ -1371,3 +1371,176 @@ describe('SOS6b: blue', () => {
     expect([s.pending.kind, (s.pending as { max?: number }).max]).toEqual(['chooseCards', 2]);
   });
 });
+
+describe('SOS6c: black', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const none = { kind: 'none' as const };
+  // Answers the remaining card choices (discard, sacrifice) with the first cards offered.
+  const choose = (s: GameState): GameState => {
+    for (let i = 0; i < 20 && s.pending.kind === 'chooseCards'; i++) {
+      const p = s.pending as { player: string; cards: string[]; min: number };
+      s = settle(act(s, { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, p.min) })).state;
+    }
+    return s;
+  };
+
+  it('Arnyn drains 2 when a creature you control with toughness 1 or less dies; Dissection Practice drains 1', () => {
+    let s = newGame();
+    put(s, 'P1', 'arnyn-deathbloom-botanist');
+    const ink = put(s, 'P1', 'inkling-token-sos');
+    const big = put(s, 'P1', 'sneering-shadewriter');
+    const dp = put(s, 'P1', 'dissection-practice', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dp, targets: [P2, card(big), card(ink)] }).state;
+    expect(s.cards[ink]?.zone).not.toBe('battlefield');
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([23, 17]);
+  });
+
+  it('Arnyn looks at the creature as it last existed: a pumped 1/1 that dies at 2/2 doesn\'t count', () => {
+    let s = newGame();
+    put(s, 'P1', 'arnyn-deathbloom-botanist');
+    const rat = put(s, 'P1', 'rank-rat', 'battlefield', { counters: 1 });
+    s.cards[rat]!.damage = 2;
+    const dp = put(s, 'P1', 'dissection-practice', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dp, targets: [P2, none, none] }).state;
+    // State-based actions put it into the graveyard at 2/2: no trigger, only the spell's drain.
+    expect(s.cards[rat]!.zone).toBe('graveyard');
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([21, 19]);
+  });
+
+  it('End of the Hunt exiles the greatest mana value creature; on a tie its controller chooses', () => {
+    let s = newGame();
+    const rat = put(s, 'P2', 'rank-rat');
+    const writer = put(s, 'P2', 'sneering-shadewriter');
+    const hunt = put(s, 'P1', 'end-of-the-hunt', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: hunt, targets: [P2] }).state;
+    expect([s.cards[rat]!.zone, s.cards[writer]!.zone]).toEqual(['battlefield', 'exile']);
+    let u = newGame();
+    put(u, 'P2', 'sneering-shadewriter');
+    put(u, 'P2', 'sneering-shadewriter');
+    const hunt2 = put(u, 'P1', 'end-of-the-hunt', 'hand');
+    mana(u, 'P1', { B: 1, C: 1 });
+    u = act(u, { type: 'CastSpell', player: 'P1', card: hunt2, targets: [P2] });
+    u = act(u, { type: 'PassPriority', player: 'P1' });
+    u = act(u, { type: 'PassPriority', player: 'P2' });
+    expect([u.pending.kind, (u.pending as { player?: string; purpose?: string }).player, (u.pending as { purpose?: string }).purpose]).toEqual(['chooseCards', 'P2', 'exile']);
+    u = settle(act(u, { type: 'ChooseCards', player: 'P2', cards: [(u.pending as { cards: string[] }).cards[0]!] })).state;
+    expect(Object.values(u.cards).filter((c) => c.defId === 'sneering-shadewriter').map((c) => c.zone).sort()).toEqual(['battlefield', 'exile']);
+  });
+
+  it('Pox Plague halves life, hand and permanents, rounding down', () => {
+    let s = newGame();
+    s.players.P2!.life = 7;
+    for (let i = 0; i < 3; i++) put(s, 'P2', 'island', 'hand');
+    for (let i = 0; i < 3; i++) put(s, 'P2', 'rank-rat');
+    const pox = put(s, 'P1', 'pox-plague', 'hand');
+    mana(s, 'P1', { B: 5 });
+    const hand2 = s.players.P2!.hand.length;
+    s = choose(cast(s, { type: 'CastSpell', player: 'P1', card: pox, targets: [] }).state);
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([10, 4]);
+    expect(s.players.P2!.hand.length).toBe(hand2 - Math.floor(hand2 / 2));
+    expect(s.players.P2!.battlefield.length).toBe(2);
+  });
+
+  it('Rabid Attack pumps any number of your creatures and each draws a card when it dies', () => {
+    let s = newGame();
+    const a = put(s, 'P1', 'inkling-token-sos');
+    const b = put(s, 'P1', 'rank-rat');
+    const rabid = put(s, 'P1', 'rabid-attack', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rabid, targets: [card(a), card(b)] }).state;
+    expect([powerOf(s, s.cards[a]!), powerOf(s, s.cards[b]!)]).toEqual([2, 2]);
+    const hand = s.players.P1!.hand.length;
+    const dp = put(s, 'P1', 'dissection-practice', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dp, targets: [P2, none, card(b)] }).state;
+    expect(s.cards[b]!.zone).toBe('graveyard');
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('Ral Zarek: any number of target players discard; −7 flips five coins and the opponent skips a turn per head', () => {
+    let s = newGame();
+    const ral = put(s, 'P1', 'ral-zarek-guest-lecturer', 'battlefield', { namedCounters: { loyalty: 3 } });
+    put(s, 'P1', 'island', 'hand');
+    put(s, 'P2', 'island', 'hand');
+    const h1 = s.players.P1!.hand.length, h2 = s.players.P2!.hand.length;
+    s = choose(cast(s, { type: 'ActivateAbility', player: 'P1', card: ral, ability: 1, targets: [{ kind: 'player', player: 'P1' }, P2] }).state);
+    expect([s.players.P1!.hand.length, s.players.P2!.hand.length]).toEqual([h1 - 1, h2 - 1]);
+    let u = newGame();
+    const ral7 = put(u, 'P1', 'ral-zarek-guest-lecturer', 'battlefield', { namedCounters: { loyalty: 7 } });
+    const played = cast(u, { type: 'ActivateAbility', player: 'P1', card: ral7, ability: 3, targets: [P2] });
+    u = played.state;
+    const flips = played.events.filter((e) => e.type === 'CoinFlipped');
+    const heads = flips.filter((e) => (e as { won: boolean }).won).length;
+    expect(flips.length).toBe(5);
+    expect(u.players.P2!.skipTurns ?? 0).toBe(heads);
+  });
+
+  it('a player who skips a turn doesn\'t take it', () => {
+    let s = newGame();
+    s.players.P2!.skipTurns = 1;
+    const turn = s.turnNumber;
+    s = goTo(s, 'end');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    s = goTo(s, 'upkeep');
+    expect([s.turnNumber, s.activePlayer, s.players.P2!.skipTurns]).toEqual([turn + 1, 'P1', undefined]);
+  });
+
+  it('Eternal Student and Postmortem Professor work from the graveyard; the Professor drains on attack and can\'t block', () => {
+    let s = newGame();
+    const student = put(s, 'P1', 'eternal-student', 'graveyard');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: student, ability: 0, targets: [] }).state;
+    expect(s.cards[student]!.zone).toBe('exile');
+    expect(Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.defId === 'inkling-token-sos').length).toBe(2);
+    const prof = put(s, 'P1', 'postmortem-professor', 'graveyard');
+    const spell = put(s, 'P1', 'wander-off', 'graveyard');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: prof, ability: 0, targets: [], costCards: [spell] }).state;
+    expect([s.cards[prof]!.zone, s.cards[spell]!.zone]).toEqual(['battlefield', 'exile']);
+    s.cards[prof]!.summoningSick = false;
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: prof, defender: 'P2' }] })).state;
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([21, 19]);
+  });
+
+  it('Cost of Brilliance, Masterful Flourish, Pull from the Grave, Send in the Pest, Sneering Shadewriter, Burrog and Wander Off', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const cob = put(s, 'P1', 'cost-of-brilliance', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: cob, targets: [{ kind: 'player', player: 'P1' }, card(rat)] }).state;
+    expect([s.players.P1!.hand.length, s.players.P1!.life, s.cards[rat]!.counters]).toEqual([hand - 1 + 2, 18, 1]);
+    const fl = put(s, 'P1', 'masterful-flourish', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: fl, targets: [card(rat)] }).state;
+    expect([powerOf(s, s.cards[rat]!), hasKeyword(s, s.cards[rat]!, 'Indestructible')]).toEqual([3, true]);
+    const d1 = put(s, 'P1', 'rank-rat', 'graveyard');
+    const d2 = put(s, 'P1', 'sneering-shadewriter', 'graveyard');
+    const pull = put(s, 'P1', 'pull-from-the-grave', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pull, targets: [card(d1), card(d2)] }).state;
+    expect([s.cards[d1]!.zone, s.cards[d2]!.zone, s.players.P1!.life]).toEqual(['hand', 'hand', 20]);
+    put(s, 'P2', 'island', 'hand');
+    const h2 = s.players.P2!.hand.length;
+    const pest = put(s, 'P1', 'send-in-the-pest', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = choose(cast(s, { type: 'CastSpell', player: 'P1', card: pest, targets: [] }).state);
+    expect([s.players.P2!.hand.length, Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.defId === 'pest-token-sos').length]).toEqual([h2 - 1, 1]);
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: d2, targets: [] }).state;
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([22, 18]);
+    const frog = put(s, 'P1', 'burrog-banemaker');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: frog, ability: 0, targets: [] }).state;
+    expect([powerOf(s, s.cards[frog]!), toughnessOf(s, s.cards[frog]!), hasKeyword(s, s.cards[frog]!, 'Deathtouch')]).toEqual([2, 2, true]);
+    const wo = put(s, 'P1', 'wander-off', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wo, targets: [card(frog)] }).state;
+    expect(s.cards[frog]!.zone).toBe('exile');
+  });
+});

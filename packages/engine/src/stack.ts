@@ -282,7 +282,9 @@ export function spellEffects(def: CardDefinition, choice: SpellChoice = {}, targ
   if (effects.some((e) => e.anyNumberOfTargets)) {
     const fixed = choosingEffects(effects.filter((e) => !e.anyNumberOfTargets)).length;
     const n = Math.max(0, (targetCount ?? fixed) - fixed);
-    effects = effects.flatMap((e) => (e.anyNumberOfTargets ? Array.from({ length: n }, () => ({ ...e, anyNumberOfTargets: false, group: e.group ?? 'any' })) : [e]));
+    // Effects marked `perAnyTarget` follow each of those targets (Rabid Attack).
+    const followers = (i: number): EffectSpec[] => { const out: EffectSpec[] = []; for (let j = i + 1; j < effects.length && effects[j]!.perAnyTarget; j++) out.push(effects[j]!); return out; };
+    effects = effects.flatMap((e, i) => (e.anyNumberOfTargets ? Array.from({ length: n }, () => [{ ...e, anyNumberOfTargets: false, group: e.group ?? 'any' }, ...followers(i)]).flat() : e.perAnyTarget ? [] : [e]));
   }
   if (!effects.some((e) => e.repeatX)) return effects;
   // "Up to X targets": one "up to one" target per X.
@@ -2522,6 +2524,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
                           ? powerOver(s, r)
                         : a.of === 'landsToGraveyardThisWay'
                           ? (r.landsToGraveyard ?? 0)
+                        : a.of === 'coinHeadsThisWay'
+                          ? (r.coinHeads ?? 0)
                         : a.of === 'excessDamage'
                           ? (r.excessDamage ?? 0)
                         : a.of === 'damageDealt' || a.of === 'subjectManaSpent' || a.of === 'lifeLostInEvent' || a.of === 'lifeGainedInEvent' || a.of === 'countersAddedInEvent'
@@ -2579,7 +2583,9 @@ function queueChoices(s: GameState, effect: EffectSpec, r: Resolving, players: P
       if (hand.length === 0) continue;
       if (effect.wholeHand) r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'discard', cards: [...hand], min: 0, max: hand.length, allOrNothing: true }];
       else {
-        const max = effect.anyNumber ? hand.length : Math.min(amount, hand.length);
+        // Pox Plague: half the cards in their hand, rounded down.
+        const max = effect.halfOfMatching ? Math.floor(hand.length / 2) : effect.anyNumber ? hand.length : Math.min(amount, hand.length);
+        if (max === 0) continue;
         const min = effect.anyNumber || effect.optional ? 0 : effect.orOneMatching ? Math.min(1, max) : max;
         r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'discard', cards: [...hand], min, max, ...(effect.orOneMatching ? { orOneMatching: effect.orOneMatching } : {}), ...(effect.exileToPlayTaxed ? { exileToPlayTaxed: true } : {}) }];
       }
@@ -3007,9 +3013,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (effect.perOpponentWhoChoseNone && !opponentsWhoChoseNone(s, r).includes(t.player)) continue;
         const before = s.players[t.player]!.life;
         // "Loses half their life, rounded up" (Alpharael); "life equal to the life that player lost this turn" (Archfiend of Despair).
-        changeLife(ctx, t.player, -(effect.halfLifeRoundedUp ? Math.ceil(Math.max(0, before) / 2) : effect.lifeLostThisTurn ? (s.players[t.player]!.lifeLostThisTurn ?? 0) : amount));
+        changeLife(ctx, t.player, -(effect.halfLifeRoundedUp ? Math.ceil(Math.max(0, before) / 2) : effect.halfLifeRoundedDown ? Math.floor(Math.max(0, before) / 2) : effect.lifeLostThisTurn ? (s.players[t.player]!.lifeLostThisTurn ?? 0) : amount));
         r.lifeLostThisWay = (r.lifeLostThisWay ?? 0) + (before - s.players[t.player]!.life);
       }
+      return;
+    case 'SkipTurns':
+      for (const pid of targetPlayers(targets)) if (amount > 0) s.players[pid]!.skipTurns = (s.players[pid]!.skipTurns ?? 0) + amount;
       return;
     case 'ExtraTurn':
       for (const pid of targetPlayers(targets)) s.extraTurns = [...(s.extraTurns ?? []), pid];
@@ -3185,14 +3194,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       return;
     case 'SacrificeGreatestManaValue':
+    case 'ExileGreatestManaValue':
       for (const pid of targetPlayers(targets)) {
         const theirs = battlefield(s).filter((c) => c.controller === pid && matchesObject(s, effect.filter ?? { types: ['creature'] }, c, { controller: pid }));
         if (theirs.length === 0) continue;
         const greatest = Math.max(...theirs.map((c) => objectManaValue(s, c)));
         const tied = theirs.filter((c) => objectManaValue(s, c) === greatest);
         // On a tie the player chooses which one.
-        if (tied.length === 1) sacrifice(ctx, tied[0]!.id);
-        else r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'sacrifice', cards: tied.map((c) => c.id), min: 1, max: 1 }];
+        const exile = effect.effect === 'ExileGreatestManaValue';
+        if (tied.length === 1) (exile ? moveCard(ctx, tied[0]!.id, 'exile') : sacrifice(ctx, tied[0]!.id));
+        else r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: exile ? 'exile' : 'sacrifice', cards: tied.map((c) => c.id), min: 1, max: 1 }];
       }
       return;
     case 'LoseAllAbilities':
@@ -4211,6 +4222,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const won = twoHeaded || randomInt(s, 2) === 1;
         r.wonFlip = won;
         ctx.ev.push({ type: 'CoinFlipped', player: who, won });
+        if (won) r.coinHeads = (r.coinHeads ?? 0) + 1;
+        // "Flip five coins": the rest of them (Edgar's coin makes all the coins of that first flip heads).
+        for (let i = 1; i < (effect.coins ?? 1); i++) {
+          const heads = twoHeaded || randomInt(s, 2) === 1;
+          ctx.ev.push({ type: 'CoinFlipped', player: who, won: heads });
+          if (heads) r.coinHeads = (r.coinHeads ?? 0) + 1;
+        }
       }
       return;
     case 'CommanderToHand': {
@@ -6112,6 +6130,9 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     r.sacrificedCards = [...(r.sacrificedCards ?? []), ...cards];
     if (cards.length > 0) r.sacrificedAny = true;
     if (cards.length > 0) r.sacrificedBy = [...(r.sacrificedBy ?? []), pending.player];
+  }
+  else if (pending.purpose === 'exile') {
+    for (const id of cards) moveCard(ctx, id, 'exile');
   }
   else if (pending.purpose === 'destroy') {
     for (const id of cards) if (destroy(ctx, id)) r.destroyedCount = (r.destroyedCount ?? 0) + 1;

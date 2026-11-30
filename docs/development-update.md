@@ -18,6 +18,11 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6c: black (2026-11-30)
+
+- All 15 black main-set cards: Ral Zarek, Guest Lecturer (any number of target players discard; flip five coins and the opponent skips a turn per head), Pox Plague (halves of life, hand and permanents), End of the Hunt (exile the greatest mana value), Rabid Attack (any number of targets, each gaining a dies trigger), Arnyn, Postmortem Professor and Eternal Student (graveyard abilities) and more. 99 main-set cards left. docs/strixhaven.md.
+- Engine: players can skip turns (rule 500.11), and "dies" trigger filters now see a creature's last-known power and toughness (a pumped 1/1 that died at 2/2 isn't "toughness 1 or less").
+
 ### Secrets of Strixhaven SOS6b: blue (2026-11-28)
 
 - 16 of the 20 blue main-set cards: counters (Brush Off with a colored cost reduction, Essence Scatter), stun (Homesickness, Procrastinate, Rapier Wit), Mathemagics (2^X), Run Behind (owner chooses top or bottom), Wisdom of Ages (no maximum hand size), Orysa, Flow State, Fractal Anomaly and more. Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential are still to do. 114 main-set cards left. docs/strixhaven.md.

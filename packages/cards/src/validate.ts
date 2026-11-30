@@ -136,6 +136,7 @@ function validateAmount(a: Amount | undefined, err: Err): void {
       'previousTargetPlusOneCounters',
       'x',
       'lifeLostThisWay',
+      'coinHeadsThisWay',
       'drawnThisWay',
       'colorsSpent',
       'subjectColorsSpent',
@@ -343,10 +344,10 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.sameObject && (!inAbility || (e.target !== 'This' && e.effect !== 'CopyCreature' && !(e.effect === 'Sacrifice' && e.target === 'You' && e.filter?.self)))) err('sameObject is only for an ability affecting This.');
   if (!EFFECT_KINDS.includes(e.effect)) err(`unknown effect "${e.effect}".`);
   if (!TARGET_KINDS.includes(e.target)) err(`unknown target "${e.target}".`);
-  if (AMOUNT_EFFECTS.has(e.effect) && e.amount === undefined && !(e.effect === 'Mill' && e.halfLibrary)) err(`${e.effect} needs an amount.`);
+  if (AMOUNT_EFFECTS.has(e.effect) && e.amount === undefined && !(e.effect === 'Mill' && e.halfLibrary) && !(e.effect === 'LoseLife' && e.halfLifeRoundedDown)) err(`${e.effect} needs an amount.`);
   validateAmount(e.amount, (m) => err(`${e.effect}: ${m}`));
   if (PLAYER_ONLY_EFFECTS.has(e.effect) && !PLAYER_TARGETS.has(e.target)) err(`${e.effect} can only affect players.`);
-  if (e.effect === 'Discard' && e.amount === undefined && !e.anyNumber && !e.wholeHand && !e.entireHand) err('Discard needs an amount (or anyNumber, wholeHand or entireHand).');
+  if (e.effect === 'Discard' && e.amount === undefined && !e.anyNumber && !e.wholeHand && !e.entireHand && !e.halfOfMatching) err('Discard needs an amount (or anyNumber, wholeHand, entireHand or halfOfMatching).');
   if ((e.effect === 'Sacrifice' || e.effect === 'KeepAndSacrificeRest') && !e.filter) err(`${e.effect} needs a filter saying what qualifies.`);
   if (e.effect === 'Sacrifice' && e.amount === undefined && !e.halfOfMatching && !e.anyNumber) err('Sacrifice needs an amount (or halfOfMatching, anyNumber).');
   if (e.effect === 'KeepAndSacrificeRest' && e.amount === undefined && !e.onePerType) err('KeepAndSacrificeRest needs an amount (or onePerType).');

@@ -4,7 +4,7 @@ import type { ManaRestriction } from './types.ts';
 // clones the input first, so callers never see partial mutations.
 
 import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, faceDownCharacteristics } from './cardface.ts';
-import { allCounters, characteristics, countOf, countersOf, hasFlag, hasKeyword, isModified, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf } from './characteristics.ts';
+import { allCounters, characteristics, countOf, countersOf, hasFlag, hasKeyword, isModified, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
 import { entersTapped, objectManaValue } from './typerules.ts';
 import {
@@ -195,6 +195,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   const lastDefinition = from === 'battlefield' && (c.copy || c.transformed || c.addedSubtypes) ? defOf(s,c) : undefined;
   const lastTypes = from === 'battlefield' ? [...defOf(s, c).types] : undefined;
   const lastPower = from === 'battlefield' && lastTypes?.includes('creature') ? powerOf(s, c) : undefined;
+  const lastToughness = from === 'battlefield' && lastTypes?.includes('creature') ? toughnessOf(s, c) : undefined;
   // Hateful Eidolon: the controllers of the Auras on it as it left.
   if (from === 'battlefield') {
     const auras = Object.values(s.cards).filter((x) => x.zone === 'battlefield' && x.attachedTo === id && !x.phasedOut && !!defOf(s, x).subtypes?.includes('Aura')).map((x) => x.controller);
@@ -349,8 +350,8 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (from === 'battlefield') delete c.classLevel;
   if (from === 'battlefield') { delete c.sacrificeAtEndStep; delete c.sacrificeAtEndStepOf; delete c.sacrificeAfterTurn; }
   if (from === 'battlefield') { delete c.exileAtEndOfCombat; delete c.sacrificeAtEndOfCombat; delete c.removeCountersAtEndStep; }
-  if (from === 'battlefield') c.lastPower = lastPower;
-  else delete c.lastPower;
+  if (from === 'battlefield') { c.lastPower = lastPower; c.lastToughness = lastToughness; }
+  else { delete c.lastPower; delete c.lastToughness; }
   // What it was like as it left, for abilities that look back (rule 608.2h). Kept until it enters again.
   if (from === 'battlefield') {
     c.lastCounters = lastCounters;

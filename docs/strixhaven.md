@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -313,6 +313,34 @@ Tangential (an {X} trigger cost).
 - **Wisdom of Ages:** `NoMaximumHandSizeForGame` (PlayerState `noMaxHandSize`).
 - **Flow State:** LookAtTopPutMatching `takeTwoIfInstantAndSorceryInGraveyard`.
   "The rest on the bottom in any order" is a random order (docs/decisions.md).
+
+## SOS6c: black (built 2026-11-30)
+
+All 15 black main-set cards: Arnyn, Deathbloom Botanist, Burrog Banemaker,
+Cost of Brilliance, Dissection Practice, End of the Hunt, Eternal Student,
+Masterful Flourish, Postmortem Professor, Pox Plague, Pull from the Grave,
+Rabid Attack, Ral Zarek, Guest Lecturer, Send in the Pest, Sneering
+Shadewriter and Wander Off. 99 main-set cards left.
+
+- **Last-known power and toughness:** a creature that dies is matched by a
+  "dies" trigger's filter as it last existed on the battlefield (CardInstance
+  `lastToughness` next to `lastPower`; filter `toughnessAtMost`). Arnyn's
+  "power or toughness 1 or less" counts a pumped creature as it was.
+- **End of the Hunt:** the effect `ExileGreatestManaValue`; on a tie the
+  target opponent chooses (choice purpose `exile`).
+- **Pox Plague:** LoseLife `halfLifeRoundedDown`, Discard and Sacrifice
+  `halfOfMatching`, each counted as that part happens.
+- **Rabid Attack:** an effect marked `perAnyTarget` follows each target of
+  the "any number of targets" effect before it (+1/+0 and the granted
+  "when this creature dies, draw a card" for each one).
+- **Ral Zarek:** FlipCoin `coins` (five coins; heads counted as
+  `coinHeadsThisWay`) and the effect `SkipTurns` (PlayerState `skipTurns`,
+  rule 500.11: the skipped turns are passed over as turns begin, extra
+  turns included). "Any number of target players" uses the existing target
+  groups.
+- **Postmortem Professor** and **Eternal Student:** abilities from the
+  graveyard (exile an instant or sorcery card from your graveyard as a cost;
+  exile this card as a cost).
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

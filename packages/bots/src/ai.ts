@@ -698,7 +698,7 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     const lands = s.players[me]!.battlefield.filter((id) => isLandCard(s, id)).length;
     if (lands >= 3) return pick(byValue.slice(0, 1));
   }
-  if (p.purpose === 'sacrifice') return pick(byValue.slice(0, p.min));
+  if (p.purpose === 'sacrifice' || p.purpose === 'exile') return pick(byValue.slice(0, p.min));
   // Destroying an opponent's permanent of our choice: their best.
   if (p.purpose === 'destroy') return pick([...byValue].reverse().slice(0, p.max));
   // Putting lands onto the battlefield for free: always.

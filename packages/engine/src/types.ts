@@ -518,6 +518,10 @@ export const EFFECT_KINDS = [
   'SacrificeGreatestPower',
   /** Each target player sacrifices a permanent matching `filter` with the greatest mana value among those they control (Break Under Pressure). */
   'SacrificeGreatestManaValue',
+  /** Each target player exiles a permanent matching `filter` with the greatest mana value among those they control (End of the Hunt). */
+  'ExileGreatestManaValue',
+  /** Each target player skips their next `amount` turns (rule 500.11; Ral Zarek, Guest Lecturer). */
+  'SkipTurns',
   /** The target card gains flashback until end of turn, its flashback cost equal to its mana cost (Stingcaster Mage). */
   'GrantFlashback',
   /** Jace's Machinations: until end of turn, you may activate your Jaces' loyalty abilities any time you could cast an instant. */
@@ -1018,6 +1022,8 @@ export type Amount =
         | 'x'
         /** Life lost to earlier effects of the same spell ("you gain life equal to the life lost this way"). */
         | 'lifeLostThisWay'
+        /** Coins that came up heads earlier in this resolution (Ral Zarek, Guest Lecturer). */
+        | 'coinHeadsThisWay'
         /** Cards drawn earlier in this resolution ("lose life equal to the number of cards drawn this way"). */
         | 'drawnThisWay'
         /** Converge: the colors of mana spent to cast this spell, or to cast the permanent whose ability this is. */
@@ -1520,6 +1526,12 @@ export interface EffectSpec {
   tokenIfExcess?: CardDefId;
   /** LoseLife: half the target player's life, rounded up (Alpharael). */
   halfLifeRoundedUp?: boolean;
+  /** LoseLife: half the target player's life, rounded down (Pox Plague). */
+  halfLifeRoundedDown?: boolean;
+  /** FlipCoin: flip this many coins (heads are counted for `coinHeadsThisWay`). */
+  coins?: number;
+  /** With an `anyNumberOfTargets` effect just before it: repeated after each of that effect's targets, for that target (Rabid Attack's "each get +1/+0 and gain ..."). */
+  perAnyTarget?: boolean;
   /** ExileAndCopyToCast: you may cast the copy right away without paying its mana cost (Roving Actuator). */
   castFreeNow?: boolean;
   /** ObjectFilter-like limit for PutFromHand: mana value at most this count (Anticausal Vestige). */
@@ -1797,6 +1809,7 @@ export interface ObjectFilter {
   powerAtLeast?: number;
   powerAtMost?: number;
   toughnessAtLeast?: number;
+  toughnessAtMost?: number;
   manaValueAtMost?: number;
   manaValueAtLeast?: number;
   /** Mana value X or less, X being the spell's ("each nonland permanent with mana value X or less": Gaze of Granite). */
@@ -3071,6 +3084,8 @@ export interface CardInstance {
   castFromGraveyard?: boolean;
   /** Its power as it last left the battlefield ("where X is this creature's power", after it died). */
   lastPower?: number;
+  /** Its toughness as it last left the battlefield (Arnyn: "a creature ... with power or toughness 1 or less dies"). */
+  lastToughness?: number;
   /** The turn counters were last put on it. */
   countersTurn?: number;
   /** The turn it last entered the battlefield. */
@@ -3255,6 +3270,8 @@ export interface PlayerState {
   endStepsBegun?: number;
   /** How many turns this player has begun (Starting Town: "your first, second, or third turn of the game"). */
   turnsTaken?: number;
+  /** Turns this player will skip (rule 500.11): their next turns are skipped while this is above 0. */
+  skipTurns?: number;
   /** "The 'legend rule' doesn't apply to permanents you control this turn": the turn it's off (Hall of Echoes). */
   legendRuleOffTurn?: number;
   /** "The next spell you cast this turn can't be countered": the turn (Theorist's Proxy). */
@@ -3580,6 +3597,8 @@ export interface Resolving {
   dieRoll?: number;
   /** The last coin flip of this spell or ability was won. */
   wonFlip?: boolean;
+  /** Coins that came up heads in this resolution. */
+  coinHeads?: number;
   /** A permanent was sacrificed by an earlier effect of this spell ("If you do"). */
   sacrificedAny?: boolean;
   /** Players who sacrificed something to this spell or ability ("if you sacrificed a creature this way"). */
@@ -3651,7 +3670,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;

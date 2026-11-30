@@ -165,6 +165,10 @@ function effectText(e: EffectSpec): string {
       return `${who} gains flashback until end of turn`;
     case 'SacrificeGreatestManaValue':
       return `${who} sacrifices a creature or planeswalker with the greatest mana value among those they control`;
+    case 'ExileGreatestManaValue':
+      return `${who} exiles a creature or planeswalker with the greatest mana value among those they control`;
+    case 'SkipTurns':
+      return `${who} skips their next turns (one per coin that came up heads)`;
     case 'RevealFromOutsideGame':
       return 'reveal two cards with different names from your sideboard; an opponent chooses one to put into your hand';
     case 'SacrificeGreatestPower':
