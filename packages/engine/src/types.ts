@@ -1030,6 +1030,8 @@ export type Amount =
         | 'lifeLostThisWay'
         /** Coins that came up heads earlier in this resolution (Ral Zarek, Guest Lecturer). */
         | 'coinHeadsThisWay'
+        /** Cards discarded earlier in this resolution ("draw cards equal to the number of cards discarded this way": Borrowed Knowledge). */
+        | 'discardedThisWay'
         /** Cards drawn earlier in this resolution ("lose life equal to the number of cards drawn this way"). */
         | 'drawnThisWay'
         /** Converge: the colors of mana spent to cast this spell, or to cast the permanent whose ability this is. */
@@ -1542,6 +1544,8 @@ export interface EffectSpec {
   coins?: number;
   /** LookAtTopPutMatching: take up to this many (Zimone's Experiment: "up to two"). */
   lookTake?: number;
+  /** SearchLibraryToHand: "put it into your hand or graveyard" (Dina's Guidance). */
+  handOrGraveyard?: boolean;
   /** Mill: "You may play that card this turn" (Tablet of Discovery). */
   mayPlayMilledThisTurn?: boolean;
   /** With an `anyNumberOfTargets` effect just before it: repeated after each of that effect's targets, for that target (Rabid Attack's "each get +1/+0 and gain ..."). */
@@ -1578,6 +1582,9 @@ export interface EffectSpec {
   copySacrificeUnlessPlaneswalker?: boolean;
   /** CreateTokenCopy: "except it's a [subtype] in addition to its other types" (Hofri: Spirit). */
   copyAddSubtypes?: string[];
+  /** CreateTokenCopy: "except it's a 0/0 Fractal creature in addition to its other types" (Applied Geometry): these types too, and this base power and toughness. */
+  copyAddTypes?: CardType[];
+  copyBasePT?: [number, number];
   /** CreateTokenCopy of an exiled card: the token has "When this token leaves the battlefield, return the exiled card to its owner's graveyard" (Hofri). */
   copyReturnsExiledCard?: boolean;
   /** CreateTokenCopy with a player target: a copy of each creature that player controls. */
@@ -3700,13 +3707,17 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;
   max: number;
   /** All of `cards` or none (discarding a whole hand). */
   allOrNothing?: boolean;
+  /** None, or exactly `max` of them ("you may tap three untapped creatures you control": Aziza). */
+  noneOrMax?: boolean;
+  /** search: the found cards go into your hand, then you may put any of them into your graveyard instead (Dina's Guidance). */
+  orGraveyard?: boolean;
   /** choosePile: the two piles (chosen with any card of the pile you take; nothing takes an empty pile). */
   piles?: [InstanceId[], InstanceId[]];
   /** separatePiles / choosePile: who cast the spell (they take a pile). */

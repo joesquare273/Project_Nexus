@@ -2420,7 +2420,8 @@ function resolveTargets(s: GameState, effect: EffectSpec, r: Resolving, chosen: 
       return toPlayers(alivePlayers(s).filter((id) => id !== item.controller && id !== defender));
     }
     case 'AllGraveyardCards': {
-      const viewpoint = { controller: item.controller, source: sourceOf(item) };
+      // Fix What's Broken: "with mana value X".
+      const viewpoint = { controller: item.controller, source: sourceOf(item), ...(item.x !== undefined ? { x: item.x } : {}) };
       return alivePlayers(s)
         .flatMap((pid) => s.players[pid]!.graveyard)
         .filter((id) => matchesObject(s, effect.filter, s.cards[id]!, viewpoint))
@@ -2532,6 +2533,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
                           ? (r.landsToGraveyard ?? 0)
                         : a.of === 'coinHeadsThisWay'
                           ? (r.coinHeads ?? 0)
+                        : a.of === 'discardedThisWay'
+                          ? (r.discardedThisWay ?? 0)
                         : a.of === 'excessDamage'
                           ? (r.excessDamage ?? 0)
                         : a.of === 'damageDealt' || a.of === 'subjectManaSpent' || a.of === 'lifeLostInEvent' || a.of === 'lifeGainedInEvent' || a.of === 'countersAddedInEvent'
@@ -2638,6 +2641,7 @@ export function choiceProblem(s: GameState, choice: CardChoice, cards: InstanceI
   if (choice.purpose === 'divideDamage' && cards.some((id) => (s.players[id] ? s.players[id]!.eliminated : !(s.cards[id]?.zone === 'battlefield' && (isCreatureOnBattlefield(s, s.cards[id]) || hasType(s, s.cards[id]!, 'planeswalker')))))) return 'Choose a creature, planeswalker or player still in the game.';
   if (new Set(cards).size !== cards.length || cards.some((id) => !choice.cards.includes(id))) return 'Choose from the cards offered.';
   if (choice.allOrNothing) return cards.length === 0 || cards.length === choice.cards.length ? null : 'Choose all of them or none.';
+  if (choice.noneOrMax && cards.length !== 0 && cards.length !== choice.max) return `Choose ${choice.max} of them or none.`;
   if (choice.orOneMatching && cards.length < choice.max) {
     // "Discard two cards unless you discard an artifact card": one matching card instead.
     const one = cards.length === 1 && matchesObject(s, choice.orOneMatching, s.cards[cards[0]!]!, { controller: choice.player });
@@ -3152,7 +3156,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'Discard':
       // "Discard your hand": no choice to make.
       if (effect.entireHand) {
-        for (const pid of targetPlayers(targets)) for (const id of [...s.players[pid]!.hand]) discard(ctx, id);
+        for (const pid of targetPlayers(targets)) for (const id of [...s.players[pid]!.hand]) { discard(ctx, id); r.discardedThisWay = (r.discardedThisWay ?? 0) + 1; }
         return;
       }
       if (effect.atRandom) {
@@ -3811,6 +3815,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         r.choiceQueue = [...(r.choiceQueue ?? []), { player: chooser, purpose: effect.choiceThen ?? 'bounce', cards, min: 0, max: most }];
         return;
       }
+      // "You may tap three untapped creatures you control" (Aziza): three or none, and none when there aren't three.
+      if (effect.exactly && effect.optional) {
+        if (cards.length >= effect.exactly) r.choiceQueue = [...(r.choiceQueue ?? []), { player: chooser, purpose: effect.choiceThen ?? 'bounce', cards, min: 0, max: effect.exactly, noneOrMax: true }];
+        else r.chosen = [...(r.chosen ?? []), { player: item.controller, cards: [] }];
+        return;
+      }
       r.choiceQueue = [...(r.choiceQueue ?? []), { player: chooser, purpose: effect.choiceThen ?? 'bounce', cards, min: effect.exactly ? effect.exactly : effect.optional || effect.anyNumber ? 0 : 1, max: effect.exactly ?? (effect.anyNumber ? cards.length : 1) }];
       return;
     }
@@ -4326,6 +4336,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
             // Face Yourself: "except it has haste and 'At the beginning of the end step, if you don't control a planeswalker, sacrifice this token.'"
             if (effect.copyKeywords) d.keywords = [...new Set([...(d.keywords ?? []), ...effect.copyKeywords])];
             if (effect.copyAddSubtypes) d.subtypes = [...new Set([...(d.subtypes ?? []), ...effect.copyAddSubtypes])];
+            if (effect.copyAddTypes) d.types = [...new Set([...d.types, ...effect.copyAddTypes])];
+            if (effect.copyBasePT) { d.power = effect.copyBasePT[0]; d.toughness = effect.copyBasePT[1]; }
             if (effect.copyReturnsExiledCard) d.triggers = [...(d.triggers ?? []), { when: 'LeavesBattlefield', what: { self: true }, effects: [{ effect: 'ReturnLinkedExiledCard', target: 'You' }] }];
             if (effect.copySacrificeUnlessPlaneswalker) {
               d.triggers = [...(d.triggers ?? []), { when: 'EndStep', turn: 'Each', ifYouControlNone: { types: ['planeswalker'] }, effects: [{ effect: 'Sacrifice', target: 'You', amount: 1, filter: { self: true }, noChoice: true }] }];
@@ -6012,8 +6024,13 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       // A later effect can refer to the land it found ("then ... untap that land": Fabled Passage).
       if (cards.length === 1) r.previousTarget = { kind: 'card', card: id };
     }
+    // Dina's Guidance: "into your hand or graveyard" (chosen once it's revealed).
+    const found = cards.filter((id) => s.cards[id]?.zone === 'hand');
+    if (pending.orGraveyard && found.length) r.choiceQueue = [{ player: pending.player, purpose: 'graveyardInstead', cards: found, min: 0, max: found.length }, ...(r.choiceQueue ?? [])];
     shuffleInPlace(s, player(s, pending.player).library);
     ctx.ev.push({ type: 'LibraryShuffled', player: pending.player });
+  } else if (pending.purpose === 'graveyardInstead') {
+    for (const id of cards) if (s.cards[id]?.zone === 'hand') moveCard(ctx, id, 'graveyard');
   } else if (pending.purpose === 'digLands') {
     for (const id of cards) {
       moveCard(ctx, id, 'battlefield');
@@ -6282,7 +6299,7 @@ function queueSearch(s: GameState, r: Resolving, searcher: PlayerId, effect: Eff
   const where = effect.alsoGraveyard ? [...p.library, ...p.graveyard] : p.library;
   const cards = where.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: searcher }));
   const max = Math.min(effect.amount === undefined ? 1 : amount, cards.length);
-  r.choiceQueue = [...(r.choiceQueue ?? []), { player: searcher, purpose: 'search', cards, min: 0, max, searchTo, ...(effect.differentNames ? { differentNames: true } : {}), ...(effect.shareLandType ? { shareLandType: true } : {}) }];
+  r.choiceQueue = [...(r.choiceQueue ?? []), { player: searcher, purpose: 'search', cards, min: 0, max, searchTo, ...(effect.differentNames ? { differentNames: true } : {}), ...(effect.shareLandType ? { shareLandType: true } : {}), ...(effect.handOrGraveyard ? { orGraveyard: true } : {}) }];
 }
 
 /** The ChooseCards answer for "enter as a copy": none, or one creature still on the battlefield. */

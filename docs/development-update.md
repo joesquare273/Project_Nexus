@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6g: multicolor, part one (2026-12-01)
+
+- 20 multicolor main-set cards (171-197): Aziza (tap exactly three creatures or none to copy a spell), Applied Geometry (a token copy that's also a 0/0 Fractal creature), Dina's Guidance (hand or graveyard), Borrowed Knowledge, Fix What's Broken, Killian's Confidence (returns from the graveyard for {W/B}) and more. 40 main-set cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOS6f: colorless (2026-12-01)
 
 - All six colorless main-set cards: The Dawning Archaic (cheaper per instant and sorcery in your graveyard; casts one free when it attacks), Diary of Dreams, Mage Tower Referee (multicolored spells), Page, Loose Leaf (Grandeur), Potioner's Trove and Strixhaven Skycoach. 60 main-set cards left. docs/strixhaven.md.

@@ -483,6 +483,8 @@ async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind
         ? 'sacrifice'
         : p.purpose === 'exile'
           ? 'exile'
+          : p.purpose === 'graveyardInstead'
+            ? 'put into your graveyard instead'
         : p.purpose === 'battlefield'
           ? 'put onto the battlefield'
           : p.purpose === 'hand'

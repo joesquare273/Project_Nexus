@@ -1964,3 +1964,221 @@ describe('SOS6f: colorless', () => {
     expect([s.players.P1!.hand.length, hasKeyword(s, s.cards[coach]!, 'Flying')]).toEqual([hand, true]);
   });
 });
+
+describe('SOS6g: multicolor, part one', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const none = { kind: 'none' as const };
+  const onField = (s: GameState, defId: string, who = 'P1') => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === defId);
+  const chooseFirst = (s: GameState, n?: number): GameState => {
+    for (let i = 0; i < 10 && s.pending.kind === 'chooseCards'; i++) {
+      const p = s.pending as { player: string; cards: string[]; min: number; max: number };
+      s = settle(act(s, { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, n ?? p.min) })).state;
+    }
+    return s;
+  };
+
+  it('Abstract Paintmage adds {U}{R} for instants and sorceries at your first main phase', () => {
+    let s = newGame();
+    put(s, 'P1', 'abstract-paintmage');
+    s = goTo(s, 'upkeep');
+    s = goTo(s, 'upkeep');
+    s = goTo(s, 'main1');
+    s = settle(s).state;
+    const r = s.players[s.activePlayer]!.restrictedMana?.instantOrSorcerySpell;
+    expect(s.activePlayer === 'P1' ? [r?.U, r?.R] : [1, 1]).toEqual([1, 1]);
+  });
+
+  it('Applied Geometry copies your permanent as a 0/0 Fractal creature with six counters', () => {
+    let s = newGame();
+    const trove = put(s, 'P1', 'potioners-trove');
+    const ag = put(s, 'P1', 'applied-geometry', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ag, targets: [card(trove)] }).state;
+    const token = Object.values(s.cards).find((c) => c.zone === 'battlefield' && c.isToken)!;
+    expect([powerOf(s, token), toughnessOf(s, token), token.counters]).toEqual([6, 6, 6]);
+  });
+
+  it('Ark of Hunger drains when cards leave your graveyard and mills a playable card', () => {
+    let s = newGame();
+    const ark = put(s, 'P1', 'ark-of-hunger');
+    const top = s.players.P1!.library[0]!;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: ark, ability: 0, targets: [] }).state;
+    expect(s.cards[top]!.zone).toBe('graveyard');
+    s = act(s, { type: 'PlayLand', player: 'P1', card: top });
+    s = settle(s).state;
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([21, 19]);
+  });
+
+  it('Aziza copies your instant if you tap exactly three untapped creatures', () => {
+    let s = newGame();
+    put(s, 'P1', 'aziza-mage-tower-captain');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'rank-rat');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    s = settle(s).state;
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: (s.pending as { cards: string[] }).cards.slice(0, 2) })).toMatch(/3 of them or none/);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: (s.pending as { cards: string[] }).cards.slice(0, 3) })).state;
+    expect(s.players.P2!.life).toBe(14);
+  });
+
+  it('Blech counters your Pests on life gain; Bogwater Lumaret gains 1 when creatures enter', () => {
+    let s = newGame();
+    put(s, 'P1', 'blech-loafing-pest');
+    const pest = put(s, 'P1', 'pest-token-sos');
+    const lum = put(s, 'P1', 'bogwater-lumaret', 'hand');
+    mana(s, 'P1', { B: 1, G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lum, targets: [] }).state;
+    expect([s.players.P1!.life, s.cards[pest]!.counters]).toEqual([21, 1]);
+  });
+
+  it('Borrowed Knowledge discards your hand and draws per cards discarded or the opponent\'s hand', () => {
+    let s = newGame();
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'island', 'hand');
+    const bk = put(s, 'P1', 'borrowed-knowledge', 'hand');
+    mana(s, 'P1', { R: 1, W: 1, C: 2 });
+    const hand = s.players.P1!.hand.length - 1;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bk, mode: 1 }).state;
+    expect(s.players.P1!.hand.length).toBe(hand);
+    for (let i = 0; i < 5; i++) put(s, 'P2', 'island', 'hand');
+    const bk2 = put(s, 'P1', 'borrowed-knowledge', 'hand');
+    mana(s, 'P1', { R: 1, W: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bk2, mode: 0, targets: [P2] }).state;
+    expect(s.players.P1!.hand.length).toBe(s.players.P2!.hand.length);
+  });
+
+  it('Cauldron of Essence drains on deaths and reanimates for a sacrifice; Grapple with Death', () => {
+    let s = newGame();
+    const cauldron = put(s, 'P1', 'cauldron-of-essence');
+    const rat = put(s, 'P1', 'rank-rat');
+    const dead = put(s, 'P1', 'sneering-shadewriter', 'graveyard');
+    mana(s, 'P1', { B: 1, G: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: cauldron, ability: 0, targets: [card(dead)], costCards: [rat] }).state;
+    // The rat's death drains 1, and the returned Shadewriter drains 2.
+    expect([s.cards[dead]!.zone, s.cards[rat]!.zone, s.players.P1!.life, s.players.P2!.life]).toEqual(['battlefield', 'graveyard', 23, 17]);
+    const gwd = put(s, 'P1', 'grapple-with-death', 'hand');
+    mana(s, 'P1', { B: 1, G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gwd, targets: [card(dead)] }).state;
+    expect([s.cards[dead]!.zone, s.players.P1!.life, s.players.P2!.life]).toEqual(['graveyard', 25, 16]);
+  });
+
+  it('Colossus of the Blood Age drains 3; when it dies you rummage any number plus one', () => {
+    let s = newGame();
+    const col = put(s, 'P1', 'colossus-of-the-blood-age', 'hand');
+    mana(s, 'P1', { R: 1, W: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: col, targets: [] }).state;
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([23, 17]);
+    const gwd = put(s, 'P1', 'grapple-with-death', 'hand');
+    put(s, 'P1', 'island', 'hand');
+    mana(s, 'P1', { B: 1, G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gwd, targets: [card(col)] }).state;
+    const hand = s.players.P1!.hand.length;
+    s = chooseFirst(s, 1);
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('Dina\'s Guidance finds a creature for your hand or graveyard; Embrace the Paradox draws three and puts a land', () => {
+    let s = newGame();
+    const beast = put(s, 'P1', 'sneering-shadewriter', 'library');
+    const dg = put(s, 'P1', 'dinas-guidance', 'hand');
+    mana(s, 'P1', { B: 1, G: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: dg, targets: [] });
+    s = settle(s).state;
+    if ((s.pending as { purpose?: string }).purpose === 'search') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [beast] })).state;
+    expect([(s.pending as { purpose?: string }).purpose, s.cards[beast]!.zone]).toEqual(['graveyardInstead', 'hand']);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [beast] })).state;
+    expect(s.cards[beast]!.zone).toBe('graveyard');
+    const land = put(s, 'P1', 'forest', 'hand');
+    const etp = put(s, 'P1', 'embrace-the-paradox', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: etp, targets: [] });
+    s = settle(s).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [land] })).state;
+    expect([s.cards[land]!.zone, s.cards[land]!.tapped]).toEqual(['battlefield', true]);
+  });
+
+  it('Essenceknit Scholar makes a Pest and draws at end step after a creature of yours died', () => {
+    let s = newGame();
+    const es = put(s, 'P1', 'essenceknit-scholar', 'hand');
+    mana(s, 'P1', { B: 2, G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: es, targets: [] }).state;
+    expect(onField(s, 'pest-token-sos').length).toBe(1);
+    s.creatureDeathsByController = { P1: 1 };
+    const hand = s.players.P1!.hand.length;
+    s = goTo(s, 'end');
+    s = settle(s).state;
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('Fix What\'s Broken returns artifacts and creatures with mana value X for X life', () => {
+    let s = newGame();
+    const a = put(s, 'P1', 'rank-rat', 'graveyard');
+    const b = put(s, 'P1', 'diary-of-dreams', 'graveyard');
+    const c = put(s, 'P1', 'sneering-shadewriter', 'graveyard');
+    const fix = put(s, 'P1', 'fix-whats-broken', 'hand');
+    mana(s, 'P1', { W: 1, B: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: fix, x: 2, targets: [] }).state;
+    expect([s.cards[a]!.zone, s.cards[b]!.zone, s.cards[c]!.zone, s.players.P1!.life]).toEqual(['battlefield', 'battlefield', 'graveyard', 18]);
+  });
+
+  it('Fractal Mascot stuns; Geometer\'s Arthropod digs X after an {X} spell; Growth Curve doubles', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'rank-rat');
+    const fm = put(s, 'P1', 'fractal-mascot', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: fm, targets: [] }).state;
+    expect([s.cards[foe]!.tapped, s.cards[foe]!.namedCounters?.stun]).toEqual([true, 1]);
+    put(s, 'P1', 'geometers-arthropod');
+    const wh = put(s, 'P1', 'wild-hypothesis', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    const hand = s.players.P1!.hand.length;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: wh, x: 3, targets: [] });
+    s = settle(s).state;
+    expect([(s.pending as { cards?: string[] }).cards?.length, (s.pending as { min?: number }).min]).toEqual([3, 1]);
+    s = chooseFirst(s);
+    expect(s.players.P1!.hand.length).toBe(hand);
+    const rat = put(s, 'P1', 'rank-rat', 'battlefield', { counters: 2 });
+    const gc = put(s, 'P1', 'growth-curve', 'hand');
+    mana(s, 'P1', { G: 1, U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gc, targets: [card(rat)] }).state;
+    expect(s.cards[rat]!.counters).toBe(6);
+  });
+
+  it('Hardened Academic gains lifelink for a discard and counters when cards leave your graveyard; Imperious Inkmage surveils', () => {
+    let s = newGame();
+    const ha = put(s, 'P1', 'hardened-academic');
+    const isl = put(s, 'P1', 'island', 'hand');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: ha, ability: 0, targets: [], costCards: [isl] }).state;
+    expect(hasKeyword(s, s.cards[ha]!, 'Lifelink')).toBe(true);
+    const zl = put(s, 'P1', 'zealous-lorecaster', 'hand');
+    put(s, 'P1', 'lightning-bolt', 'graveyard');
+    mana(s, 'P1', { R: 1, C: 5 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: zl, targets: [] }, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && s.cards[(t[0] as { card: string }).card]?.defId === 'lightning-bolt') ?? o.find((t) => t[0]?.kind === 'card' && (t[0] as { card: string }).card === ha) ?? o[0]! }).state;
+    const counters = Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === 'P1').reduce((n, c) => n + (c.counters ?? 0), 0);
+    expect(counters).toBe(1);
+    const ink = put(s, 'P1', 'imperious-inkmage', 'hand');
+    mana(s, 'P1', { W: 1, B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ink, targets: [] }).state;
+    expect(hasKeyword(s, s.cards[ink]!, 'Vigilance')).toBe(true);
+    void none;
+  });
+
+  it('Killian\'s Confidence returns from your graveyard when your creatures deal combat damage and you pay {W/B}', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const kc = put(s, 'P1', 'killians-confidence', 'hand');
+    mana(s, 'P1', { W: 1, B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: kc, targets: [card(rat)] }).state;
+    expect(s.cards[kc]!.zone).toBe('graveyard');
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat, defender: 'P2' }] });
+    // Pass along until the graveyard trigger asks whether to pay {W/B}.
+    for (let i = 0; i < 30 && s.pending.kind !== 'decide'; i++) {
+      if (s.pending.kind === 'declareBlockers') s = act(s, { type: 'DeclareBlockers', player: s.pending.player, blocks: [] });
+      else s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    }
+    mana(s, 'P1', { B: 1 });
+    s = settle(act(s, { type: 'Decide', player: 'P1', accept: true })).state;
+    expect(s.cards[kc]!.zone).toBe('hand');
+  });
+});

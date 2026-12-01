@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -401,6 +401,29 @@ Tower Referee, Page, Loose Leaf, Potioner's Trove and Strixhaven Skycoach.
 - Diary of Dreams (cost reduction per counter), Potioner's Trove
   (`ifCastInstantOrSorceryThisTurn`) and Strixhaven Skycoach (crew 2) use
   existing parts.
+
+## SOS6g: multicolor, part one (built 2026-12-01)
+
+20 of the 56 multicolor main-set cards (171-197): Abstract Paintmage,
+Applied Geometry, Ark of Hunger, Aziza, Mage Tower Captain, Blech, Loafing
+Pest, Bogwater Lumaret, Borrowed Knowledge, Cauldron of Essence, Colossus of
+the Blood Age, Dina's Guidance, Embrace the Paradox, Essenceknit Scholar, Fix
+What's Broken, Fractal Mascot, Geometer's Arthropod, Grapple with Death,
+Growth Curve, Hardened Academic, Imperious Inkmage and Killian's Confidence.
+40 main-set cards left (36 multicolor and the four blue ones).
+
+- **Aziza:** ChoosePermanent `exactly` with `optional`: three or none (the
+  CardChoice `noneOrMax`), then `ifChose: 'any'`.
+- **Applied Geometry:** CreateTokenCopy `copyAddTypes` and `copyBasePT`
+  (a 0/0 Fractal creature in addition to its other types).
+- **Dina's Guidance:** SearchLibraryToHand `handOrGraveyard` (the choice
+  `graveyardInstead` after the search).
+- **Borrowed Knowledge:** amount `discardedThisWay` (discarding a whole hand
+  counts too).
+- **Fix What's Broken:** an `AllGraveyardCards` filter sees the spell's X
+  (`manaValueIsX`).
+- Abstract Paintmage and Essenceknit Scholar had no mana cost in the import
+  (hybrid); their costs are {U}{U/R}{R} and {B}{B/G}{G}.
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

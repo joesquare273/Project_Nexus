@@ -655,7 +655,7 @@ export function getLegalActions(s: GameState): Action[] {
       );
 
     case 'chooseCards':
-      return (pending.allOrNothing ? [[], [...pending.cards]] : subsets(pending.cards, pending.min, pending.max))
+      return (pending.allOrNothing ? [[], [...pending.cards]] : pending.noneOrMax ? [[], ...subsets(pending.cards, pending.max, pending.max)] : subsets(pending.cards, pending.min, pending.max))
         .filter((cards) => !choiceProblem(s, pending, cards))
         .map((cards): Action => ({ type: 'ChooseCards', player: pending.player, cards }));
 

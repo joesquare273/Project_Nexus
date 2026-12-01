@@ -137,6 +137,7 @@ function validateAmount(a: Amount | undefined, err: Err): void {
       'x',
       'lifeLostThisWay',
       'coinHeadsThisWay',
+      'discardedThisWay',
       'drawnThisWay',
       'colorsSpent',
       'subjectColorsSpent',

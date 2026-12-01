@@ -1582,6 +1582,8 @@ function PromptBar(p: PromptProps) {
             ? 'to sacrifice'
           : c.purpose === 'exile'
             ? 'to exile'
+          : c.purpose === 'graveyardInstead'
+            ? 'to put into your graveyard instead (choose none to keep it in your hand)'
             : c.purpose === 'wheel'
               ? `to discard your hand and draw ${c.drawCount ?? 7} cards (or none to keep your hand)`
             : c.purpose === 'mayDraw'
