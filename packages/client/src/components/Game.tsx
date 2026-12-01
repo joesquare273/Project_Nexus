@@ -470,6 +470,7 @@ export function Game({
       options: [
         ...actions.filter((a) => !a.tapCreature).map((a) => ({
           label: a.output !== undefined ? `Pay ${def.manaAbility!.paid!.costs[a.payWith ?? 0]}: add ${def.manaAbility!.paid!.outputs[a.output]}`
+            : a.sacrifice && def.manaAbility?.exileFromGraveyard ? `Exile ${cardName(s, a.sacrifice)} from your graveyard: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
             : a.sacrifice ? `Sacrifice ${cardName(s, a.sacrifice)}: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
             : `Add ${`{${a.mana}}`.repeat(a.grantedBy ? 1 : manaAbilityAmount(s.cards[id]!, def))}${a.grantedBy ? ` via ${cardName(s, a.grantedBy)}` : ''}`,
           pick: () => choose(a),

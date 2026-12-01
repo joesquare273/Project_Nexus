@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6d: red (2026-11-30)
+
+- All 17 red main-set cards: Choreographed Sparks (copy your spell; a creature copy is a hasty token sacrificed at end step), Rubble Rouser (exile a graveyard card for {R}, with a reflexive ping), Tablet of Discovery (mill a card you may play; {R}{R} for instants and sorceries), Impractical Joke (damage can't be prevented this turn), Heated Argument, Mica, Steal the Show and more. 82 main-set cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOS6c: black (2026-11-30)
 
 - All 15 black main-set cards: Ral Zarek, Guest Lecturer (any number of target players discard; flip five coins and the opponent skips a turn per head), Pox Plague (halves of life, hand and permanents), End of the Hunt (exile the greatest mana value), Rabid Attack (any number of targets, each gaining a dies trigger), Arnyn, Postmortem Professor and Eternal Student (graveyard abilities) and more. 99 main-set cards left. docs/strixhaven.md.

@@ -155,6 +155,10 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
         const types = def(s, s.cards[id]!).types;
         return types.includes('instant') || types.includes('sorcery');
       }).length;
+    case 'CardsNamedThisInYourGraveyard': {
+      const name = source && s.cards[source] ? def(s, s.cards[source]!).name : undefined;
+      return name ? s.players[player]!.graveyard.filter((id) => def(s, s.cards[id]!).name === name).length : 0;
+    }
     case 'ArtificersYouControlAndInYourGraveyard':
       return yours().filter((c) => subtypesOf(s, c).includes('Artificer')).length + s.players[player]!.graveyard.filter((id) => def(s, s.cards[id]!).subtypes?.includes('Artificer')).length;
     case 'CreatureCardsInYourGraveyard':

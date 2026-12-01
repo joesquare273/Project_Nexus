@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -341,6 +341,29 @@ Shadewriter and Wander Off. 99 main-set cards left.
 - **Postmortem Professor** and **Eternal Student:** abilities from the
   graveyard (exile an instant or sorcery card from your graveyard as a cost;
   exile this card as a cost).
+
+## SOS6d: red (built 2026-11-30)
+
+All 17 red main-set cards: Ancestral Anger, Artistic Process, Charging
+Strifeknight, Choreographed Sparks, Duel Tactics, Flashback, Garrison
+Excavator, Heated Argument, Impractical Joke, Living History, Mica, Reader
+of Ruins, Rubble Rouser, Steal the Show, Tablet of Discovery, Tome Blast,
+Unsubtle Mockery and Zealous Lorecaster. 82 main-set cards left.
+
+- **Ancestral Anger:** count `CardsNamedThisInYourGraveyard`.
+- **Choreographed Sparks:** card `cantBeCopied`; CopySpell
+  `copyHasteSacrifice` (the copy of a creature spell becomes a token with
+  haste, sacrificed at the next end step; docs/decisions.md).
+- **Heated Argument:** ExileFromYourGraveyard `optional` and the condition
+  `ifExiledFromGraveyardThisWay`.
+- **Impractical Joke:** the effect `DamageCantBePreventedThisTurn`
+  (GameState `damageUnpreventableTurn`).
+- **Rubble Rouser:** manaAbility `exileFromGraveyard` (the card is the
+  action's `sacrifice`) with a reflexive `whenYouDo` trigger, put on the
+  stack the next time the player acts.
+- **Tablet of Discovery:** Mill `mayPlayMilledThisTurn`; a paid mana ability
+  with no cost and `paidRestricted` ({R}{R} only for instants and
+  sorceries; never tapped automatically).
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

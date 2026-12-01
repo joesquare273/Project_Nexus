@@ -774,3 +774,13 @@ player counters aren't in the engine yet.
 Stensian Sanguinist's delayed trigger ("whenever that creature deals combat
 damage to a player this combat") lasts the rest of the turn. With a second
 combat phase that turn, damage in the later combat would prepare it too.
+
+## 2026-11-30: Choreographed Sparks (simplifications)
+
+"This spell can't be copied" is checked by the copy effects (CopySpell and
+Mirrorwing Dragon's copies); storm-like and other copy paths that don't go
+through them aren't stopped. The creature token copy's "At the beginning of
+the end step, sacrifice this token" is the engine's sacrifice at the next
+end step, and its haste lasts until end of turn; both end before the token
+could be used again, except for a copy that resolves after the end step has
+begun (it would stay until the next end step).

@@ -1544,3 +1544,181 @@ describe('SOS6c: black', () => {
     expect(s.cards[frog]!.zone).toBe('exile');
   });
 });
+
+describe('SOS6d: red', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const onField = (s: GameState, defId: string, who = 'P1') => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === defId);
+
+  it('Ancestral Anger gets +1 more per Ancestral Anger in your graveyard, gives trample and draws', () => {
+    let s = newGame();
+    put(s, 'P1', 'ancestral-anger', 'graveyard');
+    put(s, 'P1', 'ancestral-anger', 'graveyard');
+    const rat = put(s, 'P1', 'rank-rat');
+    const anger = put(s, 'P1', 'ancestral-anger', 'hand');
+    mana(s, 'P1', { R: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: anger, targets: [card(rat)] }).state;
+    expect([powerOf(s, s.cards[rat]!), hasKeyword(s, s.cards[rat]!, 'Trample'), s.players.P1!.hand.length]).toEqual([4, true, hand]);
+  });
+
+  it('Artistic Process: 2 damage to each creature you don\'t control, or a hasty 3/3 flier', () => {
+    let s = newGame();
+    const mine = put(s, 'P1', 'rank-rat');
+    const theirs = put(s, 'P2', 'rank-rat');
+    const ap = put(s, 'P1', 'artistic-process', 'hand');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ap, mode: 1 }).state;
+    expect([s.cards[mine]!.zone, s.cards[theirs]!.zone]).toEqual(['battlefield', 'graveyard']);
+    const ap2 = put(s, 'P1', 'artistic-process', 'hand');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ap2, mode: 2 }).state;
+    const [el] = onField(s, 'elemental-token-sos');
+    expect(hasKeyword(s, el!, 'Haste')).toBe(true);
+  });
+
+  it('Choreographed Sparks copies your instant, and your creature spell as a hasty token sacrificed at end step', () => {
+    let s = newGame();
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    const sparks = put(s, 'P1', 'choreographed-sparks', 'hand');
+    mana(s, 'P1', { R: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sparks, modes: [0], targets: [card(bolt)] } as never).state;
+    expect(s.players.P2!.life).toBe(14);
+    let u = newGame();
+    const writer = put(u, 'P1', 'sneering-shadewriter', 'hand');
+    const sparks2 = put(u, 'P1', 'choreographed-sparks', 'hand');
+    mana(u, 'P1', { B: 1, C: 4, R: 2 });
+    u = act(u, { type: 'CastSpell', player: 'P1', card: writer, targets: [] });
+    u = cast(u, { type: 'CastSpell', player: 'P1', card: sparks2, modes: [1], targets: [card(writer)] } as never).state;
+    const writers = onField(u, 'sneering-shadewriter');
+    expect(writers.length).toBe(2);
+    const token = writers.find((c) => c.isToken)!;
+    expect([hasKeyword(u, token, 'Haste'), token.sacrificeAtEndStep]).toEqual([true, true]);
+    // The two Shadewriters each drained 2.
+    expect(u.players.P2!.life).toBe(16);
+  });
+
+  it('Duel Tactics pings and stops a blocker, with flashback; Flashback gives an instant flashback', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const dt = put(s, 'P1', 'duel-tactics', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dt, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.damage, s.temporaryEffects.some((e) => e.affected === foe && e.flags?.includes('cantBlock'))]).toEqual([1, true]);
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dt, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.damage, s.cards[dt]!.zone]).toEqual([2, 'exile']);
+    const bolt = put(s, 'P1', 'lightning-bolt', 'graveyard');
+    const fb = put(s, 'P1', 'flashback', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: fb, targets: [card(bolt)] }).state;
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] }).state;
+    expect([s.players.P2!.life, s.cards[bolt]!.zone]).toEqual([17, 'exile']);
+  });
+
+  it('Garrison Excavator makes a Spirit when cards leave your graveyard; Living History pumps an attacker after that', () => {
+    let s = newGame();
+    put(s, 'P1', 'garrison-excavator');
+    const lh = put(s, 'P1', 'living-history', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lh, targets: [] }).state;
+    expect(onField(s, 'spirit-token-sos').length).toBe(1);
+    const old = put(s, 'P1', 'lightning-bolt', 'graveyard');
+    const zl = put(s, 'P1', 'zealous-lorecaster', 'hand');
+    mana(s, 'P1', { R: 1, C: 5 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: zl, targets: [] }).state;
+    expect([s.cards[old]!.zone, onField(s, 'spirit-token-sos').length]).toEqual(['hand', 2]);
+    const rat = put(s, 'P1', 'rank-rat');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat, defender: 'P2' }] })).state;
+    expect(powerOf(s, s.cards[rat]!)).toBe(3);
+  });
+
+  it('Heated Argument: 6 to a creature, and 2 to its controller if you exile a card from your graveyard', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    put(s, 'P1', 'lightning-bolt', 'graveyard');
+    const ha = put(s, 'P1', 'heated-argument', 'hand');
+    mana(s, 'P1', { R: 1, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: ha, targets: [card(foe)] });
+    s = settle(s).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [(s.pending as { cards: string[] }).cards[0]!] })).state;
+    expect([s.cards[foe]!.zone, s.players.P2!.life]).toEqual(['graveyard', 18]);
+  });
+
+  it('Impractical Joke stops damage prevention this turn', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    s.players.P2!.preventCreatureDamageTurn = s.turnNumber;
+    const joke = put(s, 'P1', 'impractical-joke', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: joke, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.zone, s.damageUnpreventableTurn]).toEqual(['graveyard', s.turnNumber]);
+  });
+
+  it('Mica copies your instant if you sacrifice an artifact; it has ward—pay 3 life', () => {
+    let s = newGame();
+    put(s, 'P1', 'mica-reader-of-ruins');
+    put(s, 'P1', 'tablet-of-discovery');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    s = settle(s).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [(s.pending as { cards: string[] }).cards[0]!] })).state;
+    expect([s.players.P2!.life, onField(s, 'tablet-of-discovery').length]).toEqual([14, 0]);
+  });
+
+  it('Rubble Rouser: exile a graveyard card for {R} and 1 damage to each opponent; Tablet of Discovery\'s {R}{R} is for instants and sorceries', () => {
+    let s = newGame();
+    const rr = put(s, 'P1', 'rubble-rouser');
+    const yard = put(s, 'P1', 'lightning-bolt', 'graveyard');
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: rr, mana: 'R', sacrifice: yard });
+    // The reflexive trigger waits until P1 next acts (a mana ability doesn't use the stack).
+    s = settle(act(s, { type: 'PassPriority', player: 'P1' })).state;
+    expect([s.cards[yard]!.zone, s.players.P1!.manaPool.R, s.players.P2!.life]).toEqual(['exile', 1, 19]);
+    const tab = put(s, 'P1', 'tablet-of-discovery');
+    const pay = getLegalActions(s).find((a) => a.type === 'ActivateManaAbility' && a.card === tab && (a as { output?: number }).output === 0)!;
+    s = act(s, pay);
+    expect(s.players.P1!.restrictedMana?.instantOrSorcerySpell?.R).toBe(2);
+    expect(planTaps(s, 'P1', '{R}')?.some((t) => t.card === tab && (t as { output?: number }).output !== undefined) ?? false).toBe(false);
+  });
+
+  it('Tablet of Discovery mills a card you may play this turn', () => {
+    let s = newGame();
+    const top = s.players.P1!.library[0]!;
+    const tab = put(s, 'P1', 'tablet-of-discovery', 'hand');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: tab, targets: [] }).state;
+    expect(s.cards[top]!.zone).toBe('graveyard');
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand' && a.card === top)).toBe(true);
+  });
+
+  it('Steal the Show: rummage any number and damage equal to instants and sorceries in your graveyard', () => {
+    let s = newGame();
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'lightning-bolt', 'graveyard');
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const sts = put(s, 'P1', 'steal-the-show', 'hand');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sts, modes: [1], targets: [card(foe)] } as never).state;
+    expect(s.cards[foe]!.zone).toBe('graveyard');
+  });
+
+  it('Charging Strifeknight rummages; Tome Blast and Unsubtle Mockery deal damage', () => {
+    let s = newGame();
+    const knight = put(s, 'P1', 'charging-strifeknight');
+    put(s, 'P1', 'island', 'hand');
+    const hand = s.players.P1!.hand.length;
+    const discard = s.players.P1!.hand[0]!;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: knight, ability: 0, targets: [], costCards: [discard] }).state;
+    expect([s.players.P1!.hand.length, s.cards[knight]!.tapped]).toEqual([hand, true]);
+    const tb = put(s, 'P1', 'tome-blast', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: tb, targets: [P2] }).state;
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const um = put(s, 'P1', 'unsubtle-mockery', 'hand');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: um, targets: [card(foe)] }).state;
+    expect([s.players.P2!.life, s.cards[foe]!.zone]).toEqual([18, 'graveyard']);
+  });
+});

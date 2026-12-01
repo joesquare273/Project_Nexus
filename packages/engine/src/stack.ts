@@ -838,7 +838,7 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
   payMana(ctx, playerId, parseManaCost(cost));
   tap(ctx, c);
   const made = parseManaCost(out);
-  for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id);
+  for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id, defOf(ctx.s, c).manaAbility?.paidRestricted);
   const firstMade = MANA_TYPES.find((t) => (made[t] ?? 0) > 0);
   if (firstMade) kinnanBonus(ctx, playerId, c, firstMade);
 }
@@ -858,7 +858,8 @@ export function activateManaAbility(
   const s = ctx.s;
   const c = card(s, id);
   const def = defOf(s, c);
-  if (sacrificed !== undefined && !def.manaAbility?.sacrificeLand) reject('That mana ability has no sacrifice cost.');
+  if (sacrificed !== undefined && !def.manaAbility?.sacrificeLand && !def.manaAbility?.exileFromGraveyard) reject('That mana ability has no sacrifice cost.');
+  if (def.manaAbility?.exileFromGraveyard && output === undefined && grantedBy === undefined && (sacrificed === undefined || !s.players[playerId]!.graveyard.includes(sacrificed))) reject('Choose a card in your graveyard to exile.');
   if (def.manaAbility?.sacrificeLand && !manaSacrificeLands(s, playerId, id).includes(sacrificed!)) reject('Choose a land you control to sacrifice.');
   if (c.zone !== 'battlefield' || c.phasedOut || c.controller !== playerId) reject('You do not control that permanent.');
   if (staticRule(s, c, 'cantActivateAbilities')) reject("That permanent's activated abilities can't be activated.");
@@ -920,6 +921,11 @@ export function activateManaAbility(
   }
   if (ability?.sacrifice) sacrifice(ctx, id);
   if (ability?.sacrificeLand) sacrifice(ctx, sacrificed!);
+  // Rubble Rouser: "{T}, Exile a card from your graveyard: Add {R}. When you do, ..."
+  if (ability?.exileFromGraveyard) {
+    moveCard(ctx, sacrificed!, 'exile');
+    if (ability.whenYouDo) s.triggerQueue.push({ source: id, ability: -1, controller: playerId, sourceZone: 'battlefield', sourceObject: c.zoneChanges ?? 0, spec: { when: 'EntersBattlefield', effects: structuredClone(ability.whenYouDo) } });
+  }
   // Ether: "{T}, Exile this artifact: Add {U}."
   if (ability?.exileSelf) moveCard(ctx, id, 'exile');
   // Nyxbloom Ancient: three times as much (each one triples again).
@@ -3017,6 +3023,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         r.lifeLostThisWay = (r.lifeLostThisWay ?? 0) + (before - s.players[t.player]!.life);
       }
       return;
+    case 'DamageCantBePreventedThisTurn':
+      s.damageUnpreventableTurn = s.turnNumber;
+      return;
     case 'SkipTurns':
       for (const pid of targetPlayers(targets)) if (amount > 0) s.players[pid]!.skipTurns = (s.players[pid]!.skipTurns ?? 0) + amount;
       return;
@@ -3526,6 +3535,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const original = self ?? (subject ? s.stack.find((x): x is Extract<typeof x, { kind: 'spell' }> => x.kind === 'spell' && x.card === subject) : undefined);
       if (!original) return;
       const from = s.cards[original.card]!;
+      // "This spell can't be copied" (Choreographed Sparks).
+      if (defOf(s, from).cantBeCopied) return;
       const copies: string[] = [];
       // Demonstrate: you copy it, then an opponent does (the next one in turn order).
       const order = aliveFromActive(s);
@@ -3533,7 +3544,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const copiers = [...Array<PlayerId>(effect.amount === undefined ? 1 : amount).fill(item.controller), ...(opponent ? [opponent] : [])];
       for (const copier of copiers) {
         const id = `${original.card}c${(s.nextCopyId = (s.nextCopyId ?? 0) + 1)}`;
-        s.cards[id] = { ...structuredClone(from), id, owner: copier, controller: copier, spellCopy: true, zone: 'stack', zoneChanges: 0 };
+        s.cards[id] = { ...structuredClone(from), id, owner: copier, controller: copier, spellCopy: true, zone: 'stack', zoneChanges: 0, ...(effect.copyHasteSacrifice ? { copyHasteSacrifice: true } : {}) };
         const copy = { ...structuredClone(original), id: `${original.id}c${s.nextCopyId}`, card: id, controller: copier, manaSpent: 0 };
         delete copy.flashback;
         s.stack.push(copy);
@@ -3558,7 +3569,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'ExileFromYourGraveyard': {
       const yard = [...player(s, item.controller).graveyard];
       const n = Math.min(amount, yard.length);
-      if (n > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'exileFromGraveyard', cards: yard, min: n, max: n }];
+      // "You may exile a card from your graveyard" (Heated Argument).
+      if (n > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'exileFromGraveyard', cards: yard, min: effect.optional ? 0 : n, max: n }];
       return;
     }
     case 'PreventDamageToYourCreatures':
@@ -4501,6 +4513,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         for (const id of topOfLibrary(s, t.player, count + extra)) {
           moveCard(ctx, id, 'graveyard');
           s.cards[id]!.milledBy = { source, turn: s.turnNumber };
+          if (effect.mayPlayMilledThisTurn && s.cards[id]!.zone === 'graveyard') s.cards[id]!.castPermission = { player: item.controller, turn: s.turnNumber };
           r.milledManaValue = (r.milledManaValue ?? 0) + objectManaValue(s, s.cards[id]!);
         }
       }
@@ -4715,7 +4728,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // Mirrorwing Dragon: each copy targets a different other creature the spell's controller controls that it could target.
       const spellCard = item.kind === 'ability' ? item.subject : undefined;
       const original = s.stack.find((x): x is SpellItem => x.kind === 'spell' && x.card === spellCard);
-      if (!original) return;
+      if (!original || defOf(s, s.cards[original.card]!).cantBeCopied) return;
       const copier = original.controller;
       const from = s.cards[original.card]!;
       const slots = choosingEffects(effectsOf(s, original));
@@ -5306,6 +5319,7 @@ function continueResolving(ctx: Ctx): void {
     if (effect.ifDrewThisWay && !r.drawnThisWay) continue;
     if (effect.ifDiscardedThisWay && !r.discardedThisWay) continue;
     if (effect.ifNonlandExiledThisWay && !r.nonlandExiledThisWay) continue;
+    if (effect.ifExiledFromGraveyardThisWay && !r.exiledFromGraveyardThisWay) continue;
     if (effect.ifPreviousTargetNotSource && (r.previousTarget?.kind !== 'card' || r.previousTarget.card === sourceOf(item))) continue;
     // Opus: the triggering spell's mana spent is the ability's amount.
     if (effect.unlessSubjectManaSpentAtLeast !== undefined && item.kind === 'ability' && (item.amount ?? 0) >= effect.unlessSubjectManaSpentAtLeast) continue;
@@ -5952,6 +5966,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     if (cards[0] && src?.zone === 'battlefield') becomeCopy(ctx, { kind: 'copyCreature', player: pending.player, source, target: cards[0], sourceObject: src.zoneChanges ?? 0, targetObject: s.cards[cards[0]]!.zoneChanges ?? 0, effect: { effect: 'CopyCreature', target: 'You', copyUntilEndOfTurn: true } }, r);
   } else if (pending.purpose === 'exileFromGraveyard') {
     r.nonlandExiledThisWay = (r.nonlandExiledThisWay ?? 0) + cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
+    r.exiledFromGraveyardThisWay = (r.exiledFromGraveyardThisWay ?? 0) + cards.length;
     for (const id of cards) moveCard(ctx, id, 'exile');
   } else if (pending.purpose === 'payHalfLife') {
     // The first player who pays counters the spell; nobody else is asked.

@@ -499,6 +499,11 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
       for (const land of manaSacrificeLands(s, player, id)) for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana, sacrifice: land });
       continue;
     }
+    // "{T}, Exile a card from your graveyard": one action per card.
+    if (def.manaAbility?.exileFromGraveyard) {
+      for (const gone of s.players[player]!.graveyard) for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana, sacrifice: gone });
+      continue;
+    }
     for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana });
     // Paid mana abilities, for each way to pay that the pool covers.
     const paid = def.manaAbility?.paid;

@@ -522,6 +522,8 @@ export const EFFECT_KINDS = [
   'ExileGreatestManaValue',
   /** Each target player skips their next `amount` turns (rule 500.11; Ral Zarek, Guest Lecturer). */
   'SkipTurns',
+  /** "Damage can't be prevented this turn" (Impractical Joke). */
+  'DamageCantBePreventedThisTurn',
   /** The target card gains flashback until end of turn, its flashback cost equal to its mana cost (Stingcaster Mage). */
   'GrantFlashback',
   /** Jace's Machinations: until end of turn, you may activate your Jaces' loyalty abilities any time you could cast an instant. */
@@ -830,6 +832,8 @@ export const COUNT_KINDS = [
   /** Artificers you control plus Artificer cards in your graveyard (Cid, Timeless Artificer). */
   'ArtificersYouControlAndInYourGraveyard',
   'InstantAndSorceryCardsInYourGraveyard',
+  /** Cards with the source's name in your graveyard (Ancestral Anger). */
+  'CardsNamedThisInYourGraveyard',
   /** Counters of every kind on creatures you control. */
   'CountersAmongCreaturesYouControl',
   /** Counters of every kind among artifacts and creatures you control (Lux Artillery). */
@@ -1437,6 +1441,10 @@ export interface EffectSpec {
   ifDiscardedThisWay?: boolean;
   /** Only if this spell or ability exiled one or more nonland cards so far (Augusta's reflexive trigger). */
   ifNonlandExiledThisWay?: boolean;
+  /** Only if this spell or ability exiled a card from your graveyard so far ("You may exile a card from your graveyard. If you do, ...": Heated Argument). */
+  ifExiledFromGraveyardThisWay?: boolean;
+  /** CopySpell: a copy of a creature spell gains haste, and "At the beginning of the end step, sacrifice this token" (Choreographed Sparks). */
+  copyHasteSacrifice?: boolean;
   /** Vote: the options, in order. */
   voteOptions?: string[];
   /** Only if the previous target is another permanent, not the source (backup: "If that's another creature, it gains ..."). */
@@ -1530,6 +1538,8 @@ export interface EffectSpec {
   halfLifeRoundedDown?: boolean;
   /** FlipCoin: flip this many coins (heads are counted for `coinHeadsThisWay`). */
   coins?: number;
+  /** Mill: "You may play that card this turn" (Tablet of Discovery). */
+  mayPlayMilledThisTurn?: boolean;
   /** With an `anyNumberOfTargets` effect just before it: repeated after each of that effect's targets, for that target (Rabid Attack's "each get +1/+0 and gain ..."). */
   perAnyTarget?: boolean;
   /** ExileAndCopyToCast: you may cast the copy right away without paying its mana cost (Roving Actuator). */
@@ -2576,6 +2586,12 @@ export interface CardDefinition {
      * ways to pay (a hybrid symbol is two), `outputs` the mana it can add.
      */
     paid?: { costs: string[]; outputs: string[] };
+    /** The paid ability's mana can be spent only this way (Tablet of Discovery: "{T}: Add {R}{R}. Spend this mana only to cast instant and sorcery spells"). */
+    paidRestricted?: ManaRestriction;
+    /** "{T}, Exile a card from your graveyard: Add ..." (Rubble Rouser): the card is chosen with the action's `sacrifice`. */
+    exileFromGraveyard?: boolean;
+    /** "When you do, ...": a reflexive trigger of the mana ability (Rubble Rouser's 1 damage to each opponent). */
+    whenYouDo?: EffectSpec[];
     /** "When you next cast a creature spell this turn, that creature enters with N additional +1/+1 counters." */
     nextCreatureCounters?: number;
     /** "When you next cast an artifact spell this turn, that spell gains sunburst" (Solar Array). */
@@ -2852,6 +2868,8 @@ export interface CardDefinition {
    * cost at the beginning of each of their first main phases (`PlayerState.paradigms`).
    */
   paradigm?: boolean;
+  /** "This spell can't be copied" (Choreographed Sparks). */
+  cantBeCopied?: boolean;
   /** Unearth cost (rule 702.84): an ability that works from the graveyard. */
   unearth?: string;
   /** "This creature enters with N +1/+1 counters on it." */
@@ -3086,6 +3104,8 @@ export interface CardInstance {
   lastPower?: number;
   /** Its toughness as it last left the battlefield (Arnyn: "a creature ... with power or toughness 1 or less dies"). */
   lastToughness?: number;
+  /** A copy of a creature spell that gains haste and is sacrificed at the next end step once it resolves (Choreographed Sparks). */
+  copyHasteSacrifice?: boolean;
   /** The turn counters were last put on it. */
   countersTurn?: number;
   /** The turn it last entered the battlefield. */
@@ -3614,6 +3634,8 @@ export interface Resolving {
   discardedThisWay?: number;
   /** EachPlayerExilesFromGraveyard: nonland cards exiled so far. */
   nonlandExiledThisWay?: number;
+  /** Cards exiled from a graveyard by this spell or ability's choices so far. */
+  exiledFromGraveyardThisWay?: number;
   /** Vote: the votes cast so far, and who votes next. */
   votes?: Record<string, number>;
   voteQueue?: PlayerId[];
@@ -3939,6 +3961,8 @@ export interface GameState {
   extraCombats?: number;
   /** Extra turns still to come, taken from the end of the list first (rule 500.7). */
   extraTurns?: PlayerId[];
+  /** The turn on which damage can't be prevented (Impractical Joke). */
+  damageUnpreventableTurn?: number;
   combat: CombatState | null;
   pending: Pending;
   /** Set when the game ends. null means a draw (everyone left at once). */

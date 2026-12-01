@@ -67,7 +67,7 @@ export function manaSources(s: GameState, playerId: PlayerId, opts: TapOptions =
       if (opts.exclude?.includes(c.id) || manaChoices(s, c).length === 0 || (c.tapped && !tapFree) || c.controller !== playerId) return false;
       if (def.manaAbility?.onlyForEquipment && !opts.forEquipment) return false;
       // "{T}, Sacrifice a land" needs a land chosen: never used to pay automatically.
-      if (def.manaAbility?.sacrificeLand) return false;
+      if (def.manaAbility?.sacrificeLand || def.manaAbility?.exileFromGraveyard) return false;
       if (def.manaAbility?.onlyForNoncreatureSpells && !opts.forNoncreatureSpell) return false;
       if (def.manaAbility?.onlyForArtifacts && !opts.forArtifact) return false;
       // Other restricted mana (artifact spells only, and so on) is never tapped automatically.
@@ -99,7 +99,7 @@ export function paidManaSources(s: GameState, playerId: PlayerId): CardInstance[
     .filter((c) => {
       const def = currentDefinition(s,c);
       const sick = def.types.includes('creature') && c.summoningSick && !def.keywords?.includes('Haste');
-      return !!def.manaAbility?.paid && !c.tapped && c.controller === playerId && !sick;
+      return !!def.manaAbility?.paid && !def.manaAbility.paidRestricted && !c.tapped && c.controller === playerId && !sick;
     });
 }
 

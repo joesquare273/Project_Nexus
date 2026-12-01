@@ -207,6 +207,12 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (c.spellCopy && from === 'stack' && to === 'battlefield') {
     delete c.spellCopy;
     c.isToken = true;
+    // Choreographed Sparks: the token has haste and is sacrificed at the beginning of the next end step.
+    if (c.copyHasteSacrifice) {
+      delete c.copyHasteSacrifice;
+      c.sacrificeAtEndStep = true;
+      s.temporaryEffects.push({ source: id, affected: id, keywords: ['Haste'] });
+    }
   } else if (c.spellCopy && from === 'stack' && to !== 'stack') {
     to = 'void';
     opts = { ...opts, silent: true };
@@ -562,7 +568,7 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     if (shell) target = { kind: 'card', card: shell.id };
   }
   // Frenzied Baloth: "Combat damage can't be prevented."
-  const unpreventable = combat && battlefield(s).some((c) => !c.phasedOut && !!defOf(s, c).statics?.some((st) => st.combatDamageCantBePrevented));
+  const unpreventable = s.damageUnpreventableTurn === s.turnNumber || combat && battlefield(s).some((c) => !c.phasedOut && !!defOf(s, c).statics?.some((st) => st.combatDamageCantBePrevented));
   // "Prevent all damage that would be dealt to you this turn" (Ultimate Magic: Holy).
   if (!unpreventable && target.kind === 'player' && s.players[target.player]!.preventDamageTurn === s.turnNumber) return;
   // Summon: Alexander: "prevent all damage that would be dealt to creatures you control this turn".
