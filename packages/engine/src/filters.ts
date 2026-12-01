@@ -101,6 +101,7 @@ export function matchesObject(
   if (f.enchantedByYou && !(obj.zone === 'battlefield' && aurasOn(s, obj.id).some((a) => a.controller === from.controller))) return false;
   if (f.attackingOpponent && !s.combat?.attacks.some((a) => a.attacker === obj.id && !a.planeswalker && a.defender !== from.controller)) return false;
   if (f.monocolored && colorsOf(def).length !== 1) return false;
+  if (f.multicolored && colorsOf(def).length < 2) return false;
   if (f.equippedBySource && (!from.source || s.cards[from.source]?.attachedTo !== obj.id)) return false;
   if (f.equippedBySource === false && from.source && s.cards[from.source]?.attachedTo === obj.id) return false;
   if (f.colors || f.nonColors) {

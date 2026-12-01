@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6f: colorless (2026-12-01)
+
+- All six colorless main-set cards: The Dawning Archaic (cheaper per instant and sorcery in your graveyard; casts one free when it attacks), Diary of Dreams, Mage Tower Referee (multicolored spells), Page, Loose Leaf (Grandeur), Potioner's Trove and Strixhaven Skycoach. 60 main-set cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOS6e: green (2026-12-01)
 
 - All 16 green main-set cards: Zimone's Experiment (up to two creatures and lands: lands onto the battlefield tapped, creatures into your hand), Slumbering Trudge (3 − X stun counters), Comforting Counsel (growth counters), Emil, Burrog Barrage, Chelonian Tackle, Planar Engineering and more. 66 main-set cards left. docs/strixhaven.md.

@@ -524,6 +524,8 @@ export const EFFECT_KINDS = [
   'SkipTurns',
   /** "Damage can't be prevented this turn" (Impractical Joke). */
   'DamageCantBePreventedThisTurn',
+  /** "You may cast target card from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead" (The Dawning Archaic). */
+  'CastFromGraveyardFree',
   /** The target card gains flashback until end of turn, its flashback cost equal to its mana cost (Stingcaster Mage). */
   'GrantFlashback',
   /** Jace's Machinations: until end of turn, you may activate your Jaces' loyalty abilities any time you could cast an instant. */
@@ -1810,6 +1812,8 @@ export interface ObjectFilter {
   attackingOpponent?: boolean;
   /** Exactly one color (Vanishing Verse). */
   monocolored?: boolean;
+  /** Two or more colors ("whenever you cast a multicolored spell": Mage Tower Referee). */
+  multicolored?: boolean;
   /** Is the creature the ability's source Equipment is attached to ("equipped creature"). */
   equippedBySource?: boolean;
   /** Is at least one of these colors. */

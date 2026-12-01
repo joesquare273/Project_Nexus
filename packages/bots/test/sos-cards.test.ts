@@ -1888,3 +1888,79 @@ describe('SOS6e: green', () => {
     void P2; void none;
   });
 });
+
+describe('SOS6f: colorless', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+
+  it('The Dawning Archaic costs {1} less per instant and sorcery in your graveyard and casts one free when it attacks, exiling it after', () => {
+    let s = newGame();
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'tome-blast', 'graveyard');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'graveyard');
+    const arch = put(s, 'P1', 'the-dawning-archaic', 'hand');
+    mana(s, 'P1', { C: 5 });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === arch)).toBe(true);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: arch, targets: [] }).state;
+    expect(s.cards[arch]!.zone).toBe('battlefield');
+    s.cards[arch]!.summoningSick = false;
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: arch, defender: 'P2' }] });
+    s = settle(s, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && t[0].card === bolt)! }).state;
+    expect(s.cards[bolt]!.castPermission?.free).toBe(true);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] }).state;
+    expect([s.players.P2!.life, s.cards[bolt]!.zone]).toEqual([17, 'exile']);
+  });
+
+  it('Diary of Dreams gets a page counter per instant or sorcery and its draw costs {1} less per counter', () => {
+    let s = newGame();
+    const diary = put(s, 'P1', 'diary-of-dreams', 'battlefield', { namedCounters: { page: 4 } });
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] }).state;
+    expect(s.cards[diary]!.namedCounters?.page).toBe(5);
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: diary, ability: 0, targets: [] }).state;
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('Mage Tower Referee grows from multicolored spells only', () => {
+    let s = newGame();
+    const ref = put(s, 'P1', 'mage-tower-referee');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] }).state;
+    expect(s.cards[ref]!.counters ?? 0).toBe(0);
+    const gala = put(s, 'P1', 'galazeth-prismari', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gala, targets: [] }).state;
+    expect(s.cards[ref]!.counters).toBe(1);
+  });
+
+  it('Page, Loose Leaf taps for {C}; discarding another Page reveals until an instant or sorcery', () => {
+    let s = newGame();
+    const page = put(s, 'P1', 'page-loose-leaf');
+    const other = put(s, 'P1', 'page-loose-leaf', 'hand');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'library');
+    put(s, 'P1', 'island', 'library');
+    expect(manaFrom(s, page)).toEqual(['C']);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: page, ability: 0, targets: [], costCards: [other] }).state;
+    expect([s.cards[other]!.zone, s.cards[bolt]!.zone]).toEqual(['graveyard', 'hand']);
+  });
+
+  it('Potioner\'s Trove gains 2 only after an instant or sorcery; Strixhaven Skycoach finds a basic land', () => {
+    let s = newGame();
+    const trove = put(s, 'P1', 'potioners-trove');
+    expect(manaFrom(s, trove)).toEqual(['B', 'G', 'R', 'U', 'W']);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: trove, ability: 0, targets: [] })).toBeTruthy();
+    s.players.P1!.instantOrSorcerySpellsThisTurn = 1;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: trove, ability: 0, targets: [] }).state;
+    expect(s.players.P1!.life).toBe(22);
+    put(s, 'P1', 'forest', 'library');
+    const coach = put(s, 'P1', 'strixhaven-skycoach', 'hand');
+    mana(s, 'P1', { C: 3 });
+    const hand = s.players.P1!.hand.length;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: coach, targets: [] });
+    s = settle(s).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [(s.pending as { cards: string[] }).cards[0]!] })).state;
+    expect([s.players.P1!.hand.length, hasKeyword(s, s.cards[coach]!, 'Flying')]).toEqual([hand, true]);
+  });
+});

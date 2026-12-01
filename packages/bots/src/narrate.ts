@@ -167,6 +167,8 @@ function effectText(e: EffectSpec): string {
       return `${who} sacrifices a creature or planeswalker with the greatest mana value among those they control`;
     case 'ExileGreatestManaValue':
       return `${who} exiles a creature or planeswalker with the greatest mana value among those they control`;
+    case 'CastFromGraveyardFree':
+      return `you may cast ${who} without paying its mana cost; if it would be put into your graveyard, exile it instead`;
     case 'DamageCantBePreventedThisTurn':
       return "damage can't be prevented this turn";
     case 'SkipTurns':

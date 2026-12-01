@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -384,6 +384,23 @@ Tangential in blue, then colorless and multicolor).
 - The rest use existing parts: bite (Burrog Barrage, with an `ifCount` for
   "another instant or sorcery this turn"), fight, Fractal tokens with
   counters, `DifferentlyNamedLandsYouControl` (Emil).
+
+## SOS6f: colorless (built 2026-12-01)
+
+All six colorless main-set cards: The Dawning Archaic, Diary of Dreams, Mage
+Tower Referee, Page, Loose Leaf, Potioner's Trove and Strixhaven Skycoach.
+60 main-set cards left: the four blue ones, then the 56 multicolor cards.
+
+- **The Dawning Archaic:** the effect `CastFromGraveyardFree` (cast the
+  target card now without paying its mana cost; exiled instead of going to
+  the graveyard), and its own cost reduction per instant and sorcery card in
+  your graveyard.
+- **Mage Tower Referee:** filter `multicolored`.
+- **Page, Loose Leaf:** Grandeur as an activated ability whose cost discards
+  a card with its name (`discardFilter` `name`).
+- Diary of Dreams (cost reduction per counter), Potioner's Trove
+  (`ifCastInstantOrSorceryThisTurn`) and Strixhaven Skycoach (crew 2) use
+  existing parts.
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

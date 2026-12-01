@@ -3728,6 +3728,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'AdditionalEndStep':
       if (s.step === 'end' && (s.endStepsThisTurn ?? 0) === 1) s.extraEndSteps = (s.extraEndSteps ?? 0) + 1;
       return;
+    case 'CastFromGraveyardFree':
+      for (const id of cards) if (s.cards[id]!.zone === 'graveyard') s.cards[id]!.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, exileAfter: true, immediate: true };
+      return;
     case 'ExileToCastFree':
       for (const id of cards) {
         if (s.cards[id]!.zone !== 'graveyard') continue;
