@@ -1941,6 +1941,7 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (spec.ifOpponentDealtNoncombatDamageThisTurn && !s.turnOrder.some((pid) => pid !== playerId && s.players[pid]!.noncombatDamageTurn === s.turnNumber)) return 'That can be activated only if an opponent has been dealt noncombat damage this turn.';
   if (spec.ifScriedOrSurveiledThisTurn && s.players[playerId]!.scriedOrSurveiledTurn !== s.turnNumber) return "That can be activated only if you've scried or surveilled this turn.";
   if (spec.classLevelTo !== undefined && (c.classLevel ?? 1) !== spec.classLevelTo - 1) return `That needs it to be level ${spec.classLevelTo - 1}.`;
+  if (spec.ifCardsInHandAtLeast !== undefined && s.players[playerId]!.hand.length < spec.ifCardsInHandAtLeast) return `That can be activated only if you have ${spec.ifCardsInHandAtLeast} or more cards in your hand.`;
   if (spec.ifCastInstantOrSorceryThisTurn && !s.players[playerId]!.instantOrSorcerySpellsThisTurn) return "That can be activated only if you've cast an instant or sorcery spell this turn.";
   if (spec.ifYouControl) {
     const meets = (x: CardInstance) => x.controller === playerId && !x.phasedOut && matchesObject(s, spec.ifYouControl, x, { controller: playerId, source: c.id });
@@ -2535,6 +2536,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
                           ? (r.coinHeads ?? 0)
                         : a.of === 'discardedThisWay'
                           ? (r.discardedThisWay ?? 0)
+                        : a.of === 'manaSpentOnThis'
+                          ? (r.item.kind === 'spell' ? r.item.manaSpent : 0)
                         : a.of === 'excessDamage'
                           ? (r.excessDamage ?? 0)
                         : a.of === 'damageDealt' || a.of === 'subjectManaSpent' || a.of === 'lifeLostInEvent' || a.of === 'lifeGainedInEvent' || a.of === 'countersAddedInEvent'
@@ -2572,7 +2575,8 @@ function queueChoices(s: GameState, effect: EffectSpec, r: Resolving, players: P
       const from = effect.alsoFromGraveyard ? [...s.players[pid]!.hand, ...s.players[pid]!.graveyard] : s.players[pid]!.hand;
       // "With mana value less than or equal to the number of lands you control" (Anticausal Vestige).
       const mvLimit = effect.manaValueAtMostCount ? countOf(s, effect.manaValueAtMostCount, pid, source) : Infinity;
-      const cards = from.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: pid }) && objectManaValue(s, s.cards[id]!) <= mvLimit);
+      // Mind into Matter: "with mana value X or less" sees the spell's X.
+      const cards = from.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: pid, ...(r.item.x !== undefined ? { x: r.item.x } : {}) }) && objectManaValue(s, s.cards[id]!) <= mvLimit);
       // "Up to X": none when X is 0.
       if (cards.length === 0 || (effect.alsoFromGraveyard && amount <= 0)) continue;
       const max = Math.min(Math.max(1, amount), cards.length);
@@ -3732,6 +3736,22 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'AdditionalEndStep':
       if (s.step === 'end' && (s.endStepsThisTurn ?? 0) === 1) s.extraEndSteps = (s.extraEndSteps ?? 0) + 1;
       return;
+    case 'ExileTargetToCast':
+      for (const id of cards) {
+        if (s.cards[id]!.zone !== 'graveyard') continue;
+        moveCard(ctx, id, 'exile');
+        if ((s.cards[id]!.zone as string) !== 'exile') continue;
+        s.cards[id]!.playableFromExile = { player: item.controller, source, castOnly: true, ...(effect.playUntil === 'endOfYourNextTurn' ? { throughTurn: (s.players[item.controller]!.turnsTaken ?? 0) + 1 } : { untilTurn: s.turnNumber }) };
+      }
+      return;
+    case 'PutDiscardedLandOntoBattlefield': {
+      const lands = (r.discardedCards ?? []).filter((id) => s.cards[id]?.zone === 'graveyard' && hasType(s, s.cards[id]!, 'land'));
+      if (lands.length) {
+        r.putTapped = true;
+        r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'battlefield', cards: lands, min: 0, max: 1 }];
+      }
+      return;
+    }
     case 'CastFromGraveyardFree':
       for (const id of cards) if (s.cards[id]!.zone === 'graveyard') s.cards[id]!.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, exileAfter: true, immediate: true };
       return;
@@ -5718,6 +5738,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   } else if (pending.purpose === 'discard') {
     const nonland = cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
     r.discardedThisWay = (r.discardedThisWay ?? 0) + cards.length;
+    r.discardedCards = [...(r.discardedCards ?? []), ...cards];
     r.nonlandDiscarded = { ...r.nonlandDiscarded, [pending.player]: (r.nonlandDiscarded?.[pending.player] ?? 0) + nonland };
     for (const id of cards) discard(ctx, id);
     if (r.conniving) {

@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -424,6 +424,27 @@ Growth Curve, Hardened Academic, Imperious Inkmage and Killian's Confidence.
   (`manaValueIsX`).
 - Abstract Paintmage and Essenceknit Scholar had no mana cost in the import
   (hybrid); their costs are {U}{U/R}{R} and {B}{B/G}{G}.
+
+## SOS6h: multicolor, part two (built 2026-12-01)
+
+13 more multicolor main-set cards: Mind into Matter, Mind Roots, Molten
+Note, Paradox Surveyor, Pest Mascot, Practiced Scrollsmith, Proctor's Gaze,
+Professor Dellian Fel, Pterafractyl, Pursue the Past, Rapturous Moment,
+Render Speechless and Resonating Lute. 27 main-set cards left. Next: the
+ones with new mechanics (Lorehold, the Historian's miracle, Prismari, the
+Inspiration's storm, Quandrix, the Proof's cascade for your spells, Moment
+of Reckoning's repeated modes, Nita, Forum Conciliator) and the rest.
+
+- **Mind Roots:** the effect `PutDiscardedLandOntoBattlefield` (the cards
+  discarded this way are kept as `discardedCards`).
+- **Molten Note:** amount `manaSpentOnThis`.
+- **Practiced Scrollsmith:** the effect `ExileTargetToCast` (`playUntil:
+  'endOfYourNextTurn'`).
+- **Resonating Lute:** activation condition `ifCardsInHandAtLeast`.
+- **Mind into Matter:** PutFromHand's filter sees the spell's X.
+- Paradox Surveyor and Practiced Scrollsmith had no mana cost in the import
+  (hybrid): {G}{G/U}{U} and {R}{R/W}{W}. Professor Dellian Fel's starting
+  loyalty is 5.
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

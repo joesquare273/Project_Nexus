@@ -526,6 +526,10 @@ export const EFFECT_KINDS = [
   'DamageCantBePreventedThisTurn',
   /** "You may cast target card from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead" (The Dawning Archaic). */
   'CastFromGraveyardFree',
+  /** Exile the target card; you may cast it (`playUntil`, else this turn) (Practiced Scrollsmith). */
+  'ExileTargetToCast',
+  /** "Put up to one land card discarded this way onto the battlefield tapped under your control" (Mind Roots). */
+  'PutDiscardedLandOntoBattlefield',
   /** The target card gains flashback until end of turn, its flashback cost equal to its mana cost (Stingcaster Mage). */
   'GrantFlashback',
   /** Jace's Machinations: until end of turn, you may activate your Jaces' loyalty abilities any time you could cast an instant. */
@@ -1032,6 +1036,8 @@ export type Amount =
         | 'coinHeadsThisWay'
         /** Cards discarded earlier in this resolution ("draw cards equal to the number of cards discarded this way": Borrowed Knowledge). */
         | 'discardedThisWay'
+        /** The mana spent to cast this spell (Molten Note). */
+        | 'manaSpentOnThis'
         /** Cards drawn earlier in this resolution ("lose life equal to the number of cards drawn this way"). */
         | 'drawnThisWay'
         /** Converge: the colors of mana spent to cast this spell, or to cast the permanent whose ability this is. */
@@ -2175,6 +2181,8 @@ export interface ActivatedSpec {
   exhaust?: boolean;
   /** "Activate only if there are seven or more cards in your graveyard" (threshold). */
   ifThreshold?: boolean;
+  /** "Activate only if you have N or more cards in your hand" (Resonating Lute). */
+  ifCardsInHandAtLeast?: number;
   /** "Activate only if there are N or more loyalty counters among [subtype] planeswalkers you control" (Jace, Reality Sculptor). */
   ifLoyaltyAmongAtLeast?: { subtype: string; atLeast: number };
   /** Only while this Equipment is attached to a creature (The Dominion Bracelet). */
@@ -3647,6 +3655,8 @@ export interface Resolving {
   drawnThisWay?: number;
   /** Cards discarded to this spell or ability so far. */
   discardedThisWay?: number;
+  /** The cards discarded to this spell or ability so far (Mind Roots). */
+  discardedCards?: InstanceId[];
   /** EachPlayerExilesFromGraveyard: nonland cards exiled so far. */
   nonlandExiledThisWay?: number;
   /** Cards exiled from a graveyard by this spell or ability's choices so far. */

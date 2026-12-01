@@ -2182,3 +2182,156 @@ describe('SOS6g: multicolor, part one', () => {
     expect(s.cards[kc]!.zone).toBe('hand');
   });
 });
+
+describe('SOS6h: multicolor, part two', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const none = { kind: 'none' as const };
+  const choose = (s: GameState, pick: (p: { player: string; cards: string[]; min: number; max: number; purpose: string }) => string[]): GameState => {
+    for (let i = 0; i < 10 && s.pending.kind === 'chooseCards'; i++) {
+      const p = s.pending as { player: string; cards: string[]; min: number; max: number; purpose: string };
+      s = settle(act(s, { type: 'ChooseCards', player: p.player, cards: pick(p) })).state;
+    }
+    return s;
+  };
+
+  it('Mind into Matter draws X and puts a permanent with mana value X or less onto the battlefield tapped', () => {
+    let s = newGame();
+    const big = put(s, 'P1', 'sneering-shadewriter', 'hand');
+    const small = put(s, 'P1', 'rank-rat', 'hand');
+    const mim = put(s, 'P1', 'mind-into-matter', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: mim, x: 2, targets: [] });
+    s = settle(s).state;
+    expect((s.pending as { cards: string[] }).cards).toContain(small);
+    expect((s.pending as { cards: string[] }).cards).not.toContain(big);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [small] })).state;
+    expect([s.cards[small]!.zone, s.cards[small]!.tapped]).toEqual(['battlefield', true]);
+  });
+
+  it('Mind Roots makes the target discard two and puts a discarded land onto your battlefield tapped', () => {
+    let s = newGame();
+    const land = put(s, 'P2', 'forest', 'hand');
+    const other = put(s, 'P2', 'rank-rat', 'hand');
+    s.players.P2!.hand = [land, other];
+    const mr = put(s, 'P1', 'mind-roots', 'hand');
+    mana(s, 'P1', { B: 1, G: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: mr, targets: [P2] });
+    s = settle(s).state;
+    s = choose(s, (p) => (p.purpose === 'discard' ? p.cards.slice(0, 2) : [land]));
+    expect([s.cards[land]!.zone, s.cards[land]!.controller, s.cards[land]!.tapped, s.cards[other]!.zone]).toEqual(['battlefield', 'P1', true, 'graveyard']);
+  });
+
+  it('Molten Note deals damage equal to the mana spent and untaps your creatures', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const mine = put(s, 'P1', 'rank-rat', 'battlefield', { tapped: true });
+    const mn = put(s, 'P1', 'molten-note', 'hand');
+    mana(s, 'P1', { R: 1, W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mn, x: 1, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.zone, s.cards[mine]!.tapped]).toEqual(['graveyard', false]);
+  });
+
+  it('Paradox Surveyor finds a land or {X} card; Pest Mascot grows on life gain; Pterafractyl enters with X counters', () => {
+    let s = newGame();
+    const land = put(s, 'P1', 'forest', 'library');
+    const ps = put(s, 'P1', 'paradox-surveyor', 'hand');
+    mana(s, 'P1', { G: 2, U: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: ps, targets: [] });
+    s = settle(s).state;
+    s = choose(s, () => [land]);
+    expect(s.cards[land]!.zone).toBe('hand');
+    const mascot = put(s, 'P1', 'pest-mascot');
+    const ptera = put(s, 'P1', 'pterafractyl', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ptera, x: 3, targets: [] }).state;
+    expect([powerOf(s, s.cards[ptera]!), toughnessOf(s, s.cards[ptera]!), s.cards[mascot]!.counters, s.players.P1!.life]).toEqual([4, 3, 1, 22]);
+  });
+
+  it('Practiced Scrollsmith exiles a noncreature, nonland card you may cast until the end of your next turn', () => {
+    let s = newGame();
+    const bolt = put(s, 'P1', 'lightning-bolt', 'graveyard');
+    const scroll = put(s, 'P1', 'practiced-scrollsmith', 'hand');
+    mana(s, 'P1', { R: 2, W: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: scroll, targets: [] }).state;
+    expect(s.cards[bolt]!.zone).toBe('exile');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] }).state;
+    expect(s.players.P2!.life).toBe(17);
+  });
+
+  it('Proctor\'s Gaze bounces up to one nonland permanent and fetches a basic land tapped', () => {
+    let s = newGame();
+    put(s, 'P1', 'forest', 'library');
+    const foe = put(s, 'P2', 'rank-rat');
+    const pg = put(s, 'P1', 'proctors-gaze', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: pg, targets: [card(foe)] });
+    s = settle(s).state;
+    s = choose(s, (p) => p.cards.slice(0, 1));
+    expect(s.cards[foe]!.zone).toBe('hand');
+    expect(Object.values(s.cards).some((c) => c.zone === 'battlefield' && c.controller === 'P1' && c.defId === 'forest' && c.tapped)).toBe(true);
+  });
+
+  it('Professor Dellian Fel: +2 gains 3, −3 destroys a creature, −6 an emblem that drains on life gain', () => {
+    let s = newGame();
+    const fel = put(s, 'P1', 'professor-dellian-fel', 'battlefield', { namedCounters: { loyalty: 6 } });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: fel, ability: 3, targets: [] }).state;
+    expect(s.delayedTriggers?.some((d) => d.emblem)).toBe(true);
+    const ores = put(s, 'P1', 'oracles-restoration', 'hand');
+    const rat = put(s, 'P1', 'rank-rat');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ores, targets: [card(rat)] }).state;
+    expect(s.players.P2!.life).toBe(19);
+    let u = newGame();
+    const fel2 = put(u, 'P1', 'professor-dellian-fel', 'battlefield', { namedCounters: { loyalty: 5 } });
+    const foe = put(u, 'P2', 'rank-rat');
+    u = cast(u, { type: 'ActivateAbility', player: 'P1', card: fel2, ability: 2, targets: [card(foe)] }).state;
+    expect([u.cards[foe]!.zone, u.cards[fel2]!.namedCounters?.loyalty]).toEqual(['graveyard', 2]);
+  });
+
+  it('Pursue the Past gains 2 and draws two for a discard, with flashback; Rapturous Moment loots and adds {U}{U}{R}{R}{R}', () => {
+    let s = newGame();
+    put(s, 'P1', 'island', 'hand');
+    const pp = put(s, 'P1', 'pursue-the-past', 'hand');
+    mana(s, 'P1', { R: 1, W: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: pp, targets: [] });
+    s = settle(s).state;
+    s = choose(s, (p) => p.cards.slice(0, 1));
+    expect([s.players.P1!.life, s.players.P1!.hand.length]).toEqual([22, hand - 2 + 2]);
+    const rm = put(s, 'P1', 'rapturous-moment', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: rm, targets: [] });
+    s = settle(s).state;
+    s = choose(s, (p) => p.cards.slice(0, 2));
+    expect([s.players.P1!.manaPool.U, s.players.P1!.manaPool.R]).toEqual([2, 3]);
+  });
+
+  it('Render Speechless takes a nonland card you choose and puts two counters on up to one creature', () => {
+    let s = newGame();
+    const spell = put(s, 'P2', 'lightning-bolt', 'hand');
+    const rat = put(s, 'P1', 'rank-rat');
+    const rs = put(s, 'P1', 'render-speechless', 'hand');
+    mana(s, 'P1', { W: 1, B: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: rs, targets: [P2, card(rat)] });
+    s = settle(s).state;
+    expect((s.pending as { player?: string }).player).toBe('P1');
+    s = choose(s, () => [spell]);
+    expect([s.cards[spell]!.zone, s.cards[rat]!.counters]).toEqual(['graveyard', 2]);
+    void none;
+  });
+
+  it('Resonating Lute gives lands two mana for instants and sorceries; it draws with seven cards in hand', () => {
+    let s = newGame();
+    const lute = put(s, 'P1', 'resonating-lute');
+    const land = put(s, 'P1', 'island');
+    const granted = getLegalActions(s).find((a) => a.type === 'ActivateManaAbility' && a.card === land && (a as { grantedBy?: string }).grantedBy === lute && (a as { mana: string }).mana === 'R')!;
+    s = act(s, granted);
+    expect(s.players.P1!.restrictedMana?.instantOrSorcerySpell?.R).toBe(2);
+    while (s.players.P1!.hand.length > 6) s.players.P1!.hand.pop();
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: lute, ability: 0, targets: [] })).toMatch(/seven|7 or more/);
+    while (s.players.P1!.hand.length < 7) put(s, 'P1', 'island', 'hand');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: lute, ability: 0, targets: [] }).state;
+    expect(s.players.P1!.hand.length).toBe(8);
+  });
+});
