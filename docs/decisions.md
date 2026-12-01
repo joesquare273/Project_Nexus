@@ -784,3 +784,10 @@ the end step, sacrifice this token" is the engine's sacrifice at the next
 end step, and its haste lasts until end of turn; both end before the token
 could be used again, except for a copy that resolves after the end step has
 begun (it would stay until the next end step).
+
+## 2026-12-01: Slumbering Trudge put onto the battlefield (simplification)
+
+Slumbering Trudge gets its 3 − X stun counters (and enters tapped) when it
+resolves as a spell. Put onto the battlefield without being cast, X is 0 and
+it should enter tapped with three stun counters; the engine doesn't add them
+then yet.

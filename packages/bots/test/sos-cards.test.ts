@@ -1722,3 +1722,169 @@ describe('SOS6d: red', () => {
     expect([s.players.P2!.life, s.cards[foe]!.zone]).toEqual([18, 'graveyard']);
   });
 });
+
+describe('SOS6e: green', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const none = { kind: 'none' as const };
+  const onField = (s: GameState, defId: string, who = 'P1') => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === defId);
+
+  it('Aberrant Manawurm gets +X/+0 for the mana spent on your instant or sorcery', () => {
+    let s = newGame();
+    const wurm = put(s, 'P1', 'aberrant-manawurm');
+    const ua = put(s, 'P1', 'unsubtle-mockery', 'hand');
+    const foe = put(s, 'P2', 'rank-rat');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ua, targets: [card(foe)] }).state;
+    expect(powerOf(s, s.cards[wurm]!)).toBe(5);
+  });
+
+  it('Additive Evolution makes a 3/3 Fractal and adds a counter with vigilance each combat', () => {
+    let s = newGame();
+    const ae = put(s, 'P1', 'additive-evolution', 'hand');
+    mana(s, 'P1', { G: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ae, targets: [] }).state;
+    const [fr] = onField(s, 'fractal-token-sos');
+    expect([powerOf(s, fr!), toughnessOf(s, fr!)]).toEqual([3, 3]);
+    s = goTo(s, 'beginCombat');
+    s = settle(s).state;
+    expect([s.cards[fr!.id]!.counters, hasKeyword(s, s.cards[fr!.id]!, 'Vigilance')]).toEqual([4, true]);
+  });
+
+  it('Burrog Barrage gets +1/+0 only after another instant or sorcery, then bites; Chelonian Tackle fights at +0/+10', () => {
+    let s = newGame();
+    const mine = put(s, 'P1', 'sneering-shadewriter');
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const bb = put(s, 'P1', 'burrog-barrage', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bb, targets: [card(mine), card(foe)] }).state;
+    expect([s.cards[foe]!.zone, powerOf(s, s.cards[mine]!)]).toEqual(['graveyard', 3]);
+    let u = newGame();
+    const m2 = put(u, 'P1', 'rank-rat');
+    const f2 = put(u, 'P2', 'rank-rat', 'battlefield', { counters: 1 });
+    u.players.P1!.instantOrSorcerySpellsThisTurn = 1;
+    const bb2 = put(u, 'P1', 'burrog-barrage', 'hand');
+    mana(u, 'P1', { G: 1, C: 1 });
+    u = cast(u, { type: 'CastSpell', player: 'P1', card: bb2, targets: [card(m2), card(f2)] }).state;
+    expect([powerOf(u, u.cards[m2]!), u.cards[f2]!.zone]).toEqual([2, 'graveyard']);
+    const big = put(u, 'P2', 'sneering-shadewriter');
+    const ct = put(u, 'P1', 'chelonian-tackle', 'hand');
+    mana(u, 'P1', { G: 1, C: 2 });
+    u = cast(u, { type: 'CastSpell', player: 'P1', card: ct, targets: [card(m2), card(big)] }).state;
+    expect([u.cards[m2]!.zone, u.cards[big]!.damage]).toEqual(['battlefield', 2]);
+  });
+
+  it('Comforting Counsel gets growth counters as you gain life, and pumps your creatures from five', () => {
+    let s = newGame();
+    const cc = put(s, 'P1', 'comforting-counsel', 'battlefield', { namedCounters: { growth: 4 } });
+    const rat = put(s, 'P1', 'rank-rat');
+    expect(powerOf(s, s.cards[rat]!)).toBe(1);
+    const ores = put(s, 'P1', 'oracles-restoration', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ores, targets: [card(rat)] }).state;
+    expect([s.cards[cc]!.namedCounters?.growth, powerOf(s, s.cards[rat]!), s.players.P1!.life]).toEqual([5, 1 + 1 + 3, 21]);
+  });
+
+  it('Emil gives trample to creatures with +1/+1 counters and makes a Fractal per differently named land', () => {
+    let s = newGame();
+    const emil = put(s, 'P1', 'emil-vastlands-roamer');
+    const rat = put(s, 'P1', 'rank-rat', 'battlefield', { counters: 1 });
+    put(s, 'P1', 'forest');
+    put(s, 'P1', 'forest');
+    put(s, 'P1', 'island');
+    expect([hasKeyword(s, s.cards[rat]!, 'Trample'), hasKeyword(s, s.cards[emil]!, 'Trample')]).toEqual([true, false]);
+    mana(s, 'P1', { G: 1, C: 4 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: emil, ability: 0, targets: [] }).state;
+    expect(onField(s, 'fractal-token-sos').map((c) => c.counters)).toEqual([2]);
+  });
+
+  it('Glorious Decay: 4 to a flier, or exile a graveyard card and draw; Pestbrood Sloth leaves two Pests', () => {
+    let s = newGame();
+    const flier = put(s, 'P2', 'sneering-shadewriter');
+    const gd = put(s, 'P1', 'glorious-decay', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gd, mode: 1, targets: [card(flier)] }).state;
+    expect(s.cards[flier]!.zone).toBe('graveyard');
+    const gd2 = put(s, 'P1', 'glorious-decay', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gd2, mode: 2, targets: [card(flier)] }).state;
+    expect([s.cards[flier]!.zone, s.players.P1!.hand.length]).toEqual(['exile', hand]);
+    const sloth = put(s, 'P1', 'pestbrood-sloth');
+    s.cards[sloth]!.damage = 4;
+    const ores = put(s, 'P1', 'oracles-restoration', 'hand');
+    const rat = put(s, 'P1', 'rank-rat');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ores, targets: [card(rat)] }).state;
+    expect(onField(s, 'pest-token-sos').length).toBe(2);
+  });
+
+  it('Mindful Biomancer gains 1 and pumps once each turn; Shopkeeper\'s Bane gains 2 when it attacks', () => {
+    let s = newGame();
+    const mb = put(s, 'P1', 'mindful-biomancer', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mb, targets: [] }).state;
+    expect(s.players.P1!.life).toBe(21);
+    mana(s, 'P1', { G: 2, C: 4 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: mb, ability: 0, targets: [] }).state;
+    expect(powerOf(s, s.cards[mb]!)).toBe(4);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: mb, ability: 0, targets: [] })).toBeTruthy();
+    const bane = put(s, 'P1', 'shopkeepers-bane');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: bane, defender: 'P2' }] })).state;
+    expect(s.players.P1!.life).toBe(23);
+  });
+
+  it('Planar Engineering sacrifices two lands for four basics tapped; Environmental Scientist finds a basic', () => {
+    let s = newGame();
+    for (let i = 0; i < 6; i++) put(s, 'P1', 'forest', 'library');
+    put(s, 'P1', 'island');
+    put(s, 'P1', 'island');
+    const pe = put(s, 'P1', 'planar-engineering', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: pe, targets: [] });
+    s = settle(s).state;
+    for (let i = 0; i < 5 && s.pending.kind === 'chooseCards'; i++) {
+      const p = s.pending as { cards: string[]; min: number; max: number };
+      s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: p.cards.slice(0, Math.max(p.min, Math.min(p.max, 4))) })).state;
+    }
+    const lands = Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === 'P1' && (c.defId === 'forest' || c.defId === 'island'));
+    expect([lands.length, lands.every((c) => c.tapped)]).toEqual([4, true]);
+    const es = put(s, 'P1', 'environmental-scientist', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: es, targets: [] });
+    s = settle(s).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [(s.pending as { cards: string[] }).cards[0]!] })).state;
+    expect(s.players.P1!.hand.length).toBe(hand);
+  });
+
+  it('Slumbering Trudge enters tapped with 3 − X stun counters; Wild Hypothesis makes an X/X Fractal and surveils 2', () => {
+    let s = newGame();
+    const t1 = put(s, 'P1', 'slumbering-trudge', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: t1, x: 1, targets: [] }).state;
+    expect([s.cards[t1]!.tapped, s.cards[t1]!.namedCounters?.stun]).toEqual([true, 2]);
+    const t3 = put(s, 'P1', 'slumbering-trudge', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: t3, x: 3, targets: [] }).state;
+    expect([s.cards[t3]!.tapped, s.cards[t3]!.namedCounters?.stun]).toEqual([false, undefined]);
+    const wh = put(s, 'P1', 'wild-hypothesis', 'hand');
+    mana(s, 'P1', { G: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wh, x: 2, targets: [] }).state;
+    expect(onField(s, 'fractal-token-sos').map((c) => c.counters)).toEqual([2]);
+  });
+
+  it('Zimone\'s Experiment takes up to two: lands onto the battlefield tapped, creatures into your hand', () => {
+    let s = newGame();
+    const land = put(s, 'P1', 'forest', 'library');
+    const beast = put(s, 'P1', 'rank-rat', 'library');
+    const ze = put(s, 'P1', 'zimones-experiment', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: ze, targets: [] });
+    s = settle(s).state;
+    expect([s.pending.kind, (s.pending as { max?: number }).max]).toEqual(['chooseCards', 2]);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [land, beast] })).state;
+    expect([s.cards[land]!.zone, s.cards[land]!.tapped, s.cards[beast]!.zone]).toEqual(['battlefield', true, 'hand']);
+    void P2; void none;
+  });
+});

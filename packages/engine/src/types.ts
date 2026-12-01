@@ -125,7 +125,7 @@ export type CardFinish = (typeof CARD_FINISHES)[number];
  * shield counter prevents damage or destruction once; a stun counter stops
  * the next untap; a flying counter grants flying.
  */
-export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study'] as const;
+export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study', 'growth'] as const;
 export type CounterKind = (typeof COUNTER_KINDS)[number];
 /** Any counter: '+1/+1' or a named kind. */
 export type AnyCounter = '+1/+1' | CounterKind;
@@ -1363,7 +1363,7 @@ export interface EffectSpec {
   /** Only if (or with `not`, unless) a count is at least `atLeast` ("if seven or more land cards are in your graveyard"). */
   ifCount?: { count: CountKind; atLeast: number; not?: boolean };
   /** LookAtTopPutMatching: where the chosen cards go, and whether any number may be chosen (otherwise up to one). */
-  lookTo?: 'hand' | 'battlefield';
+  lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield';
   /** LookAtTopPutMatching onto the battlefield: tapped (Ignis), or tapped and attacking with indestructible until end of turn (Winota). */
   lookEntersTapped?: boolean;
   lookAttacking?: boolean;
@@ -1538,6 +1538,8 @@ export interface EffectSpec {
   halfLifeRoundedDown?: boolean;
   /** FlipCoin: flip this many coins (heads are counted for `coinHeadsThisWay`). */
   coins?: number;
+  /** LookAtTopPutMatching: take up to this many (Zimone's Experiment: "up to two"). */
+  lookTake?: number;
   /** Mill: "You may play that card this turn" (Tablet of Discovery). */
   mayPlayMilledThisTurn?: boolean;
   /** With an `anyNumberOfTargets` effect just before it: repeated after each of that effect's targets, for that target (Rabid Attack's "each get +1/+0 and gain ..."). */
@@ -2870,6 +2872,8 @@ export interface CardDefinition {
   paradigm?: boolean;
   /** "This spell can't be copied" (Choreographed Sparks). */
   cantBeCopied?: boolean;
+  /** "Enters with a number of stun counters on it equal to N minus X. If X is N-1 or less, it enters tapped" (Slumbering Trudge: 3). */
+  entersStunnedNMinusX?: number;
   /** Unearth cost (rule 702.84): an ability that works from the graveyard. */
   unearth?: string;
   /** "This creature enters with N +1/+1 counters on it." */
@@ -3729,7 +3733,7 @@ export interface CardChoice {
   /** discard: `max` cards, or just one card matching this instead (Thirst for Knowledge). */
   orOneMatching?: ObjectFilter;
   /** lookTop: where chosen cards go; every card looked at, the rest going on the bottom in a random order; then attach one to the source. */
-  lookTo?: 'hand' | 'battlefield';
+  lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield';
   attachOneToSource?: boolean;
   /** lookTop onto the battlefield: tapped, or tapped and attacking `attackDefender` with indestructible until end of turn. */
   lookTapped?: boolean;

@@ -4292,7 +4292,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const defender = item.kind === 'ability' ? item.defender : undefined;
       const attacking = effect.lookAttacking && defender && s.combat ? { lookAttacking: true, attackDefender: defender } : {};
       // Atraxa: one card for each card type.
-      const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : effect.takeTwoIfInstantAndSorceryInGraveyard && instantAndSorceryInGraveyard(s, item.controller) ? 2 : 1, matching.length);
+      const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : effect.takeTwoIfInstantAndSorceryInGraveyard && instantAndSorceryInGraveyard(s, item.controller) ? 2 : effect.lookTake ?? 1, matching.length);
       r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneToThis ? { attachOneToSource: true } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}) }];
       return;
     }
@@ -5475,6 +5475,11 @@ export function resolveTop(ctx: Ctx): void {
       c.colorsSpentToCast = item.colorsSpent ?? 0;
       if (item.kicks) c.kicksPaid = item.kicks;
       if (def.entersWithXCounters) addCounters(ctx, c.id, (item.x ?? 0) * (def.entersWithXCountersTimes ?? 1), item.controller, def.entersWithCounterKind);
+      // Slumbering Trudge: N minus X stun counters, and tapped if there are any.
+      if (def.entersStunnedNMinusX !== undefined && def.entersStunnedNMinusX - (item.x ?? 0) > 0) {
+        c.tapped = true;
+        addCounters(ctx, c.id, def.entersStunnedNMinusX - (item.x ?? 0), item.controller, 'stun');
+      }
       if (def.entersWithCountersFromManaSpent) addCounters(ctx, c.id, item.manaSpent, item.controller);
       if (def.entersWithCountersFromCount) addCounters(ctx, c.id, countOf(s, def.entersWithCountersFromCount, item.controller, c.id), item.controller);
       // Sunburst (rule 702.44): +1/+1 counters on a creature, charge counters on anything else.
@@ -5711,16 +5716,18 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     for (const id of cards) {
       if (!library.includes(id)) continue;
       // An Aura with nothing to enchant stays in the library (rule 303.4f), and goes to the bottom with the rest.
-      const hosts = pending.lookTo === 'battlefield' && isAuraCard(s, id) ? auraHosts(s, id, pending.player) : undefined;
+      // Zimone's Experiment: lands onto the battlefield, the rest into your hand.
+      const toField = pending.lookTo === 'battlefield' || (pending.lookTo === 'landsToBattlefield' && hasType(s, s.cards[id]!, 'land'));
+      const hosts = toField && isAuraCard(s, id) ? auraHosts(s, id, pending.player) : undefined;
       if (hosts && hosts.length === 0) continue;
-      moveCard(ctx, id, pending.lookTo === 'battlefield' ? 'battlefield' : 'hand');
+      moveCard(ctx, id, toField ? 'battlefield' : 'hand');
       if (hosts) attachChoices.push({ player: pending.player, purpose: 'auraHost', cards: hosts, min: 1, max: 1, attachCard: id });
       // Armored Skyhunter: "If an Equipment is put onto the battlefield this way, you may attach it to a creature you control."
       if (pending.attachEquipment && s.cards[id]!.zone === 'battlefield' && isEquipment(s, s.cards[id]!)) {
         const yours = battlefield(s).filter((x) => x.controller === pending.player && isCreatureOnBattlefield(s, x)).map((x) => x.id);
         if (yours.length) attachChoices.push({ player: pending.player, purpose: 'auraHost', cards: yours, min: 0, max: 1, attachCard: id });
       }
-      if (pending.lookTo === 'battlefield') {
+      if (toField) {
         const c = s.cards[id]!;
         c.controller = pending.player;
         if ((pending.lookTapped && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;

@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -364,6 +364,26 @@ Unsubtle Mockery and Zealous Lorecaster. 82 main-set cards left.
 - **Tablet of Discovery:** Mill `mayPlayMilledThisTurn`; a paid mana ability
   with no cost and `paidRestricted` ({R}{R} only for instants and
   sorceries; never tapped automatically).
+
+## SOS6e: green (built 2026-12-01)
+
+All 16 green main-set cards: Aberrant Manawurm, Additive Evolution, Burrog
+Barrage, Chelonian Tackle, Comforting Counsel, Emil, Vastlands Roamer,
+Environmental Scientist, Glorious Decay, Mindful Biomancer, Oracle's
+Restoration, Pestbrood Sloth, Planar Engineering, Shopkeeper's Bane,
+Slumbering Trudge, Wild Hypothesis and Zimone's Experiment. 66 main-set
+cards left (Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the
+Tangential in blue, then colorless and multicolor).
+
+- **Comforting Counsel:** the counter kind `growth`.
+- **Slumbering Trudge:** card `entersStunnedNMinusX` (3 − X stun counters,
+  tapped if there are any; docs/decisions.md).
+- **Zimone's Experiment:** LookAtTopPutMatching `lookTake` (up to two) and
+  `lookTo: 'landsToBattlefield'` (lands onto the battlefield tapped, the
+  rest into your hand).
+- The rest use existing parts: bite (Burrog Barrage, with an `ifCount` for
+  "another instant or sorcery this turn"), fight, Fractal tokens with
+  counters, `DifferentlyNamedLandsYouControl` (Emil).
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 
