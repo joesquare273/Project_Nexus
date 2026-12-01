@@ -2335,3 +2335,163 @@ describe('SOS6h: multicolor, part two', () => {
     expect(s.players.P1!.hand.length).toBe(8);
   });
 });
+
+describe('SOS6i: multicolor, part three', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const none = { kind: 'none' as const };
+  const choose = (s: GameState, pick: (p: { player: string; cards: string[]; min: number; max: number; purpose: string }) => string[]): GameState => {
+    for (let i = 0; i < 10 && s.pending.kind === 'chooseCards'; i++) {
+      const p = s.pending as { player: string; cards: string[]; min: number; max: number; purpose: string };
+      s = settle(act(s, { type: 'ChooseCards', player: p.player, cards: pick(p) })).state;
+    }
+    return s;
+  };
+
+  it('Root Manipulation pumps your creatures with menace and an attack lifegain trigger', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const rm = put(s, 'P1', 'root-manipulation', 'hand');
+    mana(s, 'P1', { B: 1, G: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rm, targets: [] }).state;
+    expect([powerOf(s, s.cards[rat]!), hasKeyword(s, s.cards[rat]!, 'Menace')]).toEqual([3, true]);
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat, defender: 'P2' }] })).state;
+    expect(s.players.P1!.life).toBe(21);
+  });
+
+  it('Silverquill Charm exiles a creature with power 2 or less, or drains 3; Splatter Technique sweeps for 4', () => {
+    let s = newGame();
+    const rat = put(s, 'P2', 'rank-rat');
+    const big = put(s, 'P2', 'sneering-shadewriter');
+    const sc = put(s, 'P1', 'silverquill-charm', 'hand');
+    mana(s, 'P1', { W: 1, B: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: sc, mode: 1, targets: [card(big)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sc, mode: 1, targets: [card(rat)] }).state;
+    expect(s.cards[rat]!.zone).toBe('exile');
+    const sc2 = put(s, 'P1', 'silverquill-charm', 'hand');
+    mana(s, 'P1', { W: 1, B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sc2, mode: 2 }).state;
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([23, 17]);
+    const st = put(s, 'P1', 'splatter-technique', 'hand');
+    mana(s, 'P1', { U: 2, R: 2, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: st, mode: 1 }).state;
+    expect(s.cards[big]!.zone).toBe('graveyard');
+  });
+
+  it('Social Snub copies itself while you control a creature: each player sacrifices twice and drains twice', () => {
+    let s = newGame();
+    put(s, 'P1', 'rank-rat');
+    put(s, 'P1', 'rank-rat');
+    put(s, 'P2', 'rank-rat');
+    put(s, 'P2', 'rank-rat');
+    const ss = put(s, 'P1', 'social-snub', 'hand');
+    mana(s, 'P1', { W: 1, B: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: ss, targets: [] });
+    s = settle(s, { accept: true }).state;
+    s = choose(s, (p) => p.cards.slice(0, p.min));
+    expect([s.players.P1!.life, s.players.P2!.life, s.players.P2!.battlefield.length]).toEqual([22, 18, 0]);
+  });
+
+  it('Spirit Mascot grows when cards leave your graveyard; Startled Relic Sloth exiles a graveyard card each combat', () => {
+    let s = newGame();
+    const mascot = put(s, 'P1', 'spirit-mascot');
+    put(s, 'P1', 'startled-relic-sloth');
+    const yard = put(s, 'P1', 'lightning-bolt', 'graveyard');
+    s = goTo(s, 'beginCombat', { targets: (o) => o.find((t) => t[0]?.kind === 'card' && (t[0] as { card: string }).card === yard) ?? o[0]! });
+    s = settle(s, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && (t[0] as { card: string }).card === yard) ?? o[0]! }).state;
+    expect([s.cards[yard]!.zone, s.cards[mascot]!.counters]).toEqual(['exile', 1]);
+  });
+
+  it('Stadium Tidalmage may loot when it enters; Stirring Honormancer looks at one card per creature', () => {
+    let s = newGame();
+    put(s, 'P1', 'island', 'hand');
+    const tm = put(s, 'P1', 'stadium-tidalmage', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 2 });
+    const hand = s.players.P1!.hand.length;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: tm, targets: [] });
+    s = settle(s, { accept: true }).state;
+    s = choose(s, (p) => p.cards.slice(0, 1));
+    expect([s.players.P1!.hand.length, s.players.P1!.graveyard.length]).toEqual([hand - 1, 1]);
+    put(s, 'P1', 'rank-rat');
+    const sh = put(s, 'P1', 'stirring-honormancer', 'hand');
+    mana(s, 'P1', { W: 2, B: 1, C: 2 });
+    const yard = s.players.P1!.graveyard.length;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: sh, targets: [] });
+    s = settle(s).state;
+    expect((s.pending as { cards?: string[] }).cards?.length).toBe(3);
+    s = choose(s, (p) => p.cards.slice(0, 1));
+    expect(s.players.P1!.graveyard.length).toBe(yard + 2);
+  });
+
+  it('Stress Dream deals 5 and keeps one of two; Traumatic Critique deals X and loots; Vibrant Outburst deals 3 and taps', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const sd = put(s, 'P1', 'stress-dream', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: sd, targets: [card(foe)] });
+    s = settle(s).state;
+    s = choose(s, (p) => p.cards.slice(0, 1));
+    expect(s.cards[foe]!.zone).toBe('graveyard');
+    const tc = put(s, 'P1', 'traumatic-critique', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: tc, x: 4, targets: [P2] });
+    s = settle(s).state;
+    s = choose(s, (p) => p.cards.slice(0, 1));
+    expect(s.players.P2!.life).toBe(16);
+    const rat = put(s, 'P2', 'rank-rat');
+    const vo = put(s, 'P1', 'vibrant-outburst', 'hand');
+    mana(s, 'P1', { U: 1, R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: vo, targets: [P2, card(rat)] }).state;
+    expect([s.players.P2!.life, s.cards[rat]!.tapped]).toEqual([13, true]);
+    void none;
+  });
+
+  it('Suspend Aggression exiles a permanent and your top card; each owner may play theirs until the end of their next turn', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'rank-rat');
+    const top = s.players.P1!.library[0]!;
+    const sa = put(s, 'P1', 'suspend-aggression', 'hand');
+    mana(s, 'P1', { R: 1, W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sa, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.zone, s.cards[foe]!.playableFromExile?.player, s.cards[top]!.zone, s.cards[top]!.playableFromExile?.player]).toEqual(['exile', 'P2', 'exile', 'P1']);
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand' && a.card === top)).toBe(true);
+  });
+
+  it('Vicious Rivalry destroys artifacts and creatures with mana value X or less for X life', () => {
+    let s = newGame();
+    const small = put(s, 'P2', 'rank-rat');
+    const art = put(s, 'P1', 'diary-of-dreams');
+    const big = put(s, 'P2', 'sneering-shadewriter');
+    const vr = put(s, 'P1', 'vicious-rivalry', 'hand');
+    mana(s, 'P1', { B: 1, G: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: vr, x: 2, targets: [] }).state;
+    expect([s.cards[small]!.zone, s.cards[art]!.zone, s.cards[big]!.zone, s.players.P1!.life]).toEqual(['graveyard', 'graveyard', 'battlefield', 18]);
+  });
+
+  it('Visionary\'s Dance makes two 3/3 fliers, or digs two from your hand for {2}', () => {
+    let s = newGame();
+    const vd = put(s, 'P1', 'visionarys-dance', 'hand');
+    mana(s, 'P1', { C: 2 });
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: vd, ability: 0, targets: [] });
+    s = settle(s).state;
+    expect(s.cards[vd]!.zone).toBe('graveyard');
+    const hand = s.players.P1!.hand.length;
+    s = choose(s, (p) => p.cards.slice(0, 1));
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+    const vd2 = put(s, 'P1', 'visionarys-dance', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 5 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: vd2, targets: [] }).state;
+    expect(Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.defId === 'elemental-token-sos').length).toBe(2);
+  });
+
+  it('Wilt in the Heat costs {2} less after a card left your graveyard and exiles the creature if it would die', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const wh = put(s, 'P1', 'wilt-in-the-heat', 'hand');
+    mana(s, 'P1', { R: 1, W: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: wh, targets: [card(foe)] })).toBeTruthy();
+    s.players.P1!.cardLeftGraveyardTurn = s.turnNumber;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wh, targets: [card(foe)] }).state;
+    expect(s.cards[foe]!.zone).toBe('exile');
+  });
+});

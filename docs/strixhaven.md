@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -445,6 +445,24 @@ of Reckoning's repeated modes, Nita, Forum Conciliator) and the rest.
 - Paradox Surveyor and Practiced Scrollsmith had no mana cost in the import
   (hybrid): {G}{G/U}{U} and {R}{R/W}{W}. Professor Dellian Fel's starting
   loyalty is 5.
+
+## SOS6i: multicolor, part three (built 2026-12-01)
+
+15 more multicolor main-set cards: Root Manipulation, Silverquill Charm,
+Social Snub, Spirit Mascot, Splatter Technique, Stadium Tidalmage, Startled
+Relic Sloth, Stirring Honormancer, Stress Dream, Suspend Aggression,
+Traumatic Critique, Vibrant Outburst, Vicious Rivalry, Visionary's Dance and
+Wilt in the Heat. 12 main-set cards left: the four blue ones and eight
+multicolor cards with new mechanics (Lorehold, Prismari, Quandrix,
+Silverquill and Witherbloom, the Elder Dragons that give your spells
+miracle, storm, cascade, casualty and affinity; Moment of Reckoning; Nita,
+Forum Conciliator; Zaffai and the Tempests).
+
+- **Suspend Aggression:** the effect `ExileOwnersMayPlay` (each owner may play
+  their card until the end of their next turn).
+- **Wilt in the Heat:** costReduction `ifCardLeftYourGraveyardThisTurn`.
+- Stirring Honormancer had no mana cost in the import (hybrid):
+  {2}{W}{W/B}{B}.
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

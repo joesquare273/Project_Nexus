@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6i: multicolor, part three (2026-12-01)
+
+- 15 more multicolor main-set cards: Suspend Aggression (each owner may play their exiled card until the end of their next turn), Wilt in the Heat (cheaper after a card left your graveyard), Social Snub (copies itself), Vicious Rivalry, Visionary's Dance and more. 12 main-set cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOS6h: multicolor, part two (2026-12-01)
 
 - 13 more multicolor main-set cards: Professor Dellian Fel (planeswalker with a life-drain emblem), Mind Roots (a discarded land onto your battlefield), Molten Note (damage equal to mana spent), Practiced Scrollsmith (cast a card from your graveyard until the end of your next turn), Resonating Lute, Render Speechless and more. 27 main-set cards left. docs/strixhaven.md.

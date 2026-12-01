@@ -167,6 +167,8 @@ function effectText(e: EffectSpec): string {
       return `${who} sacrifices a creature or planeswalker with the greatest mana value among those they control`;
     case 'ExileGreatestManaValue':
       return `${who} exiles a creature or planeswalker with the greatest mana value among those they control`;
+    case 'ExileOwnersMayPlay':
+      return `exile ${who} and the top card of your library; for each, its owner may play it until the end of their next turn`;
     case 'ExileTargetToCast':
       return `exile ${who}; you may cast it ${e.playUntil === 'endOfYourNextTurn' ? 'until the end of your next turn' : 'this turn'}`;
     case 'PutDiscardedLandOntoBattlefield':

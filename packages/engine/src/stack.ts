@@ -1322,6 +1322,7 @@ export function spellCost(
   }
   if (def.costReduction?.ifVoid && card && s.voidTurn === s.turnNumber) cost = reduceGeneric(cost, def.costReduction.generic);
   if (def.costReduction?.ifYourTurn && card && s.activePlayer === payer) cost = reduceGeneric(cost, def.costReduction.generic);
+  if (def.costReduction?.ifCardLeftYourGraveyardThisTurn && card && s.players[payer!]!.cardLeftGraveyardTurn === s.turnNumber) cost = reduceGeneric(cost, def.costReduction.generic);
   if (def.costReduction?.ifGainedLifeThisTurn && card && (s.players[payer!]!.lifeGainedThisTurn ?? 0) > 0) cost = reduceGeneric(cost, def.costReduction.generic);
   // Thalia, the Survivor: "Noncreature spells your opponents cast cost {1} more to cast."
   if (card && payer && !def.types.includes('creature')) {
@@ -3744,6 +3745,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         s.cards[id]!.playableFromExile = { player: item.controller, source, castOnly: true, ...(effect.playUntil === 'endOfYourNextTurn' ? { throughTurn: (s.players[item.controller]!.turnsTaken ?? 0) + 1 } : { untilTurn: s.turnNumber }) };
       }
       return;
+    case 'ExileOwnersMayPlay': {
+      const top = player(s, item.controller).library[0];
+      for (const id of [...onBattlefield, ...(top ? [top] : [])]) {
+        moveCard(ctx, id, 'exile');
+        const c = s.cards[id]!;
+        if (c.zone !== 'exile') continue;
+        c.playableFromExile = { player: c.owner, source, throughTurn: (s.players[c.owner]!.turnsTaken ?? 0) + 1 };
+      }
+      return;
+    }
     case 'PutDiscardedLandOntoBattlefield': {
       const lands = (r.discardedCards ?? []).filter((id) => s.cards[id]?.zone === 'graveyard' && hasType(s, s.cards[id]!, 'land'));
       if (lands.length) {
