@@ -36,6 +36,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { tokenStackKey } from '../game/tokenStacks.ts';
+import { needsOffBoardPanel } from '../game/choices.ts';
 import { CenterHub } from './LifeTotals.tsx';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
@@ -1195,6 +1196,15 @@ export function Game({
               {bottomPicks.length ? (choosing.lookTo === 'battlefield' ? 'Put onto the battlefield' : choosing.lookTo === 'landsToBattlefield' ? 'Take them' : 'Put into your hand') : 'Take nothing'}
             </button>
           }
+        />
+      )}
+      {/* Any other choice among cards that aren't on the board (Expressive Iteration's three, manifest dread, hideaway): show them to click; the prompt below confirms. */}
+      {choosing && needsOffBoardPanel(s.cards, choosing) && (
+        <CardList
+          view={view}
+          title={`${choosing.cards.every((id) => s.cards[id]?.zone === 'exile') ? 'Exiled cards' : 'From your library'}: choose ${choosing.min === choosing.max ? choosing.min : `up to ${choosing.max}`} (${bottomPicks.length} chosen)`}
+          ids={choosing.looked ?? choosing.cards}
+          h={h}
         />
       )}
       {offBoardOptions.length > 0 && (

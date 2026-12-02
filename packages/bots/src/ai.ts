@@ -254,6 +254,12 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
     }
     if (effects.some((e) => e.effect === 'Attach')) return scoreEquip(s, me, card, targets[0]);
     if (effects.some((e) => e.effect === 'SearchLibraryToHand')) return needsLand(s, me) ? 3 : -1;
+    // Fetch lands (Evolving Wilds, Fabled Passage): crack them while the library still has a land they can find.
+    const fetch = effects.find((e) => e.effect === 'SearchLibraryToBattlefield');
+    if (fetch && d.types.includes('land')) {
+      const findable = s.players[me]!.library.some((id) => matchesObject(s, fetch.filter, s.cards[id]!, { controller: me }));
+      return findable ? 1.5 : -1;
+    }
   }
   let score = 0;
   let i = 0;

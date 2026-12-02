@@ -18,6 +18,13 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### User's pack images restored; bots crack fetch lands; Expressive Iteration's cards shown (2026-12-01)
+
+- The Edge of Eternities and Reality Fracture pack photos (and the Reality Fracture showcase art) are back to the files the user supplied (commits 7bd658f and ef0fb9c). Two earlier Claude commits (c0687c7, 696cba7) had cut them out and re-encoded them, so each pull replaced the user's images. New rule in CLAUDE.md: images the user supplies are never edited or replaced.
+- The computer now cracks fetch lands (Evolving Wilds, Fabled Passage and the others whose ability searches for a land and puts it onto the battlefield) while its library still has a land they can find; their ability had scored 0, so it was never used. Test: `packages/bots/test/ai-fetchlands.test.ts`.
+- Expressive Iteration couldn't be finished in the browser: its three cards are in the library, and only some library choices (search, look at the top) had a panel showing their cards. Any choice among library or exile cards without its own panel (Expressive Iteration's two choices, manifest dread, hideaway and the like) now gets a card panel; the prompt below confirms (`packages/client/src/game/choices.ts`, test `off-board-choices.test.ts`).
+- The Secrets of Strixhaven pack images (`packages/client/public/packs/sos-play-booster.png`, `sos-collector-booster.png`) aren't in the repository yet.
+
 ### Secrets of Strixhaven SOS6i: multicolor, part three (2026-12-01)
 
 - 15 more multicolor main-set cards: Suspend Aggression (each owner may play their exiled card until the end of their next turn), Wilt in the Heat (cheaper after a card left your graveyard), Social Snub (copies itself), Vicious Rivalry, Visionary's Dance and more. 12 main-set cards left. docs/strixhaven.md.
