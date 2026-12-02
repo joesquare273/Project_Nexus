@@ -140,7 +140,7 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         out.push({ when: 'TokensCreated', at, subject: e.card, subjectController: e.controller });
         break;
       case 'CardDrawn':
-        out.push({ when: 'Draws', at, drawer: e.player, ...(e.n !== undefined ? { drawNumber: e.n } : {}) });
+        out.push({ when: 'Draws', at, drawer: e.player, ...(e.n !== undefined ? { drawNumber: e.n } : {}), ...(e.card ? { subject: e.card, subjectController: e.player } : {}) });
         break;
       case 'AbilityActivated':
         {
@@ -404,6 +404,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
     if (spec.drawer === 'You' && o.drawer !== controller) return false;
     if (spec.drawer === 'Opponent' && o.drawer === controller) return false;
     if (spec.nthDrawThisTurn !== undefined && o.drawNumber !== spec.nthDrawThisTurn) return false;
+    // Miracle (Lorehold, the Historian): only when the card drawn matches.
+    if (spec.what && !matchesFilter(s, spec.what, source, controller, o)) return false;
     return !spec.notOnDrawersTurn || o.drawer !== s.activePlayer;
   }
   if (o.when === 'BeginCombat' || o.when === 'EndCombat' || o.when === 'Upkeep' || o.when === 'DrawStep' || o.when === 'EndStep' || o.when === 'SecondMain' || o.when === 'FirstMain' || o.when === 'MainPhase') {

@@ -1,7 +1,7 @@
 // Adventurer cards use their normal characteristics everywhere except while
 // being cast as an Adventure and on the stack (rule 715).
 import { CREATURE_SUBTYPES } from './subtypes.ts';
-import type { CardDefId, CardDefinition, CardInstance, GameState, StaticSpec, TriggerSpec } from './types.ts';
+import type { CardDefId, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
 
 export function spellDefinition(def: CardDefinition, adventure = false): CardDefinition {
   if (!adventure || !def.adventure) return def;
@@ -130,6 +130,28 @@ const SUSPEND_TRIGGERS: TriggerSpec[] = [
 /** Replicate (rule 702.56a): "When you cast this spell, copy it for each time you paid its replicate cost." */
 const REPLICATE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'CopySpell', target: 'You', amount: { of: 'subjectKicks' } }] };
 
+/** Storm (rule 702.40a): "When you cast this spell, copy it for each spell cast before it this turn." */
+const STORM_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'CopySpell', target: 'You', amount: { of: 'subjectSpellsCastBefore' } }] };
+
+/**
+ * Prismari, the Inspiration and Quandrix, the Proof: the keywords an instant or
+ * sorcery spell on the stack gets from permanents its controller controls.
+ */
+function grantedSpellKeywords(s: GameState, c: CardInstance, def: CardDefinition): Keyword[] {
+  if (c.zone !== 'stack' || !(def.types.includes('instant') || def.types.includes('sorcery'))) return [];
+  const item = s.stack.find((i) => i.kind === 'spell' && i.card === c.id);
+  if (!item || item.kind !== 'spell') return [];
+  const out: Keyword[] = [];
+  for (const p of Object.values(s.cards)) {
+    if (p.zone !== 'battlefield' || p.phasedOut || p.controller !== item.controller) continue;
+    for (const st of definitionWithEffects(s, p).statics ?? []) {
+      const g = st.yourInstantsAndSorceriesHave;
+      if (g && (!g.fromHandOnly || item.castFrom === 'hand')) out.push(...g.keywords);
+    }
+  }
+  return out;
+}
+
 const DEMONSTRATE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, optional: true, effects: [{ effect: 'CopySpell', target: 'You', demonstrate: true }] };
 
 export function currentDefinition(s: GameState, c: CardInstance): CardDefinition {
@@ -141,6 +163,12 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
   if (c.paragonRider) out = { ...out, triggers: [...(out.triggers ?? []), { when: 'LeavesBattlefield', what: { self: true }, leavesTo: 'graveyard', effects: [{ effect: 'Exile', target: 'TriggeringCard' }, { effect: 'GainLife', amount: 2, target: 'You' }] }] };
   // Echo (rule 702.30): "At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay [cost]."
   if (out.echo) out = { ...out, triggers: [...(out.triggers ?? []), { when: 'Upkeep', ifEchoDue: true, cost: { mana: out.echo }, effects: [{ effect: 'ClearEcho', target: 'This' }], ifDeclined: [{ effect: 'Sacrifice', target: 'You', amount: 1, filter: { self: true }, noChoice: true }] }] };
+  // Instant and sorcery spells you cast have storm (Prismari) or cascade (Quandrix).
+  const grantedKeywords = grantedSpellKeywords(s, c, out);
+  if (grantedKeywords.length) out = { ...out, keywords: [...(out.keywords ?? []), ...grantedKeywords] };
+  // Storm: one trigger for each instance.
+  const storm = out.keywords?.filter((k) => k === 'Storm').length ?? 0;
+  if (storm) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(storm).fill(STORM_TRIGGER)] };
   // Cascade: each instance triggers separately; the found card must cost less than this spell (lesserThanSubject).
   const cascade = out.keywords?.filter((k) => k === 'Cascade').length ?? 0;
   if (cascade) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(cascade).fill(CASCADE_TRIGGER)] };

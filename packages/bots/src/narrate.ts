@@ -175,6 +175,8 @@ function effectText(e: EffectSpec): string {
       return `exile ${who}; you may cast it ${e.playUntil === 'endOfYourNextTurn' ? 'until the end of your next turn' : 'this turn'}`;
     case 'PutDiscardedLandOntoBattlefield':
       return 'put up to one land card discarded this way onto the battlefield tapped under your control';
+    case 'MiracleCast':
+      return `you may cast it for its miracle cost ${e.castCost ?? ''}`.trimEnd();
     case 'CastFromGraveyardFree':
       return `you may cast ${who} without paying its mana cost; if it would be put into your graveyard, exile it instead`;
     case 'DamageCantBePreventedThisTurn':

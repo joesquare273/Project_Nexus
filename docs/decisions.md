@@ -799,3 +799,16 @@ counters from this creature onto another target creature" is a reflexive
 trigger: the target is chosen after paying. Here the target is chosen as the
 beginning-of-combat trigger goes on the stack, and X is chosen and paid as it
 resolves (X from 1 up to the counters on it).
+
+## 2026-12-02: Miracle and casualty from the Elder Dragons (simplifications)
+
+Lorehold, the Historian gives instant and sorcery cards in your hand miracle
+{2}. Miracle is the drawn card's own triggered ability; here it's a trigger of
+Lorehold on the first card you draw each turn, if that card is an instant or
+sorcery. It plays the same; only the trigger's source differs (Lorehold rather
+than the card), which matters to effects that look at a triggered ability's
+source.
+Silverquill, the Disputant's casualty 1 is paid as you cast the spell;
+here it's a trigger as the spell is cast (sacrifice a creature with power 1
+or greater; if you do, copy the spell), so the copy comes after other "when
+you cast" triggers rather than as part of casting.

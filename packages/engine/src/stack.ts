@@ -1688,6 +1688,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   if (choice.adventure) c.adventureSpell = true;
   if (from === 'graveyard') c.castFromGraveyard = true;
   const caster = player(s, playerId);
+  // Storm: the spells every player cast before this one this turn.
+  const spellsCastBefore = s.turnOrder.reduce((n, pid) => n + (s.players[pid]!.spellsCastThisTurn ?? 0), 0);
   caster.spellsCastThisTurn = (caster.spellsCastThisTurn ?? 0) + 1;
   if (alternative && def.alternativeCost?.warp) {
     caster.warpedSpellTurn = s.turnNumber;
@@ -1725,6 +1727,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     ...(choice.modes ? { modes: [...choice.modes].sort((a, b) => a - b) } : {}),
     ...(alternative ? { alternative } : {}),
     castFrom: from,
+    spellsCastBefore,
     ...(way === 'flashback' ? { flashback: true } : {}),
     // Woe Strider: "escapes with two +1/+1 counters on it".
     ...(way === 'escape' && def.escape?.counters ? { extraEntryCounters: def.escape.counters } : {}),
@@ -2558,6 +2561,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
                           ? (r.coinHeads ?? 0)
                         : a.of === 'discardedThisWay'
                           ? (r.discardedThisWay ?? 0)
+                        : a.of === 'subjectSpellsCastBefore'
+                          ? ((r.item.kind === 'ability' ? s.stack.find((i): i is SpellItem => i.kind === 'spell' && i.card === (r.item as AbilityItem).subject)?.spellsCastBefore : undefined) ?? 0)
                         : a.of === 'manaSpentOnThis'
                           ? (r.item.kind === 'spell' ? r.item.manaSpent : 0)
                         : a.of === 'excessDamage'
@@ -3793,6 +3798,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       return;
     }
+    case 'MiracleCast':
+      // Miracle: "you may cast it for its miracle cost" as the trigger resolves; the drawn card must still be in hand.
+      for (const id of item.kind === 'ability' && item.subject ? [item.subject] : []) {
+        const c = s.cards[id];
+        if (!c || c.zone !== 'hand' || c.owner !== item.controller) continue;
+        c.castPermission = { player: item.controller, turn: s.turnNumber, manaCost: effect.castCost ?? '{0}', ignoreTiming: true, immediate: true, fromHand: true };
+      }
+      return;
     case 'CastFromGraveyardFree':
       for (const id of cards) if (s.cards[id]!.zone === 'graveyard') s.cards[id]!.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, exileAfter: true, immediate: true };
       return;

@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6k: the Elder Dragons; the main set is built (2026-12-02)
+
+- Lorehold (miracle {2} for your instants and sorceries), Prismari (storm, a new keyword), Quandrix (cascade for spells cast from your hand), Silverquill (casualty 1) and Witherbloom (affinity for creatures). The Secrets of Strixhaven main set (1-281) is fully built; the pack-only SOA and SPG cards are next. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOS6j: the last blue cards, Moment of Reckoning, Nita and Zaffai (2026-12-02)
 
 - Fractalize, Hydro-Channeler, Mana Sculpt, Tester of the Tangential (pay {X} as a trigger resolves: one "Pay {X}" button per X), Moment of Reckoning (the same mode up to four times), Nita (cast an opponent's instant with mana of any type) and Zaffai (one free instant or sorcery from your hand each turn). Five main-set cards left: the Elder Dragons. docs/strixhaven.md.

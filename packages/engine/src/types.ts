@@ -81,6 +81,8 @@ export const KEYWORDS = [
   'Increment',
   /** Cascade (rule 702.85): "When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order" (added to its triggers by currentDefinition). */
   'Cascade',
+  /** Storm (rule 702.40): "When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies" (added to its triggers by currentDefinition). */
+  'Storm',
   /** Demonstrate (rule 702.144): "When you cast this spell, you may copy it. If you do, choose an opponent to also copy it" (added to its triggers by currentDefinition). */
   'Demonstrate',
   'Lifelink',
@@ -528,6 +530,8 @@ export const EFFECT_KINDS = [
   'DamageCantBePreventedThisTurn',
   /** "You may cast target card from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead" (The Dawning Archaic). */
   'CastFromGraveyardFree',
+  /** Miracle (rule 702.94): the drawn card (the trigger's subject) may be cast right away for `castCost` (Lorehold, the Historian gives miracle {2}). */
+  'MiracleCast',
   /** Exile the target card; you may cast it (`playUntil`, else this turn) (Practiced Scrollsmith). */
   'ExileTargetToCast',
   /** Exile the target permanent and the top card of your library; for each, its owner may play it until the end of their next turn (Suspend Aggression). */
@@ -1046,6 +1050,8 @@ export type Amount =
         | 'manaSpentOnThis'
         /** The mana spent to cast the spell this countered, fixed as a delayed trigger is made (Mana Sculpt). */
         | 'counteredManaSpent'
+        /** Spells cast this turn before the triggering spell (storm). */
+        | 'subjectSpellsCastBefore'
         /** Cards drawn earlier in this resolution ("lose life equal to the number of cards drawn this way"). */
         | 'drawnThisWay'
         /** Converge: the colors of mana spent to cast this spell, or to cast the permanent whose ability this is. */
@@ -2254,6 +2260,8 @@ export interface StaticSpec {
   castFromHandFreeUpToCreatures?: boolean;
   /** "Once during each of your turns, you may cast a [matching] spell from your hand without paying its mana cost" (Zaffai and the Tempests). */
   freeCastFromHandOncePerTurn?: ObjectFilter;
+  /** "Instant and sorcery spells you cast have storm" (Prismari, the Inspiration); `fromHandOnly`: only ones cast from your hand (Quandrix, the Proof: cascade). */
+  yourInstantsAndSorceriesHave?: { keywords: Keyword[]; fromHandOnly?: boolean };
   /** An Aura: "Enchanted permanent is a [subtypes] creature with base power and toughness P/T in addition to its other types" (Puppet Crafting). */
   enchantedBecomesCreature?: { power: number; toughness: number; subtypes?: string[] };
   /** "If one or more artifact tokens would be created under your control, that many [token] are created instead" (Draconic Visitor). */
@@ -3477,6 +3485,8 @@ export interface SpellItem {
   alternative?: boolean;
   /** Where it was cast from. Flashback spells are exiled afterwards. */
   castFrom: 'hand' | 'graveyard' | 'exile' | 'command' | 'library';
+  /** Spells every player had cast this turn before this one, counted as it's cast (storm). */
+  spellsCastBefore?: number;
   /** Total mana spent to cast it. */
   manaSpent: number;
   /** Close Encounter: the creature or exiled card chosen as its additional cost, and its power as the spell was cast. */

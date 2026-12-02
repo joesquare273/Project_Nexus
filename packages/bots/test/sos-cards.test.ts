@@ -2593,3 +2593,86 @@ describe('SOS6j: blue, Moment of Reckoning, Nita and Zaffai', () => {
     expect(getLegalActions(s).some((x) => x.type === 'CastSpell' && x.card === bolt2 && !!x.freeCastSource)).toBe(false);
   });
 });
+
+describe('SOS6k: the Elder Dragons', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+
+  it('Prismari gives your instants and sorceries storm: a copy for each spell cast before it this turn', () => {
+    let s = newGame();
+    put(s, 'P1', 'prismari-the-inspiration');
+    const a = put(s, 'P1', 'lightning-bolt', 'hand');
+    const b = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: a, targets: [P2] }).state;
+    expect(s.players.P2!.life).toBe(17);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: b, targets: [P2] }).state;
+    expect(s.players.P2!.life).toBe(11);
+  });
+
+  /** Passes priority (and accepts "you may" choices) until `ready` holds. */
+  const until = (s: GameState, ready: (s: GameState) => boolean): GameState => {
+    for (let i = 0; i < 20 && !ready(s); i++) {
+      if (s.pending.kind === 'decide') s = act(s, { type: 'Decide', player: s.pending.player, accept: true });
+      else if (s.pending.kind === 'priority') s = act(s, { type: 'PassPriority', player: s.pending.player });
+      else throw new Error(`waiting on ${JSON.stringify(s.pending).slice(0, 200)}`);
+    }
+    return s;
+  };
+
+  it('Quandrix gives instants and sorceries cast from your hand cascade', () => {
+    let s = newGame();
+    put(s, 'P1', 'quandrix-the-proof');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'library');
+    const cob = put(s, 'P1', 'cost-of-brilliance', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: cob, targets: [{ kind: 'player', player: 'P1' }, { kind: 'none' }] });
+    // The cascade exiles the bolt (mana value 1, less than 3), and it may be cast free right away.
+    s = until(s, (x) => x.cards[bolt]!.zone === 'exile');
+    expect(s.cards[bolt]!.castPermission?.free).toBe(true);
+    s = cast(s, getLegalActions(s).find((x) => x.type === 'CastSpell' && x.card === bolt && x.targets?.[0]?.kind === 'player' && x.targets[0].player === 'P2')!).state;
+    expect(s.players.P2!.life).toBe(17);
+  });
+
+  it('Silverquill gives your instants and sorceries casualty 1: sacrifice a creature to copy it', () => {
+    let s = newGame();
+    put(s, 'P1', 'silverquill-the-disputant');
+    const rat = put(s, 'P1', 'rank-rat');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    s = settle(s).state;
+    expect((s.pending as { purpose?: string }).purpose).toBe('sacrifice');
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [rat] })).state;
+    expect([s.cards[rat]!.zone, s.players.P2!.life]).toEqual(['graveyard', 14]);
+  });
+
+  it('Witherbloom has affinity for creatures and gives it to your instants and sorceries', () => {
+    let s = newGame();
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'rank-rat');
+    const wb = put(s, 'P1', 'witherbloom-the-balancer', 'hand');
+    mana(s, 'P1', { B: 1, G: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wb, targets: [] }).state;
+    expect(s.cards[wb]!.zone).toBe('battlefield');
+    const cob = put(s, 'P1', 'cost-of-brilliance', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: cob, targets: [{ kind: 'player', player: 'P1' }, { kind: 'none' }] }).state;
+    expect(s.cards[cob]!.zone).toBe('graveyard');
+  });
+
+  it('Lorehold gives instants and sorceries miracle {2}: the first card you draw each turn may be cast for {2}', () => {
+    let s = newGame();
+    put(s, 'P1', 'lorehold-the-historian');
+    const rat = put(s, 'P1', 'rank-rat');
+    const big = put(s, 'P1', 'splatter-technique', 'library');
+    s.players.P1!.cardsDrawnThisTurn = 0;
+    const ores = put(s, 'P1', 'oracles-restoration', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: ores, targets: [card(rat)] });
+    // It's drawn as the first card this turn: the miracle trigger is accepted, then it may be cast for {2}.
+    s = until(s, (x) => !!x.cards[big]!.castPermission);
+    expect([s.cards[big]!.zone, s.cards[big]!.castPermission?.manaCost]).toEqual(['hand', '{2}']);
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: big, mode: 0 }).state;
+    expect(s.cards[big]!.zone).toBe('graveyard');
+  });
+});
