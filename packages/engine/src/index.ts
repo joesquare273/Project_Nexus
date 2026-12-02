@@ -23,6 +23,8 @@ export {
   FORETELL_COST,
   foretellProblem,
   triggerLifeCost,
+  triggerCostMaxX,
+  triggerManaCost,
   triggerSpec,
 } from './stack.ts';
 export {

@@ -295,10 +295,11 @@ export function validateCardDefinition(raw: unknown): string[] {
     if (ma?.[key] !== undefined && (!isNonNegativeInt(ma[key]) || ma[key] === 0)) err(`manaAbility ${key} must be a positive whole number.`);
   }
   if (c.chooseModes) {
-    const { min, max } = c.chooseModes;
+    const { min, max, repeat } = c.chooseModes;
     if (!c.modes) err('chooseModes needs modes.');
-    else if (!isNonNegativeInt(min) || !isNonNegativeInt(max) || min < 1 || max < min || max > c.modes.length) {
-      err('chooseModes needs 1 <= min <= max <= number of modes.');
+    // "You may choose the same mode more than once": max can be more than the number of modes.
+    else if (!isNonNegativeInt(min) || !isNonNegativeInt(max) || min < 1 || max < min || (!repeat && max > c.modes.length)) {
+      err('chooseModes needs 1 <= min <= max <= number of modes (unless modes repeat).');
     }
   }
   if (c.alternativeCost) {
@@ -390,7 +391,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (ABILITY_ONLY_TARGETS.has(e.target) && !inAbility) err(`"${e.target}" can only be used in abilities.`);
   if ((e.upTo || e.group) && !CHOSEN_TARGET_KINDS.includes(e.target)) err('upTo and group are only for chosen targets.');
   if (e.effect === 'AttachEquipmentTo' && e.from === undefined) err('AttachEquipmentTo needs "from": which target is the Equipment.');
-  if (e.effect === 'MoveCounters' && e.from === undefined) err('MoveCounters needs "from": which target the counters come from.');
+  if (e.effect === 'MoveCounters' && e.from === undefined && !e.fromThis) err('MoveCounters needs "from": which target the counters come from.');
   if (e.effect === 'PutFromHand' && !e.filter) err('PutFromHand needs a filter.');
   if (e.effect === 'RevealUntil' && !e.filter) err('RevealUntil needs a filter.');
   if (e.effect === 'Counter' && e.target !== 'TargetSpell' && e.target !== 'TargetAbility' && e.target !== 'TargetSpellOrAbility') err('Counter needs a TargetSpell, TargetAbility or TargetSpellOrAbility target.');

@@ -18,6 +18,7 @@ import {
   spellOptions,
   spellDefinition,
   triggerSpec,
+  triggerCostMaxX,
   queuedTriggerSpec,
   targetSlotEffects,
   type Action,
@@ -1845,7 +1846,17 @@ function PromptBar(p: PromptProps) {
     text = `${cardName(s, source)}: ${spec ? triggerText(spec) : ''}`;
     const yes: Action = { type: 'Decide', player: ME, accept: true };
     const mana = spec?.cost?.mana;
-    buttons = [
+    // "You may pay {X}" (Tester of the Tangential): one button for each X.
+    const maxX = mana && /\{X\}/.test(mana) && item.kind === 'ability' ? triggerCostMaxX(s, item) : 0;
+    if (mana && /\{X\}/.test(mana)) buttons = [
+      { label: 'No', onClick: () => p.submit([{ type: 'Decide', player: ME, accept: false }]) },
+      ...Array.from({ length: maxX }, (_, i) => i + 1).map((x) => ({
+        label: `Pay {${x}}`,
+        onClick: () => p.onPay(`${cardName(s, source)}: pay {${x}}`, { type: 'Decide', player: ME, accept: true, x } as Action, `{${x}}`),
+        primary: x === maxX,
+      })),
+    ];
+    else buttons = [
       { label: 'No', onClick: () => p.submit([{ type: 'Decide', player: ME, accept: false }]) },
       {
         label: spec?.cost ? 'Yes, pay' : 'Yes',

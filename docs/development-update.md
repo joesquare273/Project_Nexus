@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOS6j: the last blue cards, Moment of Reckoning, Nita and Zaffai (2026-12-02)
+
+- Fractalize, Hydro-Channeler, Mana Sculpt, Tester of the Tangential (pay {X} as a trigger resolves: one "Pay {X}" button per X), Moment of Reckoning (the same mode up to four times), Nita (cast an opponent's instant with mana of any type) and Zaffai (one free instant or sorcery from your hand each turn). Five main-set cards left: the Elder Dragons. docs/strixhaven.md.
+
 ### Drafts for every set; computer opponents attack planeswalkers (2026-12-02)
 
 - Drafts can now use any set with imported boosters: Final Fantasy, Edge of Eternities, Reality Fracture and Secrets of Strixhaven. Each opens that set's real Play Boosters, without tokens and art cards (14 cards a pack). Secrets of Strixhaven still has cards that aren't built; they show marked "Not built" (docs/sealed.md).

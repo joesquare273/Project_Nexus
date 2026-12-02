@@ -252,6 +252,7 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         break;
       case 'StepChanged':
         if (e.step === 'main1') out.push({ when: 'FirstMain', at, activePlayer: e.activePlayer });
+        if (e.step === 'main1' || e.step === 'main2') out.push({ when: 'MainPhase', at, activePlayer: e.activePlayer });
         if (e.step === 'endCombat') out.push({ when: 'EndCombat', at, activePlayer: e.activePlayer });
         if (e.step === 'main2') out.push({ when: 'SecondMain', at, activePlayer: e.activePlayer });
         if (e.step === 'beginCombat') out.push({ when: 'BeginCombat', at, activePlayer: e.activePlayer });
@@ -405,7 +406,7 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
     if (spec.nthDrawThisTurn !== undefined && o.drawNumber !== spec.nthDrawThisTurn) return false;
     return !spec.notOnDrawersTurn || o.drawer !== s.activePlayer;
   }
-  if (o.when === 'BeginCombat' || o.when === 'EndCombat' || o.when === 'Upkeep' || o.when === 'DrawStep' || o.when === 'EndStep' || o.when === 'SecondMain' || o.when === 'FirstMain') {
+  if (o.when === 'BeginCombat' || o.when === 'EndCombat' || o.when === 'Upkeep' || o.when === 'DrawStep' || o.when === 'EndStep' || o.when === 'SecondMain' || o.when === 'FirstMain' || o.when === 'MainPhase') {
     if (spec.ifPlayerDealtCombatDamageThisTurn !== undefined && !s.turnOrder.some((pid) => (s.players[pid]!.combatDamageThisTurn ?? 0) >= spec.ifPlayerDealtCombatDamageThisTurn!)) return false;
     if (spec.ifSourceGotCountersThisTurn && s.cards[source]!.countersTurn !== s.turnNumber) return false;
     if (spec.ifYouAreMonarch && s.monarch !== controller) return false;
@@ -672,7 +673,7 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
     for (const c of inCommand) consider(c, c.owner, 'command', o);
     // Delayed triggers work even after their source has left (rule 603.7).
     for (const d of s.delayedTriggers ?? []) {
-      const lasts = d.emblem || d.turn === s.turnNumber || (d.untilYourNextTurn && !(s.activePlayer === d.controller && s.turnNumber > d.turn));
+      const lasts = d.emblem || d.untilFires || d.turn === s.turnNumber || (d.untilYourNextTurn && !(s.activePlayer === d.controller && s.turnNumber > d.turn));
       if (!lasts || s.players[d.controller]!.eliminated || !triggersOn(d.spec, o, s, d.source, d.controller)) continue;
       // "Whenever that creature ...": only the object the delayed trigger kept.
       if (d.spec.onlyKeptSubject && (!d.subject || o.subject !== d.subject)) continue;

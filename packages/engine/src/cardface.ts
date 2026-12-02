@@ -204,7 +204,7 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
   if (c.animated) {
     change();
     out.types = [...new Set([...out.types, 'creature' as const])];
-    out.subtypes = [...new Set([...(out.subtypes ?? []), ...(c.animated.subtypes ?? [])])];
+    out.subtypes = [...new Set([...(c.animated.replaceCreatureTypes ? (out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)) : (out.subtypes ?? [])), ...(c.animated.subtypes ?? [])])];
     out.power = c.animated.power;
     out.toughness = c.animated.toughness;
     if (c.animated.colors) out.colors = [...c.animated.colors];

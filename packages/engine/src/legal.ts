@@ -69,6 +69,9 @@ import {
   additionalManaFor,
   addCosts,
   expandAbilityTargets,
+  freeCastSources,
+  triggerCostMaxX,
+  triggerManaCost,
 } from './stack.ts';
 import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './state.ts';
 import { cardsToBottom } from './mulligan.ts';
@@ -152,6 +155,16 @@ function modeChoices(def: CardDefinition, s?: GameState, playerId?: PlayerId): S
   const { min } = def.chooseModes;
   const max = maxModes(def, s, playerId);
   const out: SpellChoice[] = [];
+  // "You may choose the same mode more than once": every multiset of modes, in printed order.
+  if (def.chooseModes.repeat) {
+    const grow = (from: number, picked: number[]): void => {
+      if (picked.length >= min && picked.length > 0) out.push({ modes: [...picked] });
+      if (picked.length === max) return;
+      for (let m = from; m < def.modes!.length; m++) grow(m, [...picked, m]);
+    };
+    grow(0, []);
+    return out;
+  }
   for (let mask = 1; mask < 1 << def.modes.length; mask++) {
     const modes = def.modes.map((_, i) => i).filter((i) => mask & (1 << i));
     if (modes.length >= min && modes.length <= max) out.push({ modes });
@@ -212,11 +225,13 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
       }
     }
     permissions.push(...groups.map(g=>({castGroup:g.id})));
+    // Zaffai and the Tempests: cast it free with a once-each-turn permission.
+    if (from === 'hand') permissions.push(...freeCastSources(s, playerId, c).map((freeCastSource) => ({ freeCastSource })));
     for (const permission of permissions) {
     const way = permission.castGroup ? 'group' : permission.graveyardSource ? 'static' : naturalWay;
     const alternatives = way === 'blitz' ? [true] : [false];
     // Cast without paying its mana cost: X is 0 and alternative costs cannot be combined.
-    const free = !permission.castGroup && !permission.graveyardSource && (from === 'graveyard' || from === 'exile') && c.castPermission?.player===playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.free;
+    const free = !!permission.freeCastSource || (!permission.castGroup && !permission.graveyardSource && (from === 'graveyard' || from === 'exile') && c.castPermission?.player===playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.free);
     if (def.alternativeCost && way !== 'flashback' && way !== 'escape' && way !== 'blitz' && !free && !alternativeCostProblem(s, def, playerId, c.id)) alternatives.push(true);
     for (const modes of modeChoices(def, s, playerId)) {
       for (const alternative of alternatives) {
@@ -618,9 +633,13 @@ export function getLegalActions(s: GameState): Action[] {
       const cost = item.kind === 'ability' ? triggerSpec(s, item)?.cost : undefined;
       const p = s.players[player]!;
       const life = item.kind === 'ability' ? triggerLifeCost(s, item) : undefined;
-      const affordable = p.hand.length >= (cost?.discard ?? 0) && p.graveyard.length >= (cost?.exileGraveyard ?? 0) && (life === undefined || p.life >= life) && (!cost?.mana || canPay(p.manaPool, parseManaCost(cost.mana)));
+      const hasX = !!cost?.mana && (parseManaCost(cost.mana).x ?? 0) > 0;
+      const affordable = p.hand.length >= (cost?.discard ?? 0) && p.graveyard.length >= (cost?.exileGraveyard ?? 0) && (life === undefined || p.life >= life) && (!cost?.mana || hasX || canPay(p.manaPool, parseManaCost(cost.mana)));
       const actions: Action[] = [{ type: 'Decide', player, accept: false }];
-      if (affordable) actions.push({ type: 'Decide', player, accept: true });
+      // "You may pay {X}": one action for each X the pool covers.
+      if (affordable && hasX && item.kind === 'ability') {
+        for (let x = 1; x <= triggerCostMaxX(s, item); x++) if (canPay(p.manaPool, triggerManaCost(cost!.mana!, x))) actions.push({ type: 'Decide', player, accept: true, x });
+      } else if (affordable) actions.push({ type: 'Decide', player, accept: true });
       // While paying, lands can be tapped for mana.
       if (cost?.mana) actions.push(...manaAbilities(s, player));
       return actions;

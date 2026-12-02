@@ -111,7 +111,7 @@ drawn pack shows.
 | SOS3 | Increment and Opus (19): SOS3a Opus (10), SOS3b Increment (8 of 9) done 2026-11-21; Tester of the Tangential waits for an {X} trigger cost | Nearly done |
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
-| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15) | In progress |
+| SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15), SOS6j blue and three more (7) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -463,6 +463,32 @@ Forum Conciliator; Zaffai and the Tempests).
 - **Wilt in the Heat:** costReduction `ifCardLeftYourGraveyardThisTurn`.
 - Stirring Honormancer had no mana cost in the import (hybrid):
   {2}{W}{W/B}{B}.
+
+## SOS6j: the last blue cards, Moment of Reckoning, Nita and Zaffai (built 2026-12-02)
+
+Fractalize, Hydro-Channeler, Mana Sculpt, Tester of the Tangential, Moment of
+Reckoning, Nita, Forum Conciliator and Zaffai and the Tempests. Five main-set
+cards left: the Elder Dragons that give your instants and sorceries miracle
+(Lorehold), storm (Prismari), cascade (Quandrix), casualty (Silverquill) and
+affinity for creatures (Witherbloom).
+
+- **Fractalize:** BecomeCreature `becomesPTFromAmount` and the Animation's
+  `replaceCreatureTypes` (it loses its other creature types).
+- **Hydro-Channeler:** a restricted {U} and a paid {1} ability for any color,
+  both only for instants and sorceries.
+- **Mana Sculpt:** Counter records the mana spent on the countered spell
+  (`counteredManaSpent`); a delayed trigger with `untilFires` waits for your
+  next main phase (the new trigger `MainPhase`).
+- **Tester of the Tangential:** a trigger cost with {X} (`costXUpTo`): the
+  Decide action carries X, the legal actions offer each X the pool covers,
+  and the browser shows one "Pay {X}" button each; MoveCounters `fromThis`
+  (docs/decisions.md).
+- **Moment of Reckoning:** chooseModes `repeat` (the same mode more than
+  once; every multiset of modes is offered).
+- **Nita:** the effect `ExileToCastAnyManaThisTurn` (a cast group with any
+  mana type and exiled afterwards).
+- **Zaffai:** the static `freeCastFromHandOncePerTurn`; a CastSpell action
+  with `freeCastSource` uses it (once each of your turns per permanent).
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

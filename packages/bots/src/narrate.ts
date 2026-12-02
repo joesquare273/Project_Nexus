@@ -167,6 +167,8 @@ function effectText(e: EffectSpec): string {
       return `${who} sacrifices a creature or planeswalker with the greatest mana value among those they control`;
     case 'ExileGreatestManaValue':
       return `${who} exiles a creature or planeswalker with the greatest mana value among those they control`;
+    case 'ExileToCastAnyManaThisTurn':
+      return `exile ${who}; you may cast it this turn, spending mana as though it were mana of any type, and exile it instead of putting it into a graveyard`;
     case 'ExileOwnersMayPlay':
       return `exile ${who} and the top card of your library; for each, its owner may play it until the end of their next turn`;
     case 'ExileTargetToCast':
@@ -685,6 +687,7 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'Reflexive') return 'When you do';
   if (t.when === 'SecondMain') return 'At the beginning of your second main phase';
   if (t.when === 'FirstMain') return 'At the beginning of your first main phase';
+  if (t.when === 'MainPhase') return 'At the beginning of your next main phase';
   if (t.when === 'LifeGained') return 'Whenever you gain life';
   if (t.when === 'AbilityTargetsCreature') return 'Whenever one or more creatures you control become the target of an activated ability';
   if (t.when === 'BeginCombat') return t.turn === 'Each' ? 'At the beginning of each combat' : 'At the beginning of combat on your turn';

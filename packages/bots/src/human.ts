@@ -93,6 +93,7 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const helped = `${convoked ? `, tapping ${convoked} creature${plural(convoked)} (convoke)` : ''}${delved ? `, exiling ${delved} card${plural(delved)} from your graveyard (delve)` : ''}${improvised ? `, tapping ${improvised} artifact${plural(improvised)} (improvise)` : ''}`;
     const permissionSource = a.type === 'CastSpell' ? a.graveyardSource : undefined;
     const castGroup = a.type === 'CastSpell' ? a.castGroup : undefined;
+    const freeCastSource = a.type === 'CastSpell' ? a.freeCastSource : undefined;
     const permanentType = a.type === 'CastSpell' ? a.permanentType : undefined;
     const sacrificeLand = a.type === 'CastSpell' ? a.sacrificeLand : undefined;
     const card = s.cards[a.card]!;
@@ -101,10 +102,10 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const kicked = kicks === 0 ? '' : kicks === 1 ? ', kicked' : `, kicked ${kicks} times`;
     // "Sacrifice X creatures" (Immoral Bargain, Plumb the Forbidden): X is how many are sacrificed.
     const sacX = !isAbility && !!s.cardDefs[card.defId]!.additionalCost?.sacrificeX;
-    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${castGroup ? ' (Mug: one spell from this mill)' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
+    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
     const key = isAbility
       ? `${a.card}#${a.ability}${x !== undefined ? `#x${x}` : ''}`
-      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}`;
+      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}`;
     let play = grouped.get(key);
     if (!play) {
       const def = currentDefinition(s,s.cards[a.card]!);

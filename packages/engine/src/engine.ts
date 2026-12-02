@@ -102,6 +102,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
           ...(action.lifeForB !== undefined ? { lifeForB: action.lifeForB } : {}),
           ...(action.sacrificeLand ? { sacrificeLand: action.sacrificeLand } : {}),
           ...(action.castGroup !== undefined ? { castGroup: action.castGroup } : {}),
+          ...(action.freeCastSource ? { freeCastSource: action.freeCastSource } : {}),
           ...(action.kicks ? { kicks: action.kicks } : {}),
           ...(action.tapCreatures ? { tapCreatures: action.tapCreatures } : {}),
         });
@@ -201,7 +202,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
         orderTriggers(ctx, action.player, action.order);
         break;
       case 'Decide':
-        decide(ctx, action.player, action.accept);
+        decide(ctx, action.player, action.accept, action.x);
         break;
       case 'DeclareAttackers':
         declareAttackers(ctx, action.player, action.attacks);

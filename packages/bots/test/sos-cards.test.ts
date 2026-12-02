@@ -1,7 +1,7 @@
 // Secrets of Strixhaven (SOS) and its Commander decks (SOC), built group by group (docs/strixhaven.md).
 
 import { describe, expect, it } from 'vitest';
-import { getLegalActions, hasKeyword, powerOf, toughnessOf, type GameState } from '@nexus/engine';
+import { currentDefinition, getLegalActions, hasKeyword, powerOf, toughnessOf, type GameState } from '@nexus/engine';
 import { act, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 import { planTaps } from '../src/mana.ts';
 
@@ -2493,5 +2493,103 @@ describe('SOS6i: multicolor, part three', () => {
     s.players.P1!.cardLeftGraveyardTurn = s.turnNumber;
     s = cast(s, { type: 'CastSpell', player: 'P1', card: wh, targets: [card(foe)] }).state;
     expect(s.cards[foe]!.zone).toBe('exile');
+  });
+});
+
+describe('SOS6j: blue, Moment of Reckoning, Nita and Zaffai', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+
+  it('Fractalize makes a creature an X+1/X+1 green and blue Fractal that loses its other creature types', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const fr = put(s, 'P1', 'fractalize', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: fr, x: 2, targets: [card(rat)] }).state;
+    const d = currentDefinition(s, s.cards[rat]!);
+    expect([powerOf(s, s.cards[rat]!), toughnessOf(s, s.cards[rat]!), d.subtypes, [...(d.colors ?? [])].sort()]).toEqual([3, 3, ['Fractal'], ['G', 'U']]);
+  });
+
+  it('Hydro-Channeler makes {U}, or any color for {1}, only for instants and sorceries', () => {
+    let s = newGame();
+    const hc = put(s, 'P1', 'hydro-channeler');
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: hc, mana: 'U' });
+    expect([s.players.P1!.manaPool.U, s.players.P1!.restrictedMana?.instantOrSorcerySpell?.U]).toEqual([0, 1]);
+    let u = newGame();
+    const hc2 = put(u, 'P1', 'hydro-channeler');
+    mana(u, 'P1', { C: 1 });
+    const red = getLegalActions(u).find((a) => a.type === 'ActivateManaAbility' && a.card === hc2 && (a as { mana: string }).mana === 'R' && (a as { output?: number }).output !== undefined)!;
+    u = act(u, red);
+    expect(u.players.P1!.restrictedMana?.instantOrSorcerySpell?.R).toBe(1);
+  });
+
+  it('Mana Sculpt counters a spell and, with a Wizard, adds {C} equal to its mana at your next main phase', () => {
+    let s = newGame();
+    put(s, 'P1', 'hydro-channeler');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    const ms = put(s, 'P1', 'mana-sculpt', 'hand');
+    mana(s, 'P1', { R: 1, U: 2, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ms, targets: [card(bolt)] }).state;
+    expect([s.cards[bolt]!.zone, s.players.P2!.life]).toEqual(['graveyard', 20]);
+    s = goTo(s, 'main2');
+    s = settle(s).state;
+    expect(s.players.P1!.manaPool.C).toBe(1);
+  });
+
+  it('Tester of the Tangential pays {X} at the beginning of combat to move X counters onto another creature', () => {
+    let s = newGame();
+    const tester = put(s, 'P1', 'tester-of-the-tangential', 'battlefield', { counters: 3 });
+    const rat = put(s, 'P1', 'rank-rat');
+    const lands = [put(s, 'P1', 'island'), put(s, 'P1', 'island')];
+    // Step to combat by hand (settle would answer the "you may pay {X}" itself): aim the trigger at the rat.
+    for (let i = 0; i < 20 && s.pending.kind !== 'decide'; i++) {
+      const aim = getLegalActions(s).find((a) => a.type === 'ChooseTargets' && a.targets.some((x) => x.kind === 'card' && x.card === rat));
+      s = act(s, aim ?? { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    }
+    expect(s.pending.kind).toBe('decide');
+    expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept)).toEqual([]);
+    for (const l of lands) s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: l, mana: 'U' });
+    expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept).map((a) => (a as { x?: number }).x)).toEqual([1, 2]);
+    expect(rejected(s, { type: 'Decide', player: 'P1', accept: true, x: 3 })).toMatch(/X from 1 to 3|mana/);
+    s = settle(act(s, { type: 'Decide', player: 'P1', accept: true, x: 2 })).state;
+    expect([s.cards[tester]!.counters, s.cards[rat]!.counters]).toEqual([1, 2]);
+  });
+
+  it('Moment of Reckoning may choose the same mode more than once', () => {
+    let s = newGame();
+    const a = put(s, 'P2', 'rank-rat');
+    const b = put(s, 'P2', 'diary-of-dreams');
+    const dead = put(s, 'P1', 'sneering-shadewriter', 'graveyard');
+    const mr = put(s, 'P1', 'moment-of-reckoning', 'hand');
+    mana(s, 'P1', { W: 2, B: 2, C: 3 });
+    expect(getLegalActions(s).some((x) => x.type === 'CastSpell' && x.card === mr && JSON.stringify(x.modes) === '[0,0,0,1]')).toBe(true);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mr, modes: [0, 0, 1], targets: [card(a), card(b), card(dead)] } as never).state;
+    expect([s.cards[a]!.zone, s.cards[b]!.zone, s.cards[dead]!.zone]).toEqual(['graveyard', 'graveyard', 'battlefield']);
+  });
+
+  it('Nita exiles an opponent\'s instant to cast with any mana, exiled after; casting a spell you don\'t own grows your creatures', () => {
+    let s = newGame();
+    const nita = put(s, 'P1', 'nita-forum-conciliator');
+    const rat = put(s, 'P1', 'rank-rat');
+    const fodder = put(s, 'P1', 'rank-rat');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'graveyard');
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: nita, ability: 0, targets: [card(bolt)], costCards: [fodder] }).state;
+    expect([s.cards[bolt]!.zone, s.cards[fodder]!.zone]).toEqual(['exile', 'graveyard']);
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, getLegalActions(s).find((x) => x.type === 'CastSpell' && x.card === bolt && x.targets?.[0]?.kind === 'player' && x.targets[0].player === 'P2')!).state;
+    expect([s.players.P2!.life, s.cards[bolt]!.zone, s.cards[nita]!.counters, s.cards[rat]!.counters]).toEqual([17, 'exile', 1, 1]);
+  });
+
+  it('Zaffai casts one instant or sorcery from your hand free each of your turns', () => {
+    let s = newGame();
+    put(s, 'P1', 'zaffai-and-the-tempests');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    const bolt2 = put(s, 'P1', 'lightning-bolt', 'hand');
+    const free = getLegalActions(s).find((x) => x.type === 'CastSpell' && x.card === bolt && !!x.freeCastSource && x.targets?.[0]?.kind === 'player' && x.targets[0].player === 'P2')!;
+    expect(free).toBeTruthy();
+    s = cast(s, free).state;
+    expect(s.players.P2!.life).toBe(17);
+    expect(getLegalActions(s).some((x) => x.type === 'CastSpell' && x.card === bolt2 && !!x.freeCastSource)).toBe(false);
   });
 });

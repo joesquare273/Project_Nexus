@@ -238,6 +238,7 @@ const CARD_FIELDS = {
   foretoldTurn: 'copy',
   suspended: 'copy',
   manaAbilityTurn: 'copy',
+  freeCastTurn: 'copy',
   linkedExile: 'refs',
   xPaid: 'copy',
   manaSpentToCast: 'copy',

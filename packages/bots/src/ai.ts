@@ -32,6 +32,8 @@ import {
   spellOptions,
   toughnessOf,
   triggerLifeCost,
+  triggerCostMaxX,
+  triggerManaCost,
   triggerSpec,
   type Action,
   type Attack,
@@ -337,13 +339,16 @@ function needsLand(s: GameState, me: PlayerId): boolean {
  * mana source, or cast/activate once the pool can pay. Null if nothing is
  * worth doing.
  */
+const isFreeCast = (o: CostedOption) => o.action.type === 'CastSpell' && !!o.action.freeCastSource;
+
 function bestPlay(s: GameState, me: PlayerId, legal: Action[]): Action | null {
   const plan = optionTapPlanner(s, me);
   const targetScores = new Map<EffectSpec, Map<string, number>>();
   const options = [...spellOptions(s, me), ...abilityOptions(s, me)]
     .map((o) => ({ o, score: scoreOption(s, me, o, targetScores) }))
     .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || manaValue(b.o.cost) - manaValue(a.o.cost));
+    // A free cast (Zaffai and the Tempests) beats paying for the same spell.
+    .sort((a, b) => b.score - a.score || Number(isFreeCast(b.o)) - Number(isFreeCast(a.o)) || manaValue(b.o.cost) - manaValue(a.o.cost));
   for (const { o } of options) {
     const taps = plan(o);
     if (!taps) continue;
@@ -528,6 +533,16 @@ function decideOptional(s: GameState, me: PlayerId, legal: Action[]): Action {
   const no: Action = { type: 'Decide', player: me, accept: false };
   const life = item.kind === 'ability' ? triggerLifeCost(s, item) : undefined;
   if (life !== undefined && s.players[me]!.life - life < 5) return no;
+  // "You may pay {X}" (Tester of the Tangential): the most X it can pay, tapping for it first.
+  if (cost?.mana && (parseManaCost(cost.mana).x ?? 0) > 0 && item.kind === 'ability') {
+    const offers = legal.filter((a): a is Extract<Action, { type: 'Decide' }> => a.type === 'Decide' && a.accept && a.x !== undefined);
+    if (offers.length) return offers.sort((a, b) => b.x! - a.x!)[0]!;
+    for (let x = triggerCostMaxX(s, item); x >= 1; x--) {
+      const taps = planTaps(s, me, triggerManaCost(cost.mana, x));
+      if (taps && taps.length > 0) return tapActions(me, taps)[0]!;
+    }
+    return no;
+  }
   if (legal.some((a) => a.type === 'Decide' && a.accept)) return { type: 'Decide', player: me, accept: true };
   const taps = planTaps(s, me, cost?.mana);
   return taps && taps.length > 0 ? tapActions(me, taps)[0]! : no;

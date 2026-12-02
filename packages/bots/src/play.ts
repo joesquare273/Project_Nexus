@@ -19,6 +19,9 @@ import {
   filterEventsFor,
   getLegalActions,
   triggerLifeCost,
+  triggerCostMaxX,
+  triggerManaCost,
+  parseManaCost,
   triggerSpec,
   viewFor,
   type Action,
@@ -435,6 +438,14 @@ async function decideYesNo(s: GameState): Promise<Action[]> {
   }
   const answer = (await ask(`  ${spec.cost ? 'Pay the cost' : 'Do it'}? (y/N) `)).toLowerCase();
   if (answer !== 'y') return no;
+  // "You may pay {X}": ask for X, then pay it.
+  if (spec.cost?.mana && (parseManaCost(spec.cost.mana).x ?? 0) > 0) {
+    const most = triggerCostMaxX(s, item);
+    const x = Number(await ask(`  X (1-${most})? `));
+    const xTaps = Number.isInteger(x) && x >= 1 && x <= most ? planTaps(s, YOU, triggerManaCost(spec.cost.mana, x)) : null;
+    if (!xTaps) return no;
+    return [...tapActions(YOU, xTaps), { type: 'Decide', player: YOU, accept: true, x }];
+  }
   return [...tapActions(YOU, taps), { type: 'Decide', player: YOU, accept: true }];
 }
 

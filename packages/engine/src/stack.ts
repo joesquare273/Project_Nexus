@@ -246,6 +246,8 @@ export interface SpellChoice {
   faceDown?: boolean;
   /** Select a shared one-spell permission explicitly. Omit to prefer another available permission. */
   castGroup?: string;
+  /** Zaffai and the Tempests: cast it from hand free with this permanent's once-each-turn permission. */
+  freeCastSource?: InstanceId;
   adventure?: boolean;
   improvise?: InstanceId[];
   graveyardSource?: InstanceId;
@@ -377,6 +379,19 @@ export function maxModes(def: CardDefinition, s?: GameState, playerId?: PlayerId
   return choose.max;
 }
 
+/**
+ * Zaffai and the Tempests: the permanents that let `playerId` cast this card from
+ * their hand without paying its mana cost right now (during their own turn, once
+ * each turn per permanent).
+ */
+export function freeCastSources(s: GameState, playerId: PlayerId, c: CardInstance): InstanceId[] {
+  if (c.zone !== 'hand' || c.owner !== playerId || s.activePlayer !== playerId || c.faceDown) return [];
+  return battlefield(s)
+    .filter((src) => src.controller === playerId && !src.phasedOut && src.freeCastTurn !== s.turnNumber)
+    .filter((src) => (defOf(s, src).statics ?? []).some((st) => st.freeCastFromHandOncePerTurn && matchesObject(s, st.freeCastFromHandOncePerTurn, c, { controller: playerId, source: src.id })))
+    .map((src) => src.id);
+}
+
 /** Problems with a choice of modes, or null if it's fine. */
 export function modeProblem(def: CardDefinition, choice: SpellChoice, s?: GameState, playerId?: PlayerId): string | null {
   if (!def.modes) return null;
@@ -384,7 +399,7 @@ export function modeProblem(def: CardDefinition, choice: SpellChoice, s?: GameSt
     const modes = choice.modes ?? [];
     const { min } = def.chooseModes;
     const max = maxModes(def, s, playerId);
-    if (new Set(modes).size !== modes.length || modes.some((m) => !def.modes![m])) return `Choose different modes for ${def.name}.`;
+    if ((!def.chooseModes.repeat && new Set(modes).size !== modes.length) || modes.some((m) => !def.modes![m])) return `Choose different modes for ${def.name}.`;
     if (modes.length < min || modes.length > max) {
       return min === max ? `Choose ${min} modes for ${def.name}.` : `Choose ${min} to ${max} modes for ${def.name}.`;
     }
@@ -1247,7 +1262,7 @@ export function spellCost(
   card?: CardInstance,
   alternative = false,
   x = 0,
-  extra: { kicks?: number; mode?: number; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean } = {},
+  extra: { kicks?: number; mode?: number; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId } = {},
 ): ManaCost {
   const permission = !extra.castGroup && !extra.graveyardSource && card?.castPermission && card.castPermission.turn === s.turnNumber && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!card.castPermission.fromHand))
     ? card.castPermission
@@ -1265,7 +1280,7 @@ export function spellCost(
     && objectManaValue(s, card) <= battlefield(s).filter((p) => p.controller === payer && !p.phasedOut && hasType(s, p, 'creature')).length;
   const base = card?.faceDown && from === 'hand'
     ? '{3}'
-    : permission?.free || weft || omnipresent || (extra.castGroup && s.castGroups?.find((g) => g.id === extra.castGroup)?.free)
+    : permission?.free || weft || omnipresent || !!extra.freeCastSource || (extra.castGroup && s.castGroups?.find((g) => g.id === extra.castGroup)?.free)
     ? undefined
     : permission?.manaCost
       ? permission.manaCost
@@ -1553,7 +1568,13 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   if (new Set(escalated).size !== escalated.length || escalated.some((k) => !convokeCandidates(s, playerId).includes(k))) {
     reject('Escalate with different untapped creatures you control.');
   }
-  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}) });
+  // Zaffai and the Tempests: once each turn, an instant or sorcery from your hand without paying its mana cost.
+  if (choice.freeCastSource) {
+    if (from !== 'hand' || !freeCastSources(s, playerId, c).includes(choice.freeCastSource)) reject("That permanent's free cast isn't available for this spell now.");
+    if (alternative || x > 0) reject('A spell cast without paying its mana cost has X 0 and no alternative cost.');
+    s.cards[choice.freeCastSource]!.freeCastTurn = s.turnNumber;
+  }
+  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}) });
   const additionalMana = additionalManaFor(def, costCards);
   if (additionalMana) cost = addCosts(cost, parseManaCost(additionalMana));
   const sacrificing = !!def.additionalCost?.sacrifice || (!!def.kickerSacrifice && kicks > 0);
@@ -3745,6 +3766,15 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         s.cards[id]!.playableFromExile = { player: item.controller, source, castOnly: true, ...(effect.playUntil === 'endOfYourNextTurn' ? { throughTurn: (s.players[item.controller]!.turnsTaken ?? 0) + 1 } : { untilTurn: s.turnNumber }) };
       }
       return;
+    case 'ExileToCastAnyManaThisTurn':
+      for (const id of cards) {
+        if (s.cards[id]!.zone !== 'graveyard') continue;
+        moveCard(ctx, id, 'exile');
+        const c = s.cards[id]!;
+        if ((c.zone as string) !== 'exile') continue;
+        s.castGroups = [...(s.castGroups ?? []), { id: newId(s, 'cast'), source, player: item.controller, turn: s.turnNumber, cards: [{ card: id, object: c.zoneChanges ?? 0, zone: 'exile' as const }], anyManaType: true, exileAfter: true }];
+      }
+      return;
     case 'ExileOwnersMayPlay': {
       const top = player(s, item.controller).library[0];
       for (const id of [...onBattlefield, ...(top ? [top] : [])]) {
@@ -3866,6 +3896,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       for (const id of onBattlefield) {
         if (effect.becomes!.onlyIfNotCreature && hasType(s, s.cards[id]!, 'creature')) continue;
         s.cards[id]!.animated = structuredClone(effect.becomes!);
+        if (effect.becomesPTFromAmount) { s.cards[id]!.animated!.power = amount; s.cards[id]!.animated!.toughness = amount; }
         if (effect.sacrificeAtEndStep) s.cards[id]!.sacrificeAtEndStep = true;
       }
       return;
@@ -4071,6 +4102,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (index < 0 || cantBeCountered(s, id)) continue;
         const countered = s.stack[index] as SpellItem;
         s.stack.splice(index, 1);
+        r.counteredManaSpent = (r.counteredManaSpent ?? 0) + countered.manaSpent;
         ctx.ev.push({ type: 'SpellCountered', card: id, defId: s.cards[id]!.defId, by: source });
         // Unravel: "If the amount of mana spent to cast that spell was less than its mana value, you draw a card."
         if (effect.drawIfUnderpaid && countered.manaSpent < objectManaValue(s, s.cards[id]!)) drawCards(ctx, item.controller, 1);
@@ -4618,12 +4650,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // Amounts counted in this resolution ("that many": Synthetic Destiny) are fixed now.
       const spec = structuredClone(effect.trigger!);
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'exiledThisWay') e.amount = r.exiledCount ?? 0;
+      for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'counteredManaSpent') e.amount = r.counteredManaSpent ?? 0;
       const kept = effect.keepPreviousTarget ? (r.previousTarget?.kind === 'card' ? r.previousTarget.card : undefined) : effect.keepSubject && item.kind === 'ability' ? item.subject : undefined;
       if (effect.keepPreviousTarget && !kept) return;
       // Arcane Denial: the countered spell's controller.
       const prev = effect.forPreviousTargetController && r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
       if (effect.forPreviousTargetController && !prev) return;
-      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}) }];
+      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}), ...(effect.untilFires ? { untilFires: true } : {}) }];
       return;
     }
     case 'ExileAndCopyToCast':
@@ -5098,7 +5131,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     }
     case 'MoveCounters': {
       const t = effect.from !== undefined ? item.targets[effect.from] : undefined;
-      const fromCard = t?.kind === 'card' ? s.cards[t.card] : undefined;
+      const fromCard = effect.fromThis ? s.cards[source] : t?.kind === 'card' ? s.cards[t.card] : undefined;
       if (!fromCard || fromCard.zone !== 'battlefield') return;
       for (const id of onBattlefield) {
         if (id === fromCard.id) continue;
@@ -5586,7 +5619,21 @@ export function resolveTop(ctx: Ctx): void {
 }
 
 /** Answers the pending "you may" for the ability on top of the stack, paying its cost if accepted. */
-export function decide(ctx: Ctx, playerId: PlayerId, accept: boolean): void {
+/** The largest X a trigger's {X} cost allows (its `costXUpTo` count). */
+export function triggerCostMaxX(s: GameState, item: AbilityItem): number {
+  const spec = triggerSpec(s, item);
+  return spec?.costXUpTo ? countOf(s, spec.costXUpTo, item.controller, item.source) : 0;
+}
+
+/** A trigger's mana cost with its {X} as `x`. */
+export function triggerManaCost(mana: string, x = 0): ManaCost {
+  const cost = parseManaCost(mana);
+  if (!cost.x) return cost;
+  const { x: count, ...rest } = cost;
+  return { ...rest, generic: rest.generic + count * x };
+}
+
+export function decide(ctx: Ctx, playerId: PlayerId, accept: boolean, x?: number): void {
   const s = ctx.s;
   const pending = s.pending;
   if (pending.kind !== 'decide' || pending.player !== playerId) reject('You have no decision to make right now.');
@@ -5601,7 +5648,13 @@ export function decide(ctx: Ctx, playerId: PlayerId, accept: boolean): void {
     if (player(s, playerId).graveyard.length < (cost.exileGraveyard ?? 0)) reject("You don't have enough cards in your graveyard to exile for that cost.");
     const life = triggerLifeCost(s, item);
     if (life !== undefined && player(s, playerId).life < life) reject("You don't have enough life to pay.");
-    if (cost.mana) payMana(ctx, playerId, parseManaCost(cost.mana));
+    if (cost.mana && (parseManaCost(cost.mana).x ?? 0) > 0) {
+      // "You may pay {X}": X is at least 1 and at most what the ability allows.
+      const most = triggerCostMaxX(s, item);
+      if (x === undefined || !Number.isInteger(x) || x < 1 || x > most) reject(most > 0 ? `Choose X from 1 to ${most}.` : 'There is nothing to pay X for.');
+      payMana(ctx, playerId, triggerManaCost(cost.mana, x));
+      item.x = x;
+    } else if (cost.mana) payMana(ctx, playerId, parseManaCost(cost.mana));
     if (life) changeLife(ctx, playerId, -life);
   }
   // "Do this only once each turn" (G'raha Tia, Emet-Selch): done, so not again this turn.

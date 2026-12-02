@@ -38,6 +38,8 @@ export interface Animation {
   /** BecomeCreature: only "if this land isn't a creature" (Great Hall of the Biblioplex). */
   onlyIfNotCreature?: boolean;
   untilEndOfTurn?: boolean;
+  /** It loses its other creature types (Fractalize: "It loses all other colors and creature types"). */
+  replaceCreatureTypes?: boolean;
 }
 
 export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the {B} may be paid with 2 life each instead. */ phyrexianB?: number; /** {W/P}, {U/P}, {R/P}, {G/P}: how many of that color may be paid with 2 life each (only when the mana isn't there). */ phyrexian?: Partial<Record<'W' | 'U' | 'R' | 'G', number>>; /** Hybrid symbols ({U/R}): each is paid with either color (rule 107.4e). */ hybrid?: [ManaType, ManaType][]; /** Monocolored hybrid ({2/W}): each is paid with that color or with two generic mana (rule 107.4e); mana value 2. */ monoHybrid?: ManaType[] } & Partial<Record<ManaType, number>>;
@@ -530,6 +532,8 @@ export const EFFECT_KINDS = [
   'ExileTargetToCast',
   /** Exile the target permanent and the top card of your library; for each, its owner may play it until the end of their next turn (Suspend Aggression). */
   'ExileOwnersMayPlay',
+  /** Exile the target card; you may cast it this turn, mana of any type can be spent on it, and it's exiled instead of going to a graveyard (Nita, Forum Conciliator). */
+  'ExileToCastAnyManaThisTurn',
   /** "Put up to one land card discarded this way onto the battlefield tapped under your control" (Mind Roots). */
   'PutDiscardedLandOntoBattlefield',
   /** The target card gains flashback until end of turn, its flashback cost equal to its mana cost (Stingcaster Mage). */
@@ -1040,6 +1044,8 @@ export type Amount =
         | 'discardedThisWay'
         /** The mana spent to cast this spell (Molten Note). */
         | 'manaSpentOnThis'
+        /** The mana spent to cast the spell this countered, fixed as a delayed trigger is made (Mana Sculpt). */
+        | 'counteredManaSpent'
         /** Cards drawn earlier in this resolution ("lose life equal to the number of cards drawn this way"). */
         | 'drawnThisWay'
         /** Converge: the colors of mana spent to cast this spell, or to cast the permanent whose ability this is. */
@@ -1221,6 +1227,8 @@ export interface EffectSpec {
   ifChoseSubtype?: string;
   /** BecomeCreature: the permanent becomes a creature with this base power and toughness and these subtypes, in addition to its other types (no end). */
   becomes?: Animation;
+  /** BecomeCreature: its base power and toughness are each the effect's amount (Fractalize: X plus 1). */
+  becomesPTFromAmount?: boolean;
   /** Only if you control the creature with the greatest power or tied for it (Summon: Fenrir). */
   ifYouControlGreatestPower?: boolean;
   /** CreateDelayedTrigger: "when you next ..." (it triggers only once). */
@@ -1558,6 +1566,10 @@ export interface EffectSpec {
   mayPlayMilledThisTurn?: boolean;
   /** With an `anyNumberOfTargets` effect just before it: repeated after each of that effect's targets, for that target (Rabid Attack's "each get +1/+0 and gain ..."). */
   perAnyTarget?: boolean;
+  /** CreateDelayedTrigger with `next`: it waits until it triggers, on a later turn if need be. */
+  untilFires?: boolean;
+  /** MoveCounters: from this permanent (Tester of the Tangential). */
+  fromThis?: boolean;
   /** ExileAndCopyToCast: you may cast the copy right away without paying its mana cost (Roving Actuator). */
   castFreeNow?: boolean;
   /** ObjectFilter-like limit for PutFromHand: mana value at most this count (Anticausal Vestige). */
@@ -1665,6 +1677,8 @@ export const TRIGGER_EVENTS = [
   'SecondMain',
   /** "At the beginning of your first main phase" (precombat). */
   'FirstMain',
+  /** The beginning of either main phase (`turn` as for Upkeep; Mana Sculpt: "at the beginning of your next main phase"). */
+  'MainPhase',
   'AbilityTargetsCreature',
   'EntersBattlefield',
   'Dies',
@@ -2065,6 +2079,8 @@ export interface TriggerSpec {
   onceKey?: string;
   /** "Do this only once each turn": after its cost is paid once, it doesn't trigger again this turn. */
   oncePerTurnWhenPaid?: boolean;
+  /** A cost with {X} (Tester of the Tangential: "you may pay {X}"): X from 1 up to this count, chosen as it's paid; effects use amount `x`. */
+  costXUpTo?: CountKind;
   /** Dies: only if it was cast for its blitz cost (rule 702.152). */
   ifBlitzed?: boolean;
   /** Intervening "if": it was cast for its evoke cost (rule 702.74a). */
@@ -2236,6 +2252,8 @@ export interface StaticSpec {
   noSpellsOrAbilitiesDuringCombat?: boolean;
   /** "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs" (Omnipresence). */
   castFromHandFreeUpToCreatures?: boolean;
+  /** "Once during each of your turns, you may cast a [matching] spell from your hand without paying its mana cost" (Zaffai and the Tempests). */
+  freeCastFromHandOncePerTurn?: ObjectFilter;
   /** An Aura: "Enchanted permanent is a [subtypes] creature with base power and toughness P/T in addition to its other types" (Puppet Crafting). */
   enchantedBecomesCreature?: { power: number; toughness: number; subtypes?: string[] };
   /** "If one or more artifact tokens would be created under your control, that many [token] are created instead" (Draconic Visitor). */
@@ -2736,7 +2754,7 @@ export interface CardDefinition {
   costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; /** "If it targets an instant or sorcery spell" (Brush Off). */ ifTargetsInstantOrSorcerySpell?: true; /** "If it targets an attacking creature" (Run Behind). */ ifTargetsAttackingCreature?: true; /** "If creatures you control have total toughness 10 or greater" (Orysa). */ ifCountAtLeast?: { count: CountKind; atLeast: number }; /** Colored mana it costs less too (Brush Off: {1}{U} less is generic 1 and this). */ colored?: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G', number>>; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true; /** "If one or more cards left your graveyard this turn" (Wilt in the Heat). */ ifCardLeftYourGraveyardThisTurn?: true };
   /** "Choose two" / "Choose one or more": how many of `modes` the caster picks. Default: exactly one. */
   /** `maxWithCommander`: more modes if you control a commander as you cast it (Akroma's Will). */
-  chooseModes?: { min: number; max: number; maxWithCommander?: number };
+  chooseModes?: { min: number; max: number; maxWithCommander?: number; /** "You may choose the same mode more than once" (Moment of Reckoning). */ repeat?: boolean };
   /**
    * Another way to cast it: pay life instead of mana (Snuff Out), or a
    * different mana cost with different effects (overload). `label` names it
@@ -3237,6 +3255,8 @@ export interface CardInstance {
   suspended?: boolean;
   /** The turn its once-each-turn mana ability was last activated (Mana Bloom). */
   manaAbilityTurn?: number;
+  /** The turn this permanent's once-each-turn free cast was used (Zaffai and the Tempests). */
+  freeCastTurn?: number;
   /** Only on the stack: use the Adventure's characteristics instead of the creature's. */
   adventureSpell?: boolean;
   /** The controller of a resolved Adventure may cast its creature while it stays in exile. */
@@ -3663,6 +3683,8 @@ export interface Resolving {
   nonlandExiledThisWay?: number;
   /** Cards exiled from a graveyard by this spell or ability's choices so far. */
   exiledFromGraveyardThisWay?: number;
+  /** The mana spent to cast the spells this spell or ability countered (Mana Sculpt). */
+  counteredManaSpent?: number;
   /** Vote: the votes cast so far, and who votes next. */
   votes?: Record<string, number>;
   voteQueue?: PlayerId[];
@@ -3963,7 +3985,7 @@ export interface GameState {
   endingTurn?: boolean;
   /** Delayed triggered abilities that last until the end of `turn` (Summon: Good King Mog XII). */
   /** `next`: "when you next ... this turn": it triggers once, then is gone. */
-  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean }[];
+  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean; /** With `next`: it waits, turn after turn, until it triggers once (Mana Sculpt: "at the beginning of your next main phase"). */ untilFires?: boolean }[];
   /** "source#ability" keys of once-each-turn abilities that already triggered this turn. */
   triggeredThisTurn: string[];
   /** "Until end of turn" effects. */
@@ -4034,6 +4056,8 @@ export type Action =
       sacrificeLand?: InstanceId;
       /** Use this shared one-spell allowance instead of another permission. */
       castGroup?: string;
+      /** Cast it from your hand without paying its mana cost, using this permanent's once-each-turn permission (Zaffai and the Tempests). */
+      freeCastSource?: InstanceId;
       targets?: Target[];
       mode?: number;
       modes?: number[];
@@ -4086,7 +4110,7 @@ export type Action =
    * first `count` queued) in the order they should resolve, first to last.
    */
   | { type: 'OrderTriggers'; player: PlayerId; order: number[] }
-  | { type: 'Decide'; player: PlayerId; accept: boolean }
+  | { type: 'Decide'; player: PlayerId; accept: boolean; /** A trigger cost with {X} (Tester of the Tangential): the X paid. */ x?: number }
   | { type: 'ChooseMana'; player: PlayerId; mana: Color }
   | { type: 'ExileTop'; player: PlayerId; exile: boolean }
   | { type: 'Surveil'; player: PlayerId; toGraveyard: boolean }

@@ -791,3 +791,11 @@ Slumbering Trudge gets its 3 − X stun counters (and enters tapped) when it
 resolves as a spell. Put onto the battlefield without being cast, X is 0 and
 it should enter tapped with three stun counters; the engine doesn't add them
 then yet.
+
+## 2026-12-02: Tester of the Tangential's target (simplification)
+
+Tester of the Tangential's "you may pay {X}. When you do, move X +1/+1
+counters from this creature onto another target creature" is a reflexive
+trigger: the target is chosen after paying. Here the target is chosen as the
+beginning-of-combat trigger goes on the stack, and X is chosen and paid as it
+resolves (X from 1 up to the counters on it).
