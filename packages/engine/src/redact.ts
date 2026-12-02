@@ -321,6 +321,7 @@ const PLAYER_FIELDS = {
   landsEnteredTurn: 'copy',
   turnsTaken: 'copy',
   skipTurns: 'copy',
+  cantLoseTurn: 'copy',
   loyaltyActivatedTurn: 'copy',
   noncombatDamageTurn: 'copy',
   noncombatDamagePreviousTurn: 'copy',

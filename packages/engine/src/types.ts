@@ -83,6 +83,8 @@ export const KEYWORDS = [
   'Cascade',
   /** Storm (rule 702.40): "When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies" (added to its triggers by currentDefinition). */
   'Storm',
+  /** Split second (rule 702.61): while this spell is on the stack, players can't cast spells or activate abilities that aren't mana abilities. */
+  'SplitSecond',
   /** Demonstrate (rule 702.144): "When you cast this spell, you may copy it. If you do, choose an opponent to also copy it" (added to its triggers by currentDefinition). */
   'Demonstrate',
   'Lifelink',
@@ -530,6 +532,10 @@ export const EFFECT_KINDS = [
   'DamageCantBePreventedThisTurn',
   /** "You may cast target card from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead" (The Dawning Archaic). */
   'CastFromGraveyardFree',
+  /** "You can't lose the game this turn and your opponents can't win the game this turn. Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead" (Angel's Grace). */
+  'CantLoseThisTurn',
+  /** Return the target spell to its owner's hand (Reprieve); a copy of a spell ceases to exist. */
+  'ReturnSpellToHand',
   /** Miracle (rule 702.94): the drawn card (the trigger's subject) may be cast right away for `castCost` (Lorehold, the Historian gives miracle {2}). */
   'MiracleCast',
   /** Exile the target card; you may cast it (`playUntil`, else this turn) (Practiced Scrollsmith). */
@@ -1471,6 +1477,8 @@ export interface EffectSpec {
   ifExiledFromGraveyardThisWay?: boolean;
   /** CopySpell: a copy of a creature spell gains haste, and "At the beginning of the end step, sacrifice this token" (Choreographed Sparks). */
   copyHasteSacrifice?: boolean;
+  /** Exile: for each creature exiled this way, its controller searches for a basic land card, puts it onto the battlefield tapped, then shuffles (Winds of Abandon). */
+  controllerSearchesBasic?: boolean;
   /** Vote: the options, in order. */
   voteOptions?: string[];
   /** Only if the previous target is another permanent, not the source (backup: "If that's another creature, it gains ..."). */
@@ -3345,6 +3353,8 @@ export interface PlayerState {
   turnsTaken?: number;
   /** Turns this player will skip (rule 500.11): their next turns are skipped while this is above 0. */
   skipTurns?: number;
+  /** The turn this player can't lose the game, and damage can't reduce their life below 1 (Angel's Grace). */
+  cantLoseTurn?: number;
   /** "The 'legend rule' doesn't apply to permanents you control this turn": the turn it's off (Hall of Echoes). */
   legendRuleOffTurn?: number;
   /** "The next spell you cast this turn can't be countered": the turn (Theorist's Proxy). */

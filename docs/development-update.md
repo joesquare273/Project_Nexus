@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOA1: Mystical Archive, white (2026-12-02)
+
+- The ten white pack-only Mystical Archive cards: Angel's Grace (split second; you can't lose this turn), Armageddon, Duty Beyond Death, Helping Hand, Hop to It, Repel Calamity, Reprieve (a spell back to its owner's hand), Requisition Raid (spree), Return to the Ranks and Winds of Abandon (overload). 55 pack-only cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOS6k: the Elder Dragons; the main set is built (2026-12-02)
 
 - Lorehold (miracle {2} for your instants and sorceries), Prismari (storm, a new keyword), Quandrix (cascade for spells cast from your hand), Silverquill (casualty 1) and Witherbloom (affinity for creatures). The Secrets of Strixhaven main set (1-281) is fully built; the pack-only SOA and SPG cards are next. docs/strixhaven.md.

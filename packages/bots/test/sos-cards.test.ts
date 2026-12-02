@@ -2676,3 +2676,123 @@ describe('SOS6k: the Elder Dragons', () => {
     expect(s.cards[big]!.zone).toBe('graveyard');
   });
 });
+
+describe('SOA1: Mystical Archive, white', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const onField = (s: GameState, defId: string, who = 'P1') => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === defId);
+
+  it('Angel\'s Grace has split second, and you can\'t lose this turn: damage leaves you at 1', () => {
+    let s = newGame();
+    const ag = put(s, 'P1', 'angels-grace', 'hand');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { W: 1 });
+    s.players.P1!.life = 2;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: ag, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { R: 1 });
+    // Split second: nothing can be cast in response.
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === bolt)).toBe(false);
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    // Angel's Grace resolved; P1 passes so P2 may cast the bolt.
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s.players.P2!.manaPool.R = 1;
+    s = cast(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [{ kind: 'player', player: 'P1' }] }).state;
+    expect([s.players.P1!.life, s.players.P1!.eliminated ?? false]).toEqual([1, false]);
+  });
+
+  it('Armageddon destroys all lands; Duty Beyond Death sacrifices a creature for indestructible counters', () => {
+    let s = newGame();
+    const l1 = put(s, 'P1', 'plains');
+    const l2 = put(s, 'P2', 'island');
+    const arm = put(s, 'P1', 'armageddon', 'hand');
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: arm, targets: [] }).state;
+    expect([s.cards[l1]!.zone, s.cards[l2]!.zone]).toEqual(['graveyard', 'graveyard']);
+    const a = put(s, 'P1', 'rank-rat');
+    const b = put(s, 'P1', 'rank-rat');
+    const duty = put(s, 'P1', 'duty-beyond-death', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: duty, targets: [], costCards: [a] }).state;
+    expect([s.cards[a]!.zone, s.cards[b]!.counters, hasKeyword(s, s.cards[b]!, 'Indestructible')]).toEqual(['graveyard', 1, true]);
+  });
+
+  it('Helping Hand returns a small creature tapped; Hop to It makes three Rabbits; Repel Calamity destroys a big creature', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat', 'graveyard');
+    const hh = put(s, 'P1', 'helping-hand', 'hand');
+    mana(s, 'P1', { W: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: hh, targets: [card(rat)] }).state;
+    expect([s.cards[rat]!.zone, s.cards[rat]!.tapped]).toEqual(['battlefield', true]);
+    const hop = put(s, 'P1', 'hop-to-it', 'hand');
+    mana(s, 'P1', { W: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: hop, targets: [] }).state;
+    expect(onField(s, 'rabbit-token-soa').length).toBe(3);
+    const small = put(s, 'P2', 'rank-rat');
+    const big = put(s, 'P2', 'sneering-shadewriter', 'battlefield', { counters: 1 });
+    const rc = put(s, 'P1', 'repel-calamity', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: rc, targets: [card(small)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rc, targets: [card(big)] }).state;
+    expect(s.cards[big]!.zone).toBe('graveyard');
+  });
+
+  it('Reprieve returns a spell to its owner\'s hand and draws', () => {
+    let s = newGame();
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    const rep = put(s, 'P1', 'reprieve', 'hand');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s.players.P2!.manaPool.R = 1;
+    s = act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [{ kind: 'player', player: 'P1' }] });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    mana(s, 'P1', { W: 1, C: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rep, targets: [card(bolt)] }).state;
+    expect([s.cards[bolt]!.zone, s.players.P1!.life, s.players.P1!.hand.length]).toEqual(['hand', 20, hand]);
+  });
+
+  it('Requisition Raid: spree costs {1} more per mode chosen', () => {
+    let s = newGame();
+    const art = put(s, 'P2', 'diary-of-dreams');
+    const rat = put(s, 'P1', 'rank-rat');
+    const rr = put(s, 'P1', 'requisition-raid', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: rr, modes: [0, 2], targets: [card(art), { kind: 'player', player: 'P1' }] } as never)).toBeTruthy();
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rr, modes: [0, 2], targets: [card(art), { kind: 'player', player: 'P1' }] } as never).state;
+    expect([s.cards[art]!.zone, s.cards[rat]!.counters]).toEqual(['graveyard', 1]);
+  });
+
+  it('Return to the Ranks returns X creature cards with mana value 2 or less, with convoke', () => {
+    let s = newGame();
+    const a = put(s, 'P1', 'rank-rat', 'graveyard');
+    const b = put(s, 'P1', 'rank-rat', 'graveyard');
+    const rr = put(s, 'P1', 'return-to-the-ranks', 'hand');
+    mana(s, 'P1', { W: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rr, x: 2, targets: [card(a), card(b)] }).state;
+    expect([s.cards[a]!.zone, s.cards[b]!.zone]).toEqual(['battlefield', 'battlefield']);
+  });
+
+  it('Winds of Abandon exiles a creature you don\'t control and its controller finds a basic land; overloaded, each one', () => {
+    let s = newGame();
+    put(s, 'P2', 'island', 'library');
+    const foe = put(s, 'P2', 'rank-rat');
+    const wa = put(s, 'P1', 'winds-of-abandon', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: wa, targets: [card(foe)] });
+    s = settle(s).state;
+    for (let i = 0; i < 3 && s.pending.kind === 'chooseCards'; i++) s = settle(act(s, { type: 'ChooseCards', player: (s.pending as { player: string }).player, cards: (s.pending as { cards: string[] }).cards.slice(0, 1) })).state;
+    expect(s.cards[foe]!.zone).toBe('exile');
+    expect(Object.values(s.cards).some((c) => c.zone === 'battlefield' && c.controller === 'P2' && c.defId === 'island' && c.tapped)).toBe(true);
+    let u = newGame();
+    const f1 = put(u, 'P2', 'rank-rat');
+    const f2 = put(u, 'P2', 'rank-rat');
+    const mine = put(u, 'P1', 'rank-rat');
+    const wa2 = put(u, 'P1', 'winds-of-abandon', 'hand');
+    mana(u, 'P1', { W: 2, C: 4 });
+    u = act(u, { type: 'CastSpell', player: 'P1', card: wa2, alternative: true, targets: [] });
+    u = settle(u).state;
+    for (let i = 0; i < 4 && u.pending.kind === 'chooseCards'; i++) u = settle(act(u, { type: 'ChooseCards', player: (u.pending as { player: string }).player, cards: (u.pending as { cards: string[] }).cards.slice(0, 1) })).state;
+    expect([u.cards[f1]!.zone, u.cards[f2]!.zone, u.cards[mine]!.zone]).toEqual(['exile', 'exile', 'battlefield']);
+    void P2;
+  });
+});

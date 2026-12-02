@@ -1262,7 +1262,7 @@ export function spellCost(
   card?: CardInstance,
   alternative = false,
   x = 0,
-  extra: { kicks?: number; mode?: number; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId } = {},
+  extra: { kicks?: number; mode?: number; modes?: number[]; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId } = {},
 ): ManaCost {
   const permission = !extra.castGroup && !extra.graveyardSource && card?.castPermission && card.castPermission.turn === s.turnNumber && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!card.castPermission.fromHand))
     ? card.castPermission
@@ -1311,6 +1311,8 @@ export function spellCost(
   for (let i = 0; i < (extra.kicks ?? 0) && kicker; i++) cost = addCosts(cost, parseManaCost(kicker));
   const tier = extra.mode !== undefined ? def.modeCosts?.[extra.mode] : undefined;
   if (tier) cost = addCosts(cost, parseManaCost(tier));
+  // Spree (rule 702.172): each chosen mode's additional cost.
+  for (const m of extra.modes ?? []) if (def.modeCosts?.[m]) cost = addCosts(cost, parseManaCost(def.modeCosts[m]!));
   // Commander tax: {2} more for each earlier cast from the command zone (rule 903.8).
   if (from === 'command' && card) {
     cost = { ...cost, generic: cost.generic + 2 * (s.players[payer!]!.commanderCasts[card.id] ?? 0) };
@@ -1440,7 +1442,10 @@ export function splitSecondOnStack(s: GameState): boolean {
   return s.stack.some((i) => {
     if (i.kind !== 'spell') return false;
     const c = s.cards[i.card];
-    if (!c || !['instant', 'sorcery'].some((t) => defOf(s, c).types.includes(t as 'instant'))) return false;
+    if (!c) return false;
+    // Angel's Grace: the spell's own split second.
+    if (defOf(s, c).keywords?.includes('SplitSecond')) return true;
+    if (!['instant', 'sorcery'].some((t) => defOf(s, c).types.includes(t as 'instant'))) return false;
     return battlefield(s).some((x) => x.controller === i.controller && !x.phasedOut && (defOf(s, x).statics ?? []).some((st) => st.yourInstantsAndSorceriesHaveSplitSecond));
   });
 }
@@ -1574,7 +1579,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (alternative || x > 0) reject('A spell cast without paying its mana cost has X 0 and no alternative cost.');
     s.cards[choice.freeCastSource]!.freeCastTurn = s.turnNumber;
   }
-  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}) });
+  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
   const additionalMana = additionalManaFor(def, costCards);
   if (additionalMana) cost = addCosts(cost, parseManaCost(additionalMana));
   const sacrificing = !!def.additionalCost?.sacrifice || (!!def.kickerSacrifice && kicks > 0);
@@ -3166,6 +3171,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         // "Incubate X, where X is the number of creatures exiled this way" (Sunfall).
         r.exiledCount = (r.exiledCount ?? 0) + 1;
         if (s.cards[id]?.zone === 'exile') r.exiledCards = [...(r.exiledCards ?? []), id];
+        // Winds of Abandon: its controller searches for a basic land card, onto the battlefield tapped.
+        if (effect.controllerSearchesBasic && s.cards[id]?.zone === 'exile' && !s.players[controller]!.eliminated) queueSearch(s, r, controller, { effect: 'SearchLibraryToBattlefield', target: 'You', filter: { types: ['land'], supertypes: ['Basic'] } }, 1, 'battlefieldTapped');
         // Curse of the Swine: "For each creature exiled this way, its controller creates a 2/2 green Boar."
         if (effect.controllerCreatesToken && s.cards[id]?.zone === 'exile' && !s.players[controller]!.eliminated) r.createdTokens.push(createToken(ctx, effect.controllerCreatesToken, controller));
         if (!effect.sameNameTokens) continue;
@@ -3804,6 +3811,17 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const c = s.cards[id];
         if (!c || c.zone !== 'hand' || c.owner !== item.controller) continue;
         c.castPermission = { player: item.controller, turn: s.turnNumber, manaCost: effect.castCost ?? '{0}', ignoreTiming: true, immediate: true, fromHand: true };
+      }
+      return;
+    case 'CantLoseThisTurn':
+      for (const pid of targetPlayers(targets)) s.players[pid]!.cantLoseTurn = s.turnNumber;
+      return;
+    case 'ReturnSpellToHand':
+      for (const id of cards) {
+        const index = s.stack.findIndex((i) => i.kind === 'spell' && i.card === id);
+        if (index < 0) continue;
+        s.stack.splice(index, 1);
+        moveCard(ctx, id, 'hand');
       }
       return;
     case 'CastFromGraveyardFree':

@@ -642,7 +642,10 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
       dragon: characteristics(s, source).subtypes.includes('Dragon'),
       legendary: !!defOf(s, source).supertypes?.includes('Legendary'), sourceController: source.controller,
     }];
-    changeLife(ctx, target.player, -amount);
+    // Angel's Grace: damage can't reduce that player's life below 1 this turn.
+    const hurtPlayer = player(s, target.player);
+    const lifeLoss = hurtPlayer.cantLoseTurn === s.turnNumber ? Math.max(0, Math.min(amount, hurtPlayer.life - 1)) : amount;
+    changeLife(ctx, target.player, -lifeLoss);
     // Toxic (rule 702.164c): combat damage to a player also gives poison counters.
     const toxic = combat && amount > 0 ? (defOf(s, source).toxic ?? 0) : 0;
     if (toxic > 0) {

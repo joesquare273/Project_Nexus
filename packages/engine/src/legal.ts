@@ -283,7 +283,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
         const found = targetCombosWithSlots(s, spellEffects(def, choice, count), playerId, c.id, x);
         for (const targets of found.combos) {
           if (divideProblem(def, choice, targets)) continue;
-          const baseCost = spellCost(s, def, from, targets, c, alternative, x ?? 0, { kicks, player: playerId, ...permission, ...(adventure ? { adventure: true } : {}), ...(modes.mode !== undefined ? { mode: modes.mode } : {}) });
+          const baseCost = spellCost(s, def, from, targets, c, alternative, x ?? 0, { kicks, player: playerId, ...permission, ...(adventure ? { adventure: true } : {}), ...(modes.mode !== undefined ? { mode: modes.mode } : {}), ...(modes.modes ? { modes: modes.modes } : {}) });
           for (const costCards of discards) {
             // "Or pay {2}": the extra mana when nothing is sacrificed.
             const extra = additionalManaFor(def, costCards);
