@@ -107,7 +107,7 @@ export function EventPage({ onPlay }: { onPlay: (session: GameSession) => void }
 
 function EventForm({ connecting, error }: { connecting: boolean; error: string | null }) {
   const [mode, setMode] = useState<'host' | 'join'>(() => (rememberedEvent() ? 'join' : 'host'));
-  const [set, setSet] = useState<DraftSetCode | null>(DRAFT_SETS.length === 1 ? DRAFT_SETS[0].code : null);
+  const [set, setSet] = useState<DraftSetCode | null>(null);
   const [players, setPlayers] = useState(1);
   const [bots, setBots] = useState(3);
   const [code, setCode] = useState(() => rememberedEvent() ?? '');
@@ -135,7 +135,7 @@ function EventForm({ connecting, error }: { connecting: boolean; error: string |
               </button>
             ))}
           </div>
-          <p className="fineprint">More sets appear here as their cards are imported.</p>
+          <p className="fineprint">Cards that aren't built yet show marked “Not built” and can't be played.</p>
           <h2>Seats</h2>
           <SeatPicker players={players} bots={bots} fixedTotal={4} onChange={(p, b) => (setPlayers(p), setBots(b))} />
           {error && <p className="online-error">{error}</p>}

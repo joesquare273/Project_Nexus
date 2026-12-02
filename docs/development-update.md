@@ -18,6 +18,11 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Drafts for every set; computer opponents attack planeswalkers (2026-12-02)
+
+- Drafts can now use any set with imported boosters: Final Fantasy, Edge of Eternities, Reality Fracture and Secrets of Strixhaven. Each opens that set's real Play Boosters, without tokens and art cards (14 cards a pack). Secrets of Strixhaven still has cards that aren't built; they show marked "Not built" (docs/sealed.md).
+- Computer opponents attack planeswalkers: once an attacker has chosen the opponent to attack, it goes after one of that opponent's planeswalkers about 60% of the time (the one with the least loyalty, not one the other attackers already finish off), when it may attack it. The bot's choices repeat with its seed. Test: `packages/bots/test/ai-planeswalker-attacks.test.ts`.
+
 ### User's pack images restored; bots crack fetch lands; Expressive Iteration's cards shown (2026-12-01)
 
 - The Edge of Eternities and Reality Fracture pack photos (and the Reality Fracture showcase art) are back to the files the user supplied (commits 7bd658f and ef0fb9c). Two earlier Claude commits (c0687c7, 696cba7) had cut them out and re-encoded them, so each pull replaced the user's images. New rule in CLAUDE.md: images the user supplies are never edited or replaced.

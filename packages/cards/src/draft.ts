@@ -11,7 +11,7 @@
 
 import { colorsOf, nextRandom, seedToState, type CardDefinition, type RngState, type Seed } from '@nexus/engine';
 import { CARD_DEFS, CARD_IDS_BY_NAME } from './index.ts';
-import { openPack, type BoosterCard, type Pull } from './boosters.ts';
+import { openPack, openSetPack, type BoosterCard, type Pull } from './boosters.ts';
 import { cardRating } from './rating.ts';
 
 export const PACKS_PER_PLAYER = 6;
@@ -21,11 +21,9 @@ import { draftSet, type DraftSetCode } from './draftSets.ts';
 
 /** One Play Booster of `set`, without its token or art card. */
 function openDraftPack(set: DraftSetCode, rng: () => number): Pull[] {
-  switch (set) {
-    case 'fin':
-      // Real Play Boosters: FIN and Through the Ages only (no Scene Box extras).
-      return openPack('play', rng, undefined, { officialOnly: true }).cards.filter((p) => isMagicCard(p.card));
-  }
+  // Real Play Boosters. Final Fantasy: FIN and Through the Ages only (no Scene Box extras).
+  const pack = set === 'fin' ? openPack('play', rng, undefined, { officialOnly: true }) : openSetPack(set, 'play', rng);
+  return pack.cards.filter((p) => isMagicCard(p.card));
 }
 
 /** One card in the draft, with an id unique within the draft. */
@@ -77,8 +75,8 @@ export interface DraftView {
   done: boolean;
 }
 
-/** Only Magic cards are drafted: tokens and art cards stay out. */
-const isMagicCard = (c: BoosterCard) => !['tfin', 'afin', 'afic'].includes(c.set);
+/** Only Magic cards are drafted: tokens and art cards (set codes like tfin, afic, teoe) stay out. */
+const isMagicCard = (c: BoosterCard) => !(c.set.length === 4 && (c.set[0] === 't' || c.set[0] === 'a'));
 
 /** A seeded random number generator for the packs (the server passes 128 crypto-random bits). */
 function rngFrom(seed: Seed): () => number {

@@ -367,7 +367,46 @@ function bestPlay(s: GameState, me: PlayerId, legal: Action[]): Action | null {
  *     who can't profitably block it, weighted by how threatening they are,
  *     how close they are to dying, and any grudge.
  */
-function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory): Attack[] {
+/** How often an attacker goes after a planeswalker its chosen opponent controls rather than the player (user, 2026-12-02: about 60-40). */
+const PLANESWALKER_ATTACK_CHANCE = 0.6;
+
+/** A small seeded random number generator (mulberry32), so a bot's choices repeat with its seed. */
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Each attacker may go after a planeswalker the opponent it chose controls instead
+ * (about 60% of the time): the one with the least loyalty that the attackers already
+ * sent at it don't finish off. Planeswalkers it may not attack are left alone
+ * (Jace's "can't attack Jaces" ban, Tomik's one attacker each combat).
+ */
+function sendAtPlaneswalkers(s: GameState, me: PlayerId, attacks: Attack[], roll: () => number): Attack[] {
+  const guarded = (controller: PlayerId) => s.players[controller]!.battlefield.some((id) => { const x = s.cards[id]!; return x.controller === controller && !x.phasedOut && !!currentDefinition(s, x).statics?.some((st) => st.planeswalkersOneAttacker); });
+  const sent = new Map<InstanceId, number>();
+  return attacks.map((a) => {
+    const walkers = s.players[a.defender]!.battlefield
+      .map((id) => s.cards[id]!)
+      .filter((pw) => pw.controller === a.defender && !pw.phasedOut && currentDefinition(s, pw).types.includes('planeswalker'))
+      .filter((pw) => !(s.attackBans ?? []).some((b) => b.turn === s.turnNumber && b.attacker === me && b.controller === pw.controller && (currentDefinition(s, pw).subtypes ?? []).includes(b.subtype)))
+      .filter((pw) => !(guarded(a.defender) && sent.has(pw.id)))
+      .map((pw) => ({ pw, left: (pw.namedCounters?.loyalty ?? 0) - (sent.get(pw.id) ?? 0) }))
+      .filter((w) => w.left > 0)
+      .sort((x, y) => x.left - y.left);
+    if (walkers.length === 0 || roll() >= PLANESWALKER_ATTACK_CHANCE) return a;
+    const target = walkers[0]!.pw;
+    sent.set(target.id, (sent.get(target.id) ?? 0) + hitFor(s, s.cards[a.attacker]!));
+    return { ...a, planeswalker: target.id };
+  });
+}
+
+function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => number = Math.random): Attack[] {
   // The engine's canAttack also covers "can't attack" effects (Observed Stasis).
   const ready = creatures(s, me).filter((c) => canAttack(s, c, me) && power(s, c) > 0);
   const opps = opponents(s, me);
@@ -424,7 +463,7 @@ function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory): Attack[] {
     }
     if (best) attacks.push({ attacker: a.id, defender: best.defender });
   }
-  return attacks;
+  return sendAtPlaneswalkers(s, me, attacks, roll);
 }
 
 function chooseBlocks(s: GameState, me: PlayerId): Block[] {
@@ -771,8 +810,9 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
 }
 
 /** The basic AI. `seed` is accepted for symmetry with other bots; this one is deterministic. */
-export function basicAi(_seed = 0): Bot {
+export function basicAi(seed = 0): Bot {
   const memory: Memory = { grudge: {} };
+  const roll = seededRandom(seed);
   const remembered = new Set<string>();
   return (s, legal) => {
     const pending = s.pending;
@@ -786,7 +826,7 @@ export function basicAi(_seed = 0): Bot {
     }
     if (pending.kind === 'declareAttackers') {
       const me = pending.player;
-      let attacks = completeRequiredAttacks(s, me, chooseAttacks(s, me, memory));
+      let attacks = completeRequiredAttacks(s, me, chooseAttacks(s, me, memory, roll));
       // Propaganda and friends: tap for the tax first, or leave out the attacks it can't pay for.
       const tax = attackTax(s, attacks);
       if (tax > 0) {

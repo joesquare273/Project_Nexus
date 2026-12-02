@@ -1,7 +1,11 @@
 # Draft events: roadmap
 
 Booster drafts with the whole Final Fantasy set, for 2 to 4 players, with a
-deckbuilder and a tournament. Agreed with the user on 2026-10-29. (The user
+deckbuilder and a tournament. Since 2026-12-02 the host can choose any set with
+imported boosters: Final Fantasy, Edge of Eternities, Reality Fracture or Secrets
+of Strixhaven (`packages/cards/src/draftSets.ts`). Each draft opens that set's
+real Play Boosters without their tokens and art cards (14 cards each); cards
+that aren't built yet show marked "Not built". Agreed with the user on 2026-10-29. (The user
 first called it "sealed"; the format they described is a booster draft.)
 
 ## The format

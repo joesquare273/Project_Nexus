@@ -105,3 +105,18 @@ describe('the AI drafter', () => {
     }
   });
 });
+
+describe.each(['eoe', 'fra', 'sos'] as const)('a %s draft', (set) => {
+  it('deals six real Play Boosters of 14 Magic cards each, and the AI drafts every card once', () => {
+    const seats = ['P1', 'P2', 'P3', 'P4'];
+    let s = createDraft(seats, 11, set);
+    expect(s.set).toBe(set);
+    expect(s.packSize).toBe(14);
+    const packs = [...Object.values(s.unopened).flat(), ...Object.values(s.packs).filter((p) => p !== null)];
+    // No tokens or art cards (their set codes are like teoe, afra).
+    expect(packs.flatMap((p) => p!.cards).every((c) => !(c.card.set.length === 4 && /^[ta]/.test(c.card.set)))).toBe(true);
+    s = runDraft(s);
+    expect(s.done).toBe(true);
+    for (const seat of seats) expect(s.picks[seat]).toHaveLength(PACKS_PER_PLAYER * 14);
+  });
+});
