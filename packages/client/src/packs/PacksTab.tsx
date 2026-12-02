@@ -12,6 +12,7 @@ import { DecksView } from './DecksView.tsx';
 import { bestLook, browse, finishChips, finishText, FRC_PRECON_CARDS, isUnbuilt, PRECON_CARDS, SOC_PRECON_CARDS, SETS, SORTS, type BinderSet, type Show, type SortBy } from './browse.ts';
 import { addPack, buyPacks, fetchCollection, owned, type Collection } from './collection.ts';
 import { sound, soundOn, setSoundOn } from './sound.ts';
+import { CardPreview } from './CardPreview.tsx';
 import './packs.css';
 
 type Boosters = typeof import('@nexus/cards/boosters');
@@ -236,12 +237,7 @@ export function PacksTab({ section = 'packs', onSection }: { section?: PacksSect
       {view.kind === 'decks' && <DecksView mod={mod} collection={collection} onPreview={setPreview} />}
 
       {odds && <Odds mod={mod} set={set} kind={odds} onClose={() => setOdds(null)} />}
-      {preview && (
-        <div className="packs-preview" aria-hidden="true">
-          <img src={preview.images[0]!.large} alt="" />
-          {otherFace(preview) && <img src={otherFace(preview)!.image.large} alt="" />}
-        </div>
-      )}
+      {preview && <CardPreview card={preview} />}
     </div>
   );
 }

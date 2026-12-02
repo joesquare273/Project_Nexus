@@ -550,6 +550,36 @@ body:has(.set-showcase) {
   border-radius: 14px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
 }
+/* A Japanese printing's English text, beside its Japanese image (CardPreview.tsx). */
+.preview-english {
+  width: 260px;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  background: rgba(10, 17, 14, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+}
+.preview-english-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.preview-english-type,
+.preview-english-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.preview-english-rules {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
 .packs-modal {
   position: fixed;
   inset: 0;

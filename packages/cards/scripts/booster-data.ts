@@ -31,6 +31,7 @@ interface Face {
 }
 interface ScryfallCard {
   id: string;
+  lang?: string;
   name: string;
   set: string;
   collector_number: string;
@@ -84,6 +85,8 @@ function toBoosterCard(c: ScryfallCard): BoosterCard {
     ...(c.full_art ? { fullArt: true } : {}),
     ...(c.booster ? { booster: true } : {}),
     layout: c.layout,
+    // Japanese printings (Secrets of Strixhaven's Mystical Archive): the image stays Japanese, the text shown is English.
+    ...(c.lang && c.lang !== 'en' ? { lang: c.lang } : {}),
     ...(c.artist ? { artist: c.artist } : {}),
     images: images.map((i) => ({ small: i.small, normal: i.normal, large: i.large, artCrop: i.art_crop })),
   };

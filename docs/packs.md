@@ -301,3 +301,14 @@ Its packs come from MTGJSON's print sheets rather than a hand-written slot
 table: see [strixhaven.md](strixhaven.md#packs-2026-11-20). The Collection
 binder's tab groups the main set, Booster Fun, the Mystical Archive, the
 Collector Boosters' Commander cards, Special Guests, and tokens and art cards.
+
+## Japanese printings (2026-12-02)
+
+The Secrets of Strixhaven Mystical Archive has Japanese printings (SOA 66-195:
+nonfoil 66-130, foil 131-195). Their booster data says `lang: "ja"`
+(`scripts/booster-data.ts` keeps Scryfall's language for any printing that
+isn't English). They keep their Japanese images; wherever a card is previewed
+(Packs, Collection, decks, drafts), a Japanese printing shows its English name,
+type line and rules text beside the image (`client/src/packs/CardPreview.tsx`).
+In games, the card inspector shows the English text for every printing.
+

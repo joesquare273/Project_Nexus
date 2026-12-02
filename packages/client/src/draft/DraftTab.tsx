@@ -13,6 +13,7 @@ import type { LimitedDeck } from '@nexus/cards/limited';
 import { GameSession } from '../game/session.ts';
 import { Deckbuilder } from './Deckbuilder.tsx';
 import '../packs/packs.css';
+import { CardPreview } from '../packs/CardPreview.tsx';
 import './draft.css';
 
 type DraftModule = typeof import('@nexus/cards/draft');
@@ -232,12 +233,7 @@ export function DraftTab({ onPlay }: { onPlay: (session: GameSession) => void })
         </div>
         <PicksPanel picks={view.picks} mod={mod} onPreview={setPreview} />
       </div>
-      {preview && (
-        <div className="packs-preview" aria-hidden="true">
-          <img src={preview.card.images[0]!.large} alt="" />
-          {preview.card.images[1] && <img src={preview.card.images[1].large} alt="" />}
-        </div>
-      )}
+      {preview && <CardPreview card={preview.card} />}
     </div>
   );
 }

@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Japanese Mystical Archive printings show English text (2026-12-02)
+
+- The Japanese Mystical Archive printings (SOA 66-195) keep their Japanese images; their previews in Packs, Collection, decks and drafts now show the English name, type line and rules text beside the image (user request). Booster data marks non-English printings with `lang`. docs/packs.md.
+
 ### Secrets of Strixhaven SOA1: Mystical Archive, white (2026-12-02)
 
 - The ten white pack-only Mystical Archive cards: Angel's Grace (split second; you can't lose this turn), Armageddon, Duty Beyond Death, Helping Hand, Hop to It, Repel Calamity, Reprieve (a spell back to its owner's hand), Requisition Raid (spree), Return to the Ranks and Winds of Abandon (overload). 55 pack-only cards left. docs/strixhaven.md.

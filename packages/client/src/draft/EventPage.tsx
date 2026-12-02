@@ -18,6 +18,7 @@ import { BuildBadge, PicksPanel } from './DraftTab.tsx';
 import { eventLink, rememberedEvent } from './eventLink.ts';
 import { GameLoading, LoadingScreen } from '../components/LoadingScreen.tsx';
 import { avatarText } from '../components/Zones.tsx';
+import { CardPreview } from '../packs/CardPreview.tsx';
 import { showShards } from '../account/AccountBar.tsx';
 import { preloadImages } from '../game/precheck.ts';
 import '../packs/packs.css';
@@ -329,12 +330,7 @@ function Drafting({ v, mod }: { v: EventView; mod: DraftModule }) {
         </div>
         <PicksPanel picks={d.picks} mod={mod} onPreview={setPreview} />
       </div>
-      {preview && (
-        <div className="packs-preview" aria-hidden="true">
-          <img src={preview.card.images[0]!.large} alt="" />
-          {preview.card.images[1] && <img src={preview.card.images[1].large} alt="" />}
-        </div>
-      )}
+      {preview && <CardPreview card={preview.card} />}
     </div>
   );
 }

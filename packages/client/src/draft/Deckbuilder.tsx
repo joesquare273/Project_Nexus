@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CARD_DEFS } from '@nexus/cards';
 import { manaValue, parseManaCost } from '@nexus/engine';
 import type { DraftCard } from '@nexus/cards/draft';
+import { CardPreview } from '../packs/CardPreview.tsx';
 import type { Color, LimitedDeck } from '@nexus/cards/limited';
 
 type Limited = typeof import('@nexus/cards/limited');
@@ -235,11 +236,7 @@ export function Deckbuilder({ limited, draft, pool, deck, endsAt, onChange, onRe
           </button>
         ))}
       </div>
-      {preview && (
-        <div className="packs-preview" aria-hidden="true">
-          <img src={preview.card.images[0]!.large} alt="" />
-        </div>
-      )}
+      {preview && <CardPreview card={preview.card} />}
     </div>
   );
 }

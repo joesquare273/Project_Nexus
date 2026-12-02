@@ -32,6 +32,8 @@ export interface BoosterCard {
   /** Scryfall says it can appear in boosters. */
   booster?: true;
   layout: string;
+  /** The printing's language when it isn't English ('ja': the Japanese Mystical Archive). Its image is in that language; the text shown is the English Oracle text. */
+  lang?: string;
   artist?: string;
   /** One image per face (two for double-faced tokens and cards). */
   images: { small: string; normal: string; large: string; artCrop: string }[];
