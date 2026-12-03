@@ -18,6 +18,11 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOA2: Mystical Archive, blue; library choices fixed in the browser (2026-12-03)
+
+- The 11 blue pack-only Mystical Archive cards: Brain Freeze and Flusterstorm (storm), Daze (return an Island instead of paying), Force of Will (1 life and a blue card), Deduce (Clue token), Pongify (Ape token), Preordain, Sleight of Hand, Stock Up, Disdainful Stroke and Spell Pierce. 44 pack-only cards left.
+- Choosing cards from your library, played through in a browser (the board preview's new `?pick=<card id>` option casts a card for you and stops at its choice): the general library panel now has its own Confirm button (the prompt bar is behind the list), and a card picked in one choice no longer stays picked in the next (Expressive Iteration's second choice could not be confirmed). docs/strixhaven.md.
+
 ### Japanese Mystical Archive printings show English text (2026-12-02)
 
 - The Japanese Mystical Archive printings (SOA 66-195) keep their Japanese images; their previews in Packs, Collection, decks and drafts now show the English name, type line and rules text beside the image (user request). Booster data marks non-English printings with `lang`. docs/packs.md.

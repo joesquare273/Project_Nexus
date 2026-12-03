@@ -78,6 +78,33 @@ if (over) {
   }
 }
 
+// ?pick=<card id>: on your next main phase, that card is put into your hand with plenty of mana and
+// cast (no targets), stopping at its choice: to see a "choose from your library" interface (Sleight of Hand).
+const pick = params.get('pick');
+if (pick) {
+  const mine = () => { const s = session.state; return 'player' in s.pending && s.pending.player === YOU; };
+  for (let guard = 0; guard < 2000; guard++) {
+    const s = session.state;
+    if (s.pending.kind === 'priority' && mine() && s.activePlayer === YOU && (s.step === 'main1' || s.step === 'main2') && s.stack.length === 0) break;
+    if (s.pending.kind === 'gameOver') break;
+    if (mine()) session.submit([me(s, session.legal())]);
+    else session.advance();
+  }
+  const s = session.state;
+  const id = `t${s.nextId++}`;
+  s.cards[id] = { id, defId: pick, owner: YOU, controller: YOU, zone: 'hand', tapped: false, summoningSick: false, damage: 0, deathtouched: false };
+  s.players[YOU]!.hand.push(id);
+  s.players[YOU]!.manaPool = { W: 5, U: 5, B: 5, R: 5, G: 5, C: 10 };
+  const castIt = session.legal().find((a) => a.type === 'CastSpell' && a.card === id);
+  if (castIt) {
+    session.submit([castIt]);
+    for (let guard = 0; guard < 50 && !(mine() && session.state.pending.kind !== 'priority'); guard++) {
+      if (mine()) session.submit([{ type: 'PassPriority', player: YOU }]);
+      else session.advance();
+    }
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Game session={session} onQuit={() => location.reload()} />

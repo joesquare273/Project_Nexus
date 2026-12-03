@@ -2813,6 +2813,8 @@ export interface CardDefinition {
     onlyFromGraveyard?: boolean;
     /** "Exile a white card from your hand": another card in hand matching this, chosen with the action (`costCards`). */
     exileFromHand?: ObjectFilter;
+    /** "Return an Island you control to its owner's hand rather than pay this spell's mana cost" (Daze): a permanent you control matching this, chosen with `costCards`. */
+    returnToHand?: ObjectFilter;
     /** Evoke (rule 702.74): the permanent remembers it was evoked (`ifEvoked` triggers sacrifice it). */
     evoke?: boolean;
     /** Bestow (rule 702.103): cast as an Aura spell with enchant creature; it's a creature again when unattached. */

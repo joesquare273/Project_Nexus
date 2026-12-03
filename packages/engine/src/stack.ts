@@ -447,9 +447,17 @@ export function alternativeCostProblem(s: GameState, def: CardDefinition, player
   if (alt.life !== undefined && s.players[playerId]!.life < alt.life) return "You don't have enough life to pay.";
   if (alt.ifOpponentLostLife && !s.turnOrder.some((pid) => pid !== playerId && (s.players[pid]!.lifeLostThisTurn ?? 0) > 0)) return 'No opponent has lost life this turn (spectacle).';
   if (alt.exileFromHand && exileFromHandChoices(s, def, playerId, cardId).length === 0) return `You have no card in hand to exile for ${def.name}.`;
+  if (alt.returnToHand && returnToHandChoices(s, def, playerId).length === 0) return `You control nothing to return to your hand for ${def.name}.`;
   // Warp works only from your hand (from exile, the card is cast for its mana cost).
   if (alt.warp && cardId && s.cards[cardId]?.zone !== 'hand' && !(alt.fromGraveyard && s.cards[cardId]?.zone === 'graveyard')) return `${def.name} can be cast for its warp cost only from your hand.`;
   return null;
+}
+
+/** Daze: the permanents you control that can be returned to their owner's hand to pay its alternative cost. */
+export function returnToHandChoices(s: GameState, def: CardDefinition, playerId: PlayerId): InstanceId[] {
+  const filter = def.alternativeCost?.returnToHand;
+  if (!filter) return [];
+  return battlefield(s).filter((c) => c.controller === playerId && !c.phasedOut && matchesObject(s, filter, c, { controller: playerId })).map((c) => c.id);
 }
 
 /** The other cards in hand that can be exiled to pay an "exile a [color] card from your hand" cost. */
@@ -1522,7 +1530,10 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   checkTargets(s, spellEffects(def, choice, targets.length), targets, playerId, id, choice.x !== undefined ? { x: choice.x } : {});
   const costCards = choice.costCards ?? [];
   const exileCost = alternative && !!def.alternativeCost?.exileFromHand;
-  if (exileCost) {
+  const returnCost = alternative && !!def.alternativeCost?.returnToHand;
+  if (returnCost) {
+    if (costCards.length !== 1 || !returnToHandChoices(s, def, playerId).includes(costCards[0]!)) reject(`Choose a permanent you control to return to your hand for ${def.name}.`);
+  } else if (exileCost) {
     if (costCards.length !== 1 || !exileFromHandChoices(s, def, playerId, id).includes(costCards[0]!)) reject(`Choose a card in your hand to exile for ${def.name}.`);
   } else if (def.additionalCost?.chooseCreatureOrWarped) {
     if (costCards.length !== 1 || !encounterChoices(s, playerId).includes(costCards[0]!)) reject(`Choose a creature you control or a warped creature card you own in exile for ${def.name}.`);
@@ -1644,7 +1655,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
       if (s.cards[paid]!.zone === 'hand') ctx.ev.push({ type: 'CardRevealed', player: playerId, card: paid, defId: s.cards[paid]!.defId });
       continue;
     }
-    if (exileCost || way === 'escape' || (def.additionalCost?.exileGraveyard && way !== 'flashback')) moveCard(ctx, paid, 'exile');
+    if (returnCost) moveCard(ctx, paid, 'hand');
+    else if (exileCost || way === 'escape' || (def.additionalCost?.exileGraveyard && way !== 'flashback')) moveCard(ctx, paid, 'exile');
     else if (way === 'flashback' && def.flashbackTapCreatures) tap(ctx, s.cards[paid]!);
     else if (def.additionalCost?.sacrificeX) sacrifice(ctx, paid);
     else if (sacrificing && def.kickerReturnsToHand && kicks > 0 && !def.additionalCost?.sacrifice) moveCard(ctx, paid, 'hand');

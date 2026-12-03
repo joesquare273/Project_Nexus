@@ -22,6 +22,7 @@ import {
   alternativeCostProblem,
   spellManaRestrictions,
   exileFromHandChoices,
+  returnToHandChoices,
   encounterChoices,
   beholdChoices,
   canActAtSorcerySpeed,
@@ -272,6 +273,8 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           ? exileOrPay ? [...(escapePool.length >= poolNeed ? [escapePool.slice(0, poolNeed)] : []), []] : [escapePool.slice(0, poolNeed)]
           : alternative && def.alternativeCost?.exileFromHand
           ? exileFromHandChoices(s, def, playerId, c.id).map((id) => [id])
+          : alternative && def.alternativeCost?.returnToHand
+          ? returnToHandChoices(s, def, playerId).map((id) => [id])
           : def.additionalCost?.chooseCreatureOrWarped
             ? encounterChoices(s, playerId).map((id) => [id])
           : def.additionalCost?.behold

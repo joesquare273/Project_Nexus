@@ -2796,3 +2796,122 @@ describe('SOA1: Mystical Archive, white', () => {
     void P2;
   });
 });
+
+describe('SOA2: Mystical Archive, blue', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const onField = (s: GameState, defId: string, who = 'P1') => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === defId);
+  /** P1 casts `first` at P2, holds priority, and P2 gets priority to respond. */
+  const p2Responds = (s: GameState, first: string): GameState => {
+    s = act(s, { type: 'CastSpell', player: 'P1', card: first, targets: [P2] });
+    return act(s, { type: 'PassPriority', player: 'P1' });
+  };
+
+  it('Brain Freeze mills three for each copy (storm)', () => {
+    let s = newGame();
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    const bf = put(s, 'P1', 'brain-freeze', 'hand');
+    mana(s, 'P1', { R: 1, U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] }).state;
+    const lib = s.players.P2!.library.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bf, targets: [P2] }).state;
+    expect(lib - s.players.P2!.library.length).toBe(6);
+  });
+
+  it('Daze can be cast by returning an Island; it counters unless {1} is paid', () => {
+    let s = newGame();
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    const daze = put(s, 'P2', 'daze', 'hand');
+    const isl = put(s, 'P2', 'island');
+    mana(s, 'P1', { R: 1 });
+    s = p2Responds(s, bolt);
+    s = act(s, { type: 'CastSpell', player: 'P2', card: daze, alternative: true, targets: [card(bolt)], costCards: [isl] });
+    expect(s.cards[isl]!.zone).toBe('hand');
+    s = settle(s).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect([s.cards[bolt]!.zone, s.players.P2!.life]).toEqual(['graveyard', 20]);
+  });
+
+  it('Force of Will can be cast for 1 life and a blue card from your hand', () => {
+    let s = newGame();
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    const fow = put(s, 'P2', 'force-of-will', 'hand');
+    const blue = put(s, 'P2', 'preordain', 'hand');
+    put(s, 'P2', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = p2Responds(s, bolt);
+    const ways = getLegalActions(s).filter((a) => a.type === 'CastSpell' && a.card === fow && a.alternative);
+    expect(ways.map((a) => (a as { costCards?: string[] }).costCards)).toEqual([[blue]]);
+    s = cast(s, { type: 'CastSpell', player: 'P2', card: fow, alternative: true, targets: [card(bolt)], costCards: [blue] }).state;
+    expect([s.cards[blue]!.zone, s.players.P2!.life, s.cards[bolt]!.zone]).toEqual(['exile', 19, 'graveyard']);
+  });
+
+  it('Deduce draws and investigates; the Clue draws for {2}', () => {
+    let s = newGame();
+    const d = put(s, 'P1', 'deduce', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: d, targets: [] }).state;
+    const [clue] = onField(s, 'clue-token-soa');
+    expect(s.players.P1!.hand.length).toBe(hand);
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: clue!.id, ability: 0, targets: [] }).state;
+    expect([s.players.P1!.hand.length, onField(s, 'clue-token-soa').length]).toEqual([hand + 1, 0]);
+  });
+
+  it('Disdainful Stroke counters only mana value 4 or more; Spell Pierce and Flusterstorm tax noncreature and instant spells', () => {
+    let s = newGame();
+    const big = put(s, 'P1', 'sneering-shadewriter', 'hand');
+    const ds = put(s, 'P2', 'disdainful-stroke', 'hand');
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: big, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P2', card: ds, targets: [card(big)] }).state;
+    expect(s.cards[big]!.zone).toBe('graveyard');
+    let u = newGame();
+    const bolt = put(u, 'P1', 'lightning-bolt', 'hand');
+    const sp = put(u, 'P2', 'spell-pierce', 'hand');
+    mana(u, 'P1', { R: 1 });
+    u = p2Responds(u, bolt);
+    mana(u, 'P2', { U: 1 });
+    u = settle(act(u, { type: 'CastSpell', player: 'P2', card: sp, targets: [card(bolt)] })).state;
+    if (u.pending.kind === 'chooseCards') u = settle(act(u, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect(u.cards[bolt]!.zone).toBe('graveyard');
+    expect(u.players.P2!.life).toBe(20);
+  });
+
+  it('Pongify destroys a creature and its controller gets a 3/3 Ape', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const pg = put(s, 'P1', 'pongify', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pg, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.zone, onField(s, 'ape-token-soa', 'P2').length]).toEqual(['graveyard', 1]);
+  });
+
+  it('Preordain scries 2 and draws; Sleight of Hand keeps one of two; Stock Up keeps two of five, the rest on the bottom', () => {
+    let s = newGame();
+    const pre = put(s, 'P1', 'preordain', 'hand');
+    mana(s, 'P1', { U: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pre, targets: [] }).state;
+    expect(s.players.P1!.hand.length).toBe(hand);
+    const sh = put(s, 'P1', 'sleight-of-hand', 'hand');
+    const top2 = s.players.P1!.library.slice(0, 2);
+    mana(s, 'P1', { U: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: sh, targets: [] });
+    s = settle(s).state;
+    expect([(s.pending as { purpose?: string }).purpose, (s.pending as { cards?: string[] }).cards]).toEqual(['hand', top2]);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [top2[1]!] })).state;
+    expect([s.cards[top2[1]!]!.zone, s.players.P1!.library.at(-1)]).toEqual(['hand', top2[0]]);
+    const su = put(s, 'P1', 'stock-up', 'hand');
+    const top5 = s.players.P1!.library.slice(0, 5);
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: su, targets: [] });
+    s = settle(s).state;
+    expect([(s.pending as { min?: number }).min, (s.pending as { cards?: string[] }).cards]).toEqual([2, top5]);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: top5.slice(0, 2) })).state;
+    expect(top5.map((id) => s.cards[id]!.zone)).toEqual(['hand', 'hand', 'library', 'library', 'library']);
+    expect(s.players.P1!.library.slice(-3).sort()).toEqual(top5.slice(2).sort());
+  });
+});

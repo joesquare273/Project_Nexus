@@ -112,7 +112,7 @@ drawn pack shows.
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
 | SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15), SOS6j blue and three more (7), SOS6k the Elder Dragons (5) | Done (2026-12-02) |
-| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10) | In progress |
+| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -528,6 +528,27 @@ Abandon. 55 pack-only cards left (46 SOA, 9 SPG).
 - **Winds of Abandon:** Exile `controllerSearchesBasic`; overload as its
   alternative cost with "each" effects.
 - Hop to It's Rabbit is the `tfdn` 5 token printing Scryfall lists.
+
+## SOA2: Mystical Archive, blue (built 2026-12-03)
+
+Brain Freeze, Daze, Deduce, Disdainful Stroke, Flusterstorm, Force of Will,
+Pongify, Preordain, Sleight of Hand, Spell Pierce and Stock Up. 44
+pack-only cards left (35 SOA, 9 SPG).
+
+- **Daze:** alternativeCost `returnToHand` (return an Island you control;
+  chosen with `costCards`). Force of Will uses `life` and `exileFromHand`;
+  the browser now asks "return to your hand" or "exile from your hand"
+  rather than "discard" for these.
+- Brain Freeze and Flusterstorm use the `Storm` keyword; Deduce's Clue
+  (`ttrk` 22) and Pongify's Ape (`ttrc` 10) are new tokens. Pongify's "can't
+  be regenerated" changes nothing: the engine has no regeneration
+  (docs/decisions.md).
+- **Choosing from your library, checked in the browser:** Sleight of Hand,
+  Stock Up and Expressive Iteration were played through in the board preview
+  (`/preview.html?pick=<card id>`). That found two bugs, now fixed: the
+  general library panel had no confirm button of its own (the prompt bar is
+  behind the list), and a card picked in one choice stayed picked in the next
+  (Expressive Iteration's second choice could never be confirmed).
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

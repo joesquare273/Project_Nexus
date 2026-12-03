@@ -258,7 +258,9 @@ export function Game({
   }, [castShown]);
 
   // Any change of decision clears half-made selections.
-  const decisionKey = `${s.turnNumber}|${s.step}|${pending.kind}|${s.stack.length}|${s.triggerQueue.length}|${s.nextId}|${s.combat?.damageStep ?? ''}`;
+  // Two card choices in a row (Expressive Iteration: one for your hand, then one for the bottom) are different decisions too.
+  const choiceKey = pending.kind === 'chooseCards' ? `${pending.purpose}:${pending.cards.join(',')}` : '';
+  const decisionKey = `${s.turnNumber}|${s.step}|${pending.kind}|${choiceKey}|${s.stack.length}|${s.triggerQueue.length}|${s.nextId}|${s.combat?.damageStep ?? ''}`;
   const [bottomPicks, setBottomPicks] = useState<InstanceId[]>([]);
   useEffect(() => {
     setBottomPicks([]);
@@ -565,7 +567,11 @@ export function Game({
       const ability = play.kind === 'ability' ? activatedAbilities(def)[play.ability ?? -1] : undefined;
       const spellSacrifice = play.kind !== 'ability' && (!!def.additionalCost?.sacrifice || !!def.kickerSacrifice);
       const cost = ability?.cost;
-      const verb = cost?.crew !== undefined ? 'tap to crew with'
+      // Daze and Force of Will: their alternative costs return a permanent or exile a card from your hand.
+      const viaAlternative = forMode.some((c) => c.action.type === 'CastSpell' && !!c.action.alternative);
+      const verb = viaAlternative && def.alternativeCost?.returnToHand ? 'return to your hand'
+        : viaAlternative && def.alternativeCost?.exileFromHand ? 'exile from your hand'
+        : cost?.crew !== undefined ? 'tap to crew with'
         : cost?.station ? 'tap to station with'
         : cost?.tapUntapped ? 'tap'
         : cost?.exileGraveyard ? 'exile from your graveyard'
@@ -1206,6 +1212,12 @@ export function Game({
           title={`${choosing.cards.every((id) => s.cards[id]?.zone === 'exile') ? 'Exiled cards' : 'From your library'}: choose ${choosing.min === choosing.max ? choosing.min : `up to ${choosing.max}`} (${bottomPicks.length} chosen)`}
           ids={choosing.looked ?? choosing.cards}
           h={h}
+          // The prompt bar is behind the list: confirm here.
+          actions={
+            <button className="primary" disabled={!!choiceProblem(s, choosing, bottomPicks)} onClick={() => submit([{ type: 'ChooseCards', player: ME, cards: bottomPicks }])}>
+              {bottomPicks.length ? 'Confirm' : 'Choose none'}
+            </button>
+          }
         />
       )}
       {offBoardOptions.length > 0 && (
