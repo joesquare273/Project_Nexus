@@ -3186,3 +3186,178 @@ describe('SOA4: Mystical Archive, red', () => {
     expect(s.players.P1!.battlefield.some((id) => s.cards[id]!.defId === 'lizard-token-soa')).toBe(true);
   });
 });
+
+describe('SOA5: Mystical Archive, green', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const mine = (s: GameState, defId: string) => s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === defId);
+
+  it('Awaken the Woods makes X Forest Dryad land creatures that tap for {G}', () => {
+    let s = newGame();
+    const aw = put(s, 'P1', 'awaken-the-woods', 'hand');
+    mana(s, 'P1', { G: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: aw, x: 3, targets: [] }).state;
+    const dryads = mine(s, 'forest-dryad-token-soa');
+    expect(dryads.length).toBe(3);
+    const d = s.cards[dryads[0]!]!;
+    expect([d.summoningSick, currentDefinition(s, d).types]).toEqual([true, ['land', 'creature']]);
+  });
+
+  it('Berserk: only before combat damage; trample and +X/+0; destroyed at end step if it attacked', () => {
+    let s = newGame();
+    const fl = put(s, 'P1', 'sneering-shadewriter');
+    const bz = put(s, 'P1', 'berserk', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bz, targets: [card(fl)] }).state;
+    expect([powerOf(s, s.cards[fl]!), hasKeyword(s, s.cards[fl]!, 'Trample')]).toEqual([6, true]);
+    s = fight(s, [{ attacker: fl, defender: 'P2' }]).state;
+    expect(s.players.P2!.life).toBe(14);
+    const late = put(s, 'P1', 'berserk', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = goTo(s, 'main2');
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: late, targets: [card(fl)] })).toMatch(/before the combat damage step/);
+    s = goTo(s, 'end');
+    expect(s.cards[fl]!.zone).toBe('graveyard');
+    // One that didn't attack survives.
+    let u = newGame();
+    const rat = put(u, 'P1', 'rank-rat');
+    const bz2 = put(u, 'P1', 'berserk', 'hand');
+    mana(u, 'P1', { G: 1 });
+    u = cast(u, { type: 'CastSpell', player: 'P1', card: bz2, targets: [card(rat)] }).state;
+    u = goTo(u, 'end');
+    expect(u.cards[rat]!.zone).toBe('battlefield');
+  });
+
+  it('Crop Rotation sacrifices a land to fetch any land; Shared Roots fetches a basic tapped', () => {
+    let s = newGame();
+    const forest = put(s, 'P1', 'forest');
+    const wanted = put(s, 'P1', 'lorehold-campus', 'library');
+    const cr = put(s, 'P1', 'crop-rotation', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: cr, targets: [], costCards: [forest] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    expect((s.pending as { purpose?: string }).purpose).toBe('search');
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [wanted] })).state;
+    expect([s.cards[forest]!.zone, s.cards[wanted]!.zone]).toEqual(['graveyard', 'battlefield']);
+    const basic = put(s, 'P1', 'forest', 'library');
+    const sr = put(s, 'P1', 'shared-roots', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: sr, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    const offered = (s.pending as { cards?: string[] }).cards ?? [];
+    expect(offered).toContain(basic);
+    expect(offered.every((id) => currentDefinition(s, s.cards[id]!).supertypes?.includes('Basic'))).toBe(true);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [basic] })).state;
+    expect([s.cards[basic]!.zone, s.cards[basic]!.tapped]).toEqual(['battlefield', true]);
+  });
+
+  it('Giant Growth gives +3/+3; Knockout Maneuver adds a counter, then that creature deals its power', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const gg = put(s, 'P1', 'giant-growth', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gg, targets: [card(rat)] }).state;
+    expect([powerOf(s, s.cards[rat]!), toughnessOf(s, s.cards[rat]!)]).toEqual([4, 4]);
+    const foe = put(s, 'P2', 'slumbering-trudge');
+    const km = put(s, 'P1', 'knockout-maneuver', 'hand');
+    mana(s, 'P1', { G: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: km, targets: [card(rat), card(foe)] }).state;
+    expect([powerOf(s, s.cards[rat]!), s.cards[foe]!.damage, s.cards[rat]!.damage]).toEqual([5, 5, 0]);
+  });
+
+  it('Glimpse of Nature draws a card for each creature spell you cast this turn', () => {
+    let s = newGame();
+    const gn = put(s, 'P1', 'glimpse-of-nature', 'hand');
+    const r1 = put(s, 'P1', 'rank-rat', 'hand');
+    const r2 = put(s, 'P1', 'rank-rat', 'hand');
+    mana(s, 'P1', { G: 1, B: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gn, targets: [] }).state;
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: r1, targets: [] }).state;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: r2, targets: [] }).state;
+    expect(s.players.P1!.hand.length).toBe(hand - 2 + 2);
+  });
+
+  it('Pick Your Poison makes each opponent sacrifice an artifact, an enchantment or a flier', () => {
+    let s = newGame();
+    const flier = put(s, 'P2', 'sneering-shadewriter');
+    const ground = put(s, 'P2', 'rank-rat');
+    const pp = put(s, 'P1', 'pick-your-poison', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pp, mode: 2 }).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: (s.pending as { cards: string[] }).cards.slice(0, 1) })).state;
+    expect([s.cards[flier]!.zone, s.cards[ground]!.zone]).toEqual(['graveyard', 'battlefield']);
+  });
+
+  it('Royal Treatment gives hexproof and a Royal Role (+1/+1, ward {1})', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const rt = put(s, 'P1', 'royal-treatment', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rt, targets: [card(rat)] }).state;
+    const role = mine(s, 'royal-role-token-soa');
+    expect(role.map((id) => s.cards[id]!.attachedTo)).toEqual([rat]);
+    expect([powerOf(s, s.cards[rat]!), hasKeyword(s, s.cards[rat]!, 'Hexproof')]).toEqual([2, true]);
+  });
+
+  it('Shamanic Revelation draws per creature and gains 4 life per creature with power 4 or more', () => {
+    let s = newGame();
+    put(s, 'P1', 'rank-rat');
+    put(s, 'P1', 'slumbering-trudge');
+    put(s, 'P1', 'cheerful-osteomancer-raise-dead');
+    const sh = put(s, 'P1', 'shamanic-revelation', 'hand');
+    mana(s, 'P1', { G: 2, C: 3 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sh, targets: [] }).state;
+    expect([s.players.P1!.hand.length, s.players.P1!.life]).toEqual([hand - 1 + 3, 28]);
+  });
+
+  it('Triumph of the Hordes: +1/+1, trample and infect; infect deals poison to players and -1/-1 counters to creatures', () => {
+    let s = newGame();
+    const a = put(s, 'P1', 'sneering-shadewriter');
+    const b = put(s, 'P1', 'rank-rat');
+    const blocker = put(s, 'P2', 'slumbering-trudge');
+    const th = put(s, 'P1', 'triumph-of-the-hordes', 'hand');
+    mana(s, 'P1', { G: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: th, targets: [] }).state;
+    expect([powerOf(s, s.cards[a]!), hasKeyword(s, s.cards[a]!, 'Infect'), hasKeyword(s, s.cards[b]!, 'Trample')]).toEqual([4, true, true]);
+    s = fight(s, [{ attacker: a, defender: 'P2' }, { attacker: b, defender: 'P2' }], { P2: [{ blocker, attacker: b }] }).state;
+    expect([s.players.P2!.life, s.players.P2!.poison]).toEqual([20, 4]);
+    expect([s.cards[blocker]!.damage, s.cards[blocker]!.namedCounters?.['-1/-1'], toughnessOf(s, s.cards[blocker]!)]).toEqual([0, 2, 4]);
+  });
+
+  it('Veil of Summer draws if an opponent cast a blue or black spell; your spells can\'t be countered; hexproof from blue and black', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    s.players.P2!.colorsCastThisTurn = ['B'];
+    const vs = put(s, 'P1', 'veil-of-summer', 'hand');
+    mana(s, 'P1', { G: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: vs, targets: [] }).state;
+    expect(s.players.P1!.hand.length).toBe(hand - 1 + 1);
+    // P2's black Dismember can't target P1's creature; red Burst Lightning can.
+    const dm = put(s, 'P2', 'dismember', 'hand');
+    const bl = put(s, 'P2', 'burst-lightning', 'hand');
+    mana(s, 'P2', { B: 3, R: 1, C: 1 });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    const actions = getLegalActions(s);
+    expect(actions.some((a) => a.type === 'CastSpell' && a.card === dm && JSON.stringify(a.targets) === JSON.stringify([card(rat)]))).toBe(false);
+    expect(actions.some((a) => a.type === 'CastSpell' && a.card === bl && JSON.stringify(a.targets) === JSON.stringify([card(rat)]))).toBe(true);
+    // A spell P1 casts after it can't be countered.
+    let u = newGame();
+    const vs2 = put(u, 'P1', 'veil-of-summer', 'hand');
+    const gg = put(u, 'P1', 'giant-growth', 'hand');
+    const r2 = put(u, 'P1', 'rank-rat');
+    const cs = put(u, 'P2', 'counterspell', 'hand');
+    mana(u, 'P1', { G: 2 });
+    mana(u, 'P2', { U: 2 });
+    u = cast(u, { type: 'CastSpell', player: 'P1', card: vs2, targets: [] }).state;
+    u = act(u, { type: 'CastSpell', player: 'P1', card: gg, targets: [card(r2)] });
+    u = act(u, { type: 'PassPriority', player: 'P1' });
+    u = act(u, { type: 'CastSpell', player: 'P2', card: cs, targets: [card(gg)] });
+    u = settle(u).state;
+    expect(powerOf(u, u.cards[r2]!)).toBe(4);
+    void P2;
+  });
+});

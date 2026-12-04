@@ -88,6 +88,8 @@ export const KEYWORDS = [
   /** Demonstrate (rule 702.144): "When you cast this spell, you may copy it. If you do, choose an opponent to also copy it" (added to its triggers by currentDefinition). */
   'Demonstrate',
   'Lifelink',
+  /** Infect (rule 702.90): damage to players is dealt as poison counters, damage to creatures as -1/-1 counters. */
+  'Infect',
   'Trample',
   'Deathtouch',
   'Indestructible',
@@ -481,6 +483,12 @@ export const EFFECT_KINDS = [
   'CopyAbility',
   /** Change the target of the target spell or ability with a single target (Return the Favor): its controller (this effect's) picks another legal target, if there is one. */
   'ChangeSingleTarget',
+  /** At the beginning of the next end step, destroy the previous target if it attacked this turn (Berserk). */
+  'DestroyAtEndStepIfAttacked',
+  /** "Spells you control can't be countered this turn" (Veil of Summer). */
+  'SpellsCantBeCounteredThisTurn',
+  /** "You and permanents you control gain hexproof from [colors] until end of turn" (Veil of Summer; `hexproofColors`). */
+  'HexproofFromColorsThisTurn',
   /** The source remembers the previous target as its chosen creature (Zenos). */
   'LinkPreviousTarget',
   /** Choose an opponent as the rival of this permanent (Shinryu): the chosen creature's controller, else the next opponent. */
@@ -1008,7 +1016,7 @@ export type Amount =
   /** `times` multiplies the total ("twice the number of creature cards in your graveyard"). */
   | { count: CountKind[]; times?: number; /** Added to the total ("2 plus the number of ...": Focus Fire). */ plus?: number; /** "For every seven cards": the count divided by this, rounded down, before `times` (Dark Matter Manipulator). */ per?: number }
   /** How many permanents match, from the controller's point of view ("look at that many cards", one per attacking Bird). */
-  | { matching: ObjectFilter }
+  | { matching: ObjectFilter; /** "4 life for each" (Shamanic Revelation). */ times?: number }
   /**
    * From earlier in the same spell or ability: the previous target's power,
    * permanents destroyed, or the cards chosen in the last choice (how many,
@@ -1546,6 +1554,10 @@ export interface EffectSpec {
   losesAbilities?: boolean;
   /** Only if X is at least this ("if X is 6 or more"). */
   ifXAtLeast?: number;
+  /** Only if an opponent has cast a spell of one of these colors this turn (Veil of Summer). */
+  ifOpponentCastColorThisTurn?: Color[];
+  /** HexproofFromColorsThisTurn: the colors. */
+  hexproofColors?: Color[];
   /** ReturnToBattlefield: only if X is at least this, the permanent becomes a creature with `becomes` too, in addition to its other types (Dance of the Manse). */
   becomesIfXAtLeast?: number;
   /** ChoosePermanent: exactly this many (none if there are fewer): "from each of two creatures you control" (Dyadrine). */
@@ -2740,6 +2752,8 @@ export interface CardDefinition {
   strive?: string;
   /** "Threshold — You can't cast this spell unless there are seven or more cards in your graveyard" (Proft, Sinister Mastermind). */
   castOnlyWithThreshold?: boolean;
+  /** "Cast this spell only before the combat damage step" (Berserk). */
+  castOnlyBeforeCombatDamage?: boolean;
   /** "Has hexproof as long as it hasn't dealt combat damage yet" (Ruric Thar, Magecrusher; `CardInstance.dealtCombatDamage`). */
   hexproofUntilCombatDamage?: boolean;
   /** "If its power is negative, it assigns combat damage as though its power were positive" (Loot, the Anomaly). */
@@ -3265,6 +3279,8 @@ export interface CardInstance {
   /** The source that milled it, and on which turn ("milled this way"). */
   milledBy?: { source: InstanceId; turn: number };
   sacrificeAtEndStep?: boolean;
+  /** Berserk: destroyed at the beginning of the next end step if it attacked this turn. */
+  destroyAtEndStepIfAttacked?: boolean;
   /** Returned with unearth: exiled at the next end step or if it would leave the battlefield. */
   unearthed?: boolean;
   /** A myriad token: exiled at end of combat. */
@@ -3436,6 +3452,12 @@ export interface PlayerState {
   nonartifactSpellsThisTurn?: number;
   /** Spells this player cast this turn. Reset as each turn begins. */
   spellsCastThisTurn?: number;
+  /** The colors of the spells this player cast this turn (Veil of Summer). Reset as each turn begins. */
+  colorsCastThisTurn?: Color[];
+  /** Veil of Summer: on this turn, spells this player controls can't be countered. */
+  spellsUncounterableTurn?: number;
+  /** Veil of Summer: on this turn, this player and these permanents have hexproof from these colors. */
+  hexproofFromColors?: { turn: number; colors: Color[]; cards: InstanceId[] };
   /** An effect said this player loses the game (someone else's "you win the game"). */
   lostToEffect?: boolean;
   /** "Until your next turn, creatures can't attack you unless their controller pays {N} for each" (Summon: Yojimbo). Ends as this player's next turn begins. */

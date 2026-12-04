@@ -354,7 +354,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (to === 'battlefield' && s.cardDefs[c.defId]?.echo) c.echoDue = true;
   else if (from === 'battlefield') delete c.echoDue;
   if (from === 'battlefield') delete c.classLevel;
-  if (from === 'battlefield') { delete c.sacrificeAtEndStep; delete c.sacrificeAtEndStepOf; delete c.sacrificeAfterTurn; }
+  if (from === 'battlefield') { delete c.sacrificeAtEndStep; delete c.sacrificeAtEndStepOf; delete c.sacrificeAfterTurn; delete c.destroyAtEndStepIfAttacked; }
   if (from === 'battlefield') { delete c.exileAtEndOfCombat; delete c.sacrificeAtEndOfCombat; delete c.removeCountersAtEndStep; }
   if (from === 'battlefield') { c.lastPower = lastPower; c.lastToughness = lastToughness; }
   else { delete c.lastPower; delete c.lastToughness; }
@@ -644,8 +644,14 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     }];
     // Angel's Grace: damage can't reduce that player's life below 1 this turn.
     const hurtPlayer = player(s, target.player);
-    const lifeLoss = hurtPlayer.cantLoseTurn === s.turnNumber ? Math.max(0, Math.min(amount, hurtPlayer.life - 1)) : amount;
-    changeLife(ctx, target.player, -lifeLoss);
+    // Infect (rule 702.90b): poison counters instead of life loss.
+    if (hasKeyword(s, source, 'Infect')) {
+      hurtPlayer.poison = (hurtPlayer.poison ?? 0) + amount;
+      ctx.ev.push({ type: 'PoisonChanged', player: target.player, total: hurtPlayer.poison });
+    } else {
+      const lifeLoss = hurtPlayer.cantLoseTurn === s.turnNumber ? Math.max(0, Math.min(amount, hurtPlayer.life - 1)) : amount;
+      changeLife(ctx, target.player, -lifeLoss);
+    }
     // Toxic (rule 702.164c): combat damage to a player also gives poison counters.
     const toxic = combat && amount > 0 ? (defOf(s, source).toxic ?? 0) : 0;
     if (toxic > 0) {
@@ -666,7 +672,9 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
       if (hasKeyword(s, source, 'Lifelink')) changeLife(ctx, source.controller, amount);
       return;
     }
-    victim.damage += amount;
+    // Infect (rule 702.90c): -1/-1 counters instead of marked damage.
+    if (hasKeyword(s, source, 'Infect')) addCounters(ctx, victim.id, amount, source.controller, '-1/-1');
+    else victim.damage += amount;
     if (amount > 0) victim.damagedTurn = s.turnNumber;
     // Requiem Monolith: "Whenever this creature is dealt damage, you draw that many cards and lose that much life."
     if (amount > 0 && hasFlag(s, victim, 'damageDrawsAndDrains')) {

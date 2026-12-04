@@ -61,6 +61,7 @@ import {
   lifePayableBlack,
   copyTargetOptions,
   changedTargetsOnly,
+  beforeCombatDamage,
   effectsOf,
   queuedTriggerSpec,
   subsets,
@@ -203,6 +204,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
     const from = naturalFrom ?? ((c.zone==='graveyard'||c.zone==='exile') && groups.length ? c.zone : null);
     const anyTime = (from === 'exile' || from === 'graveyard' || (from === 'hand' && !!c.castPermission?.fromHand)) && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.ignoreTiming;
     if (def.castOnlyWithThreshold && s.players[playerId]!.graveyard.length < 7) continue;
+    if (def.castOnlyBeforeCombatDamage && !beforeCombatDamage(s)) continue;
     // A shared allowance used as a spell or ability resolves (Plargg and Nassari) ignores timing too.
     const groupNow = !naturalFrom && groups.some((g) => g.immediate);
     if (!from || !canEverCast(def) || (!castsAtInstantSpeed(s, playerId, c, def) && !sorcerySpeed && !anyTime && !groupNow)) continue;

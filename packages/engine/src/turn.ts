@@ -19,6 +19,7 @@ import {
   phaseInFor,
   player,
   sacrifice,
+  destroy,
   removeCounters,
   untap,
   type Ctx,
@@ -160,6 +161,11 @@ export function enterStep(ctx: Ctx, step: Step): void {
         if (c.removeCountersAtEndStep) {
           removeCounters(ctx, c.id, c.removeCountersAtEndStep.counter, c.removeCountersAtEndStep.amount);
           delete c.removeCountersAtEndStep;
+        }
+        // Berserk: "destroy that creature if it attacked this turn".
+        if (c.destroyAtEndStepIfAttacked && c.zone === 'battlefield') {
+          delete c.destroyAtEndStepIfAttacked;
+          if (c.attackedTurn === s.turnNumber && destroy(ctx, c.id)) continue;
         }
         if (c.unattachAtEndStep) {
           delete c.unattachAtEndStep;
@@ -395,6 +401,7 @@ export function startNextTurn(ctx: Ctx): void {
     p.nonartifactSpellsThisTurn = 0;
     p.cardsDrawnThisTurn = 0;
     p.spellsCastThisTurn = 0;
+    delete p.colorsCastThisTurn;
   }
   ctx.ev.push({ type: 'TurnChanged', activePlayer: s.activePlayer, turnNumber: s.turnNumber });
   enterStep(ctx, 'untap');

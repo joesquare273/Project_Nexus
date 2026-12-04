@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOA5: Mystical Archive, green (2026-12-04)
+
+- The 12 green pack-only Mystical Archive cards: Awaken the Woods, Berserk, Crop Rotation, Giant Growth, Glimpse of Nature, Knockout Maneuver, Pick Your Poison, Royal Treatment (Royal Role), Shamanic Revelation, Shared Roots, Triumph of the Hordes (the infect keyword, new) and Veil of Summer. Crop Rotation's and Shared Roots' library searches were played through in the browser. 11 pack-only cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOA4: Mystical Archive, red (2026-12-04)
 
 - The 10 red pack-only Mystical Archive cards: Brotherhood's End, Bulk Up, Burst Lightning, Crackle with Power, Empty the Warrens (storm), Jeska's Will, Monstrous Rage (the first Role token, with the rule that only a player's newest Role on a permanent stays), Pyretic Ritual, Return the Favor (copy a spell or ability, or change a single target) and Subterranean Tremors. 23 pack-only cards left. docs/strixhaven.md.

@@ -112,7 +112,7 @@ drawn pack shows.
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
 | SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15), SOS6j blue and three more (7), SOS6k the Elder Dragons (5) | Done (2026-12-02) |
-| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11), SOA3 black (11), SOA4 red (10) | In progress |
+| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11), SOA3 black (11), SOA4 red (10), SOA5 green (12) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -549,6 +549,30 @@ pack-only cards left (35 SOA, 9 SPG).
   general library panel had no confirm button of its own (the prompt bar is
   behind the list), and a card picked in one choice stayed picked in the next
   (Expressive Iteration's second choice could never be confirmed).
+
+## SOA5: Mystical Archive, green (built 2026-12-04)
+
+Awaken the Woods, Berserk, Crop Rotation, Giant Growth, Glimpse of Nature,
+Knockout Maneuver, Pick Your Poison, Royal Treatment, Shamanic Revelation,
+Shared Roots, Triumph of the Hordes and Veil of Summer. 11 pack-only cards
+left (Bring to Light, Deflecting Palm and the 9 SPG cards).
+
+- **Infect** (keyword, rule 702.90): damage to a player is dealt as poison
+  counters instead of life loss, damage to a creature as -1/-1 counters
+  instead of marked damage (Triumph of the Hordes).
+- **Berserk:** card `castOnlyBeforeCombatDamage` (untap through declare
+  blockers), and the effect `DestroyAtEndStepIfAttacked` (destroyed at the
+  beginning of the next end step if it attacked this turn).
+- **Veil of Summer:** players track the colors of the spells they cast each
+  turn (`colorsCastThisTurn`, for `ifOpponentCastColorThisTurn`); the effects
+  `SpellsCantBeCounteredThisTurn` and `HexproofFromColorsThisTurn` (you, and
+  the permanents you control as it resolves, can't be the targets of blue or
+  black spells or abilities your opponents control this turn).
+- Royal Treatment's Royal Role (twoe 16, its Royal face: +1/+1 and ward {1});
+  Awaken the Woods' Forest Dryads (tm3c 19) are land creatures that tap for
+  {G}; Shamanic Revelation's ferocious life uses `{ matching, times }`.
+- **In the browser:** Crop Rotation's search (every land in the library) and
+  Shared Roots' (basic lands only) were played through in the board preview.
 
 ## SOA4: Mystical Archive, red (built 2026-12-04)
 

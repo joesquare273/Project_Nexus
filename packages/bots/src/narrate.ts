@@ -584,6 +584,12 @@ function effectText(e: EffectSpec): string {
       return `copy ${who} ${n === '1' ? 'once' : `${n} times`}`;
     case 'ChangeSingleTarget':
       return `change the target of ${who}`;
+    case 'DestroyAtEndStepIfAttacked':
+      return 'at the next end step, destroy that creature if it attacked this turn';
+    case 'SpellsCantBeCounteredThisTurn':
+      return "spells you control can't be countered this turn";
+    case 'HexproofFromColorsThisTurn':
+      return `you and your permanents gain hexproof from ${(e.hexproofColors ?? []).join(' and ')} this turn`;
     case 'MayAttachEquipmentToPreviousTarget':
       return 'you may attach an Equipment you control to that creature';
     case 'ChoosePermanent':

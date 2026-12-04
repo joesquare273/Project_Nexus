@@ -545,6 +545,8 @@ export function isLegalTarget(
     if (p.shielded) return false;
     // Serra's Emissary: protection from the chosen card type.
     if (source && s.cards[source] && protectedFromType(s, t.player, s.cards[source]!)) return false;
+    // Veil of Summer: hexproof from blue and from black.
+    if (source && hexproofFromColorsOf(s, t.player, controller, source)) return false;
     if (kind === 'TargetOpponent') return t.player !== controller;
     return kind === 'AnyTarget' || kind === 'TargetPlayer';
   }
@@ -599,6 +601,7 @@ export function isLegalTarget(
   // Shroud: nobody can target it. Hexproof: its controller's opponents can't (rules 702.11, 702.18).
   if (hasKeyword(s, c, 'Shroud')) return false;
   if (hasKeyword(s, c, 'Hexproof') && c.controller !== controller) return false;
+  if (source && hexproofFromColorsOf(s, c.controller, controller, source, c.id)) return false;
   // Protection: not the target of anything of that color (rule 702.16b).
   if (source && protectedFrom(s, c, s.cards[source])) return false;
   if (kind === 'TargetPermanent') return matchesObject(s, effect.filter, c, viewpoint);
@@ -608,6 +611,19 @@ export function isLegalTarget(
   if (kind === 'AnyTarget' || kind === 'TargetCreature') return matchesObject(s, effect.filter, c, viewpoint);
   if (kind === 'OpponentCreature') return c.controller !== controller;
   return false;
+}
+
+/** Veil of Summer: the player (or that permanent of theirs) has hexproof from the source's colors, and the source is an opponent's. */
+function hexproofFromColorsOf(s: GameState, owner: PlayerId, controller: PlayerId, source: InstanceId, card?: InstanceId): boolean {
+  const h = s.players[owner]?.hexproofFromColors;
+  if (!h || h.turn !== s.turnNumber || owner === controller || (card && !h.cards.includes(card))) return false;
+  const src = s.cards[source];
+  return !!src && colorsOf(defOf(s, src)).some((color) => h.colors.includes(color));
+}
+
+/** "Before the combat damage step" of this turn (Berserk). */
+export function beforeCombatDamage(s: GameState): boolean {
+  return ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers'].includes(s.step);
 }
 
 /** A spell or ability with exactly one target (Return the Favor's "with a single target"). */
@@ -1549,6 +1565,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   if (def.types.includes('land')) reject('Lands are played with PlayLand, not cast.');
   if (!canEverCast(def)) reject(`${def.name} isn't built yet, so it can't be cast.`);
   if (def.castOnlyWithThreshold && player(s, playerId).graveyard.length < 7) reject(`You can't cast ${def.name} unless there are seven or more cards in your graveyard.`);
+  if (def.castOnlyBeforeCombatDamage && !beforeCombatDamage(s)) reject(`${def.name} can be cast only before the combat damage step.`);
   const anyTime = (from === 'exile' || from === 'graveyard' || (from === 'hand' && !!c.castPermission?.fromHand)) && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.ignoreTiming;
   if (!castsAtInstantSpeed(s, playerId, c, def) && !canActAtSorcerySpeed(s, playerId) && !anyTime && !group?.immediate) {
     reject('This card can only be cast in your main phase with an empty stack.');
@@ -1759,6 +1776,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   // Storm: the spells every player cast before this one this turn.
   const spellsCastBefore = s.turnOrder.reduce((n, pid) => n + (s.players[pid]!.spellsCastThisTurn ?? 0), 0);
   caster.spellsCastThisTurn = (caster.spellsCastThisTurn ?? 0) + 1;
+  // Veil of Summer: "if an opponent has cast a blue or black spell this turn".
+  for (const color of colorsOf(defOf(s, c))) if (!(caster.colorsCastThisTurn ?? []).includes(color)) caster.colorsCastThisTurn = [...(caster.colorsCastThisTurn ?? []), color];
   if (alternative && def.alternativeCost?.warp) {
     caster.warpedSpellTurn = s.turnNumber;
     s.voidTurn = s.turnNumber;
@@ -3934,6 +3953,20 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // "You may choose new targets for the copies."
       askCopyTargets(s, r, copyAbilities(s, targets, amount, item.controller));
       return;
+    case 'DestroyAtEndStepIfAttacked': {
+      const t = r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
+      if (t?.zone === 'battlefield') t.destroyAtEndStepIfAttacked = true;
+      return;
+    }
+    case 'SpellsCantBeCounteredThisTurn':
+      player(s, item.controller).spellsUncounterableTurn = s.turnNumber;
+      return;
+    case 'HexproofFromColorsThisTurn': {
+      // "You and permanents you control": the permanents it affects are fixed now (rule 611.2c).
+      const p = player(s, item.controller);
+      p.hexproofFromColors = { turn: s.turnNumber, colors: effect.hexproofColors ?? [], cards: battlefield(s).filter((c) => c.controller === item.controller).map((c) => c.id) };
+      return;
+    }
     case 'ChangeSingleTarget': {
       // Return the Favor: the targeted spell or ability, still on the stack with a single target.
       const t = targets[0];
@@ -5502,6 +5535,7 @@ function continueResolving(ctx: Ctx): void {
     }
     if (effect.ifRevolt !== undefined && (s.players[item.controller]!.permanentLeftTurn === s.turnNumber) !== effect.ifRevolt) continue;
     if (effect.ifVoid !== undefined && (s.voidTurn === s.turnNumber) !== effect.ifVoid) continue;
+    if (effect.ifOpponentCastColorThisTurn && !s.turnOrder.some((pid) => pid !== item.controller && (s.players[pid]!.colorsCastThisTurn ?? []).some((color) => effect.ifOpponentCastColorThisTurn!.includes(color)))) continue;
     if (effect.ifXAtLeast !== undefined && ((item.kind === 'spell' ? item.x : item.x ?? s.cards[item.source]?.xPaid) ?? 0) < effect.ifXAtLeast) continue;
     if (effect.ifPreviousTargetPowerAtLeast !== undefined) {
       const t = r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
@@ -6648,8 +6682,10 @@ function cantBeCountered(s: GameState, id: InstanceId): boolean {
   const c = s.cards[id]!;
   if (defOf(s, c).cantBeCountered) return true;
   if ((s.stack.find((i) => i.kind === 'spell' && i.card === id) as SpellItem | undefined)?.uncounterable) return true;
-  if (!defOf(s, c).types.includes('creature')) return false;
   const controller = (s.stack.find((i) => i.kind === 'spell' && i.card === id) as SpellItem | undefined)?.controller ?? c.owner;
+  // Veil of Summer: "Spells you control can't be countered this turn."
+  if (s.players[controller]?.spellsUncounterableTurn === s.turnNumber) return true;
+  if (!defOf(s, c).types.includes('creature')) return false;
   return battlefield(s).some((p) => p.controller === controller && !p.phasedOut && !!defOf(s, p).statics?.some((st) => st.creatureSpellsCantBeCountered));
 }
 
