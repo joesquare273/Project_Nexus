@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Card-choice audit: picking cards and choice screens (2026-12-04)
+
+After Expressive Iteration's earlier problem, every built card (1,837, plus
+their activated abilities) was played through an engine sweep where the
+computer answers every decision, and 143 sample cards covering every kind of
+choice were clicked through in the browser board. Fixed:
+
+- The computer's choices for Brainstorm and Brainsurge ("put cards from your
+  hand on top") picked nothing and were rejected; it now puts back its least
+  useful cards.
+- Library searches that need different names (Reach the Horizon) now respect
+  that rule when the computer picks.
+- In the browser, an "up to 1" card list let you select more than allowed,
+  and the Confirm button then disappeared. Picks now stop at the maximum (a
+  one-card list swaps to the newly clicked card).
+- The stack panel could cover a battlefield card you had to click (Requiem
+  Monolith chooses itself). While you choose cards or targets the stack isn't
+  part of, the stack shrinks to a one-line header, with a Show button.
+- Board preview: `&activate=N` puts the picked card on your battlefield and
+  activates its ability N; `&stock=1` fills graveyards, battlefields and your
+  hand so choices have cards to pick.
+
+New test: `packages/bots/test/ai-card-choices.test.ts`.
+
 ### Secrets of Strixhaven SOA6: the pack-only cards are built (2026-12-04)
 
 - Bring to Light, Deflecting Palm and the nine Special Guests (Archaeomancer, Murmuring Mystic, Grim Haruspex, Dualcaster Mage, Magus of the Library, Sylvan Library, Adrix and Nev, Codie, Library of Leng). Every Secrets of Strixhaven card is now built: the main set, the five Commander decks, and the pack-only Mystical Archive and Special Guests. Bring to Light's search, Deflecting Palm's source and Sylvan Library's choices were played through in the browser. docs/strixhaven.md.

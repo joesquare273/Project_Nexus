@@ -769,7 +769,10 @@ export function Game({
       }
       if (legendChoices.includes(id)) return submit([{ type: 'ChooseLegend', player: ME, keep: id }]);
       if (choosing?.cards.includes(id)) {
-        setBottomPicks(bottomPicks.includes(id) ? bottomPicks.filter((x) => x !== id) : [...bottomPicks, id]);
+        if (bottomPicks.includes(id)) setBottomPicks(bottomPicks.filter((x) => x !== id));
+        // At the most it allows: a choice of one switches to the new card; a larger one ignores the extra click.
+        else if (bottomPicks.length >= choosing.max) { if (choosing.max === 1) setBottomPicks([id]); }
+        else setBottomPicks([...bottomPicks, id]);
         return;
       }
       if (bottoming && s.cards[id]?.zone === 'hand') {
@@ -1011,7 +1014,7 @@ export function Game({
       view={view}
       top={session.opponents.slice(0, 2)}
       bottom={[YOU, ...session.opponents.slice(2)]}
-      stack={<StackView view={view} onHover={setHovered} h={h} describe={(item) => { try { const spec = abilitySpec(s, item as never); return 'when' in spec ? triggerText(spec) : activatedText(spec); } catch { return ''; } }} abilityTargets={nextOptions.flatMap(t => t.kind === 'ability' ? [t.ability] : [])} onAbility={ability => { const t = nextOptions.find(t => t.kind === 'ability' && t.ability === ability); if (t) pickTarget(t); }} />}
+      stack={<StackView view={view} onHover={setHovered} h={h} choosingElsewhere={(choosing !== null && !view.stack.some((it) => it.kind === 'spell' && choosing.cards.includes(it.card))) || (nextOptions.length > 0 && !nextOptions.some((t) => t.kind === 'ability' || (t.kind === 'card' && view.stack.some((it) => it.kind === 'spell' && it.card === t.card))))} describe={(item) => { try { const spec = abilitySpec(s, item as never); return 'when' in spec ? triggerText(spec) : activatedText(spec); } catch { return ''; } }} abilityTargets={nextOptions.flatMap(t => t.kind === 'ability' ? [t.ability] : [])} onAbility={ability => { const t = nextOptions.find(t => t.kind === 'ability' && t.ability === ability); if (t) pickTarget(t); }} />}
     />
   );
 
@@ -1376,13 +1379,20 @@ function PhaseTrack({ view, session, onChange }: { view: GameView; session: Game
   );
 }
 
-function StackView({ view, onHover, h, abilityTargets, onAbility, describe }: { view: GameView; onHover: (id: InstanceId | null) => void; h: ZoneHandlers; abilityTargets: string[]; onAbility: (id: string) => void; describe: (item: GameView['stack'][number]) => string }) {
+function StackView({ view, onHover, h, abilityTargets, onAbility, describe, choosingElsewhere }: { choosingElsewhere: boolean; view: GameView; onHover: (id: InstanceId | null) => void; h: ZoneHandlers; abilityTargets: string[]; onAbility: (id: string) => void; describe: (item: GameView['stack'][number]) => string }) {
   const items = [...(view.resolving ? [view.resolving] : []), ...[...view.stack].reverse()];
+  // While you choose cards or targets the stack isn't part of, the panel shrinks to its header so it never covers a card you need to click.
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => { if (!choosingElsewhere) setExpanded(false); }, [choosingElsewhere]);
   if (items.length === 0) return null;
+  const compact = choosingElsewhere && !expanded;
   return (
-    <div className="stack">
-      <div className="stack-title">Stack <span className="stack-count">{items.length}</span><small>1 resolves first</small></div>
-      {items.map((item, i) => {
+    <div className={`stack${compact ? ' compact' : ''}`}>
+      <div className="stack-title">Stack <span className="stack-count">{items.length}</span><small>1 resolves first</small>
+        {choosingElsewhere && <button className="stack-toggle ghost" onClick={() => setExpanded(!expanded)} title={compact ? 'Show the stack' : 'Shrink the stack so it does not cover the battlefield'}>{compact ? 'Show' : 'Hide'}</button>}
+      </div>
+      {compact && <div className="stack-compact-line">{items.map((item) => { const c = view.cards[item.kind === 'spell' ? item.card : item.source]; return c ? defOf(c.defId).name.split(' // ')[0] : 'A card'; }).join(' · ')}</div>}
+      {!compact && items.map((item, i) => {
         const cardId = item.kind === 'spell' ? item.card : item.source;
         const c = view.cards[cardId];
         return (

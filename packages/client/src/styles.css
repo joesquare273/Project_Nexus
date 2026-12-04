@@ -4422,3 +4422,9 @@ button.danger { background: #8e2b2b; border-color: #b84040; color: #fff; }
   transition: none !important;
 }
 
+
+/* While you choose something the stack isn't part of, it shrinks to its header so it never covers a card you need to click. */
+.stack.compact { min-width: 0; max-width: 300px; padding: 6px 10px; }
+.stack.compact .stack-title { margin-bottom: 2px; font-size: 12px; }
+.stack-toggle { margin-left: 8px; padding: 1px 8px; font-size: 11px; letter-spacing: 0; text-transform: none; }
+.stack-compact-line { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

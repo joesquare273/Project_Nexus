@@ -752,6 +752,11 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   }
   const byValue = [...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!));
   if (p.purpose === 'fateBottom') return pick(byValue.reverse().slice(0, 1));
+  // Brainstorm: put back the cards we'd rather not have (surplus lands, then the least valuable).
+  if (p.purpose === 'handToTop') {
+    const ranked = (chooseBottom(s, me, p.min) as Extract<Action, { type: 'BottomCards' }>).cards.filter((id) => p.cards.includes(id));
+    return pick([...ranked, ...byValue.filter((id) => !ranked.includes(id))].slice(0, p.min));
+  }
   if (p.purpose === 'reanimate') return pick(byValue.slice(0, p.min));
   // "You may sacrifice a land" (Springbloom Druid's ramp, The Gitrog Monster's upkeep): yes, while there are lands to spare.
   if (p.purpose === 'sacrifice' && p.min === 0 && p.cards.length > 0 && p.cards.every((id) => isLandCard(s, id))) {
@@ -808,7 +813,14 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     return pick(groups.sort((a, b) => b.length - a.length)[0]!.slice(0, p.max));
   }
   // A library search: the best matching cards, as many as allowed.
-  if (p.purpose === 'search') return pick(byValue.reverse().slice(0, p.max));
+  if (p.purpose === 'search') {
+    // The best cards, skipping any the choice doesn't allow together (Reach the Horizon: different names).
+    const found: InstanceId[] = [];
+    const best = byValue.reverse();
+    for (const id of best) if (found.length < p.max && !choiceProblem(s, p, [...found, id])) found.push(id);
+    for (const id of best) if (found.length < p.min && !found.includes(id)) found.push(id);
+    return pick(found);
+  }
   // Choco: every land.
   if (p.purpose === 'digLands') return pick([...p.cards]);
   // Hideaway: the best spell (a land found this way still needs a land play).
@@ -834,6 +846,11 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   for (const id of order) {
     if (kept.length === p.max) break;
     if (!choiceProblem(s, p, [...kept, id])) kept.push(id);
+  }
+  // A choice that needs at least some number of cards ("exactly two"): fill up to that, in the same order.
+  for (const id of order) {
+    if (kept.length >= p.min) break;
+    if (!kept.includes(id)) kept.push(id);
   }
   return pick(kept);
 }

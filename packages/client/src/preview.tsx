@@ -80,7 +80,9 @@ if (over) {
 
 // ?pick=<card id>[&x=N]: on your next main phase, that card is put into your hand with plenty of mana and
 // cast (its first legal way, with X = N if given), stopping at its choice: to see a "choose from your
-// library" interface (Sleight of Hand, Stargaze). &stopAt=<purpose> plays on to a later choice.
+// library" interface (Sleight of Hand, Stargaze). &stopAt=<purpose> plays on to a later choice;
+// &activate=N puts it onto your battlefield and activates its ability N instead; &stock=1 adds cards
+// to graveyards, battlefields and your hand first.
 const pick = params.get('pick');
 if (pick) {
   const mine = () => { const s = session.state; return 'player' in s.pending && s.pending.player === YOU; };
@@ -92,13 +94,35 @@ if (pick) {
     else session.advance();
   }
   const s = session.state;
+  // &stock=1: every player gets a few cards in the graveyard and on the battlefield, and you some in hand,
+  // so choices among them can be seen (graveyard and battlefield choices).
+  if (params.get('stock')) {
+    const add = (owner: string, defId: string, zone: 'graveyard' | 'battlefield' | 'hand' | 'library') => {
+      if (!s.cardDefs[defId]) return;
+      const cid = `t${s.nextId++}`;
+      s.cards[cid] = { id: cid, defId, owner, controller: owner, zone, tapped: false, summoningSick: false, damage: 0, deathtouched: false };
+      if (zone === 'library') s.players[owner]!.library.unshift(cid);
+      else s.players[owner]![zone].push(cid);
+    };
+    for (const pid of s.turnOrder) {
+      for (const d of ['rank-rat', 'sneering-shadewriter', 'giant-growth', 'burst-lightning', 'pyretic-ritual', 'shamanic-revelation', 'forest', 'tablet-of-discovery']) add(pid, d, 'graveyard');
+      for (const d of ['rank-rat', 'sneering-shadewriter', 'slumbering-trudge', 'tablet-of-discovery', 'feral-appetite']) add(pid, d, 'battlefield');
+    }
+    for (const d of ['giant-growth', 'rank-rat', 'mountain']) add(YOU, d, 'hand');
+  }
   const id = `t${s.nextId++}`;
-  s.cards[id] = { id, defId: pick, owner: YOU, controller: YOU, zone: 'hand', tapped: false, summoningSick: false, damage: 0, deathtouched: false };
-  s.players[YOU]!.hand.push(id);
+  // &activate=N: the card goes onto your battlefield instead, and its activated ability N is activated.
+  const activate = params.get('activate') === null ? undefined : Number(params.get('activate'));
+  const zone = activate === undefined ? 'hand' : 'battlefield';
+  s.cards[id] = { id, defId: pick, owner: YOU, controller: YOU, zone, tapped: false, summoningSick: false, damage: 0, deathtouched: false, ...(activate !== undefined && s.cardDefs[pick]?.types.includes('planeswalker') ? { namedCounters: { loyalty: 10 } } : {}) };
+  if (zone === 'hand') s.players[YOU]!.hand.push(id);
+  else s.players[YOU]!.battlefield.push(id);
   s.players[YOU]!.manaPool = { W: 5, U: 5, B: 5, R: 5, G: 5, C: 10 };
   // &x=N: cast it with X = N (Stargaze).
   const pickX = params.get('x') === null ? undefined : Number(params.get('x'));
-  const castIt = session.legal().find((a) => a.type === 'CastSpell' && a.card === id && (pickX === undefined || a.x === pickX));
+  const castIt = activate !== undefined
+    ? session.legal().find((a) => a.type === 'ActivateAbility' && a.card === id && a.ability === activate)
+    : session.legal().find((a) => a.type === 'CastSpell' && a.card === id && (pickX === undefined || a.x === pickX));
   if (castIt) {
     session.submit([castIt]);
     for (let guard = 0; guard < 50 && !(mine() && session.state.pending.kind !== 'priority'); guard++) {
