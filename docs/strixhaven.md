@@ -112,7 +112,7 @@ drawn pack shows.
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
 | SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15), SOS6j blue and three more (7), SOS6k the Elder Dragons (5) | Done (2026-12-02) |
-| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11), SOA3 black (11), SOA4 red (10), SOA5 green (12) | In progress |
+| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11), SOA3 black (11), SOA4 red (10), SOA5 green (12), SOA6 the last two and SPG (11) | Built (2026-12-04) |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -549,6 +549,39 @@ pack-only cards left (35 SOA, 9 SPG).
   general library panel had no confirm button of its own (the prompt bar is
   behind the list), and a card picked in one choice stayed picked in the next
   (Expressive Iteration's second choice could never be confirmed).
+
+## SOA6: the last Mystical Archive cards and the Special Guests (built 2026-12-04)
+
+Bring to Light, Deflecting Palm, and the nine Special Guests: Archaeomancer,
+Murmuring Mystic, Grim Haruspex, Dualcaster Mage, Magus of the Library, Sylvan
+Library, Adrix and Nev, Twincasters, Codie, Vociferous Codex and Library of
+Leng. Every pack-only card (SOA and SPG) is built.
+
+- **Bring to Light:** converge; the new effect `SearchLibraryToExileCastFree`
+  (search with `manaValueAtMostSourceColorsSpent`, exile it, shuffle, then the
+  "cast it without paying its mana cost" choice).
+- **Deflecting Palm:** `DeflectNextDamageFromChosenSource` (choose a permanent
+  or a spell on the stack as the source; the next damage it would deal you
+  this turn is prevented and Deflecting Palm deals that much to its
+  controller).
+- **Sylvan Library:** cards remember the turn they were drawn (`drawnTurn`);
+  `ChooseDrawnPayLifeOrTop` asks for two cards drawn this turn, then which of
+  them to keep for 4 life each (the others go on top of the library).
+- **Codie:** the static `youCantCastPermanentSpells`; its {4},{T} paid mana
+  ability (`paidCascadeNextSpell`) adds {W}{U}{B}{R}{G} and sets up "when you
+  next cast a spell this turn" (ExileUntilFound with `castThisTurn`: castable
+  free until end of turn, timing applying). Paid mana abilities now check
+  summoning sickness.
+- **Library of Leng:** no maximum hand size, and `discardToLibraryTopInstead`
+  (see docs/decisions.md).
+- Magus of the Library's draw needs exactly seven cards in hand
+  (`ifCardsInHandExactly`); Adrix and Nev double tokens and have ward {2};
+  Murmuring Mystic's Bird Illusion is totc 4; Grim Haruspex has morph {B};
+  Dualcaster Mage has flash and copies an instant or sorcery spell.
+- **In the browser:** Bring to Light's search and its "cast it free" panel,
+  Deflecting Palm's source choice and Sylvan Library's two choices (the board
+  preview's new `&stopAt=<purpose>` plays on to a later choice) were played
+  through.
 
 ## SOA5: Mystical Archive, green (built 2026-12-04)
 

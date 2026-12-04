@@ -812,3 +812,16 @@ Silverquill, the Disputant's casualty 1 is paid as you cast the spell;
 here it's a trigger as the spell is cast (sacrifice a creature with power 1
 or greater; if you do, copy the spell), so the copy comes after other "when
 you cast" triggers rather than as part of casting.
+
+## 2026-12-04: Library of Leng and Deflecting Palm (simplifications)
+
+Library of Leng's "discard it, but you may put it on top of your library
+instead of into your graveyard" is offered right after the discard: the card
+reaches the graveyard first and is then moved to the top of the library if
+its owner chooses. Anything that looks at the graveyard in between (within
+the same spell or ability) sees it there. It applies to discards while a
+spell or ability resolves (effects); discards paid as costs aren't offered,
+as the card's rulings say. Deflecting Palm's "source of your choice" is
+chosen among permanents and spells on the stack (not, for example, a card in
+a graveyard or an emblem).
+

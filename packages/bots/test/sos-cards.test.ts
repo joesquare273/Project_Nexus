@@ -3361,3 +3361,170 @@ describe('SOA5: Mystical Archive, green', () => {
     void P2;
   });
 });
+
+describe('SOA6: the last Mystical Archive cards and the Special Guests', () => {
+  const P1 = { kind: 'player' as const, player: 'P1' };
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const choose = (s: GameState, cards: string[]) => act(s, { type: 'ChooseCards', player: (s.pending as { player: string }).player, cards });
+
+  it('Bring to Light finds a card with mana value up to the colors spent, exiles it, and casts it free', () => {
+    let s = newGame();
+    const wanted = put(s, 'P1', 'pyretic-ritual', 'library');
+    const tooBig = put(s, 'P1', 'shamanic-revelation', 'library');
+    const btl = put(s, 'P1', 'bring-to-light', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, R: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: btl, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    const offered = (s.pending as { cards: string[] }).cards;
+    expect([offered.includes(wanted), offered.includes(tooBig)]).toEqual([true, false]);
+    s = choose(s, [wanted]);
+    expect([s.cards[wanted]!.zone, (s.pending as { purpose?: string }).purpose]).toEqual(['exile', 'castFree']);
+    s = choose(s, [wanted]);
+    const castIt = getLegalActions(s).find((a) => a.type === 'CastSpell' && a.card === wanted)!;
+    expect(castIt).toBeTruthy();
+    const before = s.players.P1!.manaPool.R;
+    s = settle(act(s, castIt)).state;
+    expect([s.cards[wanted]!.zone, s.players.P1!.manaPool.R - before]).toEqual(['graveyard', 3]);
+  });
+
+  it('Deflecting Palm prevents the next damage from the chosen source and deals it to that source\'s controller', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'slumbering-trudge');
+    const dp = put(s, 'P1', 'deflecting-palm', 'hand');
+    // P2's 6/6 attacks P1 on P2's turn; P1 answers with Deflecting Palm.
+    s = goTo(goTo(s, 'end'), 'declareAttackers');
+    expect(s.activePlayer).toBe('P2');
+    s = act(s, { type: 'DeclareAttackers', player: 'P2', attacks: [{ attacker: foe, defender: 'P1' }] });
+    s = settle(s).state;
+    mana(s, 'P1', { R: 1, W: 1 });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: dp, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    expect((s.pending as { purpose?: string }).purpose).toBe('damageSource');
+    s = settle(choose(s, [foe])).state;
+    s = goTo(s, 'endCombat');
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([20, 14]);
+  });
+
+  it('Archaeomancer returns an instant or sorcery; Murmuring Mystic makes a Bird Illusion per instant or sorcery', () => {
+    let s = newGame();
+    const gone = put(s, 'P1', 'giant-growth', 'graveyard');
+    const am = put(s, 'P1', 'archaeomancer', 'hand');
+    mana(s, 'P1', { U: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: am, targets: [] }).state;
+    expect(s.cards[gone]!.zone).toBe('hand');
+    put(s, 'P1', 'murmuring-mystic');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gone, targets: [card(am)] }).state;
+    const birds = s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'bird-illusion-token-soa');
+    expect(birds.length).toBe(1);
+    expect(hasKeyword(s, s.cards[birds[0]!]!, 'Flying')).toBe(true);
+  });
+
+  it('Grim Haruspex has morph {B} and draws when another nontoken creature you control dies', () => {
+    let s = newGame();
+    const gh = put(s, 'P1', 'grim-haruspex', 'hand');
+    mana(s, 'P1', { C: 3 });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === gh && (a as { faceDown?: boolean }).faceDown)).toBe(true);
+    const h2 = put(s, 'P1', 'grim-haruspex');
+    const rat = put(s, 'P1', 'rank-rat');
+    const tok = put(s, 'P1', 'goblin-token-soa', 'battlefield', { isToken: true });
+    const bl = put(s, 'P1', 'burst-lightning', 'hand');
+    const bl2 = put(s, 'P1', 'burst-lightning', 'hand');
+    mana(s, 'P1', { R: 2 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bl, targets: [card(rat)] }).state;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bl2, targets: [card(tok)] }).state;
+    expect(s.players.P1!.hand.length).toBe(hand - 2 + 1);
+    void h2;
+  });
+
+  it('Dualcaster Mage has flash and copies an instant or sorcery spell', () => {
+    let s = newGame();
+    const bl = put(s, 'P1', 'burst-lightning', 'hand');
+    const dm = put(s, 'P1', 'dualcaster-mage', 'hand');
+    mana(s, 'P1', { R: 3, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bl, targets: [P2] });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: dm, targets: [] });
+    s = settle(s, { targets: (options) => options[0]!.length ? [options[0]!.find((t) => t.kind === 'card' && t.card === bl)!] : [] }).state;
+    expect(s.players.P2!.life).toBe(16);
+  });
+
+  it('Magus of the Library taps for {C}, and draws only with exactly seven cards in hand', () => {
+    let s = newGame();
+    const mg = put(s, 'P1', 'magus-of-the-library');
+    expect(manaFrom(s, mg)).toEqual(['C']);
+    while (s.players.P1!.hand.length < 6) put(s, 'P1', 'rank-rat', 'hand');
+    s.players.P1!.hand = s.players.P1!.hand.slice(0, 6);
+    expect(getLegalActions(s).some((a) => a.type === 'ActivateAbility' && a.card === mg)).toBe(false);
+    const extra = put(s, 'P1', 'giant-growth', 'hand');
+    expect(s.players.P1!.hand.length).toBe(7);
+    s = cast(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === mg)!).state;
+    expect(s.players.P1!.hand.length).toBe(8);
+    void extra;
+  });
+
+  it('Sylvan Library draws two more; for each of two cards drawn this turn, pay 4 life or put it back on top', () => {
+    let s = newGame();
+    put(s, 'P2', 'sylvan-library');
+    const hand = s.players.P2!.hand.length;
+    s = goTo(s, 'draw');
+    expect(s.activePlayer).toBe('P2');
+    expect([(s.pending as { purpose?: string }).purpose, s.players.P2!.hand.length]).toEqual(['drawnThisTurn', hand + 3]);
+    const drawn = (s.pending as { cards: string[] }).cards;
+    expect(drawn.length).toBe(3);
+    s = choose(s, drawn.slice(0, 2));
+    expect((s.pending as { purpose?: string }).purpose).toBe('payLifeToKeep');
+    s = settle(choose(s, [drawn[0]!])).state;
+    expect([s.players.P2!.life, s.players.P2!.hand.length, s.players.P2!.library[0]]).toEqual([16, hand + 2, drawn[1]]);
+  });
+
+  it('Adrix and Nev double tokens you create and have ward {2}', () => {
+    let s = newGame();
+    put(s, 'P1', 'adrix-and-nev-twincasters');
+    const ew = put(s, 'P1', 'empty-the-warrens', 'hand');
+    mana(s, 'P1', { R: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ew, targets: [] }).state;
+    expect(s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'goblin-token-soa').length).toBe(4);
+  });
+
+  it("Codie: you can't cast permanent spells; {4},{T} adds WUBRG and cascades your next spell into an instant or sorcery", () => {
+    let s = newGame();
+    const codie = put(s, 'P1', 'codie-vociferous-codex');
+    const rat = put(s, 'P1', 'rank-rat', 'hand');
+    mana(s, 'P1', { B: 2 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: rat, targets: [] })).toMatch(/permanent spells/);
+    s.players.P1!.manaPool.B = 0;
+    // Without {4} to pay, it has no mana ability to use.
+    expect(manaFrom(s, codie)).toEqual([]);
+    const big = put(s, 'P1', 'rank-rat', 'library');
+    const ritual = put(s, 'P1', 'pyretic-ritual', 'library');
+    s.players.P1!.library = [big, ritual, ...s.players.P1!.library.filter((x) => x !== big && x !== ritual)];
+    mana(s, 'P1', { C: 4 });
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: codie, mana: 'W', output: 0, payWith: 0 });
+    expect(['W', 'U', 'B', 'R', 'G'].map((m) => s.players.P1!.manaPool[m as 'W'])).toEqual([1, 1, 1, 1, 1]);
+    const st = put(s, 'P1', 'subterranean-tremors', 'hand');
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: st, x: 4, targets: [] }).state;
+    expect([s.cards[ritual]!.zone, s.cards[ritual]!.castPermission?.free, s.players.P1!.library.at(-1)]).toEqual(['exile', true, big]);
+  });
+
+  it('Library of Leng: no maximum hand size; a card an effect makes you discard may go on top of your library', () => {
+    let s = newGame();
+    put(s, 'P1', 'library-of-leng');
+    s.players.P1!.hand = [];
+    const victim = put(s, 'P1', 'giant-growth', 'hand');
+    const smallpox = put(s, 'P1', 'smallpox', 'hand');
+    mana(s, 'P1', { B: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: smallpox, targets: [] });
+    s = settle(s).state;
+    for (let i = 0; i < 8 && s.pending.kind === 'chooseCards' && (s.pending as { purpose: string }).purpose !== 'libraryTopInstead'; i++) {
+      s = settle(choose(s, (s.pending as { cards: string[]; min: number }).cards.slice(0, (s.pending as { min: number }).min))).state;
+    }
+    expect([(s.pending as { purpose?: string }).purpose, (s.pending as { cards?: string[] }).cards]).toEqual(['libraryTopInstead', [victim]]);
+    s = settle(choose(s, [victim])).state;
+    expect(s.players.P1!.library[0]).toBe(victim);
+    void P1;
+  });
+});

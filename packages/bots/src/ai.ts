@@ -761,6 +761,20 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   if (p.purpose === 'sacrifice' || p.purpose === 'exile') return pick(byValue.slice(0, p.min));
   // Dina's Guidance: keep the creature it found in hand.
   if (p.purpose === 'graveyardInstead') return pick([]);
+  // Sylvan Library: the two least useful cards drawn this turn; keep them by paying life only while life is plentiful.
+  if (p.purpose === 'drawnThisTurn') return pick([...byValue].slice(0, p.min));
+  if (p.purpose === 'payLifeToKeep') {
+    const life = s.players[me]!.life;
+    return pick([...byValue].reverse().slice(0, Math.min(p.max, Math.max(0, Math.floor((life - 12) / (p.lifeEach ?? 4))))));
+  }
+  // Library of Leng: keep discarded cards in the graveyard (it's an effect we chose to resolve).
+  if (p.purpose === 'libraryTopInstead') return pick([]);
+  // Deflecting Palm: the opponent's creature with the greatest power, else any opposing source.
+  if (p.purpose === 'damageSource') {
+    const theirs = p.cards.filter((id) => s.cards[id]!.controller !== me);
+    const best = [...theirs].sort((a, b) => (s.cards[b]!.zone === 'battlefield' ? power(s, s.cards[b]!) : 0) - (s.cards[a]!.zone === 'battlefield' ? power(s, s.cards[a]!) : 0))[0];
+    return pick([best ?? p.cards[0]!]);
+  }
   // Destroying an opponent's permanent of our choice: their best.
   if (p.purpose === 'destroy') return pick([...byValue].reverse().slice(0, p.max));
   // Putting lands onto the battlefield for free: always.

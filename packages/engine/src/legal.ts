@@ -62,6 +62,7 @@ import {
   copyTargetOptions,
   changedTargetsOnly,
   beforeCombatDamage,
+  cantCastPermanentSpells,
   effectsOf,
   queuedTriggerSpec,
   subsets,
@@ -79,7 +80,7 @@ import {
 import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './state.ts';
 import { cardsToBottom } from './mulligan.ts';
 import { differentPlayersProblem, triggerModeOptions, triggerTargetOptions } from './triggers.ts';
-import { canReveal, manaAbilityAmount, manaCounters, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
 import { COLORS, MANA_TYPES, type Action, type ActivatedSpec, type Block, type CardDefinition, type CardInstance, type EffectSpec, type GameState, type InstanceId, type ManaCost, type PlayerId, type Target } from './types.ts';
 
 const MAX_TARGET_COMBOS = 96;
@@ -205,6 +206,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
     const anyTime = (from === 'exile' || from === 'graveyard' || (from === 'hand' && !!c.castPermission?.fromHand)) && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.ignoreTiming;
     if (def.castOnlyWithThreshold && s.players[playerId]!.graveyard.length < 7) continue;
     if (def.castOnlyBeforeCombatDamage && !beforeCombatDamage(s)) continue;
+    if (cantCastPermanentSpells(s, playerId) && isPermanentCard(def)) continue;
     // A shared allowance used as a spell or ability resolves (Plargg and Nassari) ignores timing too.
     const groupNow = !naturalFrom && groups.some((g) => g.immediate);
     if (!from || !canEverCast(def) || (!castsAtInstantSpeed(s, playerId, c, def) && !sorcerySpeed && !anyTime && !groupNow)) continue;

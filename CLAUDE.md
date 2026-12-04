@@ -55,7 +55,7 @@ this repo, not only in local memory.
   (`import-precons.ts soc`, `soc.json`, `soc-precons.json`; in the Store; each
   becomes a free starter once fully built: Lorehold Spirit and Prismari Artistry are (2026-11-24), Quandrix Unlimited (2026-11-25), Silverquill Influence (2026-11-26), and Witherbloom Pestilence (2026-11-27): all five are built); their cards and the main set's card groups are planned
   in docs/strixhaven.md. The main set (1-281) is fully built (2026-12-02, groups
-  SOS1-SOS6k); the pack-only SOA and SPG cards are next.
+  SOS1-SOS6k), and so are the pack-only SOA and SPG cards (2026-12-04, SOA1-SOA6).
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

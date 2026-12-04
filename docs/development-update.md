@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOA6: the pack-only cards are built (2026-12-04)
+
+- Bring to Light, Deflecting Palm and the nine Special Guests (Archaeomancer, Murmuring Mystic, Grim Haruspex, Dualcaster Mage, Magus of the Library, Sylvan Library, Adrix and Nev, Codie, Library of Leng). Every Secrets of Strixhaven card is now built: the main set, the five Commander decks, and the pack-only Mystical Archive and Special Guests. Bring to Light's search, Deflecting Palm's source and Sylvan Library's choices were played through in the browser. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOA5: Mystical Archive, green (2026-12-04)
 
 - The 12 green pack-only Mystical Archive cards: Awaken the Woods, Berserk, Crop Rotation, Giant Growth, Glimpse of Nature, Knockout Maneuver, Pick Your Poison, Royal Treatment (Royal Role), Shamanic Revelation, Shared Roots, Triumph of the Hordes (the infect keyword, new) and Veil of Summer. Crop Rotation's and Shared Roots' library searches were played through in the browser. 11 pack-only cards left. docs/strixhaven.md.

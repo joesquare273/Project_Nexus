@@ -586,6 +586,12 @@ function effectText(e: EffectSpec): string {
       return `change the target of ${who}`;
     case 'DestroyAtEndStepIfAttacked':
       return 'at the next end step, destroy that creature if it attacked this turn';
+    case 'SearchLibraryToExileCastFree':
+      return `search your library for ${e.filter ? subjectText(e.filter, 'card') : 'a card'}, exile it, then you may cast it without paying its mana cost`;
+    case 'ChooseDrawnPayLifeOrTop':
+      return 'choose two cards in your hand drawn this turn; for each, pay 4 life or put it on top of your library';
+    case 'DeflectNextDamageFromChosenSource':
+      return 'the next time a source of your choice would deal damage to you this turn, prevent it and deal that much damage to its controller';
     case 'SpellsCantBeCounteredThisTurn':
       return "spells you control can't be countered this turn";
     case 'HexproofFromColorsThisTurn':

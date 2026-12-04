@@ -294,6 +294,12 @@ export const EFFECT_KINDS = [
    * stays exiled. Then that player shuffles (Praetor's Grasp).
    */
   'SearchLibraryToExileFaceDown',
+  /** Search your library for a card matching the filter, exile it, then shuffle; you may cast it without paying its mana cost (Bring to Light). */
+  'SearchLibraryToExileCastFree',
+  /** Sylvan Library: choose two cards in your hand drawn this turn; for each, pay 4 life or put it on top of your library. */
+  'ChooseDrawnPayLifeOrTop',
+  /** Deflecting Palm: the next time a source of your choice would deal damage to you this turn, prevent it; this deals that much to the source's controller. */
+  'DeflectNextDamageFromChosenSource',
   /** "Sacrifice it": the object (`This`, with `sameObject`) is sacrificed by its controller (evoke). */
   'SacrificeIt',
   /** Turn this double-faced permanent over (rule 701.28); "you may" with `optional`. Nothing happens without a back face. */
@@ -1292,6 +1298,8 @@ export interface EffectSpec {
   /** ExileUntilFound: only a card with lesser mana value than the triggering spell; the rest go on the bottom in a random order (Jodah). */
   lesserThanSubject?: boolean;
   restToBottom?: boolean;
+  /** ExileUntilFound with `lesserThanSubject`: castable until end of turn (timing applies), not only right away (Codie). */
+  castThisTurn?: boolean;
   /** ExileUntilFound: discover (rule 701.57): cast the card free right away, or it goes to your hand. */
   discover?: boolean;
   /** CreateTokenCopy (or CreateToken: Manaform Hellkite): the token is exiled at the beginning of the next end step (Inalla); ReturnToBattlefield: the card is (Vindictive Triumph). */
@@ -2237,6 +2245,8 @@ export interface ActivatedSpec {
   ifThreshold?: boolean;
   /** "Activate only if you have N or more cards in your hand" (Resonating Lute). */
   ifCardsInHandAtLeast?: number;
+  /** "Activate only if you have exactly seven cards in hand" (Magus of the Library). */
+  ifCardsInHandExactly?: number;
   /** "Activate only if there are N or more loyalty counters among [subtype] planeswalkers you control" (Jace, Reality Sculptor). */
   ifLoyaltyAmongAtLeast?: { subtype: string; atLeast: number };
   /** Only while this Equipment is attached to a creature (The Dominion Bracelet). */
@@ -2374,6 +2384,10 @@ export interface StaticSpec {
   firstCoinFlipsHeads?: boolean;
   /** The source's controller has no maximum hand size (Thought Vessel). */
   noMaximumHandSize?: boolean;
+  /** "If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard" (Library of Leng). */
+  discardToLibraryTopInstead?: boolean;
+  /** "You can't cast permanent spells" (Codie, Vociferous Codex): its controller. */
+  youCantCastPermanentSpells?: boolean;
   /** "If you would gain life, you gain twice that much life instead" (The Wind Crystal); each one doubles again. */
   doubleLifeGain?: boolean;
   /** Spells matching this filter have improvise. */
@@ -2598,6 +2612,8 @@ export interface CardDefinition {
     noTap?: boolean;
     /** "{T}, Exile this artifact: Add {U}" (Ether), and its "when you next cast an instant or sorcery spell this turn, copy that spell". */
     exileSelf?: boolean;
+    /** Codie: with the paid ability's mana, "when you next cast a spell this turn, exile cards from the top of your library until you exile an instant or sorcery card with lesser mana value. Until end of turn, you may cast that card without paying its mana cost" (the rest on the bottom at random). */
+    paidCascadeNextSpell?: boolean;
     copyNextInstantOrSorcery?: boolean;
     /** A separate ability: tap an untapped legendary creature you control for one mana of any color. */
     tapLegendaryCreature?: boolean;
@@ -3281,6 +3297,8 @@ export interface CardInstance {
   sacrificeAtEndStep?: boolean;
   /** Berserk: destroyed at the beginning of the next end step if it attacked this turn. */
   destroyAtEndStepIfAttacked?: boolean;
+  /** The turn this card was last drawn (Sylvan Library: "cards in your hand drawn this turn"). */
+  drawnTurn?: number;
   /** Returned with unearth: exiled at the next end step or if it would leave the battlefield. */
   unearthed?: boolean;
   /** A myriad token: exiled at end of combat. */
@@ -3458,6 +3476,8 @@ export interface PlayerState {
   spellsUncounterableTurn?: number;
   /** Veil of Summer: on this turn, this player and these permanents have hexproof from these colors. */
   hexproofFromColors?: { turn: number; colors: Color[]; cards: InstanceId[] };
+  /** Deflecting Palm: this turn, the next damage each of these sources would deal to this player is prevented, and the shield's card deals that much to the source's controller. */
+  deflections?: { turn: number; source: InstanceId; by: InstanceId }[];
   /** An effect said this player loses the game (someone else's "you win the game"). */
   lostToEffect?: boolean;
   /** "Until your next turn, creatures can't attack you unless their controller pays {N} for each" (Summon: Yojimbo). Ends as this player's next turn begins. */
@@ -3797,7 +3817,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;
@@ -3859,6 +3879,8 @@ export interface CardChoice {
   tokenFor?: PlayerId;
   /** attachToTarget: the creature the chosen Equipment is attached to, and whether it comes off at the next end step. */
   attachHost?: InstanceId;
+  /** payLifeToKeep: the life paid for each card chosen (Sylvan Library: 4). */
+  lifeEach?: number;
   /** auraHost: the Aura (or Equipment) that gets attached to the chosen permanent (rule 303.4f). */
   attachCard?: InstanceId;
   /** castFree: the other cards exiled with it go on the bottom of the library in a random order once the choice is made (Herald of Amity). */
@@ -3883,7 +3905,7 @@ export interface CardChoice {
   /** digLands: every card looked at; those still in the library afterwards go to the graveyard. */
   looked?: InstanceId[];
   /** search: where the found cards go (hand, or the battlefield, tapped or not); the library is shuffled afterwards. */
-  searchTo?: 'hand' | 'battlefield' | 'battlefieldTapped' | 'exileFaceDown' | 'top' | 'graveyard';
+  searchTo?: 'hand' | 'battlefield' | 'battlefieldTapped' | 'exileFaceDown' | 'top' | 'graveyard' | 'exileToCastFree';
   /** search: whose library is searched, when it isn't the searcher's (Praetor's Grasp). */
   libraryOf?: PlayerId;
 }

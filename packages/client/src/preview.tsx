@@ -80,7 +80,7 @@ if (over) {
 
 // ?pick=<card id>[&x=N]: on your next main phase, that card is put into your hand with plenty of mana and
 // cast (its first legal way, with X = N if given), stopping at its choice: to see a "choose from your
-// library" interface (Sleight of Hand, Stargaze).
+// library" interface (Sleight of Hand, Stargaze). &stopAt=<purpose> plays on to a later choice.
 const pick = params.get('pick');
 if (pick) {
   const mine = () => { const s = session.state; return 'player' in s.pending && s.pending.player === YOU; };
@@ -103,6 +103,18 @@ if (pick) {
     session.submit([castIt]);
     for (let guard = 0; guard < 50 && !(mine() && session.state.pending.kind !== 'priority'); guard++) {
       if (mine()) session.submit([{ type: 'PassPriority', player: YOU }]);
+      else session.advance();
+    }
+  }
+  // &stopAt=<purpose>: play on (your decisions made for you) until you're choosing cards for that purpose
+  // (Sylvan Library's "drawnThisTurn" on your next draw step).
+  const stopAt = params.get('stopAt');
+  if (stopAt) {
+    for (let guard = 0; guard < 3000; guard++) {
+      const now = session.state;
+      if (now.pending.kind === 'gameOver') break;
+      if (mine() && now.pending.kind === 'chooseCards' && now.pending.purpose === stopAt) break;
+      if (mine()) session.submit([me(now, session.legal())]);
       else session.advance();
     }
   }

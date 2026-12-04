@@ -1607,6 +1607,14 @@ function PromptBar(p: PromptProps) {
             ? 'to exile'
           : c.purpose === 'graveyardInstead'
             ? 'to put into your graveyard instead (choose none to keep it in your hand)'
+          : c.purpose === 'drawnThisTurn'
+            ? 'drawn this turn: for each, you then pay 4 life or put it on top of your library'
+          : c.purpose === 'payLifeToKeep'
+            ? `to keep by paying ${c.lifeEach ?? 4} life each (the others go on top of your library)`
+          : c.purpose === 'libraryTopInstead'
+            ? 'to put on top of your library instead of into your graveyard (or none)'
+          : c.purpose === 'damageSource'
+            ? 'as the source: the next damage it would deal to you this turn is prevented and dealt to its controller'
             : c.purpose === 'wheel'
               ? `to discard your hand and draw ${c.drawCount ?? 7} cards (or none to keep your hand)`
             : c.purpose === 'mayDraw'

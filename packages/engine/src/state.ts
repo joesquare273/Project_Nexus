@@ -521,6 +521,7 @@ export function drawCards(ctx: Ctx, playerId: PlayerId, count: number): void {
       return;
     }
     moveCard(ctx, top, 'hand', { silent: true });
+    ctx.s.cards[top]!.drawnTurn = ctx.s.turnNumber;
     p.cardsDrawnThisTurn = (p.cardsDrawnThisTurn ?? 0) + 1;
     ctx.ev.push({ type: 'CardDrawn', player: playerId, card: top, defId: ctx.s.cards[top]!.defId, n: p.cardsDrawnThisTurn });
   }
@@ -594,6 +595,17 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
   if (!unpreventable && target.kind === 'player' && protectedFromType(s, target.player, source)) return;
   // "You have protection from each of your opponents": their sources can't damage you (Absolute Virtue).
   if (!unpreventable && target.kind === 'player' && source.controller !== target.player && playerProtectedFromOpponents(s, target.player)) return;
+  // Deflecting Palm: the next damage from the chosen source to this player is prevented, and dealt back to that source's controller.
+  if (!unpreventable && target.kind === 'player') {
+    const hurtBy = s.players[target.player]!;
+    const shield = (hurtBy.deflections ?? []).find((d) => d.turn === s.turnNumber && d.source === sourceId);
+    if (shield) {
+      hurtBy.deflections = hurtBy.deflections!.filter((d) => d !== shield);
+      const back = source.controller;
+      if (back && s.players[back] && !s.players[back]!.eliminated) dealDamage(ctx, shield.by, { kind: 'player', player: back }, amount, false);
+      return;
+    }
+  }
   // Inkshield: "Prevent all combat damage that would be dealt to you this turn. For each 1 damage prevented this way, create ..."
   const ink = target.kind === 'player' ? s.players[target.player]!.inkshield : undefined;
   if (!unpreventable && combat && target.kind === 'player' && ink?.turn === s.turnNumber) {
@@ -968,6 +980,13 @@ export function emptyAllManaPools(s: GameState): void {
 export function discard(ctx: Ctx, id: InstanceId): void {
   const c = ctx.s.cards[id]!;
   moveCard(ctx, id, 'graveyard');
+  // Library of Leng: discarded by an effect (as a spell or ability resolves), it may go on top of its owner's library instead.
+  const r = ctx.s.resolving;
+  if (r && c.zone === 'graveyard' && battlefield(ctx.s).some((x) => x.controller === c.owner && !x.phasedOut && defOf(ctx.s, x).statics?.some((st) => st.discardToLibraryTopInstead))) {
+    const queued = (r.choiceQueue ?? []).find((q) => q.purpose === 'libraryTopInstead' && q.player === c.owner);
+    if (queued) { queued.cards = [...queued.cards, id]; queued.max = queued.cards.length; }
+    else r.choiceQueue = [...(r.choiceQueue ?? []), { player: c.owner, purpose: 'libraryTopInstead', cards: [id], min: 0, max: 1 }];
+  }
   const p = ctx.s.players[c.owner];
   if (p) p.discardedThisTurn = { turn: ctx.s.turnNumber, count: (p.discardedThisTurn?.turn === ctx.s.turnNumber ? p.discardedThisTurn.count : 0) + 1 };
   ctx.ev.push({ type: 'Discarded', player: c.owner, card: id });

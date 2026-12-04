@@ -621,6 +621,11 @@ function hexproofFromColorsOf(s: GameState, owner: PlayerId, controller: PlayerI
   return !!src && colorsOf(defOf(s, src)).some((color) => h.colors.includes(color));
 }
 
+/** Codie, Vociferous Codex: "You can't cast permanent spells." */
+export function cantCastPermanentSpells(s: GameState, playerId: PlayerId): boolean {
+  return battlefield(s).some((c) => c.controller === playerId && !c.phasedOut && !!defOf(s, c).statics?.some((st) => st.youCantCastPermanentSpells));
+}
+
 /** "Before the combat damage step" of this turn (Berserk). */
 export function beforeCombatDamage(s: GameState): boolean {
   return ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers'].includes(s.step);
@@ -919,8 +924,15 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
   const out = paid.outputs[output];
   const cost = paid.costs[payWith];
   if (out === undefined || cost === undefined) reject('That permanent has no such mana ability.');
+  if (c.tapped) reject('That permanent is already tapped.');
+  if (hasType(ctx.s, c, 'creature') && c.summoningSick && !hasKeyword(ctx.s, c, 'Haste')) reject('Creatures with summoning sickness can’t use tap abilities.');
   payMana(ctx, playerId, parseManaCost(cost));
   tap(ctx, c);
+  // Codie: "When you next cast a spell this turn, exile cards from the top of your library until ..."
+  if (defOf(ctx.s, c).manaAbility?.paidCascadeNextSpell) {
+    ctx.s.delayedTriggers = [...(ctx.s.delayedTriggers ?? []), { source: c.id, sourceObject: c.zoneChanges ?? 0, controller: playerId, turn: ctx.s.turnNumber, next: true,
+      spec: { when: 'SpellCast', what: { controller: 'You' }, effects: [{ effect: 'ExileUntilFound', target: 'You', filter: { anyOf: [{ types: ['instant'] }, { types: ['sorcery'] }] }, lesserThanSubject: true, castThisTurn: true, restToBottom: true }] } }];
+  }
   const made = parseManaCost(out);
   for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id, defOf(ctx.s, c).manaAbility?.paidRestricted);
   const firstMade = MANA_TYPES.find((t) => (made[t] ?? 0) > 0);
@@ -1566,6 +1578,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   if (!canEverCast(def)) reject(`${def.name} isn't built yet, so it can't be cast.`);
   if (def.castOnlyWithThreshold && player(s, playerId).graveyard.length < 7) reject(`You can't cast ${def.name} unless there are seven or more cards in your graveyard.`);
   if (def.castOnlyBeforeCombatDamage && !beforeCombatDamage(s)) reject(`${def.name} can be cast only before the combat damage step.`);
+  if (cantCastPermanentSpells(s, playerId) && (isPermanentCard(def) || !!choice.faceDown)) reject("You can't cast permanent spells.");
   const anyTime = (from === 'exile' || from === 'graveyard' || (from === 'hand' && !!c.castPermission?.fromHand)) && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.ignoreTiming;
   if (!castsAtInstantSpeed(s, playerId, c, def) && !canActAtSorcerySpeed(s, playerId) && !anyTime && !group?.immediate) {
     reject('This card can only be cast in your main phase with an empty stack.');
@@ -2054,6 +2067,7 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (spec.ifScriedOrSurveiledThisTurn && s.players[playerId]!.scriedOrSurveiledTurn !== s.turnNumber) return "That can be activated only if you've scried or surveilled this turn.";
   if (spec.classLevelTo !== undefined && (c.classLevel ?? 1) !== spec.classLevelTo - 1) return `That needs it to be level ${spec.classLevelTo - 1}.`;
   if (spec.ifCardsInHandAtLeast !== undefined && s.players[playerId]!.hand.length < spec.ifCardsInHandAtLeast) return `That can be activated only if you have ${spec.ifCardsInHandAtLeast} or more cards in your hand.`;
+  if (spec.ifCardsInHandExactly !== undefined && s.players[playerId]!.hand.length !== spec.ifCardsInHandExactly) return `That can be activated only if you have exactly ${spec.ifCardsInHandExactly} cards in your hand.`;
   if (spec.ifCastInstantOrSorceryThisTurn && !s.players[playerId]!.instantOrSorcerySpellsThisTurn) return "That can be activated only if you've cast an instant or sorcery spell this turn.";
   if (spec.ifYouControl) {
     const meets = (x: CardInstance) => x.controller === playerId && !x.phasedOut && matchesObject(s, spec.ifYouControl, x, { controller: playerId, source: c.id });
@@ -4815,7 +4829,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
             ...(effect.payCost ? {} : { free: true }),
             ...(effect.hasteSacrifice ? { hasteSacrifice: true } : {}),
             // Jodah: cast as the trigger resolves, so timing doesn't apply, and only right away.
-            ...(effect.lesserThanSubject || effect.discover || effect.castNow ? { ignoreTiming: true, immediate: true } : {}),
+            ...((effect.lesserThanSubject && !effect.castThisTurn) || effect.discover || effect.castNow ? { ignoreTiming: true, immediate: true } : {}),
             // Discover: or put it into your hand.
             ...(effect.discover ? { orHand: true } : {}),
           };
@@ -5390,6 +5404,23 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     }
     case 'SearchLibraryToGraveyard':
       queueSearch(s, r, item.controller, effect, amount, 'graveyard');
+      return;
+    case 'ChooseDrawnPayLifeOrTop': {
+      // Sylvan Library: two cards in your hand drawn this turn (all of them, with fewer).
+      const drawn = player(s, item.controller).hand.filter((id) => s.cards[id]!.drawnTurn === s.turnNumber);
+      const n = Math.min(2, drawn.length);
+      if (n > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'drawnThisTurn', cards: drawn, min: n, max: n }];
+      return;
+    }
+    case 'DeflectNextDamageFromChosenSource': {
+      // Deflecting Palm: a source of your choice (a permanent or a spell on the stack).
+      const sources = [...battlefield(s).map((c) => c.id), ...s.stack.filter((x) => x.kind === 'spell' && x.card !== source).map((x) => (x as SpellItem).card)];
+      if (sources.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'damageSource', cards: sources, min: 1, max: 1 }];
+      return;
+    }
+    case 'SearchLibraryToExileCastFree':
+      // Bring to Light: exile it, then you may cast it without paying its mana cost.
+      queueSearch(s, r, item.controller, effect, amount, 'exileToCastFree');
       return;
   }
 }
@@ -6250,6 +6281,12 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     shuffleInPlace(s, library);
     library.unshift(...cards);
     ctx.ev.push({ type: 'LibraryShuffled', player: pending.player });
+  } else if (pending.purpose === 'search' && pending.searchTo === 'exileToCastFree') {
+    for (const id of cards) moveCard(ctx, id, 'exile');
+    shuffleInPlace(s, player(s, pending.player).library);
+    ctx.ev.push({ type: 'LibraryShuffled', player: pending.player });
+    const castable = cards.filter((id) => s.cards[id]?.zone === 'exile' && canEverCast(defOf(s, s.cards[id]!)));
+    if (castable.length) r.choiceQueue = [{ player: pending.player, purpose: 'castFree', cards: castable, min: 0, max: 1 }, ...(r.choiceQueue ?? [])];
   } else if (pending.purpose === 'search') {
     for (const id of cards) {
       if (pending.searchTo === 'hand' || pending.searchTo === 'graveyard') {
@@ -6271,6 +6308,32 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     ctx.ev.push({ type: 'LibraryShuffled', player: pending.player });
   } else if (pending.purpose === 'graveyardInstead') {
     for (const id of cards) if (s.cards[id]?.zone === 'hand') moveCard(ctx, id, 'graveyard');
+  } else if (pending.purpose === 'drawnThisTurn') {
+    // Sylvan Library: now, for each of them, pay 4 life (choose it) or put it on top of your library.
+    r.choiceQueue = [{ player: pending.player, purpose: 'payLifeToKeep', cards, min: 0, max: Math.min(cards.length, Math.floor(player(s, pending.player).life / 4)), lifeEach: 4 }, ...(r.choiceQueue ?? [])];
+  } else if (pending.purpose === 'payLifeToKeep') {
+    const each = pending.lifeEach ?? 4;
+    for (const id of cards) if (s.cards[id]?.zone === 'hand') changeLife(ctx, pending.player, -each);
+    // The others go on top, in the order chosen to keep them (the first listed ends up on top).
+    const library = player(s, pending.player).library;
+    for (const id of [...pending.cards].reverse()) {
+      if (cards.includes(id) || s.cards[id]?.zone !== 'hand') continue;
+      moveCard(ctx, id, 'library');
+      library.splice(library.indexOf(id), 1);
+      library.unshift(id);
+    }
+  } else if (pending.purpose === 'libraryTopInstead') {
+    // Library of Leng: these discarded cards go on top of their owner's library instead.
+    for (const id of cards) {
+      if (s.cards[id]?.zone !== 'graveyard') continue;
+      moveCard(ctx, id, 'library');
+      const library = player(s, s.cards[id]!.owner).library;
+      library.splice(library.indexOf(id), 1);
+      library.unshift(id);
+    }
+  } else if (pending.purpose === 'damageSource') {
+    const p = player(s, pending.player);
+    p.deflections = [...(p.deflections ?? []).filter((d) => d.turn === s.turnNumber), ...cards.map((id) => ({ turn: s.turnNumber, source: id, by: sourceOf(r.item) }))];
   } else if (pending.purpose === 'digLands') {
     for (const id of cards) {
       moveCard(ctx, id, 'battlefield');
@@ -6533,11 +6596,12 @@ export function chooseMana(ctx: Ctx, playerId: PlayerId, mana: ManaType): void {
  * cards (one, or up to `amount`), and may find none (rule 701.19b); the
  * library is shuffled after the choice.
  */
-function queueSearch(s: GameState, r: Resolving, searcher: PlayerId, effect: EffectSpec, amount: number, searchTo: 'hand' | 'battlefield' | 'battlefieldTapped' | 'top' | 'graveyard'): void {
+function queueSearch(s: GameState, r: Resolving, searcher: PlayerId, effect: EffectSpec, amount: number, searchTo: 'hand' | 'battlefield' | 'battlefieldTapped' | 'top' | 'graveyard' | 'exileToCastFree'): void {
   const p = s.players[searcher]!;
   // "Search your library and/or graveyard": cards from both are offered.
   const where = effect.alsoGraveyard ? [...p.library, ...p.graveyard] : p.library;
-  const cards = where.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: searcher }));
+  const source = sourceOf(r.item);
+  const cards = where.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: searcher, ...(source ? { source } : {}) }));
   const max = Math.min(effect.amount === undefined ? 1 : amount, cards.length);
   r.choiceQueue = [...(r.choiceQueue ?? []), { player: searcher, purpose: 'search', cards, min: 0, max, searchTo, ...(effect.differentNames ? { differentNames: true } : {}), ...(effect.shareLandType ? { shareLandType: true } : {}), ...(effect.handOrGraveyard ? { orGraveyard: true } : {}) }];
 }
