@@ -233,6 +233,8 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
     const alternatives = way === 'blitz' ? [true] : [false];
     // Cast without paying its mana cost: X is 0 and alternative costs cannot be combined.
     const free = !!permission.freeCastSource || (!permission.castGroup && !permission.graveyardSource && (from === 'graveyard' || from === 'exile') && c.castPermission?.player===playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.free);
+    // Living End: no mana cost, so only a cast without paying it (rule 202.1b).
+    if (def.noManaCost && !free) continue;
     if (def.alternativeCost && way !== 'flashback' && way !== 'escape' && way !== 'blitz' && !free && !alternativeCostProblem(s, def, playerId, c.id)) alternatives.push(true);
     for (const modes of modeChoices(def, s, playerId)) {
       for (const alternative of alternatives) {
@@ -281,7 +283,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
             ? [...beholdChoices(s, playerId, c.id, def.additionalCost.behold).slice(0, 1).map((id) => [id]), []]
           : def.additionalCost?.sacrifice || def.kickerSacrifice
             ? spellSacrificeChoices(s, playerId, def, c.id, kicks)
-            : discard > 0 ? subsets(discardCandidates(s, playerId, c.id, retrace ? RETRACE_DISCARD : undefined), discard, discard) : [[]];
+            : discard > 0 ? [...subsets(discardCandidates(s, playerId, c.id, retrace ? RETRACE_DISCARD : undefined), discard, discard), ...(def.additionalCost?.orLife !== undefined && s.players[playerId]!.life >= def.additionalCost.orLife ? [[]] : [])] : [[]];
         for (const count of targetCountChoices(s, def, choice, playerId, c.id)) {
         const found = targetCombosWithSlots(s, spellEffects(def, choice, count), playerId, c.id, x);
         for (const targets of found.combos) {

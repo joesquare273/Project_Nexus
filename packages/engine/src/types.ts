@@ -534,6 +534,10 @@ export const EFFECT_KINDS = [
   'CastFromGraveyardFree',
   /** "You can't lose the game this turn and your opponents can't win the game this turn. Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead" (Angel's Grace). */
   'CantLoseThisTurn',
+  /** Ad Nauseam: reveal the top card, put it into your hand, lose life equal to its mana value; you may repeat this any number of times. */
+  'RevealTopLoseLifeRepeat',
+  /** Living End: each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts the exiled cards onto the battlefield. */
+  'LivingEnd',
   /** Return the target spell to its owner's hand (Reprieve); a copy of a spell ceases to exist. */
   'ReturnSpellToHand',
   /** Miracle (rule 702.94): the drawn card (the trigger's subject) may be cast right away for `castCost` (Lorehold, the Historian gives miracle {2}). */
@@ -1656,6 +1660,8 @@ export interface EffectSpec {
   unearth?: boolean;
   /** LookAtTopPutInHand: how many go to your hand. */
   keep?: number;
+  /** LookAtTopPutInHand: keep X cards, X being the spell's (Stargaze). */
+  keepX?: boolean;
   /** LookAtTopPutInHand: the rest go into your graveyard instead of on the bottom of your library. */
   restToGraveyard?: boolean;
   /** TargetCardInGraveyard: an exiled card with flashback you own can be chosen too ("... or exiled card with flashback you own"). */
@@ -2829,7 +2835,7 @@ export interface CardDefinition {
    * permanent matching `sacrifice` (chosen with `costCards`); with `orMana`,
    * paying that mana instead of sacrificing ("sacrifice a legendary creature or pay {2}").
    */
-  additionalCost?: { discard?: number; lifeX?: boolean; sacrifice?: ObjectFilter; orMana?: string; /** "Behold a Jace or pay {1}": a permanent with this subtype you control, or a card with it in your hand (chosen with `costCards`), or `orMana`. */ behold?: string; /** "Choose a creature you control or a warped creature card you own in exile" (Close Encounter): chosen with `costCards`; nothing happens to it. */ chooseCreatureOrWarped?: boolean; /** "Sacrifice X creatures" (Immoral Bargain) or "you may sacrifice one or more creatures" (Plumb the Forbidden): X is how many, chosen with `costCards`. */ sacrificeX?: ObjectFilter; /** "Exile two cards from your graveyard or pay {1}{W}" (Soaring Stoneglider): this many other graveyard cards, chosen with `costCards`, or `orMana` with none. */ exileGraveyard?: number };
+  additionalCost?: { discard?: number; /** "Discard a card or pay 3 life" (Bitter Triumph): with no card chosen, pay this much life instead of discarding. */ orLife?: number; lifeX?: boolean; sacrifice?: ObjectFilter; orMana?: string; /** "Behold a Jace or pay {1}": a permanent with this subtype you control, or a card with it in your hand (chosen with `costCards`), or `orMana`. */ behold?: string; /** "Choose a creature you control or a warped creature card you own in exile" (Close Encounter): chosen with `costCards`; nothing happens to it. */ chooseCreatureOrWarped?: boolean; /** "Sacrifice X creatures" (Immoral Bargain) or "you may sacrifice one or more creatures" (Plumb the Forbidden): X is how many, chosen with `costCards`. */ sacrificeX?: ObjectFilter; /** "Exile two cards from your graveyard or pay {1}{W}" (Soaring Stoneglider): this many other graveyard cards, chosen with `costCards`, or `orMana` with none. */ exileGraveyard?: number };
   /** "Kicker—Sacrifice an artifact or creature": with `kicker` "{0}", kicking sacrifices a permanent matching this (chosen with `costCards`). */
   kickerSacrifice?: ObjectFilter;
   /** Protection from multicolored (Stonecoil Serpent): from sources with two or more colors. */
@@ -2974,6 +2980,8 @@ export interface CardDefinition {
    * hybrid mana), so it has no `manaCost` and can't be cast at all.
    */
   uncastable?: boolean;
+  /** It has no mana cost (Living End, rule 202.1b): it can be cast only without paying its mana cost (suspend). */
+  noManaCost?: boolean;
   /** Short rules summary for placeholder cards. Real card text comes from Scryfall at build time. */
   text?: string;
   /** Scryfall set code and collector number, for real cards. */
@@ -3919,7 +3927,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom'; /** topOrBottom: the card that goes there. */ moving?: InstanceId }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain'; /** topOrBottom: the card that goes there. */ moving?: InstanceId }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.

@@ -112,7 +112,7 @@ drawn pack shows.
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
 | SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15), SOS6j blue and three more (7), SOS6k the Elder Dragons (5) | Done (2026-12-02) |
-| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11) | In progress |
+| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11), SOA3 black (11) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -549,6 +549,25 @@ pack-only cards left (35 SOA, 9 SPG).
   general library panel had no confirm button of its own (the prompt bar is
   behind the list), and a card picked in one choice stayed picked in the next
   (Expressive Iteration's second choice could never be confirmed).
+
+## SOA3: Mystical Archive, black (built 2026-12-04)
+
+Ad Nauseam, Bitter Triumph, Culling the Weak, Dismember, Living End, Locust
+Spray, Sheoldred's Edict, Smallpox, Stargaze, Vampiric Tutor and Zombify. 33
+pack-only cards left (24 SOA, 9 SPG).
+
+- **Ad Nauseam:** the effect `RevealTopLoseLifeRepeat` with the choice
+  "Reveal another" or "Stop" (`forResolution: 'revealAgain'`).
+- **Bitter Triumph:** additionalCost `orLife` (discard a card, or with none
+  chosen pay 3 life; only with at least 3 life).
+- **Living End:** card `noManaCost` (rule 202.1b: it can be cast only without
+  paying its mana cost, so only through suspend) and the effect `LivingEnd`.
+- **Stargaze:** LookAtTopPutInHand `keepX` (look at twice X, keep X).
+- Dismember's {B/P} is paid with {B} or 2 life (Phyrexian mana); Locust Spray
+  has cycling; Vampiric Tutor searches to the top.
+- **In the browser:** Vampiric Tutor's search, Stargaze's keep-two panel and
+  Ad Nauseam's "Reveal another / Stop" prompt were played through in the board
+  preview (`?pick=<card id>&x=N`, the new `x` for spells with X).
 
 ## SOC1a: Lorehold Spirit, part one (built 2026-11-23)
 

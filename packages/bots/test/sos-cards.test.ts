@@ -2915,3 +2915,130 @@ describe('SOA2: Mystical Archive, blue', () => {
     expect(s.players.P1!.library.slice(-3).sort()).toEqual(top5.slice(2).sort());
   });
 });
+
+describe('SOA3: Mystical Archive, black', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const CP = (s: GameState) => s;
+
+  it('Ad Nauseam reveals cards into your hand for their mana value in life, as many times as you choose', () => {
+    let s = newGame();
+    const a = put(s, 'P1', 'sneering-shadewriter', 'library');
+    const b = put(s, 'P1', 'rank-rat', 'library');
+    const an = put(s, 'P1', 'ad-nauseam', 'hand');
+    mana(s, 'P1', { B: 2, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: an, targets: [] });
+    s = settle(s).state;
+    expect([s.cards[b]!.zone, s.players.P1!.life, s.pending.kind]).toEqual(['hand', 18, 'chooseOption']);
+    s = act(s, { type: 'ChooseOption', player: 'P1', option: 'Reveal another' });
+    expect([s.cards[a]!.zone, s.players.P1!.life]).toEqual(['hand', 13]);
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: 'Stop' })).state;
+    expect(s.pending.kind).toBe('priority');
+    void CP;
+  });
+
+  it('Bitter Triumph costs a discard or 3 life; Culling the Weak sacrifices a creature for {B}{B}{B}{B}', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const bt = put(s, 'P1', 'bitter-triumph', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s.players.P1!.hand = [bt];
+    const ways = getLegalActions(s).filter((a) => a.type === 'CastSpell' && a.card === bt);
+    expect(ways.every((a) => !(a as { costCards?: string[] }).costCards)).toBe(true);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bt, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.zone, s.players.P1!.life]).toEqual(['graveyard', 17]);
+    const rat = put(s, 'P1', 'rank-rat');
+    const cw = put(s, 'P1', 'culling-the-weak', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: cw, targets: [], costCards: [rat] }).state;
+    expect([s.cards[rat]!.zone, s.players.P1!.manaPool.B]).toEqual(['graveyard', 4]);
+  });
+
+  it('Dismember can be paid with life for {B/P}; -5/-5', () => {
+    let s = newGame();
+    const foe = put(s, 'P2', 'sneering-shadewriter');
+    const dm = put(s, 'P1', 'dismember', 'hand');
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dm, targets: [card(foe)] }).state;
+    expect([s.cards[foe]!.zone, s.players.P1!.life]).toEqual(['graveyard', 16]);
+  });
+
+  it('Living End has no mana cost: it can only be suspended, and then it swaps graveyards and battlefields', () => {
+    let s = newGame();
+    const le = put(s, 'P1', 'living-end', 'hand');
+    const mine = put(s, 'P1', 'rank-rat');
+    const deadMine = put(s, 'P1', 'sneering-shadewriter', 'graveyard');
+    const deadTheirs = put(s, 'P2', 'rank-rat', 'graveyard');
+    mana(s, 'P1', { B: 5, C: 5 });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === le)).toBe(false);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: le, targets: [] })).toMatch(/no mana cost/);
+    expect(getLegalActions(s).some((a) => a.type === 'Suspend' && a.card === le)).toBe(true);
+    // Its effect, as it resolves after the last time counter (cast free from exile).
+    let u = newGame();
+    const le2 = put(u, 'P1', 'living-end', 'exile');
+    const m2 = put(u, 'P1', 'rank-rat');
+    const d1 = put(u, 'P1', 'sneering-shadewriter', 'graveyard');
+    const d2 = put(u, 'P2', 'rank-rat', 'graveyard');
+    u.cards[le2]!.castPermission = { player: 'P1', turn: u.turnNumber, free: true, ignoreTiming: true };
+    u = cast(u, { type: 'CastSpell', player: 'P1', card: le2, targets: [] }).state;
+    expect([u.cards[m2]!.zone, u.cards[d1]!.zone, u.cards[d1]!.controller, u.cards[d2]!.zone, u.cards[d2]!.controller]).toEqual(['graveyard', 'battlefield', 'P1', 'battlefield', 'P2']);
+    void mine; void deadMine; void deadTheirs;
+  });
+
+  it('Locust Spray shrinks a creature and cycles for {B}; Sheoldred\'s Edict makes each opponent sacrifice by kind', () => {
+    let s = newGame();
+    const ls = put(s, 'P1', 'locust-spray', 'hand');
+    mana(s, 'P1', { B: 1 });
+    const hand = s.players.P1!.hand.length;
+    const cycle = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === ls)!;
+    expect(cycle).toBeTruthy();
+    s = cast(s, cycle).state;
+    expect([s.cards[ls]!.zone, s.players.P1!.hand.length]).toEqual(['graveyard', hand]);
+    const real = put(s, 'P2', 'rank-rat');
+    const tok = put(s, 'P2', 'pest-token-sos', 'battlefield', { isToken: true });
+    const se = put(s, 'P1', 'sheoldreds-edict', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: se, mode: 1 }).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: (s.pending as { cards: string[] }).cards.slice(0, 1) })).state;
+    // The token is sacrificed (and ceases to exist); the nontoken creature stays.
+    expect([s.cards[real]!.zone, s.cards[tok]?.zone === 'battlefield']).toEqual(['battlefield', false]);
+  });
+
+  it('Smallpox: each player loses 1, discards, sacrifices a creature and a land', () => {
+    let s = newGame();
+    for (const pid of ['P1', 'P2']) { put(s, pid, 'rank-rat'); put(s, pid, 'swamp'); put(s, pid, 'island', 'hand'); }
+    const sp = put(s, 'P1', 'smallpox', 'hand');
+    mana(s, 'P1', { B: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: sp, targets: [] });
+    s = settle(s).state;
+    for (let i = 0; i < 8 && s.pending.kind === 'chooseCards'; i++) s = settle(act(s, { type: 'ChooseCards', player: (s.pending as { player: string }).player, cards: (s.pending as { cards: string[]; min: number }).cards.slice(0, (s.pending as { min: number }).min) })).state;
+    for (const pid of ['P1', 'P2']) expect([s.players[pid]!.life, s.players[pid]!.battlefield.length]).toEqual([19, 0]);
+  });
+
+  it('Stargaze looks at 2X, keeps X, and costs X life; Vampiric Tutor puts any card on top for 2 life; Zombify reanimates', () => {
+    let s = newGame();
+    const sg = put(s, 'P1', 'stargaze', 'hand');
+    mana(s, 'P1', { B: 2, C: 2 });
+    const top4 = s.players.P1!.library.slice(0, 4);
+    s = act(s, { type: 'CastSpell', player: 'P1', card: sg, x: 2, targets: [] });
+    s = settle(s).state;
+    expect([(s.pending as { cards?: string[] }).cards, (s.pending as { min?: number }).min]).toEqual([top4, 2]);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: top4.slice(0, 2) })).state;
+    expect([top4.map((id) => s.cards[id]!.zone), s.players.P1!.life]).toEqual([['hand', 'hand', 'graveyard', 'graveyard'], 18]);
+    const wanted = put(s, 'P1', 'sneering-shadewriter', 'library');
+    s.players.P1!.library = [...s.players.P1!.library.filter((x) => x !== wanted), wanted];
+    const vt = put(s, 'P1', 'vampiric-tutor', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: vt, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    expect((s.pending as { purpose?: string }).purpose).toBe('search');
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [wanted] })).state;
+    expect([s.players.P1!.library[0], s.players.P1!.life]).toEqual([wanted, 16]);
+    const dead = put(s, 'P1', 'sneering-shadewriter', 'graveyard');
+    const zb = put(s, 'P1', 'zombify', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: zb, targets: [card(dead)] }).state;
+    expect(s.cards[dead]!.zone).toBe('battlefield');
+    void P2;
+  });
+});

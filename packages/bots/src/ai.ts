@@ -891,6 +891,8 @@ export function basicAi(seed = 0): Bot {
       // Run Behind: our own creature goes on top to draw it again.
       if (pending.forResolution === 'topOrBottom') return options.find((a) => a.option === 'Top') ?? options[0] ?? legal[0]!;
       // Dance with Calamity: keep exiling while the total is comfortably under 13.
+      // Ad Nauseam: keep revealing while it's safe.
+      if (pending.forResolution === 'revealAgain') return options.find((a) => a.option === (s.players[pending.player]!.life > 8 ? 'Reveal another' : 'Stop')) ?? options[0] ?? legal[0]!;
       if (pending.forResolution === 'exileMore') {
         const total = s.resolving?.exiledAsChosen?.total ?? 0;
         return options.find((a) => a.option === (total <= 8 ? 'Exile the top card' : 'Stop')) ?? options[0] ?? legal[0]!;

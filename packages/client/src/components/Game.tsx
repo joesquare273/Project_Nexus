@@ -1727,6 +1727,8 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: choose odd or even. Each creature with power of that quality returns to its owner's hand (zero is even).`
       : pending.forResolution === 'pile'
       ? `${cardName(s, pending.card)}: choose the pile that goes into its caster’s graveyard. They may cast a spell from the other pile free and keep the rest.`
+      : pending.forResolution === 'revealAgain'
+      ? `${cardName(s, pending.card)}: reveal the next card and put it into your hand, losing life equal to its mana value (you have ${s.players[ME]?.life ?? 0} life), or stop?`
       : pending.forResolution === 'exileMore'
       ? `${cardName(s, pending.card)}: exile the top card of your library, or stop? (Total mana value so far: ${s.resolving?.exiledAsChosen?.total ?? 0}; ${s.resolving?.exiledAsChosen?.limit ?? 13} or less lets you cast the spells free.)`
       : pending.options.length > 3

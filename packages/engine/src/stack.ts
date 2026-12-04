@@ -392,6 +392,18 @@ export function freeCastSources(s: GameState, playerId: PlayerId, c: CardInstanc
     .map((src) => src.id);
 }
 
+/** Ad Nauseam: reveal the top card, put it into your hand, and lose life equal to its mana value. */
+function revealTopLoseLife(ctx: Ctx, playerId: PlayerId, source: InstanceId): void {
+  const s = ctx.s;
+  const top = player(s, playerId).library[0];
+  if (!top) return;
+  ctx.ev.push({ type: 'CardRevealed', player: playerId, card: top, defId: s.cards[top]!.defId });
+  moveCard(ctx, top, 'hand');
+  const lose = objectManaValue(s, s.cards[top]!);
+  if (lose > 0) changeLife(ctx, playerId, -lose);
+  void source;
+}
+
 /** Problems with a choice of modes, or null if it's fine. */
 export function modeProblem(def: CardDefinition, choice: SpellChoice, s?: GameState, playerId?: PlayerId): string | null {
   if (!def.modes) return null;
@@ -1566,11 +1578,16 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   } else {
     // Retrace: a land card, in addition to its other costs.
     const discardCount = (def.additionalCost?.discard ?? 0) + (alternative ? (def.alternativeCost?.discard ?? 0) : 0) + (way === 'retrace' ? 1 : 0) + (way === 'flashback' ? def.flashbackDiscard ?? 0 : 0);
-    checkDiscardCost(s, playerId, discardCount, costCards, id, way === 'retrace' ? RETRACE_DISCARD : undefined);
+    // Bitter Triumph: no card chosen means paying the life instead (rule 119.4: only with that much life).
+    const orLife = def.additionalCost?.orLife;
+    if (orLife !== undefined && costCards.length === 0) {
+      if (player(s, playerId).life < orLife) reject(`You need ${orLife} life to pay instead of discarding.`);
+    } else checkDiscardCost(s, playerId, discardCount, costCards, id, way === 'retrace' ? RETRACE_DISCARD : undefined);
   }
   const x = choice.x ?? 0;
   if (!Number.isInteger(x) || x < 0) reject('X must be a whole number, 0 or more.');
   if (alternative && permission?.free) reject('An alternative cost cannot be combined with casting without paying its mana cost.');
+  if (def.noManaCost && !permission?.free && !choice.freeCastSource && !(group?.free)) reject(`${def.name} has no mana cost: it can be cast only without paying its mana cost.`);
   if (x > 0 && permission?.free && !def.additionalCost?.lifeX) reject('X is 0 when a spell is cast without paying its mana cost.');
   if (def.additionalCost?.lifeX && player(s, playerId).life < x) reject(`You need ${x} life to pay for X.`);
   const kicks = choice.kicks ?? 0;
@@ -1648,6 +1665,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   }
   // "As an additional cost, pay X life" (Toxic Deluge).
   if (def.additionalCost?.lifeX && x > 0) changeLife(ctx, playerId, -x);
+  if (def.additionalCost?.orLife !== undefined && costCards.length === 0) changeLife(ctx, playerId, -def.additionalCost.orLife);
   for (const paid of costCards) {
     if (def.additionalCost?.chooseCreatureOrWarped) continue;
     // Behold: reveal it if it's in your hand; nothing else happens to it.
@@ -4222,7 +4240,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'LookAtTopPutInHand': {
       const top = topOfLibrary(s, item.controller, amount);
       if (top.length === 0) return;
-      const keep = Math.min(effect.keep ?? 1, top.length);
+      const keep = Math.min(effect.keepX ? (r.item.x ?? 0) : effect.keep ?? 1, top.length);
+      if (keep <= 0) { if (effect.restToGraveyard) for (const id of top) moveCard(ctx, id, 'graveyard'); return; }
       r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'hand', cards: top, min: keep, max: keep, ...(effect.restToGraveyard ? { restToGraveyard: true } : {}) }];
       return;
     }
@@ -4864,6 +4883,31 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         delete copy.flashback;
         s.stack.push(copy);
         ctx.ev.push({ type: 'SpellCopied', card: id, original: original.card, player: copier, defId: from.defId });
+      }
+      return;
+    }
+    case 'RevealTopLoseLifeRepeat':
+      revealTopLoseLife(ctx, item.controller, source);
+      if (player(s, item.controller).library.length > 0 && !s.players[item.controller]!.eliminated) s.pending = { kind: 'chooseOption', player: item.controller, card: source, options: ['Reveal another', 'Stop'], resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'revealAgain' };
+      return;
+    case 'LivingEnd': {
+      const exiled: Record<PlayerId, InstanceId[]> = {};
+      for (const pid of aliveFromActive(s)) {
+        exiled[pid] = [];
+        for (const id of [...player(s, pid).graveyard]) {
+          if (!hasType(s, s.cards[id]!, 'creature')) continue;
+          moveCard(ctx, id, 'exile');
+          if (s.cards[id]!.zone === 'exile') exiled[pid]!.push(id);
+        }
+      }
+      for (const c of battlefield(s)) if (!c.phasedOut && isCreatureOnBattlefield(s, c)) sacrifice(ctx, c.id);
+      for (const [pid, ids] of Object.entries(exiled)) for (const id of ids) {
+        if (s.cards[id]?.zone !== 'exile') continue;
+        moveCard(ctx, id, 'battlefield', { controller: pid });
+        const c = s.cards[id]!;
+        c.controller = pid;
+        c.summoningSick = true;
+        if (entersTapped(s, c)) c.tapped = true;
       }
       return;
     }
@@ -6645,6 +6689,17 @@ export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: str
     const spells = r.piles.other.filter((id) => isSpellCard(defOf(s, s.cards[id]!)));
     if (spells.length) r.choiceQueue = [{ player: caster, purpose: 'castOneFree', cards: spells, min: 0, max: 1 }, ...(r.choiceQueue ?? [])];
     else for (const id of r.piles.other) moveCard(ctx, id, 'hand');
+    s.pending = pending.resume;
+    continueResolving(ctx);
+    return;
+  }
+  if (pending.forResolution === 'revealAgain') {
+    // Ad Nauseam: repeat it, or stop.
+    if (option !== 'Stop') {
+      revealTopLoseLife(ctx, playerId, pending.card);
+      ctx.ev.push({ type: 'OptionChosen', player: playerId, card: pending.card, option });
+      if (player(s, playerId).library.length > 0 && !s.players[playerId]!.eliminated && s.players[playerId]!.life > 0) return;
+    }
     s.pending = pending.resume;
     continueResolving(ctx);
     return;

@@ -78,8 +78,9 @@ if (over) {
   }
 }
 
-// ?pick=<card id>: on your next main phase, that card is put into your hand with plenty of mana and
-// cast (no targets), stopping at its choice: to see a "choose from your library" interface (Sleight of Hand).
+// ?pick=<card id>[&x=N]: on your next main phase, that card is put into your hand with plenty of mana and
+// cast (its first legal way, with X = N if given), stopping at its choice: to see a "choose from your
+// library" interface (Sleight of Hand, Stargaze).
 const pick = params.get('pick');
 if (pick) {
   const mine = () => { const s = session.state; return 'player' in s.pending && s.pending.player === YOU; };
@@ -95,7 +96,9 @@ if (pick) {
   s.cards[id] = { id, defId: pick, owner: YOU, controller: YOU, zone: 'hand', tapped: false, summoningSick: false, damage: 0, deathtouched: false };
   s.players[YOU]!.hand.push(id);
   s.players[YOU]!.manaPool = { W: 5, U: 5, B: 5, R: 5, G: 5, C: 10 };
-  const castIt = session.legal().find((a) => a.type === 'CastSpell' && a.card === id);
+  // &x=N: cast it with X = N (Stargaze).
+  const pickX = params.get('x') === null ? undefined : Number(params.get('x'));
+  const castIt = session.legal().find((a) => a.type === 'CastSpell' && a.card === id && (pickX === undefined || a.x === pickX));
   if (castIt) {
     session.submit([castIt]);
     for (let guard = 0; guard < 50 && !(mine() && session.state.pending.kind !== 'priority'); guard++) {

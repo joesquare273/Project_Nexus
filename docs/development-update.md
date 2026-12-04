@@ -18,6 +18,10 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Secrets of Strixhaven SOA3: Mystical Archive, black (2026-12-04)
+
+- The 11 black pack-only Mystical Archive cards: Ad Nauseam (reveal and pay life as often as you like), Bitter Triumph (discard a card or pay 3 life), Living End (no mana cost: only suspend), Stargaze, Vampiric Tutor, Dismember, Culling the Weak, Locust Spray, Sheoldred's Edict, Smallpox and Zombify. Vampiric Tutor, Stargaze and Ad Nauseam were played through in the browser. 33 pack-only cards left. docs/strixhaven.md.
+
 ### Secrets of Strixhaven SOA2: Mystical Archive, blue; library choices fixed in the browser (2026-12-03)
 
 - The 11 blue pack-only Mystical Archive cards: Brain Freeze and Flusterstorm (storm), Daze (return an Island instead of paying), Force of Will (1 life and a blue card), Deduce (Clue token), Pongify (Ape token), Preordain, Sleight of Hand, Stock Up, Disdainful Stroke and Spell Pierce. 44 pack-only cards left.

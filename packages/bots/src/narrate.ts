@@ -175,6 +175,10 @@ function effectText(e: EffectSpec): string {
       return `exile ${who}; you may cast it ${e.playUntil === 'endOfYourNextTurn' ? 'until the end of your next turn' : 'this turn'}`;
     case 'PutDiscardedLandOntoBattlefield':
       return 'put up to one land card discarded this way onto the battlefield tapped under your control';
+    case 'RevealTopLoseLifeRepeat':
+      return 'reveal the top card of your library and put it into your hand, losing life equal to its mana value; repeat as many times as you like';
+    case 'LivingEnd':
+      return 'each player exiles all creature cards from their graveyard, sacrifices all creatures they control, then puts the exiled cards onto the battlefield';
     case 'CantLoseThisTurn':
       return "you can't lose the game this turn and your opponents can't win it; damage can't reduce your life below 1";
     case 'ReturnSpellToHand':
