@@ -479,6 +479,8 @@ export const EFFECT_KINDS = [
   'ExileTopToPlayFree',
   /** Copy the target activated or triggered ability you control `amount` times (Gogo). */
   'CopyAbility',
+  /** Change the target of the target spell or ability with a single target (Return the Favor): its controller (this effect's) picks another legal target, if there is one. */
+  'ChangeSingleTarget',
   /** The source remembers the previous target as its chosen creature (Zenos). */
   'LinkPreviousTarget',
   /** Choose an opponent as the rival of this permanent (Shinryu): the chosen creature's controller, else the next opponent. */
@@ -1862,6 +1864,8 @@ export interface ObjectFilter {
   /** Exactly one color (Vanishing Verse). */
   monocolored?: boolean;
   /** Two or more colors ("whenever you cast a multicolored spell": Mage Tower Referee). */
+  /** A spell or ability on the stack with exactly one target (Return the Favor). */
+  singleTarget?: boolean;
   multicolored?: boolean;
   /** Is the creature the ability's source Equipment is attached to ("equipped creature"). */
   equippedBySource?: boolean;
@@ -3909,7 +3913,7 @@ export type Pending =
   /** Choose targets for the first queued trigger; `then` gets priority once triggers are on the stack. */
   | { kind: 'chooseTargets'; player: PlayerId; then: PlayerId }
   /** "You may choose new targets for the copy": the copy's targets, its current ones among the choices (rule 707.10c). */
-  | { kind: 'chooseCopyTargets'; player: PlayerId; copy: string; source: InstanceId }
+  | { kind: 'chooseCopyTargets'; player: PlayerId; copy: string; source: InstanceId; /** Changing a spell's or ability's target (Return the Favor), not a copy's: a different target, when one is legal. */ change?: true }
   /** Answer "you may" (and pay any cost) for the ability on top of the stack. */
   | { kind: 'decide'; player: PlayerId; item: string }
   /** Privately look at a library card and optionally exile it face down. */

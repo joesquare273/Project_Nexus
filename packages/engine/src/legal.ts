@@ -60,6 +60,7 @@ import {
   graveyardCastNeedsLand,
   lifePayableBlack,
   copyTargetOptions,
+  changedTargetsOnly,
   effectsOf,
   queuedTriggerSpec,
   subsets,
@@ -613,6 +614,8 @@ export function getLegalActions(s: GameState): Action[] {
       const combos = combine(copyTargetOptions(s, item), (ts) => !groupProblem(s, needs, ts));
       // Keeping the copy's targets comes first.
       const same = (ts: Target[]) => JSON.stringify(ts) === JSON.stringify(item.targets);
+      // Return the Favor changes the target: a different one, when there is one.
+      if (pending.change) return changedTargetsOnly(item.targets, combos).map((targets): Action => ({ type: 'ChooseTargets', player, targets }));
       return [...combos.filter(same), ...combos.filter((ts) => !same(ts))].map((targets): Action => ({ type: 'ChooseTargets', player, targets }));
     }
     case 'chooseTargets': {

@@ -582,6 +582,8 @@ function effectText(e: EffectSpec): string {
       return `${who} exiles the top ${n} cards; you may play them free this turn`;
     case 'CopyAbility':
       return `copy ${who} ${n === '1' ? 'once' : `${n} times`}`;
+    case 'ChangeSingleTarget':
+      return `change the target of ${who}`;
     case 'MayAttachEquipmentToPreviousTarget':
       return 'you may attach an Equipment you control to that creature';
     case 'ChoosePermanent':

@@ -320,7 +320,7 @@ export function copyTargetOptions(s: GameState, item: StackItem): Target[][] {
 }
 
 /** Asks about new targets for each of these copies that has any (the first now, the rest after). */
-function askCopyTargets(s: GameState, r: Resolving, copies: string[]): void {
+function askCopyTargets(s: GameState, r: Resolving, copies: string[], change?: { chooser: PlayerId }): void {
   const queue = copies.filter((id) => {
     const item = s.stack.find((x) => x.id === id);
     // Only when there's another legal choice for some target, or its current target is no longer legal but another is.
@@ -331,7 +331,31 @@ function askCopyTargets(s: GameState, r: Resolving, copies: string[]): void {
   if (!queue.length) return;
   r.copyTargetQueue = queue;
   const first = s.stack.find((x) => x.id === queue[0])!;
-  s.pending = { kind: 'chooseCopyTargets', player: first.controller, copy: first.id, source: sourceOf(first) };
+  // Return the Favor: whoever changes the target chooses it.
+  s.pending = { kind: 'chooseCopyTargets', player: change?.chooser ?? first.controller, copy: first.id, source: sourceOf(first), ...(change ? { change: true as const } : {}) };
+}
+
+/** The targets a spell or ability changing its target can move to: each combination that differs from its current targets, when there's one (rule 115.7a: otherwise unchanged). */
+export function changedTargetsOnly(current: Target[] | undefined, combos: Target[][]): Target[][] {
+  const same = (ts: Target[]) => JSON.stringify(ts) === JSON.stringify(current ?? []);
+  const different = combos.filter((ts) => !same(ts));
+  return different.length ? different : combos.filter(same);
+}
+
+/** Copies of the targeted abilities on the stack, `amount` of each, controlled by `controller` (rule 707.10); their stack ids. */
+function copyAbilities(s: GameState, targets: Target[], amount: number, controller: PlayerId): string[] {
+  const copies: string[] = [];
+  for (const t of targets) {
+    if (t.kind !== 'ability') continue;
+    const original = s.stack.find((x): x is AbilityItem => x.kind === 'ability' && x.id === t.ability);
+    if (!original || original.activatedSpec?.cantBeCopied) continue;
+    for (let i = 0; i < amount; i++) {
+      const copy = { ...structuredClone(original), id: newId(s, 's'), controller };
+      s.stack.push(copy);
+      copies.push(copy.id);
+    }
+  }
+  return copies;
 }
 
 /** The copy's targets: the same ones, or new legal ones. */
@@ -342,6 +366,8 @@ export function chooseCopyTargets(ctx: Ctx, playerId: PlayerId, targets: Target[
   const item = s.stack.find((x) => x.id === pending.copy);
   if (item) {
     checkTargets(s, effectsOf(s, item), targets, item.controller, sourceOf(item), itemTargetContext(item));
+    // "Change the target": to another one, when another is legal.
+    if (pending.change && JSON.stringify(targets) === JSON.stringify(item.targets ?? []) && copyTargetOptions(s, item).some((options, i) => options.some((o) => JSON.stringify(o) !== JSON.stringify((item.targets ?? [])[i])))) reject('Choose a different target.');
     item.targets = targets;
     item.targetObjects = targets.map((t) => (t.kind === 'card' ? (s.cards[t.card]?.zoneChanges ?? 0) : null));
   }
@@ -350,7 +376,7 @@ export function chooseCopyTargets(ctx: Ctx, playerId: PlayerId, targets: Target[
   if (rest.length) {
     r.copyTargetQueue = rest;
     const next = s.stack.find((x) => x.id === rest[0])!;
-    s.pending = { kind: 'chooseCopyTargets', player: next.controller, copy: next.id, source: sourceOf(next) };
+    s.pending = { kind: 'chooseCopyTargets', player: pending.change ? pending.player : next.controller, copy: next.id, source: sourceOf(next), ...(pending.change ? { change: true as const } : {}) };
     return;
   }
   delete r.copyTargetQueue;
@@ -530,6 +556,7 @@ export function isLegalTarget(
     if (effect.filter?.other && (ability as AbilityItem).source === source) return false;
     // "This ability can't be copied" (another Gogo's).
     if (effect.effect === 'CopyAbility' && (ability as AbilityItem).activatedSpec?.cantBeCopied) return false;
+    if (effect.filter?.singleTarget && !hasSingleTarget(ability)) return false;
     return true;
   }
   const c = s.cards[t.card];
@@ -551,6 +578,7 @@ export function isLegalTarget(
   if (kind === 'TargetSpell' || kind === 'TargetSpellOrAbility') {
     // A spell on the stack (not the spell or ability doing the targeting).
     const spell = s.stack.find((i) => i.kind === 'spell' && i.card === c.id);
+    if (spell && effect.filter?.singleTarget && !hasSingleTarget(spell)) return false;
     return !!spell && c.id !== source && matchesObject(s, effect.filter, c, viewpoint, spell.controller);
   }
   if (kind === 'TargetExiledCardWithWarp') return c.zone === 'exile' && !!defOf(s, c).alternativeCost?.warp && c.foretoldTurn === undefined && !c.linkedExile;
@@ -580,6 +608,11 @@ export function isLegalTarget(
   if (kind === 'AnyTarget' || kind === 'TargetCreature') return matchesObject(s, effect.filter, c, viewpoint);
   if (kind === 'OpponentCreature') return c.controller !== controller;
   return false;
+}
+
+/** A spell or ability with exactly one target (Return the Favor's "with a single target"). */
+function hasSingleTarget(item: StackItem): boolean {
+  return (item.targets ?? []).filter((t) => t.kind !== 'none').length === 1;
 }
 
 /** Every legal choice for one chosen target: living players, then permanents, then graveyard cards. */
@@ -3600,8 +3633,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       for (const pid of targetPlayers(targets)) s.players[pid]!.lostToEffect = true;
       return;
     case 'CopySpell': {
+      // Return the Favor: "copy target instant or sorcery spell or activated or triggered ability".
+      if (effect.target === 'TargetSpellOrAbility' && targets.some((t) => t.kind === 'ability')) {
+        askCopyTargets(s, r, copyAbilities(s, targets, 1, item.controller));
+        return;
+      }
       // The targeted spell (Venser), or the triggering spell, while it's still on the stack.
-      const subject = effect.target === 'TargetSpell' ? cards[0] : item.kind === 'ability' ? item.subject : undefined;
+      const subject = effect.target === 'TargetSpell' || effect.target === 'TargetSpellOrAbility' ? cards[0] : item.kind === 'ability' ? item.subject : undefined;
       // Sevinne's Reclamation: "you may copy this spell" (not again for the copy).
       const self = effect.copySelf && item.kind === 'spell' && !s.cards[item.card]?.spellCopy ? item : undefined;
       const original = self ?? (subject ? s.stack.find((x): x is Extract<typeof x, { kind: 'spell' }> => x.kind === 'spell' && x.card === subject) : undefined);
@@ -3892,20 +3930,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         }
       }
       return;
-    case 'CopyAbility': {
-      const copies: string[] = [];
-      for (const t of targets) {
-        if (t.kind !== 'ability') continue;
-        const original = s.stack.find((x): x is AbilityItem => x.kind === 'ability' && x.id === t.ability);
-        if (!original || original.activatedSpec?.cantBeCopied) continue;
-        for (let i = 0; i < amount; i++) {
-          const copy = { ...structuredClone(original), id: newId(s, 's') };
-          s.stack.push(copy);
-          copies.push(copy.id);
-        }
-      }
+    case 'CopyAbility':
       // "You may choose new targets for the copies."
-      askCopyTargets(s, r, copies);
+      askCopyTargets(s, r, copyAbilities(s, targets, amount, item.controller));
+      return;
+    case 'ChangeSingleTarget': {
+      // Return the Favor: the targeted spell or ability, still on the stack with a single target.
+      const t = targets[0];
+      const changing = t?.kind === 'ability' ? s.stack.find((x) => x.kind === 'ability' && x.id === t.ability) : t?.kind === 'card' ? s.stack.find((x) => x.kind === 'spell' && x.card === t.card) : undefined;
+      if (!changing || !hasSingleTarget(changing)) return;
+      askCopyTargets(s, r, [changing.id], { chooser: item.controller });
       return;
     }
     case 'MayAttachEquipmentToPreviousTarget': {

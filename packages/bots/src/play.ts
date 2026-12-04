@@ -395,7 +395,7 @@ async function decideTriggerTargets(s: GameState): Promise<Action[]> {
   const options = getLegalActions(s).filter(
     (a): a is Extract<Action, { type: 'ChooseTargets' }> => a.type === 'ChooseTargets',
   );
-  if (s.pending.kind === 'chooseCopyTargets') console.log(`\n  ${cardName(s, s.pending.source)}: choose targets for the copy (1 keeps them)`);
+  if (s.pending.kind === 'chooseCopyTargets') console.log(s.pending.change ? `\n  ${cardName(s, s.pending.source)}: choose its new target` : `\n  ${cardName(s, s.pending.source)}: choose targets for the copy (1 keeps them)`);
   else {
     const t = s.triggerQueue[0]!;
     console.log(`\n  ${cardName(s, t.source)} triggered: ${triggerText(queuedTriggerSpec(s, t))}`);

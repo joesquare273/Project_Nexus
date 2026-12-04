@@ -1,6 +1,7 @@
 // State-based actions and elimination (PRD 7.1, 7.3; rule 704). Run after
 // every action and resolution, before anyone makes the next decision.
 
+import type { InstanceId } from './types.ts';
 import { isMulliganing, repairMulligans } from './mulligan.ts';
 import { nextBlockerDecision } from './combat.ts';
 import { detectTriggers, placeTriggers } from './triggers.ts';
@@ -162,6 +163,20 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
       } else if (c.attachedTo && !canAttach(s, c, s.cards[c.attachedTo])) {
         delete c.attachedTo; delete c.attachedTimestamp; changed = true;
       }
+    }
+
+    // Roles: a permanent with two or more Roles one player controls keeps only the newest of them (rule 303.7a).
+    const roles = new Map<string, InstanceId[]>();
+    for (const c of battlefield(s)) {
+      if (!c.attachedTo || !defOf(s, c).subtypes?.includes('Role')) continue;
+      const key = `${c.attachedTo}|${c.controller}`;
+      roles.set(key, [...(roles.get(key) ?? []), c.id]);
+    }
+    for (const ids of roles.values()) {
+      if (ids.length < 2) continue;
+      const stamp = (id: InstanceId) => s.cards[id]!.attachedTimestamp ?? s.cards[id]!.enteredTimestamp ?? 0;
+      const newest = ids.reduce((a, b) => (stamp(b) > stamp(a) ? b : a));
+      for (const id of ids) if (id !== newest) { putIntoGraveyard(ctx, id); changed = true; }
     }
 
     // A Saga with at least its final chapter's lore counters, and no chapter ability waiting, is sacrificed (rule 714.4).

@@ -3042,3 +3042,147 @@ describe('SOA3: Mystical Archive, black', () => {
     void P2;
   });
 });
+
+describe('SOA4: Mystical Archive, red', () => {
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const goblins = (s: GameState) => s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'goblin-token-soa').length;
+
+  it("Brotherhood's End deals 3 to each creature and planeswalker, or destroys artifacts with mana value 3 or less", () => {
+    let s = newGame();
+    const flier = put(s, 'P2', 'sneering-shadewriter');
+    const big = put(s, 'P2', 'slumbering-trudge');
+    const tablet = put(s, 'P2', 'tablet-of-discovery');
+    const ark = put(s, 'P2', 'ark-of-hunger');
+    const be = put(s, 'P1', 'brotherhoods-end', 'hand');
+    mana(s, 'P1', { R: 2, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: be, mode: 0 }).state;
+    expect([s.cards[flier]!.zone, s.cards[big]!.zone]).toEqual(['graveyard', 'battlefield']);
+    const be2 = put(s, 'P1', 'brotherhoods-end', 'hand');
+    mana(s, 'P1', { R: 2, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: be2, mode: 1 }).state;
+    expect([s.cards[tablet]!.zone, s.cards[ark]!.zone]).toEqual(['graveyard', 'battlefield']);
+  });
+
+  it('Bulk Up doubles power and has flashback; Monstrous Rage gives +2/+0 and a Monster Role, the newest Role replacing an older one', () => {
+    let s = newGame();
+    const fl = put(s, 'P1', 'sneering-shadewriter');
+    const bu = put(s, 'P1', 'bulk-up', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bu, targets: [card(fl)] }).state;
+    expect(powerOf(s, s.cards[fl]!)).toBe(6);
+    expect(s.cards[bu]!.zone).toBe('graveyard');
+    mana(s, 'P1', { R: 2, C: 4 });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === bu)).toBe(true);
+    const mr = put(s, 'P1', 'monstrous-rage', 'hand');
+    const rat = put(s, 'P1', 'rank-rat');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mr, targets: [card(rat)] }).state;
+    const roles = () => s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'monster-role-token-soa');
+    expect(roles().map((id) => s.cards[id]!.attachedTo)).toEqual([rat]);
+    expect([powerOf(s, s.cards[rat]!), toughnessOf(s, s.cards[rat]!), hasKeyword(s, s.cards[rat]!, 'Trample')]).toEqual([4, 2, true]);
+    const first = roles()[0]!;
+    const mr2 = put(s, 'P1', 'monstrous-rage', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mr2, targets: [card(rat)] }).state;
+    expect(roles().length).toBe(1);
+    expect(roles()[0]).not.toBe(first);
+    expect(powerOf(s, s.cards[rat]!)).toBe(6);
+  });
+
+  it('Burst Lightning deals 2, or 4 kicked; Crackle with Power deals 5X to each of up to X targets', () => {
+    let s = newGame();
+    const bl = put(s, 'P1', 'burst-lightning', 'hand');
+    mana(s, 'P1', { R: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bl, kicks: 1, targets: [P2] }).state;
+    expect(s.players.P2!.life).toBe(16);
+    const foe = put(s, 'P2', 'slumbering-trudge');
+    const cp = put(s, 'P1', 'crackle-with-power', 'hand');
+    mana(s, 'P1', { R: 2, C: 6 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: cp, x: 2, targets: [P2, card(foe)] }).state;
+    expect([s.players.P2!.life, s.cards[foe]!.zone]).toEqual([6, 'graveyard']);
+  });
+
+  it('Empty the Warrens makes two Goblins and has storm; Pyretic Ritual adds {R}{R}{R}', () => {
+    let s = newGame();
+    const pr = put(s, 'P1', 'pyretic-ritual', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pr, targets: [] }).state;
+    expect(s.players.P1!.manaPool.R).toBe(3);
+    const ew = put(s, 'P1', 'empty-the-warrens', 'hand');
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ew, targets: [] }).state;
+    // Pyretic Ritual was cast before it: one copy.
+    expect(goblins(s)).toBe(4);
+  });
+
+  it("Jeska's Will adds {R} for each card in an opponent's hand, and with a commander also exiles three to play", () => {
+    let s = newGame();
+    const jw = put(s, 'P1', 'jeskas-will', 'hand');
+    mana(s, 'P1', { R: 1, C: 2 });
+    const theirs = s.players.P2!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: jw, modes: [0], targets: [P2] } as never).state;
+    expect(s.players.P1!.manaPool.R).toBe(theirs);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: put(s, 'P1', 'jeskas-will', 'hand'), modes: [0, 1], targets: [P2] } as never)).toMatch(/mode/i);
+    let u = newGame();
+    put(u, 'P1', 'rank-rat', 'battlefield', { isCommander: true });
+    const jw2 = put(u, 'P1', 'jeskas-will', 'hand');
+    mana(u, 'P1', { R: 1, C: 2 });
+    const top3 = u.players.P1!.library.slice(0, 3);
+    u = cast(u, { type: 'CastSpell', player: 'P1', card: jw2, modes: [0, 1], targets: [P2] } as never).state;
+    expect(top3.map((id) => u.cards[id]!.zone)).toEqual(['exile', 'exile', 'exile']);
+    expect(top3.every((id) => u.cards[id]!.playableFromExile?.player === 'P1')).toBe(true);
+  });
+
+  it('Return the Favor copies a spell or an ability, and changes the target of a spell with a single target', () => {
+    let s = newGame();
+    const bl = put(s, 'P1', 'burst-lightning', 'hand');
+    const rtf = put(s, 'P1', 'return-the-favor', 'hand');
+    mana(s, 'P1', { R: 3, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bl, targets: [P2] });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: rtf, modes: [0], targets: [card(bl)] } as never);
+    s = settle(s).state;
+    expect(s.players.P2!.life).toBe(16);
+    // Changing the target: P2's Burst Lightning at P1 goes to P2's own creature instead.
+    let u = newGame();
+    const foe = put(u, 'P2', 'rank-rat');
+    const theirs = put(u, 'P2', 'burst-lightning', 'hand');
+    const rtf2 = put(u, 'P1', 'return-the-favor', 'hand');
+    mana(u, 'P2', { R: 1 });
+    mana(u, 'P1', { R: 2, C: 1 });
+    u = act(u, { type: 'PassPriority', player: 'P1' });
+    u = act(u, { type: 'CastSpell', player: 'P2', card: theirs, targets: [{ kind: 'player', player: 'P1' }] });
+    u = act(u, { type: 'PassPriority', player: 'P2' });
+    u = act(u, { type: 'CastSpell', player: 'P1', card: rtf2, modes: [1], targets: [card(theirs)] } as never);
+    u = act(u, { type: 'PassPriority', player: 'P1' });
+    u = act(u, { type: 'PassPriority', player: 'P2' });
+    expect([u.pending.kind, (u.pending as { player?: string }).player]).toEqual(['chooseCopyTargets', 'P1']);
+    const options = getLegalActions(u).map((a) => JSON.stringify((a as { targets?: unknown }).targets));
+    expect(options).not.toContain(JSON.stringify([{ kind: 'player', player: 'P1' }]));
+    expect(rejected(u, { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'player', player: 'P1' }] })).toMatch(/different/);
+    u = settle(act(u, { type: 'ChooseTargets', player: 'P1', targets: [card(foe)] })).state;
+    expect([u.players.P1!.life, u.cards[foe]!.zone]).toEqual([20, 'graveyard']);
+    // Copying an ability: a Clue's draw happens twice.
+    let w = newGame();
+    const clue = put(w, 'P1', 'clue-token-soa', 'battlefield', { isToken: true });
+    const rtf3 = put(w, 'P1', 'return-the-favor', 'hand');
+    mana(w, 'P1', { R: 2, C: 3 });
+    const hand = w.players.P1!.hand.length;
+    w = act(w, getLegalActions(w).find((a) => a.type === 'ActivateAbility' && a.card === clue)!);
+    const ability = w.stack.at(-1)!.id;
+    w = act(w, { type: 'CastSpell', player: 'P1', card: rtf3, modes: [0], targets: [{ kind: 'ability', ability }] } as never);
+    w = settle(w).state;
+    expect(w.players.P1!.hand.length).toBe(hand - 1 + 2);
+  });
+
+  it('Subterranean Tremors damages creatures without flying; at X 4 destroys artifacts, at X 8 makes an 8/8 Lizard', () => {
+    let s = newGame();
+    const flier = put(s, 'P2', 'sneering-shadewriter');
+    const ground = put(s, 'P2', 'rank-rat');
+    const tablet = put(s, 'P2', 'tablet-of-discovery');
+    const st = put(s, 'P1', 'subterranean-tremors', 'hand');
+    mana(s, 'P1', { R: 1, C: 8 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: st, x: 8, targets: [] }).state;
+    expect([s.cards[flier]!.zone, s.cards[ground]!.zone, s.cards[tablet]!.zone]).toEqual(['battlefield', 'graveyard', 'graveyard']);
+    expect(s.players.P1!.battlefield.some((id) => s.cards[id]!.defId === 'lizard-token-soa')).toBe(true);
+  });
+});

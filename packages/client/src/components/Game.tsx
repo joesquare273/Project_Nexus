@@ -316,7 +316,7 @@ export function Game({
     const choices = legal.filter((a): a is Extract<Action, { type: 'ChooseTargets' }> => a.type === 'ChooseTargets');
     if (pending.kind === 'chooseCopyTargets') {
       return {
-        title: `${cardName(s, pending.source)}: choose targets for the copy (pick the same ones to keep them)`,
+        title: pending.change ? `${cardName(s, pending.source)}: choose its new target` : `${cardName(s, pending.source)}: choose targets for the copy (pick the same ones to keep them)`,
         choices: choices.map((a) => [a]),
         targets: choices.map((a) => a.targets),
         chosen: [],

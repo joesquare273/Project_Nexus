@@ -112,7 +112,7 @@ drawn pack shows.
 | SOS4 | Repartee and Infusion (24): SOS4a Repartee (12), SOS4b Infusion (12) | Done (2026-11-21) |
 | SOS5 | Paradigm and Converge (14): SOS5a Converge (9), SOS5b Paradigm (5) | Done (2026-11-23) |
 | SOS6+ | The rest, by color, then multicolor, artifacts and legends: SOS6a white (19), SOS6b blue (16 of 20; Fractalize, Hydro-Channeler, Mana Sculpt and Tester of the Tangential wait), SOS6c black (15), SOS6d red (17), SOS6e green (16), SOS6f colorless (6), SOS6g multicolor part one (20 of 56), SOS6h part two (13), SOS6i part three (15), SOS6j blue and three more (7), SOS6k the Elder Dragons (5) | Done (2026-12-02) |
-| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11), SOA3 black (11) | In progress |
+| SOA | The pack-only Mystical Archive (SOA, 56) and Special Guests (SPG, 9), by color: SOA1 white (10), SOA2 blue (11), SOA3 black (11), SOA4 red (10) | In progress |
 
 ## SOS1: lands (built 2026-11-20)
 
@@ -549,6 +549,28 @@ pack-only cards left (35 SOA, 9 SPG).
   general library panel had no confirm button of its own (the prompt bar is
   behind the list), and a card picked in one choice stayed picked in the next
   (Expressive Iteration's second choice could never be confirmed).
+
+## SOA4: Mystical Archive, red (built 2026-12-04)
+
+Brotherhood's End, Bulk Up, Burst Lightning, Crackle with Power, Empty the
+Warrens, Jeska's Will, Monstrous Rage, Pyretic Ritual, Return the Favor and
+Subterranean Tremors. 23 pack-only cards left (14 SOA, 9 SPG).
+
+- **Roles (Monstrous Rage):** the Monster Role token (twoe 15, its Monster
+  face) is an Aura Role that enters attached to the target. New state-based
+  action (rule 303.7a): when one player controls two or more Roles attached to
+  the same permanent, all but the newest go to the graveyard.
+- **Return the Favor:** spree ({1} each). CopySpell with
+  `TargetSpellOrAbility` copies an instant or sorcery spell, or an activated or
+  triggered ability (the copy is yours, rule 707.10). The new effect
+  `ChangeSingleTarget` (filter `singleTarget`: a spell or ability with exactly
+  one target) asks Return the Favor's controller for the new target; it must
+  differ from the old one when another is legal (rule 115.7a).
+- Empty the Warrens has storm; Jeska's Will picks a second mode with a
+  commander; Crackle with Power deals 5X to each of up to X targets; Burst
+  Lightning has kicker; Bulk Up has flashback; Subterranean Tremors' artifact
+  and Lizard parts need X of 4 and 8.
+- None of these choose cards from a library, so no new library panel.
 
 ## SOA3: Mystical Archive, black (built 2026-12-04)
 
