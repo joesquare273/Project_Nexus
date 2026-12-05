@@ -4428,3 +4428,6 @@ button.danger { background: #8e2b2b; border-color: #b84040; color: #fff; }
 .stack.compact .stack-title { margin-bottom: 2px; font-size: 12px; }
 .stack-toggle { margin-left: 8px; padding: 1px 8px; font-size: 11px; letter-spacing: 0; text-transform: none; }
 .stack-compact-line { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Long choice lists (many simultaneous triggers) scroll inside the prompt instead of pushing the hand off the screen. */
+.prompt.modal-choice .prompt-buttons { max-height: 38vh; overflow-y: auto; }

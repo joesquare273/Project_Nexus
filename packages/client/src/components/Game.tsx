@@ -12,6 +12,7 @@ import {
   cardsToBottom,
   formatManaCost,
   getLegalActions,
+  completeRequiredAttacks,
   manaAbilityActions,
   manaChoices,
   manaAbilityAmount,
@@ -268,7 +269,12 @@ export function Game({
     setMenu(null);
     setPaying(null);
     session.holdPriority = false;
-    setAttackers(new Map());
+    // Creatures that must attack (goaded, "attacks each combat if able") start selected, aimed at a player they may attack.
+    let required = new Map<InstanceId, PlayerId>();
+    if (pending.kind === 'declareAttackers' && pending.player === YOU) {
+      try { required = new Map(completeRequiredAttacks(s, YOU, []).flatMap((a) => (s.players[a.defender] ? [[a.attacker, a.defender] as [InstanceId, PlayerId]] : []))); } catch { /* keep the empty selection */ }
+    }
+    setAttackers(required);
     setTargetPw(null);
     setAttackPw(new Map());
     setBlocks(new Map());
@@ -1935,7 +1941,7 @@ function PromptBar(p: PromptProps) {
   }
 
   return (
-    <div className={`prompt ${p.yourMove ? 'yours' : ''} ${p.busy ? 'busy' : ''} ${p.menu ? 'modal-choice ability-menu' : pending.kind === 'chooseModes' ? 'modal-choice' : ''}`}>
+    <div className={`prompt ${p.yourMove ? 'yours' : ''} ${p.busy ? 'busy' : ''} ${p.menu ? 'modal-choice ability-menu' : pending.kind === 'chooseModes' || buttons.reduce((n, b) => n + b.label.length, 0) > 110 ? 'modal-choice' : ''}`}>
       <div className="prompt-text"><ManaText text={text} size={17} /></div>
       {p.yourMove && p.menu?.modes && <fieldset className="mode-options">
         <legend>Choose modes</legend>
@@ -1945,8 +1951,9 @@ function PromptBar(p: PromptProps) {
         </label>)}
       </fieldset>}
       <div className="prompt-buttons">
-        {buttons.map((b) => (
-          <button key={b.label} className={b.primary ? 'primary' : ''} onClick={b.onClick} disabled={b.disabled} title={b.title}>
+        {buttons.map((b, i) => (
+          // Labels can repeat (two copies of the same trigger), so the key includes the position.
+          <button key={`${i}:${b.label}`} className={b.primary ? 'primary' : ''} onClick={b.onClick} disabled={b.disabled} title={b.title}>
             <ManaText text={b.label} />
           </button>
         ))}

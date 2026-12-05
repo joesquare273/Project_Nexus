@@ -18,6 +18,23 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Card-choice audit, part 2: every card with a choice (2026-12-05)
+
+The browser click-through now covers every built card that asks for a choice
+(1,039 cards), not just samples. Fixed:
+
+- Ordering simultaneous triggers: when two triggers had the same text (two
+  Rank Rats entering at once), the buttons shared a key, stale buttons stayed
+  on screen and clicking the second copy did nothing. Fixed; prompt buttons
+  are now keyed by position too.
+- Long choice lists (trigger ordering with several creatures) ran off the
+  right side of the screen, hiding "Keep this order". When the buttons don't
+  fit in one row, they wrap into a grid under the prompt and scroll if needed.
+- Creatures that must attack (goaded by an Impetus or Redemption Arc,
+  "attacks each combat if able") now start selected when you declare
+  attackers, aimed at a player they may attack, instead of "No attack" being
+  refused with a message that didn't say which creature.
+
 ### Card-choice audit: picking cards and choice screens (2026-12-04)
 
 After Expressive Iteration's earlier problem, every built card (1,837, plus
