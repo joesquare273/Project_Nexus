@@ -117,19 +117,19 @@ choices keep opponents' hand identities hidden.
 | Mulligans | London mulligan, first one free in multiplayer (103.5c). Players decide one at a time in turn order, each finishing before the next | Everyone decides, then all mulligans happen at once, repeating (103.5). The PRD's "one free redo" would also make the first one free in duels; the engine follows the official rule |
 | Active player leaves | The rest of their turn is skipped and their spells go to graveyards | Rule 800.4 is more nuanced |
 | Elimination mid-round | Priority restarts with the active player | Priority continues from where it was |
-| Mana | Mana abilities need priority or a pending cost decision; no X costs, hybrid or Phyrexian mana | All supported |
-| Order of simultaneous triggers | Each player's triggers go on the stack in the order they were found | The controller chooses the order (rule 603.3b) |
+| Mana | Mana abilities need priority or a pending cost decision. {X}, hybrid and Phyrexian costs are supported (verified 2026-12-07) | All supported |
+| Order of simultaneous triggers | Fixed 2026-11-03: you click your triggers in the order they should resolve | The controller chooses the order (rule 603.3b) |
 | "One or more" batches | One batch is everything that happened in one action | One batch per simultaneous event |
 | Leaves-the-battlefield look-back | Anything that left the battlefield during the action sees every death in it | Only things that left at the same time (rule 603.10a) |
 | Beatrix, Loyal General | "You may attach any number of Equipment": all of them or none | Any subset |
 | Layers | Type/color and base P/T setters use timestamps; counters and P/T modifiers apply after base setters. Keyword removal still wins over grants | Full dependency and layer/timestamp order, including ability removal (rule 613) |
 | Sacrifice the greatest power (Crackling Doom) | On a tie, the creature that has been on the battlefield longest is sacrificed | The player chooses among the tied creatures |
-| Path to Exile | The exiled creature's controller always searches for a basic land | Searching is optional ("may") |
+| Path to Exile | Fixed (verified 2026-12-07): the exiled creature's controller may search, or take nothing | Searching is optional ("may") |
 | Explorer's Scope | Fixed 2026-11-04: you may put the land onto the battlefield; it stays on top if you don't | Optional ("you may") |
 | Armory Automaton | Fixed 2026-11-04: any number of Equipment, anyone's (chosen as it resolves) | Any subset, and other players' Equipment too |
 | Losing keywords | "Loses flying" applies after every grant, whatever the order | Layer 6 timestamp order (rule 613) |
 | Proliferate | Adds one of each kind of counter already on your permanents, except stun counters, and a stun counter to opponents' permanents that have one | You choose any permanents and players (rule 701.27) |
-| Counter kinds | +1/+1, shield, stun, flying, page and soul counters exist; lore, vow and others don't yet | Many more kinds (rule 122) |
+| Counter kinds | Verified 2026-12-07: +1/+1, -1/-1, shield, stun, flying, indestructible, page, soul, lore, charge, vow, cell, finality, story, point, blight, hatchling, loyalty, time, study and growth | Many more kinds (rule 122) |
 | "Move a counter" (Rikku, Nesting Grounds) | The engine picks the kind: a stun counter onto an opponent's permanent, otherwise the most useful (+1/+1 first) | The player chooses |
 | "Remove a counter" costs (O'aka, Scholar) | The engine removes the least useful kind first (stun, page, soul, then +1/+1) | The player chooses |
 | Rikku's Steal | Only offers opponents' creatures that have counters | Any creature an opponent controls is a legal target |
@@ -147,12 +147,12 @@ choices keep opponents' hand identities hidden.
 | Foretell and the AI | The AI never foretells; it casts foretell cards from hand | The AI could foretell to save mana later |
 | Tataru Taru | The target opponent always draws | They may choose not to |
 | "Enters from your graveyard" (Flayer of the Hatebound) | Also counts creatures cast from a graveyard | Only creatures put onto the battlefield from it |
-| Planeswalkers | Not a card type yet, so "destroy target creature or planeswalker" only finds creatures | Rule 306 |
+| Planeswalkers | Fixed: planeswalkers are a card type with loyalty abilities, can be attacked and targeted | Rule 306 |
 | Copy tokens | Copy the original's printed card | Also copy other copy effects and face-down status (rule 707) |
-| Library search | Takes the first matching card | The player chooses which matching card |
-| "Search for up to N cards" | Takes as many as it can (up to N) | The player may take fewer |
+| Library search | Fixed 2026-10-30: the player chooses which matching card | The player chooses which matching card |
+| "Search for up to N cards" | Fixed 2026-10-30: the player may take fewer, or none | The player may take fewer |
 | Choices in "each player" effects | Players choose one at a time in turn order from the active player, seeing earlier choices | Simultaneous, in APNAP order (rule 101.4) |
-| {X} costs | The caster chooses X from 1 up to what their mana could pay, at most 12 | Any X, including 0 |
+| {X} costs | The caster chooses X from 0 up to what their mana could pay, at most 12 | Any X |
 | Ward | An opponent's spell or activated ability that targets it simply costs the ward amount more (Alpharael's "discard a card at random" is discarded as the spell is cast, and targeting it is refused with an empty hand; Sunset Saboteur's "discard a card" is discarded at random the same way, not chosen); an opponent's triggered ability can't target it | A triggered ability that counters the spell or ability unless its controller pays (rule 702.21) |
 | Convoke | Each creature pays a mana of its color if the cost still has one, otherwise {1}; the legal list taps creatures in board order and skips creatures that make mana | The player assigns each creature (rule 702.51) |
 | Connive with several creatures (Lethal Scheme) | Draw one card per creature, discard that many, then each nonland card discarded puts a +1/+1 counter on the next creature | Each creature connives in turn (rule 701.50) |
@@ -177,8 +177,8 @@ choices keep opponents' hand identities hidden.
 | Sin's "as it enters, remove all counters" | Only when Sin is cast (as the spell resolves); put onto the battlefield another way, it enters with no counters | Also when it enters another way (rule 614.1c) |
 | "Loses all abilities" (Observed Stasis) | Removes the abilities in its own definition; abilities granted by other permanents or effects still apply | Also removes abilities granted earlier by timestamp (rule 613.1f) |
 | Kefka's life loss | As each spell is cast | After all the spells are cast |
-| Dig Through Time | The cards not taken go on the bottom in the order they were on top | Any order |
-| "Put the rest on the bottom of your library in any order" (Flow State and other look-at-the-top cards) | A random order | The player chooses the order |
+| Dig Through Time | Fixed 2026-12-07: you put the rest on the bottom one at a time, in the order you choose | Any order |
+| "Put the rest on the bottom of your library in any order" (Flow State and other look-at-the-top cards) | Fixed 2026-12-07 for every built card that says "any order" (Dig Through Time, Stock Up, Flow State, Experimental Augury, Commune with Beavers, Quandrix Apprentice, Proteus Staff): a `bottomOrder` choice, one card at a time. Cards that say "random order" stay random | The player chooses the order |
 | Emet-Selch's "once each turn" | Counts only when you say yes | Counts whenever you cast a spell this way |
 | Multikicker | Offered up to 6 times, as far as your mana could pay | Any number of times |
 | Escalate | The legal list taps your first untapped creatures that don't make mana | The player chooses which creatures |

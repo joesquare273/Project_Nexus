@@ -18,6 +18,21 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 1: "in any order" and the table checked (2026-12-07)
+
+The known-simplifications table in docs/decisions.md was checked against the
+engine. Rows that were already fixed are marked so: planeswalkers, library
+searches (you choose, and may take fewer), ordering your triggers, Path to
+Exile's optional search, {X} from 0, hybrid and Phyrexian mana, counter kinds.
+
+Fixed: "put the rest on the bottom of your library in any order" now lets you
+choose the order. You put the cards on the bottom one at a time, each under
+the ones before (a `bottomOrder` choice). This applies to the seven built cards
+that say "any order": Dig Through Time, Stock Up, Flow State, Experimental
+Augury, Commune with Beavers, Quandrix Apprentice and Proteus Staff (whose
+choice goes to the creature's controller). Cards that say "random order" stay
+random. Test: `packages/bots/test/bottom-order.test.ts`.
+
 ### Card-choice audit, part 4: the last six cards (2026-12-07)
 
 Annul, Stolen Uniform, Terminal Criticism, Flourishing Grapple and Living End

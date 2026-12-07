@@ -1281,6 +1281,8 @@ export interface EffectSpec {
   maxTotalManaValue?: number;
   /** LookAtTopPutMatching: cards not taken stay on top of the library, in order ("look at the top card ... you may put it into your hand"). */
   restStayOnTop?: boolean;
+  /** LookAtTopPutInHand, LookAtTopPutMatching and RevealUntil: "put the rest on the bottom of your library in any order" (not a random order). */
+  restAnyOrder?: boolean;
   /** CreateDelayedTrigger: you get an emblem with this ability instead; it lasts the rest of the game (Sephiroth). */
   emblem?: boolean;
   /** ChooseGraveyardCards: you choose the card instead of each opponent (Bind to Life, with `milledThisWay`). */
@@ -3817,7 +3819,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;
@@ -3866,6 +3868,8 @@ export interface CardChoice {
   attackDefender?: PlayerId;
   /** lookTop: the cards not chosen stay on top of the library. */
   restOnTop?: boolean;
+  /** lookTop and hand: "the rest on the bottom of your library in any order": the player orders them (a 'bottomOrder' choice). */
+  restAnyOrder?: boolean;
   /** lookTop: an Equipment put onto the battlefield may be attached to a creature you control (Armored Skyhunter). */
   attachEquipment?: boolean;
   /** hand: the cards not chosen go into the graveyard instead of on the bottom of the library. */

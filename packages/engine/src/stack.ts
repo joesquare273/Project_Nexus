@@ -1940,6 +1940,15 @@ export function suspendProblem(s: GameState, playerId: PlayerId, c: CardInstance
   return null;
 }
 
+/**
+ * "Put the rest on the bottom of your library in any order": the player puts them on the bottom one at a time
+ * (each under the ones before), choosing the next one while more than one is left.
+ */
+function queueBottomOrder(r: Resolving, playerId: PlayerId, rest: InstanceId[]): void {
+  if (rest.length < 2) return;
+  r.choiceQueue = [{ player: playerId, purpose: 'bottomOrder', cards: rest, min: 1, max: 1 }, ...(r.choiceQueue ?? [])];
+}
+
 /** Suspend: pay its suspend cost and exile it with time counters (a special action, rule 116.2f). */
 export function suspend(ctx: Ctx, playerId: PlayerId, id: InstanceId): void {
   const s = ctx.s;
@@ -3589,10 +3598,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         // "Then shuffle": the revealed cards that weren't found stay in the library, which is shuffled.
         shuffleInPlace(s, library);
       } else {
-        // The rest go on the bottom in a random order.
+        // The rest go on the bottom in a random order (or in any order the library's owner chooses, Proteus Staff).
         for (const id of rest) library.splice(library.indexOf(id), 1);
         shuffleInPlace(s, rest);
         library.push(...rest);
+        if (effect.restAnyOrder) queueBottomOrder(r, owner, rest);
       }
       // "For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen."
       if (effect.giveToDifferentOpponents) {
@@ -4323,7 +4333,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       if (top.length === 0) return;
       const keep = Math.min(effect.keepX ? (r.item.x ?? 0) : effect.keep ?? 1, top.length);
       if (keep <= 0) { if (effect.restToGraveyard) for (const id of top) moveCard(ctx, id, 'graveyard'); return; }
-      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'hand', cards: top, min: keep, max: keep, ...(effect.restToGraveyard ? { restToGraveyard: true } : {}) }];
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'hand', cards: top, min: keep, max: keep, ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}) }];
       return;
     }
     case 'ExileTopOfLibrary':
@@ -4512,7 +4522,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const attacking = effect.lookAttacking && defender && s.combat ? { lookAttacking: true, attackDefender: defender } : {};
       // Atraxa: one card for each card type.
       const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : effect.takeTwoIfInstantAndSorceryInGraveyard && instantAndSorceryInGraveyard(s, item.controller) ? 2 : effect.lookTake ?? 1, matching.length);
-      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneToThis ? { attachOneToSource: true } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}) }];
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneToThis ? { attachOneToSource: true } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}) }];
       return;
     }
     case 'DestroyAttachedEquipment': {
@@ -6037,6 +6047,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     for (const id of rest) library.splice(library.indexOf(id), 1);
     shuffleInPlace(s, rest);
     library.push(...rest);
+    if (pending.restAnyOrder) queueBottomOrder(r, pending.player, rest);
     // Gilgamesh: "you may attach one of them to a Samurai you control" (to Gilgamesh himself here).
     const put = cards.filter((id) => s.cards[id]!.zone === 'battlefield' && isEquipment(s, s.cards[id]!));
     if (pending.attachOneToSource && put.length) r.choiceQueue = [{ player: pending.player, purpose: 'attachToSource', cards: put, min: 0, max: 1 }, ...(r.choiceQueue ?? [])];
@@ -6431,6 +6442,15 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       library.splice(library.indexOf(id), 1);
       library.push(id);
     }
+    if (pending.restAnyOrder) queueBottomOrder(r, pending.player, pending.cards.filter((id) => !cards.includes(id) && library.includes(id)));
+  } else if (pending.purpose === 'bottomOrder') {
+    // "In any order": the chosen card goes on the bottom, under the ones placed before it; with one left, it goes last.
+    const library = player(s, pending.player).library;
+    const place = (id: InstanceId) => { if (library.includes(id)) { library.splice(library.indexOf(id), 1); library.push(id); } };
+    for (const id of cards) place(id);
+    const left = pending.cards.filter((id) => !cards.includes(id) && library.includes(id));
+    if (left.length === 1) place(left[0]!);
+    else if (left.length > 1) r.choiceQueue = [{ player: pending.player, purpose: 'bottomOrder', cards: left, min: 1, max: 1 }, ...(r.choiceQueue ?? [])];
   }
   else if (pending.purpose === 'battlefield') {
     for (const id of cards) {

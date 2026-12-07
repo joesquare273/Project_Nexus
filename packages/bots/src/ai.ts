@@ -654,6 +654,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     const best = [...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!))[0];
     return pick(best && p.cards.some((id) => s.cards[id]!.defId !== s.cards[best]!.defId) ? [best] : []);
   }
+  // "The rest on the bottom in any order": the order hardly matters to the computer; it places the least useful first.
+  if (p.purpose === 'bottomOrder') return pick([...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, 1));
   // Expressive Iteration: the best card to hand, the worst to the bottom.
   if (p.purpose === 'iterateHand' || p.purpose === 'iterateBottom') {
     const sorted = [...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!));

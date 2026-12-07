@@ -550,6 +550,10 @@ describe('E4: proliferate', () => {
     mana(s, 'P1', { U: 1, C: 1 });
     s = cast(s, { type: 'CastSpell', player: 'P1', card: augury }).state;
     s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [top[0]!] })).state;
+    // "The rest on the bottom of your library in any order": the island first, then the forest under it.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'bottomOrder' });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [top[2]!] })).state;
+    expect(s.players.P1!.library.slice(-2)).toEqual([top[2], top[1]]);
     expect(s.cards[top[0]!]!.zone).toBe('hand');
     expect(charge(s, ship)).toBe(2);
   });

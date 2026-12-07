@@ -178,7 +178,12 @@ describe('Delve', () => {
     expect(viewFor(s, 'P2').cards[top[0]!]).toBeUndefined();
     s = choose(s, [top[0]!, top[3]!]);
     expect(s.players.P1!.hand).toEqual(expect.arrayContaining([top[0], top[3]]));
-    expect(s.players.P1!.library.slice(-5)).toEqual([top[1], top[2], top[4], top[5], top[6]]);
+    // "The rest on the bottom of your library in any order": one at a time, each under the ones before.
+    for (const next of [top[6]!, top[2]!, top[4]!, top[1]!]) {
+      expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'bottomOrder' });
+      s = choose(s, [next]);
+    }
+    expect(s.players.P1!.library.slice(-5)).toEqual([top[6], top[2], top[4], top[1], top[5]]);
     expect(s.cards[dig]!.zone).toBe('graveyard');
   });
 

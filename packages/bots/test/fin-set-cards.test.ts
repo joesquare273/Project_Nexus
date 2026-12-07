@@ -2200,10 +2200,12 @@ describe('S4 group 10: look at the top cards, revolt, Equipment and coins', () =
     mana(s, 'P1', { G: 1 });
     s = settle(act(s, { type: 'CastSpell', player: 'P1', card: spell })).state;
     expect(s.pending.kind === 'chooseCards' && s.pending.cards).toEqual([ring]);
-    s = answer(s, (cards) => cards);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [ring] })).state;
     expect(s.cards[ring]!.zone).toBe('hand');
-    const library = s.players.P1!.library;
-    expect(library.slice(-2).sort()).toEqual([bolt, bolt2].sort());
+    // "In any order": you choose which goes on the bottom first.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'bottomOrder' });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [bolt2] })).state;
+    expect(s.players.P1!.library.slice(-2)).toEqual([bolt2, bolt]);
   });
 
   it('Ashe: whenever she attacks, look at five and you may take an artifact', () => {

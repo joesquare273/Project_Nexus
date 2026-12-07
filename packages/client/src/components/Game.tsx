@@ -1677,7 +1677,7 @@ function PromptBar(p: PromptProps) {
               : c.purpose === 'digLands'
                 ? 'land cards to put onto the battlefield tapped; the rest go to your graveyard'
               : c.purpose === 'lookTop'
-                ? `from the top of your library to put ${c.lookTo === 'battlefield' ? 'onto the battlefield' : c.lookTo === 'landsToBattlefield' ? 'lands onto the battlefield tapped, creatures into your hand' : 'into your hand'} (or none); the rest go on the bottom in a random order`
+                ? `from the top of your library to put ${c.lookTo === 'battlefield' ? 'onto the battlefield' : c.lookTo === 'landsToBattlefield' ? 'lands onto the battlefield tapped, creatures into your hand' : 'into your hand'} (or none); ${c.restOnTop ? 'the rest stay on top' : c.restToGraveyard ? 'the rest go into your graveyard' : c.restAnyOrder ? 'then you put the rest on the bottom in the order you choose' : 'the rest go on the bottom in a random order'}`
               : c.purpose === 'hand'
                 ? (c.cards.every((id) => s.cards[id]?.zone === 'graveyard') ? 'from your graveyard to put into your hand' : c.restToGraveyard ? 'to put into your hand; the rest go into your graveyard' : 'to put into your hand; the rest go on the bottom of your library')
                 : c.purpose === 'fateBottom' ? 'to put on the bottom of the caster’s library; the other returns to the battlefield tapped'
@@ -1698,6 +1698,7 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'castOneFree' ? 'to cast without paying its mana cost (or none); the rest go into your hand'
                   : c.purpose === 'denyCast' ? 'that the caster can’t cast; they may cast up to two of the others free'
                   : c.purpose === 'tokenModel' ? 'for each other token you control to become a copy of (or none)'
+                  : c.purpose === 'bottomOrder' ? 'to put on the bottom of your library next (each one goes under the ones before; the last goes at the very bottom)'
                   : c.purpose === 'iterateBottom' ? 'to put on the bottom of your library; the other is exiled, and you may play it this turn'
                   : c.purpose === 'copyCard' ? 'for it to become a copy of until end of turn (or none)'
                   : c.purpose === 'manifestDread' ? 'to manifest (put onto the battlefield face down as a 2/2); the other goes into your graveyard'
