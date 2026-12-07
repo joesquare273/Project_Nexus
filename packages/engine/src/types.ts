@@ -1092,6 +1092,8 @@ export type Amount =
         | 'opponentsWhoDidntDiscardTwoNonland'
         /** DealDamage from the previous target: its loyalty (Compel Brutality). */
         | 'previousTargetLoyalty'
+        /** The greatest power among creatures the caster controlled as the spell was cast (Lifestream's Blessing). */
+        | 'greatestPowerAsCast'
         /** The mana value of the card found by RevealUntil. */
         | 'revealedManaValue'
         /** The triggering spell's mana value (counting X while it's on the stack). */
@@ -1217,6 +1219,8 @@ export interface EffectSpec {
   perOpponentWhoChoseNone?: boolean;
   /** DrawCards: "target opponent may draw a card": each player who would draw chooses whether to (a 'mayDraw' choice). */
   playerMay?: boolean;
+  /** ReflexiveTrigger: only if RevealUntil found a card earlier in this resolution (Yuna's Whistle). */
+  ifRevealed?: boolean;
   /** PutFromHand: from your graveyard too, and the cards enter tapped (Worldsoul's Rage). */
   alsoFromGraveyard?: boolean;
   /** CreateToken: an X/X token, X being this count as it's created (Formless Genesis: land cards in your graveyard). */
@@ -3559,6 +3563,8 @@ export interface SpellItem {
   spellsCastBefore?: number;
   /** Total mana spent to cast it. */
   manaSpent: number;
+  /** Lifestream's Blessing: the greatest power among your creatures as it was cast. */
+  greatestPowerAsCast?: number;
   /** Close Encounter: the creature or exiled card chosen as its additional cost, and its power as the spell was cast. */
   chosenForCost?: { card: InstanceId; power: number };
   /** Converge: how many colors of mana were spent to cast it. */

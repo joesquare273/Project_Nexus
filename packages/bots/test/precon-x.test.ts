@@ -76,10 +76,41 @@ describe("Yuna's Whistle", () => {
     const top = put(s, 'P1', 'forest', 'library');
     const spell = put(s, 'P1', 'yunas-whistle', 'hand');
     mana(s, 'P1', { G: 2, C: 1 });
-    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(rat)] }).state;
+    // No target as it's cast: the creature is chosen by the reflexive trigger, once the card is revealed.
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [] }, { targets: (opts) => opts.find((t) => t[0]?.kind === 'card' && t[0].card === rat)! }).state;
     expect(s.cards[titan]!.zone).toBe('hand');
     expect(s.players.P1!.library.at(-1)).toBe(top);
     expect(s.cards[rat]!.counters).toBe(6);
+  });
+
+  it('reveals no creature card: no trigger, no counters', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', RAT);
+    s.players.P1!.library = [];
+    put(s, 'P1', 'forest', 'library');
+    const spell = put(s, 'P1', 'yunas-whistle', 'hand');
+    mana(s, 'P1', { G: 2, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [] }).state;
+    expect(s.cards[rat]!.counters).toBeUndefined();
+    expect(s.stack).toHaveLength(0);
+  });
+});
+
+describe("Lifestream's Blessing", () => {
+  it('X is the greatest power among your creatures as you cast it, even if that creature is gone when it resolves', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', RAT); // power 2
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'forest', 'library');
+    const blessing = put(s, 'P1', 'lifestreams-blessing', 'hand');
+    const kill = put(s, 'P1', 'sephiroths-intervention', 'hand');
+    mana(s, 'P1', { G: 2, B: 1, C: 7 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: blessing, targets: [] });
+    // In response, the rat is destroyed (Sephiroth's Intervention resolves first).
+    s = act(s, { type: 'CastSpell', player: 'P1', card: kill, targets: [card(rat)] });
+    const hand = s.players.P1!.hand.length;
+    s = settle(s).state;
+    expect(s.cards[rat]!.zone).toBe('graveyard');
+    expect(s.players.P1!.hand.length).toBe(hand + 2);
   });
 });
 

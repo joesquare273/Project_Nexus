@@ -139,11 +139,11 @@ choices keep opponents' hand identities hidden.
 | Computer players' mana with paid mana abilities | Their planner works in at most two of them, and only when plain taps can't pay (players choose their own mana: there is no auto-pay) | Any combination |
 | Partner with (Alphinaud, Alisaie) | You may search for the partner; the "target player" is always you | Any target player may |
 | Cut a Deal | Fixed 2026-12-07: you draw one card for each opponent who actually drew | One for each opponent who actually drew |
-| Yuna's Whistle | The creature to get counters is chosen when the spell is cast | It's chosen when the card is revealed (a reflexive trigger) |
+| Yuna's Whistle | Fixed 2026-12-07: a reflexive trigger once a creature card is revealed chooses the creature (none revealed: no trigger) | It's chosen when the card is revealed (a reflexive trigger) |
 | Explore | Fixed 2026-12-07: you may put the revealed nonland card into your graveyard, or leave it on top | The player may put it into the graveyard |
 | Reflexive "when you do" triggers (Auron) | The target is chosen with the trigger, and may be left out | Chosen when the reflexive trigger happens |
 | Summon: Valefor | Fixed 2026-12-07: on a tie each opponent chooses which of their creatures returns | Each opponent chooses |
-| Lifestream's Blessing | X is the greatest power among your creatures as it resolves | As it was cast |
+| Lifestream's Blessing | Fixed 2026-12-07: X is recorded as the spell is cast (`greatestPowerAsCast`) | As it was cast |
 | Foretell and the AI | The AI never foretells; it casts foretell cards from hand | The AI could foretell to save mana later |
 | Tataru Taru | Fixed 2026-12-07: the target opponent chooses whether to draw (a `mayDraw` choice) | They may choose not to |
 | "Enters from your graveyard" (Flayer of the Hatebound) | Also counts creatures cast from a graveyard | Only creatures put onto the battlefield from it |

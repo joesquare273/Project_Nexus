@@ -18,6 +18,18 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 6: Lifestream's Blessing, Yuna's Whistle (2026-12-07)
+
+- Lifestream's Blessing: X is the greatest power among your creatures as you
+  cast it (recorded on the spell, amount `greatestPowerAsCast`), so removing
+  the creature in response doesn't change it.
+- Yuna's Whistle: no target as it's cast. Once a creature card is revealed, a
+  reflexive trigger (`ReflexiveTrigger` with `ifRevealed`) chooses the
+  creature to get X +1/+1 counters; with no creature card revealed, nothing
+  triggers.
+
+Tests: `packages/bots/test/precon-x.test.ts`.
+
 ### Rules simplifications, part 5: choosing the counter kind (2026-12-07)
 
 - "Remove a counter" costs of any kind (O'aka, Scholar of New Horizons, and

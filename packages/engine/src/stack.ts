@@ -1839,6 +1839,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     // Woe Strider: "escapes with two +1/+1 counters on it".
     ...(way === 'escape' && def.escape?.counters ? { extraEntryCounters: def.escape.counters } : {}),
     manaSpent,
+    // "The greatest power among creatures you controlled as you cast this spell" (Lifestream's Blessing).
+    ...(JSON.stringify(def.effects ?? []).includes('greatestPowerAsCast') ? { greatestPowerAsCast: countOf(s, 'GreatestPowerAmongYourCreatures', playerId) } : {}),
     // Recorded for every spell: Converge counts its own colors, and Magmablood Archaic counts any instant's or sorcery's.
     colorsSpent,
     ...(grantedSunburst ? { sunburst: true } : {}),
@@ -2626,6 +2628,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
         ? (r.previousTarget?.kind === 'player' ? battlefield(s).filter((c) => c.controller === (r.previousTarget as { player: PlayerId }).player && !c.phasedOut && matchesObject(s, effect.filter, c, { controller: r.item.controller })).length : 0)
         : a.of === 'chosenCardTypes'
         ? new Set((r.chosen ?? []).flatMap((c) => c.cards).flatMap((id) => defOf(s, s.cards[id]!).types)).size
+        : a.of === 'greatestPowerAsCast'
+        ? (r.item.kind === 'spell' ? (r.item.greatestPowerAsCast ?? 0) : 0)
         : a.of === 'chosenCostPower'
         ? (r.item.kind === 'spell' && r.item.chosenForCost ? Math.max(0, s.cards[r.item.chosenForCost.card]?.zone === 'battlefield' ? powerOf(s, s.cards[r.item.chosenForCost.card]!) : r.item.chosenForCost.power) : 0)
         : a.of === 'sacrificedPower' || a.of === 'sacrificedManaValue'
@@ -4572,9 +4576,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     }
     case 'ReflexiveTrigger': {
       const c=s.cards[source]!;
+      // Yuna's Whistle: "When you reveal a creature card this way": only if RevealUntil found one.
+      if (effect.ifRevealed && r.revealedManaValue === undefined) return;
       const spec = structuredClone(effect.trigger!);
       // "Put that many counters": the number is fixed as the reflexive trigger is created.
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'nonlandExiledThisWay') e.amount = r.nonlandExiledThisWay ?? 0;
+      for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'revealedManaValue') e.amount = r.revealedManaValue ?? 0;
       // Forum Filibuster: "attached to that token".
       for (const e of spec.effects) if (e.attachToCreatedToken) { const token = r.createdTokens.at(-1); if (!token) return; e.attachToCard = token; }
       s.triggerQueue.push({source,ability:-1,controller:item.controller,sourceZone:item.kind==='ability'?item.sourceZone:'stack',sourceObject:item.kind==='ability'?item.sourceObject:c.zoneChanges,spec});

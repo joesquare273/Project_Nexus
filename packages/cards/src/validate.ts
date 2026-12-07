@@ -144,6 +144,7 @@ function validateAmount(a: Amount | undefined, err: Err): void {
       'subjectColorsSpent',
       'nontokenCreaturesOfYoursDestroyedThisWay',
       'nonlandExiledThisWay',
+      'greatestPowerAsCast',
       'votesFor',
       'manaValueMilledThisWay',
       'opponentsWhoDidntDiscardTwoNonland',
