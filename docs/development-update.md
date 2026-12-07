@@ -18,6 +18,16 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Card-choice audit, part 4: the last six cards (2026-12-07)
+
+Annul, Stolen Uniform, Terminal Criticism, Flourishing Grapple and Living End
+(suspend) were clicked through with the board set up for them; all work.
+Focus Fire (an attacking or blocking creature) is covered by the engine tests.
+Fixed: target prompts with several colors or an "any of these types" filter
+now read like the card ("target creature or planeswalker that's blue or red"
+instead of "target blue red permanent"). Board preview: `&field=<ids>` puts
+cards onto each opponent's battlefield, `&yours=<ids>` onto yours.
+
 ### Card-choice audit, part 3: counterspells and casting from the hand (2026-12-07)
 
 The 29 cards the sweep couldn't cast (mostly counterspells, which need a spell

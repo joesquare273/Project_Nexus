@@ -83,7 +83,7 @@ if (over) {
 // library" interface (Sleight of Hand, Stargaze). &stopAt=<purpose> plays on to a later choice;
 // &activate=N puts it onto your battlefield and activates its ability N instead; &stock=1 adds cards
 // to graveyards, battlefields and your hand first; &bait=1 casts a few spells first (something to counter);
-// &hold=1 leaves the card in your hand.
+// &hold=1 leaves the card in your hand; &field=<ids> and &yours=<ids> put cards onto the battlefield.
 const pick = params.get('pick');
 if (pick) {
   const mine = () => { const s = session.state; return 'player' in s.pending && s.pending.player === YOU; };
@@ -110,6 +110,17 @@ if (pick) {
       for (const d of ['rank-rat', 'sneering-shadewriter', 'slumbering-trudge', 'tablet-of-discovery', 'feral-appetite']) add(pid, d, 'battlefield');
     }
     for (const d of ['giant-growth', 'rank-rat', 'mountain']) add(YOU, d, 'hand');
+  }
+  // &field=<ids>: those cards go onto each opponent's battlefield; &yours=<ids>: onto yours (something to target).
+  for (const [param, owners] of [['field', s.turnOrder.filter((pid) => pid !== YOU)], ['yours', [YOU]]] as const) {
+    for (const d of params.get(param)?.split(',') ?? []) {
+      for (const owner of owners) {
+        if (!s.cardDefs[d]) continue;
+        const cid = `t${s.nextId++}`;
+        s.cards[cid] = { id: cid, defId: d, owner, controller: owner, zone: 'battlefield', tapped: false, summoningSick: false, damage: 0, deathtouched: false };
+        s.players[owner]!.battlefield.push(cid);
+      }
+    }
   }
   const id = `t${s.nextId++}`;
   // &activate=N: the card goes onto your battlefield instead, and its activated ability N is activated.

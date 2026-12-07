@@ -683,7 +683,8 @@ const COLOR_NAMES: Record<string, string> = { W: 'white', U: 'blue', B: 'black',
 function subjectText(f: ObjectFilter, noun: string, plural = false): string {
   const s = plural ? 's' : '';
   const prefix = [
-    ...(f.colors ?? []).map((c) => `${COLOR_NAMES[c]} `),
+    // One color is a prefix ("red creature"); several read as a clause ("creature that's blue or red").
+    ...(f.colors?.length === 1 ? [`${COLOR_NAMES[f.colors[0]!]} `] : []),
     ...(f.nonColors ?? []).map((c) => `non${COLOR_NAMES[c]} `),
     ...(f.subtypes ?? []).map((t) => `${t} `),
     ...(f.nonSubtypes ?? []).map((t) => `non-${t} `),
@@ -692,7 +693,10 @@ function subjectText(f: ObjectFilter, noun: string, plural = false): string {
   ].join('');
   // Categories name the noun: "nonland permanent", "nonpermanent spell".
   const base = f.categories?.length ? f.categories.join(' ') : noun;
-  const nouns = f.types?.length ? f.types.map((t) => `${prefix}${t}${s}`).join(' or ') : `${prefix}${base}${s}`;
+  // "anyOf: [{types: [creature]}, {types: [planeswalker]}]" names its types too: "creature or planeswalker".
+  const anyTypes = !f.types?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.types?.length === 1) ? f.anyOf.map((x) => x.types![0]!) : undefined;
+  const types = f.types?.length ? f.types : anyTypes;
+  const nouns = types?.length ? types.map((t) => `${prefix}${t}${s}`).join(' or ') : `${prefix}${base}${s}`;
   const owner = f.controller === 'You' ? ' you control' : f.controller === 'Opponent' ? (plural ? ' your opponents control' : ' an opponent controls') : '';
   const qualities = [
     f.powerAtLeast !== undefined && `power ${f.powerAtLeast} or greater`,
@@ -703,7 +707,8 @@ function subjectText(f: ObjectFilter, noun: string, plural = false): string {
   ].filter(Boolean);
   const withText = qualities.length ? ` with ${qualities.join(' and ')}` : '';
   const counters = f.noCounters ? ` with no counters on ${plural ? 'them' : 'it'}` : '';
-  return `${nouns}${owner}${withText}${counters}`;
+  const colorClause = f.colors && f.colors.length > 1 ? ` that${plural ? ' are' : "'s"} ${f.colors.map((c) => COLOR_NAMES[c]).join(' or ')}` : '';
+  return `${nouns}${owner}${colorClause}${withText}${counters}`;
 }
 
 function triggerCondition(t: TriggerSpec): string {
