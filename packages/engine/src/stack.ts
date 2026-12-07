@@ -2107,6 +2107,20 @@ function counterToRemove(c: CardInstance, kind: AnyCounter | undefined): AnyCoun
   return COUNTER_COST_ORDER.find((k) => countersOf(c, k) > 0) ?? allCounters(c)[0]?.[0];
 }
 
+/**
+ * "Remove a counter" (of any kind) from a permanent with several kinds: the kinds
+ * the player may choose, least useful first (empty: nothing to choose).
+ */
+export function counterKindChoices(s: GameState, spec: ActivatedSpec, source: InstanceId, costCards: InstanceId[]): AnyCounter[] {
+  const rc = spec.cost.removeCounter;
+  if (!rc || rc.counter || rc.amountX) return [];
+  const from = s.cards[rc.from ? costCards[0]! : source];
+  if (!from) return [];
+  const kinds = allCounters(from).filter(([, n]) => n >= (rc.amount ?? 1)).map(([k]) => k);
+  const rank = (k: AnyCounter) => { const i = COUNTER_COST_ORDER.indexOf(k); return i < 0 ? COUNTER_COST_ORDER.length : i; };
+  return kinds.length > 1 ? kinds.sort((a, b) => rank(a) - rank(b)) : [];
+}
+
 /** Permanents a player could remove a counter from for a "remove a counter from a permanent you control" cost. */
 export function counterCostCandidates(s: GameState, playerId: PlayerId, spec: ActivatedSpec, source: InstanceId): InstanceId[] {
   const rc = spec.cost.removeCounter;
@@ -2311,6 +2325,7 @@ export function activateAbility(
   targets: Target[] = [],
   costCards: InstanceId[] = [],
   xChosen?: number,
+  counterKind?: AnyCounter,
 ): void {
   const s = ctx.s;
   const c = card(s, id);
@@ -2402,7 +2417,11 @@ export function activateAbility(
     for (let i = 0; i < (x ?? 0); i++) removeCounters(ctx, from.id, counterToRemove(from, rc.counter)!, 1);
   } else if (rc) {
     const from = s.cards[rc.from ? costCards[0]! : id]!;
-    removeCounters(ctx, from.id, counterToRemove(from, rc.counter)!, rc.amount ?? 1);
+    // Several kinds on it: the player chose which (counterKind); otherwise the only kind there is.
+    const choices = counterKindChoices(s, spec, id, costCards);
+    if (counterKind !== undefined && !choices.includes(counterKind) && counterToRemove(from, rc.counter) !== counterKind) reject(`There is no ${counterKind} counter to remove for that.`);
+    if (counterKind === undefined && choices.length) reject(`Choose which kind of counter to remove: ${choices.join(', ')}.`);
+    removeCounters(ctx, from.id, counterKind ?? counterToRemove(from, rc.counter)!, rc.amount ?? 1);
   }
   if (spec.cost.removeCountersAmong) {
     for (let i = 0; i < spec.cost.removeCountersAmong.amount; i++) {
@@ -5332,6 +5351,17 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const t = effect.from !== undefined ? item.targets[effect.from] : undefined;
       const fromCard = effect.fromThis ? s.cards[source] : t?.kind === 'card' ? s.cards[t.card] : undefined;
       if (!fromCard || fromCard.zone !== 'battlefield') return;
+      // "Move a counter" (any kind) onto one permanent, from one with several kinds: the controller chooses the kind.
+      const onto = onBattlefield.filter((id) => id !== fromCard.id);
+      if (effect.anyKind && !effect.allCounters && onto.length === 1) {
+        const order = s.cards[onto[0]!]!.controller === item.controller ? HELPFUL_COUNTERS : HARMFUL_COUNTERS;
+        const rank = (k: AnyCounter) => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
+        const kinds = allCounters(fromCard).map(([k]) => k).sort((a, b) => rank(a) - rank(b));
+        if (kinds.length > 1) {
+          s.pending = { kind: 'chooseOption', player: item.controller, card: source, options: kinds, resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'counterKind', moving: fromCard.id, onto: onto[0]! };
+          return;
+        }
+      }
       for (const id of onBattlefield) {
         if (id === fromCard.id) continue;
         let moves: [AnyCounter, number][];
@@ -6846,6 +6876,19 @@ export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: str
       moveCard(ctx, id, 'library');
       const lib = player(s, s.cards[id]!.owner).library;
       if (lib.includes(id)) { lib.splice(lib.indexOf(id), 1); if (option === 'Top') lib.unshift(id); else lib.push(id); }
+    }
+    s.pending = pending.resume;
+    continueResolving(ctx);
+    return;
+  }
+  if (pending.forResolution === 'counterKind') {
+    // Rikku, Nesting Grounds: "move a counter": one of the chosen kind.
+    ctx.ev.push({ type: 'OptionChosen', player: playerId, card: pending.card, option });
+    const from = pending.moving ? s.cards[pending.moving] : undefined;
+    const onto = pending.onto ? s.cards[pending.onto] : undefined;
+    if (from?.zone === 'battlefield' && onto?.zone === 'battlefield') {
+      const moved = removeCounters(ctx, from.id, option as AnyCounter, 1);
+      addCounters(ctx, onto.id, moved, r.item.controller, option as AnyCounter);
     }
     s.pending = pending.resume;
     continueResolving(ctx);

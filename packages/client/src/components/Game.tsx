@@ -1757,6 +1757,8 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: choose odd or even. Each creature with power of that quality returns to its owner's hand (zero is even).`
       : pending.forResolution === 'pile'
       ? `${cardName(s, pending.card)}: choose the pile that goes into its caster’s graveyard. They may cast a spell from the other pile free and keep the rest.`
+      : pending.forResolution === 'counterKind'
+      ? `${cardName(s, pending.card)}: choose which kind of counter to move from ${pending.moving ? cardName(s, pending.moving) : 'it'} onto ${pending.onto ? cardName(s, pending.onto) : 'the other permanent'}.`
       : pending.forResolution === 'revealAgain'
       ? `${cardName(s, pending.card)}: reveal the next card and put it into your hand, losing life equal to its mana value (you have ${s.players[ME]?.life ?? 0} life), or stop?`
       : pending.forResolution === 'exileMore'
@@ -1764,7 +1766,7 @@ function PromptBar(p: PromptProps) {
       : pending.options.length > 3
       ? `${cardName(s, pending.card)}: choose one as it enters.`
       : `${cardName(s, pending.card)}: choose ${pending.options.join(' or ')} as it enters.`;
-    buttons = pending.options.map((option) => ({ label: option, onClick: () => p.submit([{ type: 'ChooseOption', player: ME, option }]) }));
+    buttons = pending.options.map((option) => ({ label: pending.forResolution === 'counterKind' ? `${option} counter` : option, onClick: () => p.submit([{ type: 'ChooseOption', player: ME, option }]) }));
   } else if (pending.kind === 'orderTriggers') {
     // Rule 603.3b: click your triggers in the order they should resolve.
     const n = pending.count;

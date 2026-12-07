@@ -147,7 +147,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
         break;
       case 'ActivateAbility':
         requirePriority(s, action.player);
-        activateAbility(ctx, action.player, action.card, action.ability, action.targets, action.costCards, action.x);
+        activateAbility(ctx, action.player, action.card, action.ability, action.targets, action.costCards, action.x, action.counterKind);
         s.pending = { kind: 'priority', player: action.player, passes: 0 };
         break;
       case 'ChooseMana':

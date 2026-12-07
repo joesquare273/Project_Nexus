@@ -138,15 +138,19 @@ describe('Counters as a cost', () => {
     expect(named(s, tome)).toEqual({ page: 1 });
   });
 
-  it("O'aka: remove a counter from a nonland permanent you control to draw (a stun counter first)", () => {
-    let s = newGame();
-    const oaka = put(s, 'P1', 'oaka-traveling-merchant');
-    const rat = put(s, 'P1', RAT, 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
-    put(s, 'P1', 'island', 'library');
-    const options = getLegalActions(s).filter((a) => a.type === 'ActivateAbility' && a.card === oaka);
-    expect(options.map((a) => (a.type === 'ActivateAbility' ? a.costCards : []))).toEqual([[rat]]);
-    s = cast(s, options[0]!).state;
-    expect([s.players.P1!.hand.length, s.cards[rat]!.counters, named(s, rat)]).toEqual([1, 1, {}]);
+  it("O'aka: remove a counter (you choose its kind) from a nonland permanent you control to draw", () => {
+    for (const kind of ['stun', '+1/+1'] as const) {
+      let s = newGame();
+      const oaka = put(s, 'P1', 'oaka-traveling-merchant');
+      const rat = put(s, 'P1', RAT, 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
+      put(s, 'P1', 'island', 'library');
+      const options = getLegalActions(s).filter((a) => a.type === 'ActivateAbility' && a.card === oaka);
+      // One option per kind, the least useful first.
+      expect(options.map((a) => (a.type === 'ActivateAbility' ? [a.costCards, a.counterKind] : []))).toEqual([[[rat], 'stun'], [[rat], '+1/+1']]);
+      expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: oaka, ability: 0, targets: [], costCards: [rat] })).toMatch(/which kind/);
+      s = cast(s, options.find((a) => a.type === 'ActivateAbility' && a.counterKind === kind)!).state;
+      expect([s.players.P1!.hand.length, s.cards[rat]!.counters, named(s, rat)]).toEqual(kind === 'stun' ? [1, 1, {}] : [1, undefined, { stun: 1 }]);
+    }
   });
 
   it('Scholar of New Horizons: the Plains goes onto the battlefield tapped only if an opponent has more lands', () => {
@@ -175,14 +179,35 @@ describe('Moving counters', () => {
     expect(s.temporaryEffects.some((e) => e.affected === mine && e.flags?.includes('cantBeBlocked'))).toBe(true);
   });
 
-  it('Nesting Grounds: moves a stun counter onto an opponent’s permanent', () => {
+  it('Rikku: with several kinds on the creature, you choose which counter to steal', () => {
     let s = newGame();
-    const grounds = put(s, 'P1', 'nesting-grounds');
-    const mine = put(s, 'P1', RAT, 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
-    const theirs = put(s, 'P2', RAT);
+    const rikku = put(s, 'P1', 'rikku-resourceful-guardian');
+    const theirs = put(s, 'P2', RAT, 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
+    const mine = put(s, 'P1', RAT);
     mana(s, 'P1', { C: 1 });
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: grounds, ability: 0, targets: [card(mine), card(theirs)] }).state;
-    expect([named(s, mine), named(s, theirs), s.cards[mine]!.counters]).toEqual([{}, { stun: 1 }, 1]);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: rikku, ability: 0, targets: [card(theirs), card(mine)] }).state;
+    // Onto your own creature, the helpful kind is offered first.
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', forResolution: 'counterKind', options: ['+1/+1', 'stun'] });
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: '+1/+1' })).state;
+    expect([s.cards[theirs]!.counters, named(s, theirs), s.cards[mine]!.counters]).toEqual([undefined, { stun: 1 }, 1]);
+    // Counters were put on your creature: it can't be blocked this turn.
+    expect(s.temporaryEffects.some((e) => e.affected === mine && e.flags?.includes('cantBeBlocked'))).toBe(true);
+  });
+
+  it('Nesting Grounds: moves a counter of the kind you choose onto another permanent', () => {
+    for (const kind of ['stun', '+1/+1'] as const) {
+      let s = newGame();
+      const grounds = put(s, 'P1', 'nesting-grounds');
+      const mine = put(s, 'P1', RAT, 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
+      const theirs = put(s, 'P2', RAT);
+      mana(s, 'P1', { C: 1 });
+      s = cast(s, { type: 'ActivateAbility', player: 'P1', card: grounds, ability: 0, targets: [card(mine), card(theirs)] }).state;
+      // Onto an opponent's permanent, the harmful kind is offered first.
+      expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', forResolution: 'counterKind', options: ['stun', '+1/+1'], moving: mine, onto: theirs });
+      s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: kind })).state;
+      if (kind === 'stun') expect([named(s, mine), named(s, theirs), s.cards[mine]!.counters]).toEqual([{}, { stun: 1 }, 1]);
+      else expect([named(s, mine), s.cards[theirs]!.counters, s.cards[mine]!.counters]).toEqual([{ stun: 1 }, 1, undefined]);
+    }
   });
 });
 

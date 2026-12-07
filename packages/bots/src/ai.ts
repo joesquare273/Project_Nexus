@@ -315,6 +315,8 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   if (a.type === 'CastSpell' && (d.additionalCost?.sacrifice || d.kickerSacrifice)) {
     score -= (a.costCards ?? []).reduce((n, id) => n + value(s, s.cards[id]!), 0);
   }
+  // "Remove a counter" of a chosen kind: keep the useful ones (+1/+1, shield) if another kind will do.
+  if (a.type === 'ActivateAbility' && a.counterKind) score -= a.counterKind === '+1/+1' || a.counterKind === 'shield' || a.counterKind === 'loyalty' ? 0.5 : a.counterKind === 'stun' ? -0.25 : 0;
   return score;
 }
 

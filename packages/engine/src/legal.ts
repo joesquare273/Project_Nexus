@@ -40,6 +40,7 @@ import {
   type SpellChoice,
   choiceProblem,
   costCardChoices,
+  counterKindChoices,
   discardCandidates,
   manaSacrificeLands,
   RETRACE_DISCARD,
@@ -485,13 +486,16 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
         if (groupProblem(s, choosingEffects(spec.effects), targets)) continue;
         for (const costCards of costCardChoices(s, playerId, spec, c.id)) {
          for (const x of abilityXChoices(s, playerId, spec, costCards, c)) {
+         const kinds = counterKindChoices(s, spec, c.id, costCards);
+         for (const counterKind of kinds.length ? kinds : [undefined]) {
           out.push({
-            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}) },
+            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...(counterKind ? { counterKind } : {}) },
             cost: abilityCost(s, spec, targets, c, x ?? 0),
             forEquipment: spec.equip ?? false,
             forArtifact: hasType(s, c, 'artifact'),
             ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}),
           });
+         }
          }
         }
       }

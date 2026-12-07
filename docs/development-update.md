@@ -18,6 +18,22 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 5: choosing the counter kind (2026-12-07)
+
+- "Remove a counter" costs of any kind (O'aka, Scholar of New Horizons, and
+  two Edge of Eternities cards): when the permanent has several kinds, each kind is
+  its own activation option ("..., removing a stun counter"; ActivateAbility
+  `counterKind`, least useful listed first). Activating without choosing is
+  refused.
+- "Move a counter" (Rikku's Steal, Nesting Grounds): with several kinds on
+  the permanent, the player chooses which (a `chooseOption` with
+  `forResolution: 'counterKind'`; the kind that helps the receiver's
+  controller, or hurts an opponent, is listed first).
+- Still engine-chosen: "remove X counters" of any kinds, and "remove counters
+  from among" your permanents.
+
+Tests: `packages/bots/test/precon-counter-kinds.test.ts`.
+
 ### Rules simplifications, part 4: Explore, Beatrix, Rikku, Cut a Deal (2026-12-07)
 
 - Explore: a revealed nonland card may go into your graveyard (a

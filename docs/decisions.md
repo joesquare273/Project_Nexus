@@ -130,8 +130,8 @@ choices keep opponents' hand identities hidden.
 | Losing keywords | "Loses flying" applies after every grant, whatever the order | Layer 6 timestamp order (rule 613) |
 | Proliferate | Adds one of each kind of counter already on your permanents, except stun counters, and a stun counter to opponents' permanents that have one | You choose any permanents and players (rule 701.27) |
 | Counter kinds | Verified 2026-12-07: +1/+1, -1/-1, shield, stun, flying, indestructible, page, soul, lore, charge, vow, cell, finality, story, point, blight, hatchling, loyalty, time, study and growth | Many more kinds (rule 122) |
-| "Move a counter" (Rikku, Nesting Grounds) | The engine picks the kind: a stun counter onto an opponent's permanent, otherwise the most useful (+1/+1 first) | The player chooses |
-| "Remove a counter" costs (O'aka, Scholar) | The engine removes the least useful kind first (stun, page, soul, then +1/+1) | The player chooses |
+| "Move a counter" (Rikku, Nesting Grounds) | Fixed 2026-12-07: with several kinds on the permanent, the player chooses which (a `counterKind` option) | The player chooses |
+| "Remove a counter" costs (O'aka, Scholar) | Fixed 2026-12-07 for "remove a counter": each kind is its own activation option (ActivateAbility `counterKind`). Still engine-chosen: "remove X counters" of any kinds, and "remove counters from among" your permanents (least useful kind first) | The player chooses |
 | Rikku's Steal | Fixed 2026-12-07: any creature an opponent controls can be the first target (with no counters, nothing moves) | Any creature an opponent controls is a legal target |
 | Scholar of New Horizons | Fixed 2026-12-07: the Plains goes to your hand, then (if an opponent controls more lands) you may put it onto the battlefield tapped | Optional ("you may") |
 | Yuna, Grand Summoner's mana | "When you next cast a creature spell this turn" is applied as the spell is cast, not as a trigger | A delayed triggered ability |
