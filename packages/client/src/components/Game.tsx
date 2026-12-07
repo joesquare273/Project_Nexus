@@ -1637,7 +1637,7 @@ function PromptBar(p: PromptProps) {
             : c.purpose === 'wheel'
               ? `to discard your hand and draw ${c.drawCount ?? 7} cards (or none to keep your hand)`
             : c.purpose === 'mayDraw'
-              ? 'to draw a card from (or none)'
+              ? `to draw ${(c.drawCount ?? 1) === 1 ? 'a card' : `${c.drawCount} cards`} (click it), or choose none not to draw`
             : c.purpose === 'mark'
               ? 'for the ability (any number, or none)'
             : c.purpose === 'dredge'
@@ -1670,6 +1670,8 @@ function PromptBar(p: PromptProps) {
               ? 'Sagas to remove a lore counter from (this gets a +1/+1 counter for each)'
             : c.purpose === 'exileFromGraveyard'
               ? 'from your graveyard to exile (a cost)'
+            : c.purpose === 'battlefield' && c.enterTapped && c.cards.every((id) => s.cards[id]?.zone === 'hand')
+              ? 'to put onto the battlefield tapped (or none to keep it in your hand)'
             : c.purpose === 'battlefield'
               ? (c.cards.every((id) => s.cards[id]?.zone === 'graveyard') ? `from your graveyard to put onto the battlefield${c.maxTotalManaValue !== undefined ? ` (total mana value ${c.maxTotalManaValue} or less)` : ''}` : 'to put onto the battlefield (in your hand)')
               : c.purpose === 'search'

@@ -133,9 +133,9 @@ choices keep opponents' hand identities hidden.
 | "Move a counter" (Rikku, Nesting Grounds) | The engine picks the kind: a stun counter onto an opponent's permanent, otherwise the most useful (+1/+1 first) | The player chooses |
 | "Remove a counter" costs (O'aka, Scholar) | The engine removes the least useful kind first (stun, page, soul, then +1/+1) | The player chooses |
 | Rikku's Steal | Only offers opponents' creatures that have counters | Any creature an opponent controls is a legal target |
-| Scholar of New Horizons | Puts the Plains onto the battlefield whenever it may | Optional ("you may") |
+| Scholar of New Horizons | Fixed 2026-12-07: the Plains goes to your hand, then (if an opponent controls more lands) you may put it onto the battlefield tapped | Optional ("you may") |
 | Yuna, Grand Summoner's mana | "When you next cast a creature spell this turn" is applied as the spell is cast, not as a trigger | A delayed triggered ability |
-| Demolition Field | Both players always search for a basic land | Each search is optional ("may") |
+| Demolition Field | Fixed (verified 2026-12-07): each search is a choice that may take nothing | Each search is optional ("may") |
 | Computer players' mana with paid mana abilities | Their planner works in at most two of them, and only when plain taps can't pay (players choose their own mana: there is no auto-pay) | Any combination |
 | Partner with (Alphinaud, Alisaie) | You may search for the partner; the "target player" is always you | Any target player may |
 | Cut a Deal | You draw one card for each opponent still in the game | One for each opponent who actually drew |
@@ -145,7 +145,7 @@ choices keep opponents' hand identities hidden.
 | Summon: Valefor | Fixed 2026-12-07: on a tie each opponent chooses which of their creatures returns | Each opponent chooses |
 | Lifestream's Blessing | X is the greatest power among your creatures as it resolves | As it was cast |
 | Foretell and the AI | The AI never foretells; it casts foretell cards from hand | The AI could foretell to save mana later |
-| Tataru Taru | The target opponent always draws | They may choose not to |
+| Tataru Taru | Fixed 2026-12-07: the target opponent chooses whether to draw (a `mayDraw` choice) | They may choose not to |
 | "Enters from your graveyard" (Flayer of the Hatebound) | Also counts creatures cast from a graveyard | Only creatures put onto the battlefield from it |
 | Planeswalkers | Fixed: planeswalkers are a card type with loyalty abilities, can be attacked and targeted | Rule 306 |
 | Copy tokens | Copy the original's printed card | Also copy other copy effects and face-down status (rule 707) |
@@ -168,8 +168,8 @@ choices keep opponents' hand identities hidden.
 | Good King Mog XII's "a copy of a non-Saga token you control" | The token is targeted | Chosen as the ability resolves, without targeting |
 | Station mana abilities (Uthros, Evendo, The Eternity Elevator's 20+) and Gene Pollinator | Ordinary activated abilities: they use the stack and can be responded to, and the mana arrives when they resolve | Mana abilities: no stack, usable while paying a cost (rule 605) |
 | Requiem Monolith's granted ability | The creature's controller draws and loses life as the damage is dealt | A triggered ability that uses the stack |
-| Weftwalking | A player's first spell on their own turn is free automatically (unless X is above 0 or an alternative cost is used) | The player may choose to pay instead (rule 118.9) |
-| Moonlit Meditation | The first tokens you create each turn always become copies of the enchanted permanent | "You may": the player chooses |
+| Weftwalking | Fixed 2026-12-07: the first spell may be cast free or for its mana cost (two cast options) | The player may choose to pay instead (rule 118.9) |
+| Moonlit Meditation | The first tokens you create each turn always become copies of the enchanted permanent (a "may" here would need a decision in the middle of creating tokens, which the engine can't pause for yet) | "You may": the player chooses |
 | Steelswarm Operator's {U}{U} | An ordinary activated ability that uses the stack | A mana ability (rule 605) |
 | Activated abilities that add mana: Ferrous Lake, Troyan, Brass Infiniscope, Elementalist's Palette's {C} | Ordinary activated abilities that use the stack (Brass Infiniscope's delayed draw is made as it resolves) | Mana abilities (rule 605) |
 | The Dominion Bracelet | The "{15}, Exile The Dominion Bracelet" ability is on the Bracelet itself, usable while it's attached; a computer player that controls you plays your turn as if it were you | The equipped creature has the ability; the controller makes decisions in their own interest (rule 722) |

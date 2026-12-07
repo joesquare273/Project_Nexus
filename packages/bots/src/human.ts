@@ -76,6 +76,8 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
   }
   const grouped = new Map<string, CardPlay>();
   const plan = optionTapPlanner(s, player);
+  // Weftwalking: cards whose first spell this turn may be free; their free and paid casts get separate entries.
+  const weftCards = new Set(getLegalActions(s).flatMap((a) => (a.type === 'CastSpell' && a.payNormally ? [a.card] : [])));
   const add = (o: CostedOption) => {
     const choice = withTaps(player, o, plan);
     if (!choice) return;
@@ -96,16 +98,18 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const freeCastSource = a.type === 'CastSpell' ? a.freeCastSource : undefined;
     const permanentType = a.type === 'CastSpell' ? a.permanentType : undefined;
     const sacrificeLand = a.type === 'CastSpell' ? a.sacrificeLand : undefined;
+    const payNormally = a.type === 'CastSpell' && !!a.payNormally;
+    const weftFree = a.type === 'CastSpell' && !payNormally && weftCards.has(a.card) && !a.alternative && !a.x;
     const card = s.cards[a.card]!;
     const flashback = !isAbility && !castGroup && !permissionSource && card.zone==='graveyard' && card.owner===player && !(card.castPermission?.player===player && card.castPermission.turn===s.turnNumber) ? s.cardDefs[card.defId]!.flashback : undefined;
     const kicks = a.type === 'CastSpell' ? (a.kicks ?? 0) : 0;
     const kicked = kicks === 0 ? '' : kicks === 1 ? ', kicked' : `, kicked ${kicks} times`;
     // "Sacrifice X creatures" (Immoral Bargain, Plumb the Forbidden): X is how many are sacrificed.
     const sacX = !isAbility && !!s.cardDefs[card.defId]!.additionalCost?.sacrificeX;
-    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
+    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
     const key = isAbility
       ? `${a.card}#${a.ability}${x !== undefined ? `#x${x}` : ''}`
-      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}`;
+      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${payNormally ? '#pay' : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}`;
     let play = grouped.get(key);
     if (!play) {
       const def = currentDefinition(s,s.cards[a.card]!);

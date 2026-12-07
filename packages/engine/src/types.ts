@@ -1215,6 +1215,8 @@ export interface EffectSpec {
    * LoseLife hits only the opponents who chose nothing; DrawCards draws `amount` for each of them.
    */
   perOpponentWhoChoseNone?: boolean;
+  /** DrawCards: "target opponent may draw a card": each player who would draw chooses whether to (a 'mayDraw' choice). */
+  playerMay?: boolean;
   /** PutFromHand: from your graveyard too, and the cards enter tapped (Worldsoul's Rage). */
   alsoFromGraveyard?: boolean;
   /** CreateToken: an X/X token, X being this count as it's created (Formless Genesis: land cards in your graveyard). */
@@ -3868,6 +3870,10 @@ export interface CardChoice {
   attackDefender?: PlayerId;
   /** lookTop: the cards not chosen stay on top of the library. */
   restOnTop?: boolean;
+  /** search into your hand: then you may put the found card onto the battlefield tapped (Scholar of New Horizons, when behind on lands). */
+  orBattlefieldTapped?: boolean;
+  /** battlefield: the chosen cards enter tapped. */
+  enterTapped?: boolean;
   /** exile: the chosen card is exiled face up and linked to this source (Summon: Esper Valigarmanda's chapter I). */
   exileLinkedTo?: { source: InstanceId; sourceObject: number };
   /** lookTop and hand: "the rest on the bottom of your library in any order": the player orders them (a 'bottomOrder' choice). */
@@ -4142,6 +4148,8 @@ export type Action =
       castGroup?: string;
       /** Cast it from your hand without paying its mana cost, using this permanent's once-each-turn permission (Zaffai and the Tempests). */
       freeCastSource?: InstanceId;
+      /** Weftwalking: pay the mana cost even though this first spell could be free. */
+      payNormally?: boolean;
       targets?: Target[];
       mode?: number;
       modes?: number[];

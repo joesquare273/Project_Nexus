@@ -18,6 +18,21 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 3: "you may" and "target opponent may" (2026-12-07)
+
+Optional effects the engine always did are now the player's choice:
+
+- Tataru Taru: the target opponent chooses whether to draw (clicking Tataru, or
+  choosing none). DrawCards `playerMay`.
+- Weftwalking: the first spell may be cast free, or for its mana cost (each
+  is its own option in the cast menu; CastSpell `payNormally`).
+- Scholar of New Horizons: the Plains goes to your hand; if an opponent
+  controls more lands, you may then put it onto the battlefield tapped.
+- Demolition Field was already optional (its searches may take nothing).
+
+Still simplified: Moonlit Meditation's "you may" (the engine can't stop in the
+middle of creating tokens to ask). Test: `packages/bots/test/may-choices.test.ts`.
+
 ### Rules simplifications, part 2: ties and "a card from each graveyard" (2026-12-07)
 
 Where an effect picks "the greatest" and two or more are tied, the player now

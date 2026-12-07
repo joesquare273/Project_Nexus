@@ -74,6 +74,7 @@ import {
   addCosts,
   expandAbilityTargets,
   freeCastSources,
+  weftwalkingFree,
   triggerCostMaxX,
   triggerManaCost,
 } from './stack.ts';
@@ -233,6 +234,8 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
     permissions.push(...groups.map(g=>({castGroup:g.id})));
     // Zaffai and the Tempests: cast it free with a once-each-turn permission.
     if (from === 'hand') permissions.push(...freeCastSources(s, playerId, c).map((freeCastSource) => ({ freeCastSource })));
+    // Weftwalking: the free first spell is a "may": paying its mana cost is offered too.
+    if (permissions.some((p) => Object.keys(p).length === 0) && from !== 'command' && weftwalkingFree(s, playerId) && !(from !== 'hand' && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber)) permissions.push({ payNormally: true });
     for (const permission of permissions) {
     const way = permission.castGroup ? 'group' : permission.graveyardSource ? 'static' : naturalWay;
     const alternatives = way === 'blitz' ? [true] : [false];
@@ -245,6 +248,8 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
       for (const alternative of alternatives) {
        for (const x of free ? [undefined] : xChoices(s, playerId, def, alternative, c)) {
         for (const kicks of kickChoices(s, playerId, def, c)) {
+        // Weftwalking's "pay normally" only differs from the free cast at X = 0 without an alternative cost.
+        if (permission.payNormally && ((x ?? 0) > 0 || alternative)) continue;
         // Escalate: the first untapped creatures that don't make mana, one per extra mode.
         const extraModes = def.escalateTapCreature ? Math.max(0, (modes.modes?.length ?? 1) - 1) : 0;
         const tappable = extraModes > 0 ? convokeCandidates(s, playerId).filter((k) => manaChoices(s, k).length === 0) : [];

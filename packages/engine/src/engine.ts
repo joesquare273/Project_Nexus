@@ -103,6 +103,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
           ...(action.sacrificeLand ? { sacrificeLand: action.sacrificeLand } : {}),
           ...(action.castGroup !== undefined ? { castGroup: action.castGroup } : {}),
           ...(action.freeCastSource ? { freeCastSource: action.freeCastSource } : {}),
+          ...(action.payNormally ? { payNormally: true } : {}),
           ...(action.kicks ? { kicks: action.kicks } : {}),
           ...(action.tapCreatures ? { tapCreatures: action.tapCreatures } : {}),
         });

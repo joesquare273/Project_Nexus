@@ -248,6 +248,8 @@ export interface SpellChoice {
   castGroup?: string;
   /** Zaffai and the Tempests: cast it from hand free with this permanent's once-each-turn permission. */
   freeCastSource?: InstanceId;
+  /** Weftwalking: the first spell "may be cast without paying its mana cost": pay it anyway. */
+  payNormally?: boolean;
   adventure?: boolean;
   improvise?: InstanceId[];
   graveyardSource?: InstanceId;
@@ -1335,6 +1337,12 @@ export function playLand(ctx: Ctx, playerId: PlayerId, id: InstanceId, reveal?: 
  * flashback cost from the graveyard, or its alternative cost's mana, plus
  * commander tax, minus any reduction.
  */
+/** Weftwalking: this player's first spell during their own turn may be cast without paying its mana cost. */
+export function weftwalkingFree(s: GameState, payer: PlayerId): boolean {
+  return s.activePlayer === payer && (s.players[payer]!.spellsCastThisTurn ?? 0) === 0
+    && battlefield(s).some((p) => !p.phasedOut && (defOf(s, p).statics ?? []).some((st) => st.firstSpellEachTurnFree));
+}
+
 export function spellCost(
   s: GameState,
   def: CardDefinition,
@@ -1343,7 +1351,7 @@ export function spellCost(
   card?: CardInstance,
   alternative = false,
   x = 0,
-  extra: { kicks?: number; mode?: number; modes?: number[]; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId } = {},
+  extra: { kicks?: number; mode?: number; modes?: number[]; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId; payNormally?: boolean } = {},
 ): ManaCost {
   const permission = !extra.castGroup && !extra.graveyardSource && card?.castPermission && card.castPermission.turn === s.turnNumber && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!card.castPermission.fromHand))
     ? card.castPermission
@@ -1352,9 +1360,8 @@ export function spellCost(
   // Bolas's Citadel: life instead of the mana cost (paid in castSpell).
   if (from === 'library' && payer && libraryTopCostsLife(s, payer)) return parseManaCost('');
   const way = from === 'graveyard' && card ? extra.castGroup ? 'group' : extra.graveyardSource ? 'static' : graveyardWay(s, payer!, card, extra.adventure) : null;
-  // Weftwalking: the first spell a player casts during their own turn is free (X is 0; they can still pay an alternative cost or for X instead).
-  const weft = !permission && !alternative && x === 0 && way === null && from !== 'command' && !!payer && s.activePlayer === payer && (s.players[payer]!.spellsCastThisTurn ?? 0) === 0
-    && battlefield(s).some((p) => !p.phasedOut && (defOf(s, p).statics ?? []).some((st) => st.firstSpellEachTurnFree));
+  // Weftwalking: the first spell a player casts during their own turn may be free (X is 0; they can still pay its mana cost, an alternative cost or for X instead).
+  const weft = !extra.payNormally && !permission && !alternative && x === 0 && way === null && from !== 'command' && !!payer && weftwalkingFree(s, payer);
   // Omnipresence: a spell from your hand with mana value up to the number of creatures you control is free (X is 0).
   const omnipresent = !weft && !permission && !alternative && x === 0 && from === 'hand' && !!payer && !!card && !card.faceDown
     && battlefield(s).some((p) => p.controller === payer && !p.phasedOut && (defOf(s, p).statics ?? []).some((st) => st.castFromHandFreeUpToCreatures))
@@ -1670,7 +1677,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (alternative || x > 0) reject('A spell cast without paying its mana cost has X 0 and no alternative cost.');
     s.cards[choice.freeCastSource]!.freeCastTurn = s.turnNumber;
   }
-  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
+  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(choice.payNormally ? { payNormally: true } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
   const additionalMana = additionalManaFor(def, costCards);
   if (additionalMana) cost = addCosts(cost, parseManaCost(additionalMana));
   const sacrificing = !!def.additionalCost?.sacrifice || (!!def.kickerSacrifice && kicks > 0);
@@ -3112,6 +3119,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'DrawCards':
       for (const t of targets) {
         if (t.kind !== 'player') continue;
+        // Tataru Taru: "target opponent may draw a card": that player decides, clicking the source.
+        if (effect.playerMay) {
+          r.choiceQueue = [...(r.choiceQueue ?? []), { player: t.player, purpose: 'mayDraw', cards: [source], min: 0, max: 1, drawCount: amount }];
+          continue;
+        }
         const before = s.players[t.player]!.cardsDrawnThisTurn ?? 0;
         drawCards(ctx, t.player, amount * (effect.perOpponentWhoChoseNone ? opponentsWhoChoseNone(s, r).length : 1));
         r.drawnThisWay = (r.drawnThisWay ?? 0) + Math.max(0, (s.players[t.player]!.cardsDrawnThisTurn ?? 0) - before);
@@ -5414,7 +5426,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'SearchLibraryToHand': {
       const lands = (pid: PlayerId) => battlefield(s).filter((c) => c.controller === pid && hasType(s, c, 'land')).length;
       const behind = effect.toBattlefieldIfBehindOnLands && alivePlayers(s).some((pid) => lands(pid) > lands(item.controller));
-      queueSearch(s, r, item.controller, effect, amount, behind ? 'battlefieldTapped' : 'hand');
+      queueSearch(s, r, item.controller, effect, amount, 'hand');
+      // Scholar of New Horizons: "you may put that card onto the battlefield tapped. If you don't, put it into your hand."
+      const search = r.choiceQueue?.at(-1);
+      if (behind && search?.purpose === 'search') search.orBattlefieldTapped = true;
       return;
     }
     case 'SearchLibraryToGraveyard':
@@ -6320,6 +6335,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     // Dina's Guidance: "into your hand or graveyard" (chosen once it's revealed).
     const found = cards.filter((id) => s.cards[id]?.zone === 'hand');
     if (pending.orGraveyard && found.length) r.choiceQueue = [{ player: pending.player, purpose: 'graveyardInstead', cards: found, min: 0, max: found.length }, ...(r.choiceQueue ?? [])];
+    if (pending.orBattlefieldTapped && found.length) r.choiceQueue = [{ player: pending.player, purpose: 'battlefield', cards: found, min: 0, max: found.length, enterTapped: true }, ...(r.choiceQueue ?? [])];
     shuffleInPlace(s, player(s, pending.player).library);
     ctx.ev.push({ type: 'LibraryShuffled', player: pending.player });
   } else if (pending.purpose === 'graveyardInstead') {
@@ -6463,7 +6479,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       const c = s.cards[id]!;
       c.controller = pending.player;
       c.summoningSick = true;
-      if ((r.putTapped && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
+      if (((r.putTapped || pending.enterTapped) && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
       if (pending.extraCounters) addCounters(ctx, id, pending.extraCounters, pending.player);
       if (r.putTerminal) {
         c.leavesDealsManaValueDamage = true;
