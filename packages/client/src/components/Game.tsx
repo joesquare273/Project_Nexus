@@ -1625,7 +1625,7 @@ function PromptBar(p: PromptProps) {
           : c.purpose === 'exile'
             ? (c.exileLinkedTo ? `to exile with ${cardName(s, c.exileLinkedTo.source)} (you may cast it later)` : 'to exile')
           : c.purpose === 'graveyardInstead'
-            ? 'to put into your graveyard instead (choose none to keep it in your hand)'
+            ? (c.fromLibraryTop ? 'to put into your graveyard (explore; choose none to leave it on top of your library)' : 'to put into your graveyard instead (choose none to keep it in your hand)')
           : c.purpose === 'drawnThisTurn'
             ? 'drawn this turn: for each, you then pay 4 life or put it on top of your library'
           : c.purpose === 'payLifeToKeep'

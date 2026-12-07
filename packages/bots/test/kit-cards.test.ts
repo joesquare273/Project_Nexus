@@ -319,18 +319,20 @@ describe('K4: Equipment and Job select', () => {
     });
   });
 
-  it('Beatrix may attach all your Equipment to a creature at the beginning of combat', () => {
-    let s = newGame();
-    put(s, 'P1', 'beatrix-loyal-general');
-    const coeurl = put(s, 'P1', 'coeurl');
-    const katana = put(s, 'P1', 'samurais-katana');
-    const sword = put(s, 'P1', 'warriors-sword');
-    s = goTo(s, 'beginCombat', {
-      accept: true,
-      targets: (opts) => opts.find((t) => t[0]!.kind === 'card' && t[0]!.card === coeurl)!,
-    });
-    expect(s.cards[katana]!.attachedTo).toBe(coeurl);
-    expect(s.cards[sword]!.attachedTo).toBe(coeurl);
+  it('Beatrix may attach any number of your Equipment to a creature at the beginning of combat', () => {
+    for (const chosen of ['both', 'katana', 'none'] as const) {
+      let s = newGame();
+      put(s, 'P1', 'beatrix-loyal-general');
+      const coeurl = put(s, 'P1', 'coeurl');
+      const katana = put(s, 'P1', 'samurais-katana');
+      const sword = put(s, 'P1', 'warriors-sword');
+      s = goTo(s, 'beginCombat', { targets: (opts) => opts.find((t) => t[0]!.kind === 'card' && t[0]!.card === coeurl)! });
+      expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'attachToTarget', min: 0, max: 2, attachHost: coeurl });
+      const cards = chosen === 'both' ? [katana, sword] : chosen === 'katana' ? [katana] : [];
+      s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards })).state;
+      expect(s.cards[katana]!.attachedTo).toBe(chosen === 'none' ? undefined : coeurl);
+      expect(s.cards[sword]!.attachedTo).toBe(chosen === 'both' ? coeurl : undefined);
+    }
   });
 
   it('Cloud has double strike and indestructible on your turn while equipped, and equip costs {2} less on him', () => {

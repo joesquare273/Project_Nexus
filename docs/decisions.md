@@ -121,7 +121,7 @@ choices keep opponents' hand identities hidden.
 | Order of simultaneous triggers | Fixed 2026-11-03: you click your triggers in the order they should resolve | The controller chooses the order (rule 603.3b) |
 | "One or more" batches | One batch is everything that happened in one action | One batch per simultaneous event |
 | Leaves-the-battlefield look-back | Anything that left the battlefield during the action sees every death in it | Only things that left at the same time (rule 603.10a) |
-| Beatrix, Loyal General | "You may attach any number of Equipment": all of them or none | Any subset |
+| Beatrix, Loyal General | Fixed 2026-12-07: you choose any number of your Equipment to attach (none skips it) | Any subset |
 | Layers | Type/color and base P/T setters use timestamps; counters and P/T modifiers apply after base setters. Keyword removal still wins over grants | Full dependency and layer/timestamp order, including ability removal (rule 613) |
 | Sacrifice the greatest power (Crackling Doom) | Fixed 2026-12-07: on a tie the player chooses among the tied creatures | The player chooses among the tied creatures |
 | Path to Exile | Fixed (verified 2026-12-07): the exiled creature's controller may search, or take nothing | Searching is optional ("may") |
@@ -132,15 +132,15 @@ choices keep opponents' hand identities hidden.
 | Counter kinds | Verified 2026-12-07: +1/+1, -1/-1, shield, stun, flying, indestructible, page, soul, lore, charge, vow, cell, finality, story, point, blight, hatchling, loyalty, time, study and growth | Many more kinds (rule 122) |
 | "Move a counter" (Rikku, Nesting Grounds) | The engine picks the kind: a stun counter onto an opponent's permanent, otherwise the most useful (+1/+1 first) | The player chooses |
 | "Remove a counter" costs (O'aka, Scholar) | The engine removes the least useful kind first (stun, page, soul, then +1/+1) | The player chooses |
-| Rikku's Steal | Only offers opponents' creatures that have counters | Any creature an opponent controls is a legal target |
+| Rikku's Steal | Fixed 2026-12-07: any creature an opponent controls can be the first target (with no counters, nothing moves) | Any creature an opponent controls is a legal target |
 | Scholar of New Horizons | Fixed 2026-12-07: the Plains goes to your hand, then (if an opponent controls more lands) you may put it onto the battlefield tapped | Optional ("you may") |
 | Yuna, Grand Summoner's mana | "When you next cast a creature spell this turn" is applied as the spell is cast, not as a trigger | A delayed triggered ability |
 | Demolition Field | Fixed (verified 2026-12-07): each search is a choice that may take nothing | Each search is optional ("may") |
 | Computer players' mana with paid mana abilities | Their planner works in at most two of them, and only when plain taps can't pay (players choose their own mana: there is no auto-pay) | Any combination |
 | Partner with (Alphinaud, Alisaie) | You may search for the partner; the "target player" is always you | Any target player may |
-| Cut a Deal | You draw one card for each opponent still in the game | One for each opponent who actually drew |
+| Cut a Deal | Fixed 2026-12-07: you draw one card for each opponent who actually drew | One for each opponent who actually drew |
 | Yuna's Whistle | The creature to get counters is chosen when the spell is cast | It's chosen when the card is revealed (a reflexive trigger) |
-| Explore | The revealed nonland card always stays on top of the library | The player may put it into the graveyard |
+| Explore | Fixed 2026-12-07: you may put the revealed nonland card into your graveyard, or leave it on top | The player may put it into the graveyard |
 | Reflexive "when you do" triggers (Auron) | The target is chosen with the trigger, and may be left out | Chosen when the reflexive trigger happens |
 | Summon: Valefor | Fixed 2026-12-07: on a tie each opponent chooses which of their creatures returns | Each opponent chooses |
 | Lifestream's Blessing | X is the greatest power among your creatures as it resolves | As it was cast |

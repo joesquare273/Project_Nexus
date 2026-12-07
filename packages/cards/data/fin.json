@@ -324,7 +324,6 @@
     "triggers": [
       {
         "when": "BeginCombat",
-        "optional": true,
         "effects": [
           {
             "effect": "AttachAllEquipment",

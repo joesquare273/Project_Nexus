@@ -3872,6 +3872,8 @@ export interface CardChoice {
   restOnTop?: boolean;
   /** search into your hand: then you may put the found card onto the battlefield tapped (Scholar of New Horizons, when behind on lands). */
   orBattlefieldTapped?: boolean;
+  /** graveyardInstead for a card on top of the library (Explore: "you may put it into your graveyard"). */
+  fromLibraryTop?: boolean;
   /** battlefield: the chosen cards enter tapped. */
   enterTapped?: boolean;
   /** exile: the chosen card is exiled face up and linked to this source (Summon: Esper Valigarmanda's chapter I). */

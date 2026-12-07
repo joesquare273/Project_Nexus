@@ -689,7 +689,7 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   // Songbirds' Blessing: onto the battlefield.
   if (p.purpose === 'battlefieldElseHand') return pick([...p.cards]);
   // Unexpected Request: lend the borrowed creature our best Equipment.
-  if (p.purpose === 'attachToTarget') return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
+  if (p.purpose === 'attachToTarget') return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, Math.max(1, p.max)));
   // Esper Terra: as many lore counters as allowed (each one is another chapter).
   if (p.purpose === 'counterUpTo') return pick([...p.cards]);
   // Memories Returning: our best into our hand, or (as the opponent) the caster's best onto the bottom.

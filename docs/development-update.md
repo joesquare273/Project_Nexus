@@ -18,6 +18,20 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 4: Explore, Beatrix, Rikku, Cut a Deal (2026-12-07)
+
+- Explore: a revealed nonland card may go into your graveyard (a
+  `graveyardInstead` choice with `fromLibraryTop`), or stay on top.
+- Beatrix, Loyal General: you choose any number of your Equipment to attach
+  (an `attachToTarget` choice for all of them); choosing none skips it, so her
+  separate yes/no prompt is gone.
+- Rikku's Steal can target any creature an opponent controls, as printed,
+  even one with no counters.
+- Cut a Deal: you draw one card for each opponent who actually drew (an
+  opponent with an empty library doesn't count).
+
+Test: `packages/bots/test/simplifications-part4.test.ts`.
+
 ### Rules simplifications, part 3: "you may" and "target opponent may" (2026-12-07)
 
 Optional effects the engine always did are now the player's choice:

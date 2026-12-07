@@ -3638,7 +3638,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         }
         ctx.ev.push({ type: 'CardRevealed', player: explorer.controller, card: top, defId: s.cards[top]!.defId });
         if (hasType(s, s.cards[top]!, 'land')) moveCard(ctx, top, 'hand');
-        else addCounters(ctx, id, 1, item.controller);
+        else {
+          addCounters(ctx, id, 1, item.controller);
+          // "If you didn't put the card into your hand, you may put it into your graveyard" (rule 701.44a).
+          r.choiceQueue = [...(r.choiceQueue ?? []), { player: explorer.controller, purpose: 'graveyardInstead', cards: [top], min: 0, max: 1, fromLibraryTop: true }];
+        }
       }
       return;
     case 'ReturnGreatestManaValue':
@@ -5410,10 +5414,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       return;
     case 'AttachAllEquipment':
+      // Beatrix: "you may attach any number of Equipment you control to target creature you control": any subset.
       for (const id of onBattlefield) {
-        for (const e of battlefield(s)) {
-          if (e.controller === item.controller && isEquipment(s, e)) attach(ctx, e.id, id);
-        }
+        const equipment = battlefield(s).filter((e) => e.controller === item.controller && isEquipment(s, e) && e.attachedTo !== id).map((e) => e.id);
+        if (equipment.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'attachToTarget', cards: equipment, min: 0, max: equipment.length, attachHost: id }];
       }
       return;
     case 'SearchLibraryToBattlefield':
@@ -6339,7 +6343,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     shuffleInPlace(s, player(s, pending.player).library);
     ctx.ev.push({ type: 'LibraryShuffled', player: pending.player });
   } else if (pending.purpose === 'graveyardInstead') {
-    for (const id of cards) if (s.cards[id]?.zone === 'hand') moveCard(ctx, id, 'graveyard');
+    for (const id of cards) if (s.cards[id]?.zone === (pending.fromLibraryTop ? 'library' : 'hand')) moveCard(ctx, id, 'graveyard');
   } else if (pending.purpose === 'drawnThisTurn') {
     // Sylvan Library: now, for each of them, pay 4 life (choose it) or put it on top of your library.
     r.choiceQueue = [{ player: pending.player, purpose: 'payLifeToKeep', cards, min: 0, max: Math.min(cards.length, Math.floor(player(s, pending.player).life / 4)), lifeEach: 4 }, ...(r.choiceQueue ?? [])];
