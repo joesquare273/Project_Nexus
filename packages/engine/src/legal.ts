@@ -342,16 +342,16 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
   return allowed;
 }
 
-/** Most times multikicker is ever offered. */
-const MAX_KICKS = 6;
+/** Multikicker with no mana in its cost: how many times it is offered (any number is legal). */
+const FREE_KICKS = 12;
 
-/** How many times kicker could be paid: 0 or 1, or for multikicker up to what the player's mana could pay. */
+/** How many times kicker could be paid: 0 or 1, or for multikicker as many times as the player's mana could pay. */
 function kickChoices(s: GameState, playerId: PlayerId, def: CardDefinition, c: CardInstance): number[] {
   if (def.kicker) return [0, 1];
   if (!def.multikicker) return [0];
   const each = manaValue(parseManaCost(def.multikicker));
   const spare = availableMana(s, playerId, c) - manaValue(parseManaCost(def.manaCost));
-  const most = Math.min(MAX_KICKS, each > 0 ? Math.floor(spare / each) : MAX_KICKS);
+  const most = each > 0 ? Math.floor(spare / each) : FREE_KICKS;
   return Array.from({ length: Math.max(0, most) + 1 }, (_, i) => i);
 }
 

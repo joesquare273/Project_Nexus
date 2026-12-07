@@ -408,6 +408,7 @@ const GAME_FIELDS = {
   extraCombatUntaps: 'copy',
   extraTurns: 'copy',
   damageUnpreventableTurn: 'copy',
+  deferredOwnerLoss: 'copy',
   combat: 'refs',
   pending: 'refs',
   winner: 'copy',

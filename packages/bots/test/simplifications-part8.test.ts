@@ -105,3 +105,49 @@ describe('rules simplifications, part 9: "you may cast/play it" right away', () 
     expect(s.cards[path]!.castPermission).toMatchObject({ immediate: true });
   });
 });
+
+describe('rules simplifications, part 10: Kefka, Blue Mage’s Cane, multikicker', () => {
+  it('Kefka: the owners lose life after you’re done casting, not as each spell is cast', () => {
+    let s = newGame();
+    put(s, 'P1', 'kefka-dancing-mad');
+    const spell = put(s, 'P2', 'harmonize', 'graveyard');
+    s = goTo(s, 'end');
+    expect(s.cards[spell]!.castPermission).toMatchObject({ immediate: true, ownerLosesLife: true });
+    const life = s.players.P2!.life;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [] });
+    // Cast, but P1 hasn't finished: no life lost yet.
+    expect(s.players.P2!.life).toBe(life);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.players.P2!.life).toBe(life - 4);
+  });
+
+  it('Blue Mage’s Cane: the copy is cast right away; the card stays in exile, and the chance ends after', () => {
+    let s = newGame();
+    const cane = put(s, 'P1', 'blue-mages-cane', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: cane, targets: [] })).state;
+    const hero = s.cards[cane]!.attachedTo!;
+    const spell = put(s, 'P2', 'harmonize', 'graveyard');
+    s.cards[hero]!.summoningSick = false;
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: hero, defender: 'P2' }] }), {
+      targets: (options) => options.find((o) => o[0]?.kind === 'card' && o[0].card === spell)!,
+    }).state;
+    expect(s.cards[spell]!.castPermission).toMatchObject({ immediate: true, asCopy: true, manaCost: '{3}' });
+    // Not cast: passing ends the chance.
+    const declined = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(declined.cards[spell]!.castPermission).toBeUndefined();
+    mana(s, 'P1', { C: 3 });
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'island', 'library');
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [] })).state;
+    expect(s.cards[spell]!.zone).toBe('exile');
+  });
+
+  it('Multikicker: as many times as your mana could pay (more than six)', () => {
+    const s = newGame();
+    const chalice = put(s, 'P1', 'everflowing-chalice', 'hand');
+    mana(s, 'P1', { C: 16 });
+    const kicks = getLegalActions(s).flatMap((a) => (a.type === 'CastSpell' && a.card === chalice ? [a.kicks ?? 0] : []));
+    expect(Math.max(...kicks)).toBe(8);
+  });
+});

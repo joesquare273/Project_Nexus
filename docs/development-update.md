@@ -18,6 +18,20 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 10: Kefka, Blue Mage's Cane, multikicker (2026-12-07)
+
+- Kefka: "Then each player who owns a spell you cast this way loses life":
+  owed as each is cast (`GameState.deferredOwnerLoss`, public), lost once the
+  caster does anything else (dropImmediatePermissions).
+- Blue Mage's Cane and Roving Actuator: "Copy it. You may cast the copy":
+  right away, as a copy (`asCopy`), and the card stays in exile.
+- Multikicker: offered as many times as your mana could pay (the cap of six
+  is gone).
+- Blade Beam: verified; its four slots with different controllers already
+  cover every choice.
+
+Tests: `packages/bots/test/simplifications-part8.test.ts`.
+
 ### Rules simplifications, part 9: casting from exile right away, Emet-Selch's once (2026-12-07)
 
 - Strago and Relm, Kefka, Fight Rigging and Clive's Hideaway: "you may cast

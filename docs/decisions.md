@@ -173,16 +173,16 @@ choices keep opponents' hand identities hidden.
 | Steelswarm Operator's {U}{U} | An ordinary activated ability that uses the stack | A mana ability (rule 605) |
 | Activated abilities that add mana: Ferrous Lake, Troyan, Brass Infiniscope, Elementalist's Palette's {C} | Ordinary activated abilities that use the stack (Brass Infiniscope's delayed draw is made as it resolves) | Mana abilities (rule 605) |
 | The Dominion Bracelet | The "{15}, Exile The Dominion Bracelet" ability is on the Bracelet itself, usable while it's attached; a computer player that controls you plays your turn as if it were you | The equipped creature has the ability; the controller makes decisions in their own interest (rule 722) |
-| Blue Mage's Cane's copy | The exiled card itself is cast for {3}, at any time that turn, and returns to exile afterwards (as if the copy ceased to exist) | A copy is cast while the ability resolves (rules 707.12, 608.2g) |
+| Blue Mage's Cane's copy | Fixed 2026-12-07: cast right away as the trigger resolves, as a copy (the card stays in exile); the exiled card stands in for the copy object | A copy is cast while the ability resolves (rules 707.12, 608.2g) |
 | Sin's "as it enters, remove all counters" | Only when Sin is cast (as the spell resolves); put onto the battlefield another way, it enters with no counters | Also when it enters another way (rule 614.1c) |
 | "Loses all abilities" (Observed Stasis) | Removes the abilities in its own definition; abilities granted by other permanents or effects still apply | Also removes abilities granted earlier by timestamp (rule 613.1f) |
-| Kefka's life loss | As each spell is cast | After all the spells are cast |
+| Kefka's life loss | Fixed 2026-12-07: owed as each spell is cast, lost once you're done casting (your next other action, such as passing) | After all the spells are cast |
 | Dig Through Time | Fixed 2026-12-07: you put the rest on the bottom one at a time, in the order you choose | Any order |
 | "Put the rest on the bottom of your library in any order" (Flow State and other look-at-the-top cards) | Fixed 2026-12-07 for every built card that says "any order" (Dig Through Time, Stock Up, Flow State, Experimental Augury, Commune with Beavers, Quandrix Apprentice, Proteus Staff): a `bottomOrder` choice, one card at a time. Cards that say "random order" stay random | The player chooses the order |
 | Emet-Selch's "once each turn" | Fixed 2026-12-07: used up only when a spell is cast this way (`oncePerTurnWhenCast`); declining keeps it for a later trigger | Counts whenever you cast a spell this way |
-| Multikicker | Offered up to 6 times, as far as your mana could pay | Any number of times |
+| Multikicker | Fixed 2026-12-07: offered as many times as your mana could pay (12 for a multikicker with no mana cost) | Any number of times |
 | Escalate | The legal list taps your first untapped creatures that don't make mana | The player chooses which creatures |
-| Blade Beam (Cloud's Limit Break) | Up to four tapped creatures, each with a different owner | Any number, each with a different controller |
+| Blade Beam (Cloud's Limit Break) | Verified 2026-12-07: four slots, each with a different controller, cover every possible choice (at most four players) | Any number, each with a different controller |
 
 ## 2026-10-23: Floating mana with delayed cast triggers
 

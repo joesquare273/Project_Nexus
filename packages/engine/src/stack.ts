@@ -1784,7 +1784,12 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     ? s.castGroups!.map((g) => (g.id === group.id ? { ...g, remaining: (g.remaining ?? 1) - 1, cards: g.cards.filter((ref) => ref.card !== id) } : g))
     : s.castGroups!.filter(g=>g.id!==group.id);
   // Kefka: "each player who owns a spell you cast this way loses life equal to its mana value".
-  if (permission?.ownerLosesLife) changeLife(ctx, c.owner, -manaValue(parseManaCost(def.manaCost)));
+  // Kefka: "Then each player who owns a spell you cast this way loses life": after all of them are cast (see dropImmediatePermissions).
+  if (permission?.ownerLosesLife) {
+    const amount = manaValue(parseManaCost(def.manaCost));
+    if (permission.immediate) s.deferredOwnerLoss = [...(s.deferredOwnerLoss ?? []), { by: playerId, owner: c.owner, amount }];
+    else changeLife(ctx, c.owner, -amount);
+  }
   // Emet-Selch: "Do this only once each turn": casting this way uses up the turn's once.
   if (permission?.onceMark && !s.triggeredThisTurn.includes(permission.onceMark)) s.triggeredThisTurn.push(permission.onceMark);
   const sacrificeLater = !!permission?.hasteSacrifice && def.types.includes('creature');
@@ -4891,9 +4896,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (c.zone !== 'graveyard') continue;
         moveCard(ctx, id, 'exile');
         if (!isSpellCard(defOf(s, c))) continue;
-        // The copy is cast from exile and then ceases to exist; casting the
-        // exiled card and returning it to exile stands in for that.
-        c.castPermission = { player: item.controller, turn: s.turnNumber, exileAfter: true, ignoreTiming: true, ...(effect.castCost ? { manaCost: effect.castCost } : {}), ...(effect.castFreeNow ? { free: true, immediate: true } : {}) };
+        // "Copy it. You may cast the copy": right away (rule 608.2g). The spell is a copy (asCopy): the card stays in exile.
+        c.castPermission = { player: item.controller, turn: s.turnNumber, exileAfter: true, ignoreTiming: true, immediate: true, asCopy: true, ...(effect.castCost ? { manaCost: effect.castCost } : {}), ...(effect.castFreeNow ? { free: true } : {}) };
       }
       return;
     case 'ExileUntilFound':

@@ -4128,6 +4128,8 @@ export interface GameState {
   extraTurns?: PlayerId[];
   /** The turn on which damage can't be prevented (Impractical Joke). */
   damageUnpreventableTurn?: number;
+  /** Kefka: "Then each player who owns a spell you cast this way loses life": owed once the caster is done casting. */
+  deferredOwnerLoss?: { by: PlayerId; owner: PlayerId; amount: number }[];
   combat: CombatState | null;
   pending: Pending;
   /** Set when the game ends. null means a draw (everyone left at once). */

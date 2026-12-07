@@ -28,6 +28,13 @@ function dropImmediatePermissions(ctx: Ctx, action: Action): void {
   const usedCard = action.type === 'CastSpell' || action.type === 'PlayLand' ? s.cards[action.card] : undefined;
   const usesImmediate = !!usedCard && (usedCard.castPermission?.immediate || usedCard.playableFromExile?.immediate || (s.castGroups ?? []).some((g) => g.immediate && g.player === who && g.cards.some((ref) => ref.card === usedCard.id)));
   if (usesImmediate) return;
+  // Kefka: done casting, so "then each player who owns a spell you cast this way loses life equal to its mana value".
+  const owed = (s.deferredOwnerLoss ?? []).filter((d) => d.by === who);
+  if (owed.length) {
+    s.deferredOwnerLoss = (s.deferredOwnerLoss ?? []).filter((d) => d.by !== who);
+    if (!s.deferredOwnerLoss.length) delete s.deferredOwnerLoss;
+    for (const d of owed) if (!s.players[d.owner]!.eliminated) changeLife(ctx, d.owner, -d.amount);
+  }
   for (const c of Object.values(s.cards)) {
     if (c.castPermission?.immediate && c.castPermission.player === who) {
       // Discover: a card not cast goes to its owner's hand.
