@@ -471,6 +471,11 @@ function abilityXChoices(s: GameState, playerId: PlayerId, spec: ActivatedSpec, 
   return most < least ? [] : Array.from({ length: most - least + 1 }, (_, i) => least + i);
 }
 
+/** A land that may be played right now, ignoring timing (a "play it now" permission from a resolving ability). */
+export function landPlayNow(c: CardInstance, player: PlayerId): boolean {
+  return (c.zone === 'exile' || c.zone === 'graveyard') && !!c.castPermission?.immediate && !!c.castPermission.ignoreTiming && c.castPermission.player === player;
+}
+
 /** Every non-mana ability the player could activate right now, ignoring mana. */
 export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[] {
   const out: CostedOption[] = [];
@@ -750,6 +755,13 @@ export function getLegalActions(s: GameState): Action[] {
       const player = pending.player;
       const p = s.players[player]!;
       const actions: Action[] = [{ type: 'PassPriority', player }, ...manaAbilities(s, player)];
+      // Fight Rigging: "you may play the exiled card" as the trigger resolves: a land too, outside a main phase, if a land play is left.
+      if (!canActAtSorcerySpeed(s, player) && p.landsPlayedThisTurn < landDrops(s, player)) {
+        for (const c of Object.values(s.cards)) {
+          if (!landPlayNow(c, player) || !currentDefinition(s, c).types.includes('land') || currentDefinition(s, c).notBuilt) continue;
+          actions.push({ type: 'PlayLand', player, card: c.id });
+        }
+      }
       if (canActAtSorcerySpeed(s, player) && p.landsPlayedThisTurn < landDrops(s, player)) {
         const lands = [...p.hand, ...s.turnOrder.flatMap((pid) => s.players[pid]!.exile), ...p.library.slice(0, 1), ...p.graveyard].filter((id) => {
           const c = s.cards[id]!;

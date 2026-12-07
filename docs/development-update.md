@@ -18,6 +18,19 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 9: casting from exile right away, Emet-Selch's once (2026-12-07)
+
+- Strago and Relm, Kefka, Fight Rigging and Clive's Hideaway: "you may cast
+  (or play) that card" happens right away, ignoring timing, not later in the
+  turn. A land found this way may be played outside a main phase when a land
+  play is left (`landPlayNow` in legal.ts; it still counts as the turn's land).
+- Emet-Selch: "Do this only once each turn" is used up when a spell is cast
+  this way (`oncePerTurnWhenCast` and the permission's `onceMark`), so
+  declining keeps it for a later trigger. The trigger no longer asks yes/no
+  first: casting or not is the choice.
+
+Tests: `packages/bots/test/simplifications-part8.test.ts`.
+
 ### Rules simplifications, part 8: proliferate, casting from the graveyard right away (2026-12-07)
 
 - Proliferate is a choice (`proliferate`): any number of permanents that have

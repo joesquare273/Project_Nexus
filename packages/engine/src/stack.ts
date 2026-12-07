@@ -1307,7 +1307,8 @@ export function playLand(ctx: Ctx, playerId: PlayerId, id: InstanceId, reveal?: 
   if (from === 'exile' && c.playableFromExile?.castOnly && !c.castPermission) reject('That card can only be cast, not played.');
   if (!hasType(s, c, 'land')) reject('Only lands are played this way; cast spells with CastSpell.');
   if (defOf(s, c).notBuilt) reject(`${defOf(s, c).name} isn't built yet.`);
-  if (!canActAtSorcerySpeed(s, playerId)) reject('Lands can only be played in your main phase with an empty stack.');
+  const now = (c.zone === 'exile' || c.zone === 'graveyard') && !!c.castPermission?.immediate && !!c.castPermission.ignoreTiming && c.castPermission.player === playerId;
+  if (!now && !canActAtSorcerySpeed(s, playerId)) reject('Lands can only be played in your main phase with an empty stack.');
   if (p.landsPlayedThisTurn >= landDrops(s, playerId)) reject('You have already played a land this turn.');
   const payLife = defOf(s, c).entersTappedUnless?.payLife;
   if (reveal && !canReveal(s, c, playerId)) reject(payLife ? `You need ${payLife} life to pay for that land.` : 'You have no card to reveal for that land.');
@@ -1784,6 +1785,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     : s.castGroups!.filter(g=>g.id!==group.id);
   // Kefka: "each player who owns a spell you cast this way loses life equal to its mana value".
   if (permission?.ownerLosesLife) changeLife(ctx, c.owner, -manaValue(parseManaCost(def.manaCost)));
+  // Emet-Selch: "Do this only once each turn": casting this way uses up the turn's once.
+  if (permission?.onceMark && !s.triggeredThisTurn.includes(permission.onceMark)) s.triggeredThisTurn.push(permission.onceMark);
   const sacrificeLater = !!permission?.hasteSacrifice && def.types.includes('creature');
   moveCard(ctx, id, 'stack');
   // Bestow: it's an Aura spell from now on (rule 702.103b).
@@ -4434,7 +4437,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const c = s.cards[id]!;
         if (c.zone !== 'graveyard') continue;
         // Torrential Gearhulk, Emet-Selch, Seifer: "you may cast target card": right away, ignoring timing (rule 608.2g).
-        c.castPermission = { player: item.controller, turn: s.turnNumber, ...(effect.noExileAfter ? {} : { exileAfter: true }), ...(effect.free ? { free: true } : {}), ...(effect.castNow ? { ignoreTiming: true, immediate: true } : {}) };
+        const spec = item.kind === 'ability' && item.ability !== undefined ? triggerSpec(s, item) : undefined;
+        const onceMark = spec?.oncePerTurnWhenCast && item.kind === 'ability' ? `${item.source}#${spec.onceKey ?? item.ability}` : undefined;
+        c.castPermission = { player: item.controller, turn: s.turnNumber, ...(effect.noExileAfter ? {} : { exileAfter: true }), ...(effect.free ? { free: true } : {}), ...(effect.castNow ? { ignoreTiming: true, immediate: true } : {}), ...(onceMark ? { onceMark } : {}) };
       }
       return;
     case 'AllowCastTargetFromAnyGraveyard': {
@@ -4932,7 +4937,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const picked = yard[randomInt(s, yard.length)]!;
         moveCard(ctx, picked, 'exile');
         if (hasType(s, s.cards[picked]!, 'land')) continue;
-        s.cards[picked]!.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, ownerLosesLife: true };
+        // "You may cast any number of spells from among cards exiled this way": right away, as the trigger resolves.
+        s.cards[picked]!.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, immediate: true, ownerLosesLife: true };
       }
       return;
     case 'DigForLands': {
@@ -5206,7 +5212,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const object = item.kind === 'spell' ? (s.cards[source]?.zoneChanges ?? 0) : ((item.kind === 'ability' ? item.sourceObject : undefined) ?? 0);
       for (const c of Object.values(s.cards)) {
         if (c.zone !== 'exile' || c.linkedExile?.source !== source || c.linkedExile.sourceObject !== object) continue;
-        c.castPermission = { player: item.controller, turn: s.turnNumber, ...(effect.free ? { free: true, ignoreTiming: true } : { genericReduction: amount }) };
+        // Fight Rigging: "you may play the exiled card without paying its mana cost": right away, as this resolves (rule 608.2g).
+        c.castPermission = { player: item.controller, turn: s.turnNumber, ...(effect.free ? { free: true, ignoreTiming: true, immediate: true } : { genericReduction: amount }) };
         c.linkedExile = { ...c.linkedExile, lookers: [...new Set([...c.linkedExile.lookers, item.controller])] };
       }
       return;

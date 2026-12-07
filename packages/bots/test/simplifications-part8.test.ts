@@ -44,3 +44,64 @@ describe('rules simplifications, part 8', () => {
     expect(s.cards[rat]!.counters).toBe(2);
   });
 });
+
+describe('rules simplifications, part 9: "you may cast/play it" right away', () => {
+  const rigWith = (hiddenId: string) => {
+    const s = newGame();
+    const rig = put(s, 'P1', 'fight-rigging');
+    const hidden = put(s, 'P1', hiddenId, 'exile');
+    s.cards[hidden]!.linkedExile = { source: rig, sourceObject: s.cards[rig]!.zoneChanges ?? 0, lookers: ['P1'] };
+    const big = put(s, 'P1', 'undercity-dire-rat', 'battlefield', { counters: 6 }); // 8/8 with the trigger's counter
+    return { s, hidden, big };
+  };
+
+  it('Fight Rigging: a land found may be played at the beginning of combat (using the turn’s land play)', () => {
+    let { s, hidden } = rigWith('forest');
+    s = goTo(s, 'beginCombat');
+    expect(s.cards[hidden]!.castPermission).toMatchObject({ player: 'P1', free: true, immediate: true, ignoreTiming: true });
+    expect(s.pending).toMatchObject({ kind: 'priority', player: 'P1' });
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand' && a.card === hidden)).toBe(true);
+    s = act(s, { type: 'PlayLand', player: 'P1', card: hidden });
+    expect(s.cards[hidden]!.zone).toBe('battlefield');
+    expect(s.players.P1!.landsPlayedThisTurn).toBe(1);
+  });
+
+  it('Fight Rigging: with the land play used, the land can’t be played; passing ends the chance', () => {
+    let { s, hidden } = rigWith('forest');
+    s.players.P1!.landsPlayedThisTurn = 1;
+    s = goTo(s, 'beginCombat');
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand' && a.card === hidden)).toBe(false);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.cards[hidden]!.castPermission).toBeUndefined();
+  });
+
+  it('Strago and Relm: the found card may be cast right away, ignoring timing', () => {
+    const s = newGame();
+    const strago = put(s, 'P1', 'strago-and-relm');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'library');
+    s.players.P2!.library = [bolt, ...s.players.P2!.library.filter((id) => id !== bolt)];
+    mana(s, 'P1', { R: 1, C: 2 });
+    const t = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: strago, ability: 0, targets: [{ kind: 'player', player: 'P2' }] })).state;
+    expect(t.cards[bolt]!.castPermission).toMatchObject({ player: 'P1', free: true, immediate: true, ignoreTiming: true });
+  });
+
+  it('Emet-Selch: declining to cast keeps the once-each-turn for a later trigger', () => {
+    let s = newGame();
+    const emet = put(s, 'P1', 'emet-selch-of-the-third-seat');
+    const path = put(s, 'P1', 'path-to-exile', 'graveyard');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 2 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [{ kind: 'player', player: 'P2' }] })).state;
+    expect(s.cards[path]!.castPermission).toMatchObject({ immediate: true });
+    s = act(s, { type: 'PassPriority', player: 'P1' }); // not cast
+    expect(s.cards[path]!.castPermission).toBeUndefined();
+    expect(s.triggeredThisTurn).not.toContain(`${emet}#0`);
+    // The opponent loses life again: it triggers again.
+    const shock = put(s, 'P1', 'lightning-bolt', 'hand');
+    // P2 passes too; when P1 next has priority (an instant: any step), Bolt again.
+    for (let i = 0; i < 6 && !(s.pending.kind === 'priority' && s.pending.player === 'P1'); i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    mana(s, 'P1', { R: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: shock, targets: [{ kind: 'player', player: 'P2' }] })).state;
+    expect(s.cards[path]!.castPermission).toMatchObject({ immediate: true });
+  });
+});

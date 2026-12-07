@@ -317,12 +317,14 @@ describe('Casting from the graveyard', () => {
     const r = fight(s, [{ attacker: emet, defender: 'P2' }]);
     s = r.state;
     expect(s.cards[path]!.castPermission).toMatchObject({ player: 'P1', exileAfter: true, immediate: true });
-    // Only once each turn: damage again doesn't trigger it again.
-    expect(s.triggeredThisTurn).toContain(`${emet}#0`);
+    // "Do this only once each turn" counts the cast, not the trigger: not used up yet.
+    expect(s.triggeredThisTurn).not.toContain(`${emet}#0`);
     // Cast now, as the trigger resolved (in the combat damage step), not later in the turn.
     mana(s, 'P1', { W: 1 });
     s = settle(act(s, castSpell(path, [victim]))).state;
     expect([s.cards[victim]!.zone, s.cards[path]!.zone]).toEqual(['exile', 'exile']);
+    // Now it is: it won't trigger again this turn.
+    expect(s.triggeredThisTurn).toContain(`${emet}#0`);
   });
 
   it("Emet-Selch's discount applies to flashback and blitz from the graveyard", () => {

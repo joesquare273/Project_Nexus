@@ -598,6 +598,7 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
       }
       // "Do this only once each turn": marked when the cost is paid (see decide).
       if (spec.oncePerTurnWhenPaid && s.triggeredThisTurn.includes(key)) return;
+      if (spec.oncePerTurnWhenCast && s.triggeredThisTurn.includes(key)) return;
       // "Any number of target creatures" on a triggered ability (Kinetic Ooze): one "up to one" slot per possible target.
       if (spec.effects?.some((e) => e.anyNumberOfTargets)) {
         const context = { ...(o.defender ? { defender: o.defender } : {}), ...(o.subject ? { subject: o.subject } : {}), ...(c.xPaid !== undefined ? { x: c.xPaid } : {}), triggered: true };

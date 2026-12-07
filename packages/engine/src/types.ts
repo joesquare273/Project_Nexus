@@ -2137,6 +2137,8 @@ export interface TriggerSpec {
   onceKey?: string;
   /** "Do this only once each turn": after its cost is paid once, it doesn't trigger again this turn. */
   oncePerTurnWhenPaid?: boolean;
+  /** "Do this only once each turn" (Emet-Selch): once a spell is cast with the permission it gives, it doesn't trigger again this turn. */
+  oncePerTurnWhenCast?: boolean;
   /** A cost with {X} (Tester of the Tangential: "you may pay {X}"): X from 1 up to this count, chosen as it's paid; effects use amount `x`. */
   costXUpTo?: CountKind;
   /** Dies: only if it was cast for its blitz cost (rule 702.152). */
@@ -3286,6 +3288,8 @@ export interface CardInstance {
     fromHand?: boolean;
     /** Only right away: gone once the player does anything else ("you may cast it" as an ability resolves). */
     immediate?: boolean;
+    /** Casting with this permission marks this once-each-turn key (Emet-Selch: "Do this only once each turn"). */
+    onceMark?: string;
     /** Discover: not cast right away, the card goes to its owner's hand. */
     orHand?: boolean;
     /** Chandra, Torch of Defiance: not cast right away, the source deals this much damage to each opponent. */
