@@ -106,7 +106,8 @@ describe('Convoke', () => {
     const helm = put(s, 'P1', 'champions-helm', 'battlefield', { attachedTo: a });
     const concealment = put(s, 'P1', id('Clever Concealment'), 'hand');
     mana(s, 'P1', { C: 2 });
-    const targets = [a, b, ...Array(4).fill(null)].map((t) => (t ? card(t) : { kind: 'none' as const }));
+    // "Any number of target nonland permanents you control": just these two.
+    const targets = [card(a), card(b)];
     // Two white creatures pay {W}{W}; the pool pays {2}.
     const offered = spellOptions(s, 'P1').filter((o) => o.action.card === concealment && o.action.type === 'CastSpell' && o.action.convoke?.length === 2);
     expect(offered[0]?.cost).toEqual({ generic: 2, W: 0 });

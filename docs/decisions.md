@@ -137,11 +137,11 @@ choices keep opponents' hand identities hidden.
 | Yuna, Grand Summoner's mana | "When you next cast a creature spell this turn" is applied as the spell is cast, not as a trigger | A delayed triggered ability |
 | Demolition Field | Fixed (verified 2026-12-07): each search is a choice that may take nothing | Each search is optional ("may") |
 | Computer players' mana with paid mana abilities | Their planner works in at most two of them, and only when plain taps can't pay (players choose their own mana: there is no auto-pay) | Any combination |
-| Partner with (Alphinaud, Alisaie) | You may search for the partner; the "target player" is always you | Any target player may |
+| Partner with (Alphinaud, Alisaie) | Fixed 2026-12-07: the trigger targets a player, who searches their own library and may take the partner | Any target player may |
 | Cut a Deal | Fixed 2026-12-07: you draw one card for each opponent who actually drew | One for each opponent who actually drew |
 | Yuna's Whistle | Fixed 2026-12-07: a reflexive trigger once a creature card is revealed chooses the creature (none revealed: no trigger) | It's chosen when the card is revealed (a reflexive trigger) |
 | Explore | Fixed 2026-12-07: you may put the revealed nonland card into your graveyard, or leave it on top | The player may put it into the graveyard |
-| Reflexive "when you do" triggers (Auron) | The target is chosen with the trigger, and may be left out | Chosen when the reflexive trigger happens |
+| Reflexive "when you do" triggers (Auron) | Fixed 2026-12-07: once the counter is put, a reflexive trigger targets the creature (with less power than Auron has then) | Chosen when the reflexive trigger happens |
 | Summon: Valefor | Fixed 2026-12-07: on a tie each opponent chooses which of their creatures returns | Each opponent chooses |
 | Lifestream's Blessing | Fixed 2026-12-07: X is recorded as the spell is cast (`greatestPowerAsCast`) | As it was cast |
 | Foretell and the AI | The AI never foretells; it casts foretell cards from hand | The AI could foretell to save mana later |
@@ -156,7 +156,7 @@ choices keep opponents' hand identities hidden.
 | Ward | An opponent's spell or activated ability that targets it simply costs the ward amount more (Alpharael's "discard a card at random" is discarded as the spell is cast, and targeting it is refused with an empty hand; Sunset Saboteur's "discard a card" is discarded at random the same way, not chosen); an opponent's triggered ability can't target it | A triggered ability that counters the spell or ability unless its controller pays (rule 702.21) |
 | Convoke | Each creature pays a mana of its color if the cost still has one, otherwise {1}; the legal list taps creatures in board order and skips creatures that make mana | The player assigns each creature (rule 702.51) |
 | Connive with several creatures (Lethal Scheme) | Draw one card per creature, discard that many, then each nonland card discarded puts a +1/+1 counter on the next creature | Each creature connives in turn (rule 701.50) |
-| "Any number of target" permanents (Clever Concealment) | Up to six | Any number |
+| "Any number of target" permanents (Clever Concealment) | Fixed 2026-12-07: any number (`anyNumberOfTargets`) | Any number |
 | Phased-out permanents | Can't be seen on the battlefield row (a "Phased out" pile instead); a phased-out attacker or blocker simply stops dealing and taking combat damage | Rule 702.26 |
 | Blitz and unearth "at the beginning of the next end step" | Done as the end step begins, without using the stack | A delayed triggered ability |
 | Myriad (Blade of Selves) | The Equipment's attack trigger makes the copies; one "you may" covers every other opponent; the copies attack players only (no planeswalkers) and are exiled as the end of combat step begins, without using the stack | The equipped creature has myriad; a "you may" for each opponent; "exile the tokens at end of combat" is a delayed triggered ability (rule 702.116) |
@@ -164,8 +164,8 @@ choices keep opponents' hand identities hidden.
 | "You may cast target card from your graveyard" (Torrential Gearhulk, Emet-Selch) | Castable later that turn, with normal timing rules, instead of during the ability's resolution | Cast while the ability resolves, ignoring timing (rule 608.2g) |
 | "You may cast that card without paying its mana cost" from exile (Strago and Relm, Kefka, Fight Rigging) | Castable later that turn. Kefka's and Fight Rigging's ignore timing; Strago and Relm's use normal timing, and a land found by Fight Rigging still needs a main phase and an unused land play | Cast while the ability resolves (rule 608.2g) |
 | Summon: Esper Valigarmanda's chapter I | Fixed 2026-12-07: the Saga's controller chooses the card from each graveyard that has more than one | The Saga's controller chooses |
-| Espers to Magicite's "choose up to one target creature card exiled this way" | Chosen as the spell resolves, not by a reflexive trigger | A reflexive triggered ability with a target (rule 603.12) |
-| Good King Mog XII's "a copy of a non-Saga token you control" | The token is targeted | Chosen as the ability resolves, without targeting |
+| Espers to Magicite's "choose up to one target creature card exiled this way" | A reflexive trigger that uses the stack (2026-12-07), but the card is chosen as it resolves: the engine can't target cards in exile yet | A reflexive triggered ability with a target (rule 603.12) |
+| Good King Mog XII's "a copy of a non-Saga token you control" | Fixed 2026-12-07: chosen as the trigger resolves, without targeting | Chosen as the ability resolves, without targeting |
 | Station mana abilities (Uthros, Evendo, The Eternity Elevator's 20+) and Gene Pollinator | Ordinary activated abilities: they use the stack and can be responded to, and the mana arrives when they resolve | Mana abilities: no stack, usable while paying a cost (rule 605) |
 | Requiem Monolith's granted ability | The creature's controller draws and loses life as the damage is dealt | A triggered ability that uses the stack |
 | Weftwalking | Fixed 2026-12-07: the first spell may be cast free or for its mana cost (two cast options) | The player may choose to pay instead (rule 118.9) |

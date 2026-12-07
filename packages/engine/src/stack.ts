@@ -3564,7 +3564,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         return;
       }
       for (const id of onBattlefield) {
+        const had = countersOf(s.cards[id]!, effect.counter ?? '+1/+1');
         addCounters(ctx, id, amount, item.controller, effect.counter);
+        if (countersOf(s.cards[id]!, effect.counter ?? '+1/+1') > had) r.countersPut = true;
         if (effect.removeAtEndStep && s.cards[id]!.zone === 'battlefield') s.cards[id]!.removeCountersAtEndStep = { counter: effect.counter ?? '+1/+1', amount };
         // Sazh Katzroy: "then double the number of +1/+1 counters on that creature".
         if (effect.thenDouble && s.cards[id]!.zone === 'battlefield') addCounters(ctx, id, s.cards[id]!.counters ?? 0, item.controller);
@@ -4578,16 +4580,26 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const c=s.cards[source]!;
       // Yuna's Whistle: "When you reveal a creature card this way": only if RevealUntil found one.
       if (effect.ifRevealed && r.revealedManaValue === undefined) return;
+      // Auron: "put a +1/+1 counter on it. When you do, ...": only if the counter was put.
+      if (effect.ifCountersPut && !r.countersPut) return;
       const spec = structuredClone(effect.trigger!);
       // "Put that many counters": the number is fixed as the reflexive trigger is created.
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'nonlandExiledThisWay') e.amount = r.nonlandExiledThisWay ?? 0;
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'revealedManaValue') e.amount = r.revealedManaValue ?? 0;
       // Forum Filibuster: "attached to that token".
       for (const e of spec.effects) if (e.attachToCreatedToken) { const token = r.createdTokens.at(-1); if (!token) return; e.attachToCard = token; }
-      s.triggerQueue.push({source,ability:-1,controller:item.controller,sourceZone:item.kind==='ability'?item.sourceZone:'stack',sourceObject:item.kind==='ability'?item.sourceObject:c.zoneChanges,spec});
+      // An attack trigger's "defending player" carries over to its reflexive trigger (Auron).
+      s.triggerQueue.push({source,ability:-1,controller:item.controller,sourceZone:item.kind==='ability'?item.sourceZone:'stack',sourceObject:item.kind==='ability'?item.sourceObject:c.zoneChanges,spec,...(item.kind==='ability'&&item.defender?{defender:item.defender}:{})});
       return;
     }
     case 'CreateTokenCopy':
+      // Good King Mog XII: "a copy of a non-Saga token you control": chosen as it resolves, not targeted.
+      if (effect.chooseOnResolution) {
+        const options = battlefield(s).filter((c) => !c.phasedOut && c.controller === item.controller && matchesObject(s, effect.filter, c, { controller: item.controller, source })).map((c) => c.id);
+        if (options.length === 1) r.createdTokens.push(createTokenCopy(ctx, options[0]!, item.controller));
+        else if (options.length > 1) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'copyToken', cards: options, min: 1, max: 1 }];
+        return;
+      }
       // "For each creature target player controls, create a token that's a copy of that creature" (Face Yourself).
       for (const id of effect.copyOfCard ? cards : effect.eachCreatureOfTarget ? battlefield(s).filter((c) => !c.phasedOut && targetPlayers(targets).includes(c.controller) && isCreatureOnBattlefield(s, c)).map((c) => c.id) : onBattlefield) {
         for (let i = 0; i < (effect.amount === undefined ? 1 : amount); i++) {
@@ -4832,6 +4844,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'ExileGraveyardsCopyCreature': {
+      // The reflexive trigger resolving: choose up to one of those creature cards still in exile.
+      if (effect.copyFrom) {
+        const still = effect.copyFrom.filter((id) => s.cards[id]?.zone === 'exile');
+        if (still.length > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'artifactCopy', cards: still, min: 0, max: 1 }];
+        return;
+      }
       const creatures: InstanceId[] = [];
       for (const pid of alivePlayers(s)) {
         if (pid === item.controller) continue;
@@ -4840,8 +4858,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           if (defOf(s, s.cards[id]!).types.includes('creature')) creatures.push(id);
         }
       }
-      // "When you do, choose up to one target creature card exiled this way."
-      if (creatures.length > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'artifactCopy', cards: creatures, min: 0, max: 1 }];
+      // "When you do, choose up to one target creature card exiled this way": a reflexive trigger (it uses the stack).
+      if (creatures.length > 0) {
+        const c = s.cards[source]!;
+        s.triggerQueue.push({ source, ability: -1, controller: item.controller, sourceZone: item.kind === 'ability' ? item.sourceZone : 'stack', sourceObject: item.kind === 'ability' ? item.sourceObject : c.zoneChanges, spec: { when: 'Reflexive', effects: [{ effect: 'ExileGraveyardsCopyCreature', target: 'You', copyFrom: creatures }] } });
+      }
       return;
     }
     case 'CreateDelayedTrigger': {
@@ -5467,7 +5488,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'SearchLibraryToHand': {
       const lands = (pid: PlayerId) => battlefield(s).filter((c) => c.controller === pid && hasType(s, c, 'land')).length;
       const behind = effect.toBattlefieldIfBehindOnLands && alivePlayers(s).some((pid) => lands(pid) > lands(item.controller));
-      queueSearch(s, r, item.controller, effect, amount, 'hand');
+      // Partner with: "target player may put [the partner] into their hand from their library" (they search).
+      const searcher = effect.target === 'TargetPlayer' ? (targetPlayers(targets)[0] ?? item.controller) : item.controller;
+      if (effect.target === 'TargetPlayer' && s.players[searcher]!.eliminated) return;
+      queueSearch(s, r, searcher, effect, amount, 'hand');
       // Scholar of New Horizons: "you may put that card onto the battlefield tapped. If you don't, put it into your hand."
       const search = r.choiceQueue?.at(-1);
       if (behind && search?.purpose === 'search') search.orBattlefieldTapped = true;
@@ -6447,6 +6471,8 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     }
   } else if (pending.purpose === 'denyCast') {
     if (r.denyPool) grantDenyPool(ctx, r, r.item.controller, cards);
+  } else if (pending.purpose === 'copyToken') {
+    for (const id of cards) if (s.cards[id]?.zone === 'battlefield') r.createdTokens.push(createTokenCopy(ctx, id, pending.player));
   } else if (pending.purpose === 'tokenModel') {
     // Brudiclad: each other token you control becomes a copy of the chosen one (with no duration).
     const model = cards[0];

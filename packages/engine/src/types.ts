@@ -1221,6 +1221,12 @@ export interface EffectSpec {
   playerMay?: boolean;
   /** ReflexiveTrigger: only if RevealUntil found a card earlier in this resolution (Yuna's Whistle). */
   ifRevealed?: boolean;
+  /** ReflexiveTrigger: only if counters were put earlier in this resolution (Auron: "When you do"). */
+  ifCountersPut?: boolean;
+  /** ExileGraveyardsCopyCreature as its reflexive trigger: the creature cards exiled this way. */
+  copyFrom?: InstanceId[];
+  /** CreateTokenCopy: the permanent to copy is chosen as it resolves, without targeting (Good King Mog XII). */
+  chooseOnResolution?: boolean;
   /** PutFromHand: from your graveyard too, and the cards enter tapped (Worldsoul's Rage). */
   alsoFromGraveyard?: boolean;
   /** CreateToken: an X/X token, X being this count as it's created (Formless Genesis: land cards in your graveyard). */
@@ -3752,6 +3758,8 @@ export interface Resolving {
   coinHeads?: number;
   /** A permanent was sacrificed by an earlier effect of this spell ("If you do"). */
   sacrificedAny?: boolean;
+  /** AddCounters put at least one counter (Auron's "When you do"). */
+  countersPut?: boolean;
   /** Players who sacrificed something to this spell or ability ("if you sacrificed a creature this way"). */
   sacrificedBy?: PlayerId[];
   /** The permanents sacrificed during this resolution (Deadly Brew: "another permanent card"). */
@@ -3827,7 +3835,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;

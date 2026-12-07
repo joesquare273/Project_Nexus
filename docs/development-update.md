@@ -18,6 +18,23 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 7: targets chosen at the right time (2026-12-07)
+
+- Auron: "put a +1/+1 counter on it. When you do, exile target creature...":
+  a reflexive trigger (`ReflexiveTrigger` with `ifCountersPut`) targets the
+  creature after the counter is on, comparing with Auron's power then. A
+  reflexive trigger keeps the attack trigger's defending player.
+- Espers to Magicite: the copy comes from a reflexive trigger that uses the
+  stack (ExileGraveyardsCopyCreature `copyFrom`). The card is still chosen as
+  it resolves, since cards in exile can't be targeted yet.
+- Good King Mog XII: the token to copy is chosen as the trigger resolves, not
+  targeted (CreateTokenCopy `chooseOnResolution`, a `copyToken` choice).
+- Clever Concealment: any number of targets (it was up to six).
+- Partner with (Alphinaud, Alisaie): the trigger targets a player, who
+  searches their own library and may take the partner.
+
+Test: `packages/bots/test/simplifications-part7.test.ts`.
+
 ### Rules simplifications, part 6: Lifestream's Blessing, Yuna's Whistle (2026-12-07)
 
 - Lifestream's Blessing: X is the greatest power among your creatures as you

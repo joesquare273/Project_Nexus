@@ -133,6 +133,9 @@ export function settle(
     } else if (p.kind === 'chooseCards' && p.purpose === 'search') {
       // A library search: the first matching cards, as many as allowed.
       action = { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, p.max) };
+    } else if (p.kind === 'chooseCards' && p.purpose === 'copyToken') {
+      // Good King Mog XII: the first token is copied.
+      action = { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, 1) };
     } else if (p.kind === 'chooseCards' && (p.purpose === 'mayDraw' || (p.purpose === 'battlefield' && p.enterTapped))) {
       // "You may" (Tataru Taru's draw, Scholar of New Horizons's Plains): yes, unless the test declines.
       action = { type: 'ChooseCards', player: p.player, cards: (opts.accept ?? true) ? p.cards.slice(0, p.max) : [] };
