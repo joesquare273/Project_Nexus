@@ -3835,7 +3835,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;
@@ -3888,6 +3888,8 @@ export interface CardChoice {
   orBattlefieldTapped?: boolean;
   /** graveyardInstead for a card on top of the library (Explore: "you may put it into your graveyard"). */
   fromLibraryTop?: boolean;
+  /** proliferate: rounds left, this one included ("proliferate twice"). */
+  proliferateRounds?: number;
   /** battlefield: the chosen cards enter tapped. */
   enterTapped?: boolean;
   /** exile: the chosen card is exiled face up and linked to this source (Summon: Esper Valigarmanda's chapter I). */

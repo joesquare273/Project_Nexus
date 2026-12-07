@@ -1693,6 +1693,7 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'removeCountersOnEntry' ? 'to remove all counters from; the entering creature gets twice that many +1/+1 counters'
                   : c.purpose === 'artifactCopy' ? 'to create an artifact token copy of; choose none for no token'
                   : c.purpose === 'copyToken' ? 'to create a token that’s a copy of it'
+                  : c.purpose === 'proliferate' ? `to proliferate: each one you choose gets another counter of each kind it has${(c.proliferateRounds ?? 1) > 1 ? ` (${c.proliferateRounds} times in all)` : ''}; choose none to skip`
                   : c.purpose === 'giveToOpponent' ? `for ${c.recipient} to gain control of`
                   : c.purpose === 'amass' ? 'to amass onto (it gets the +1/+1 counters)'
                   : c.purpose === 'exiledToGraveyard' ? "to put into its owner's graveyard"

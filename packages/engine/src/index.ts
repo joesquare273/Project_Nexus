@@ -28,6 +28,7 @@ export {
   triggerSpec,
 } from './stack.ts';
 export {
+  allCounters,
   amountOf,
   characteristics,
   staticAffects,

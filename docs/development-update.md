@@ -18,6 +18,22 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 8: proliferate, casting from the graveyard right away (2026-12-07)
+
+- Proliferate is a choice (`proliferate`): any number of permanents that have
+  counters, each getting another counter of each kind it has (rule 701.27a).
+  "Proliferate twice" (Tekuthal) asks twice, the second after the first is
+  applied. Opponents with poison counters still get one automatically.
+  Computer players choose their own permanents with helpful counters and
+  opponents' with harmful ones (`proliferatePicks`).
+- Torrential Gearhulk, Emet-Selch and Seifer: "you may cast target card from
+  your graveyard" happens right away, ignoring timing (AllowCastFromGraveyard
+  `castNow`), not later in the turn.
+- Any "you may cast it now" permission: after the spell or ability resolves,
+  its controller gets priority first, even on another player's turn.
+
+Test: `packages/bots/test/simplifications-part8.test.ts`.
+
 ### Rules simplifications, part 7: targets chosen at the right time (2026-12-07)
 
 - Auron: "put a +1/+1 counter on it. When you do, exile target creature...":

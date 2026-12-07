@@ -4433,7 +4433,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       for (const id of cards) {
         const c = s.cards[id]!;
         if (c.zone !== 'graveyard') continue;
-        c.castPermission = { player: item.controller, turn: s.turnNumber, ...(effect.noExileAfter ? {} : { exileAfter: true }), ...(effect.free ? { free: true } : {}) };
+        // Torrential Gearhulk, Emet-Selch, Seifer: "you may cast target card": right away, ignoring timing (rule 608.2g).
+        c.castPermission = { player: item.controller, turn: s.turnNumber, ...(effect.noExileAfter ? {} : { exileAfter: true }), ...(effect.free ? { free: true } : {}), ...(effect.castNow ? { ignoreTiming: true, immediate: true } : {}) };
       }
       return;
     case 'AllowCastTargetFromAnyGraveyard': {
@@ -5422,33 +5423,15 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'PutFromHand':
       queueChoices(s, effect, r, targetPlayers(targets), amount);
       return;
-    case 'Proliferate':
-      // The engine chooses: every kind on your own permanents except stun counters, and stun counters on opponents'.
-      // "Proliferate X times": `amount` rounds.
+    case 'Proliferate': {
+      // "Choose any number of permanents and/or players that have a counter, then give each another counter of each kind already there" (rule 701.27a).
+      // "Proliferate X times": `amount` rounds, one choice each.
       // Tekuthal: "If you would proliferate, proliferate twice instead" (each one doubles again).
       const doublers = battlefield(s).filter((c) => c.controller === item.controller && !c.phasedOut && (defOf(s, c).statics ?? []).some((st) => st.proliferateTwice)).length;
-      for (let round = 0; round < (effect.amount === undefined ? 1 : amount) * 2 ** doublers; round++)
-      for (const pid of targetPlayers(targets)) {
-        for (const c of battlefield(s)) {
-          for (const [kind] of allCounters(c)) {
-            // Harmful kinds go on opponents' permanents, the rest on your own.
-            const harmful = kind === 'stun' || kind === '-1/-1';
-            if (c.controller === pid ? !harmful : harmful) {
-              addCounters(ctx, c.id, 1, pid, kind);
-              r.proliferated = [...new Set([...(r.proliferated ?? []), c.id])];
-            }
-          }
-        }
-        // Players too: each opponent with poison counters gets another (rule 701.27a).
-        for (const opp of alivePlayers(s)) {
-          const p = player(s, opp);
-          if (opp !== pid && (p.poison ?? 0) > 0) {
-            p.poison! += 1;
-            ctx.ev.push({ type: 'PoisonChanged', player: opp, total: p.poison! });
-          }
-        }
-      }
+      const rounds = (effect.amount === undefined ? 1 : amount) * 2 ** doublers;
+      for (const pid of targetPlayers(targets)) queueProliferate(ctx, r, pid, rounds);
       return;
+    }
     case 'PutTopCardIfLand':
       for (const pid of targetPlayers(targets)) {
         const top = s.players[pid]!.library[0];
@@ -5564,7 +5547,15 @@ function finishResolving(ctx: Ctx, item: StackItem, resolved = true): void {
       c.rebounding = true;
     } else moveCard(ctx, item.card, 'graveyard');
   }
-  givePriority(ctx, s.activePlayer);
+  // "You may cast it" as this resolved (rule 608.2g): its controller acts first, even on another player's turn.
+  givePriority(ctx, holdsImmediateCast(s, item.controller) ? item.controller : s.activePlayer);
+}
+
+/** A player may cast a card right now only, from a permission given as a spell or ability resolved. */
+function holdsImmediateCast(s: GameState, pid: PlayerId): boolean {
+  if (s.players[pid]?.eliminated) return false;
+  if ((s.castGroups ?? []).some((g) => g.immediate && g.player === pid)) return true;
+  return Object.values(s.cards).some((c) => (c.castPermission?.immediate && c.castPermission.player === pid) || (c.playableFromExile?.immediate && c.playableFromExile.player === pid));
 }
 
 /** Applies effects in order until done, or until a choice (surveil) is needed. */
@@ -6471,6 +6462,8 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     }
   } else if (pending.purpose === 'denyCast') {
     if (r.denyPool) grantDenyPool(ctx, r, r.item.controller, cards);
+  } else if (pending.purpose === 'proliferate') {
+    proliferateOnce(ctx, r, pending.player, cards, pending.proliferateRounds ?? 1);
   } else if (pending.purpose === 'copyToken') {
     for (const id of cards) if (s.cards[id]?.zone === 'battlefield') r.createdTokens.push(createTokenCopy(ctx, id, pending.player));
   } else if (pending.purpose === 'tokenModel') {
@@ -6701,6 +6694,36 @@ export function chooseMana(ctx: Ctx, playerId: PlayerId, mana: ManaType): void {
   }
   s.pending = { kind: 'priority', player: s.activePlayer, passes: 0 };
   continueResolving(ctx);
+}
+
+/** Proliferate: the player chooses among the permanents with counters (`rounds` left, this one included). */
+function queueProliferate(ctx: Ctx, r: Resolving, pid: PlayerId, rounds: number, front = false): void {
+  const s = ctx.s;
+  const cards = battlefield(s).filter((c) => !c.phasedOut && allCounters(c).length > 0).map((c) => c.id);
+  const poisoned = alivePlayers(s).some((opp) => opp !== pid && (player(s, opp).poison ?? 0) > 0);
+  if (!cards.length && !poisoned) return;
+  if (!cards.length) { proliferateOnce(ctx, r, pid, [], rounds); return; }
+  const choice = { player: pid, purpose: 'proliferate' as const, cards, min: 0, max: cards.length, proliferateRounds: rounds };
+  r.choiceQueue = front ? [choice, ...(r.choiceQueue ?? [])] : [...(r.choiceQueue ?? []), choice];
+}
+
+function proliferateOnce(ctx: Ctx, r: Resolving, pid: PlayerId, chosen: InstanceId[], rounds: number): void {
+  const s = ctx.s;
+  for (const id of chosen) {
+    const c = s.cards[id];
+    if (!c || c.zone !== 'battlefield') continue;
+    for (const [kind] of allCounters(c)) addCounters(ctx, id, 1, pid, kind);
+    r.proliferated = [...new Set([...(r.proliferated ?? []), id])];
+  }
+  // Players: each opponent with poison counters gets another (your own poison is never added).
+  for (const opp of alivePlayers(s)) {
+    const p = player(s, opp);
+    if (opp !== pid && (p.poison ?? 0) > 0) {
+      p.poison! += 1;
+      ctx.ev.push({ type: 'PoisonChanged', player: opp, total: p.poison! });
+    }
+  }
+  if (rounds > 1) queueProliferate(ctx, r, pid, rounds - 1, true);
 }
 
 /**

@@ -59,15 +59,18 @@ describe('Lulu, Stern Guardian and stun counters', () => {
     expect([s.cards[attacker]!.tapped, named(s, attacker)]).toEqual([true, {}]);
   });
 
-  it('{3}{U}: proliferate adds to your counters and to stun counters on opponents’ permanents', () => {
+  it('{3}{U}: proliferate: you choose the permanents, and each gets another counter of each kind it has', () => {
     let s = newGame();
     const lulu = put(s, 'P1', 'lulu-stern-guardian');
-    const mine = put(s, 'P1', RAT, 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
+    const mine = put(s, 'P1', RAT, 'battlefield', { counters: 2 });
+    const stunned = put(s, 'P1', RAT, 'battlefield', { namedCounters: { stun: 1 } });
     const theirs = put(s, 'P2', RAT, 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
     mana(s, 'P1', { U: 1, C: 3 });
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: lulu, ability: 0, targets: [] }).state;
-    expect([s.cards[mine]!.counters, named(s, mine)]).toEqual([2, { stun: 1 }]);
-    expect([s.cards[theirs]!.counters, named(s, theirs)]).toEqual([1, { stun: 2 }]);
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: lulu, ability: 0, targets: [] });
+    for (let i = 0; i < 6 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'proliferate', min: 0, max: 3 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [mine, theirs] })).state;
+    expect([s.cards[mine]!.counters, named(s, stunned), s.cards[theirs]!.counters, named(s, theirs)]).toEqual([3, { stun: 1 }, 2, { stun: 2 }]);
   });
 });
 

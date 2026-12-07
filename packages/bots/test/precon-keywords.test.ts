@@ -309,17 +309,17 @@ describe('Casting from the graveyard', () => {
     expect(r.state.players.P2!.life).toBe(14); // 2 + 4
   });
 
-  it('Emet-Selch: when an opponent loses life, cast an instant or sorcery from your graveyard this turn ({2} less), then it is exiled', () => {
+  it('Emet-Selch: when an opponent loses life, you may cast an instant or sorcery from your graveyard right away ({2} less), then it is exiled', () => {
     let s = newGame();
     const emet = put(s, 'P1', id('Emet-Selch of the Third Seat'));
     const path = put(s, 'P1', 'path-to-exile', 'graveyard');
     const victim = put(s, 'P2', 'coeurl');
     const r = fight(s, [{ attacker: emet, defender: 'P2' }]);
     s = r.state;
-    expect(s.cards[path]!.castPermission).toMatchObject({ player: 'P1', exileAfter: true });
+    expect(s.cards[path]!.castPermission).toMatchObject({ player: 'P1', exileAfter: true, immediate: true });
     // Only once each turn: damage again doesn't trigger it again.
     expect(s.triggeredThisTurn).toContain(`${emet}#0`);
-    s = goTo(s, 'main2');
+    // Cast now, as the trigger resolved (in the combat damage step), not later in the turn.
     mana(s, 'P1', { W: 1 });
     s = settle(act(s, castSpell(path, [victim]))).state;
     expect([s.cards[victim]!.zone, s.cards[path]!.zone]).toEqual(['exile', 'exile']);

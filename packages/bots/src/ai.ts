@@ -18,6 +18,7 @@ import {
   CHOSEN_TARGET_KINDS,
   abilityOptions,
   activatedAbilities,
+  allCounters,
   amountOf,
   blockProblem,
   canBlock as engineCanBlock,
@@ -604,6 +605,17 @@ function chooseBottom(s: GameState, me: PlayerId, count: number): Action {
  * when it's small. Sacrifice: the least valuable ("may": nothing). Keep: the
  * most valuable of our own, the least valuable of an opponent's.
  */
+/** Proliferate: your permanents with a helpful counter, and opponents' with a harmful one (each gets every kind it has). */
+export function proliferatePicks(s: GameState, me: PlayerId, cards: readonly string[]): string[] {
+  const harmful = (k: string) => k === 'stun' || k === '-1/-1';
+  return cards.filter((id) => {
+    const c = s.cards[id]!;
+    const kinds = allCounters(c).map(([k]) => k as string);
+    const bad = kinds.filter(harmful).length, good = kinds.length - bad;
+    return c.controller === me ? good > bad : bad > good;
+  });
+}
+
 function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action {
   const p = s.pending;
   if (p.kind !== 'chooseCards') return legal[0]!;
@@ -836,6 +848,7 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   // Espers to Magicite: an artifact copy of the best creature card.
   if (p.purpose === 'artifactCopy') return pick(byValue.slice(-1));
   if (p.purpose === 'copyToken') return pick(byValue.slice(-1));
+  if (p.purpose === 'proliferate') return pick(proliferatePicks(s, me, p.cards));
   // Yuffie: attach the best Equipment.
   if (p.purpose === 'attachToSource') return pick(byValue.slice(-1));
   // Sin: take every opponent's counters, and our own only when they aren't +1/+1 counters on our creatures.

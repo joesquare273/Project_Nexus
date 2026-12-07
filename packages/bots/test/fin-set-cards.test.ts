@@ -2501,11 +2501,15 @@ describe('S4 group 13: attacking alone, Kenrith, Mangara, Akroma’s Will', () =
     const power = stats(s, seifer)[0]!;
     s = fight(s, [{ attacker: seifer, defender: 'P2' }], {}, { accept: true }).state;
     expect(s.players.P2!.life).toBe(20 - 2 * power);
-    expect(s.cards[bolt]!.castPermission).toMatchObject({ player: 'P1', free: true });
-    s = goTo(s, 'main2');
+    // "You may cast": right away, as the trigger resolves (here, in the combat damage step), not later.
+    expect(s.cards[bolt]!.castPermission).toMatchObject({ player: 'P1', free: true, immediate: true, ignoreTiming: true });
+    const later = structuredClone(s);
     s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [{ kind: 'player', player: 'P2' }] }).state;
     expect(s.players.P2!.life).toBe(20 - 2 * power - 3);
     expect(s.cards[bolt]!.zone).toBe('exile');
+    // Passing instead: the chance is gone.
+    const passed = act(later, { type: 'PassPriority', player: 'P1' });
+    expect(passed.cards[bolt]!.castPermission).toBeUndefined();
   });
 
   it('two attackers: no double strike', () => {

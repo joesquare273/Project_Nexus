@@ -20,6 +20,7 @@ import {
   type ZoneName,
 } from '@nexus/engine';
 import { CARD_DEFS } from '@nexus/cards';
+import { proliferatePicks } from '../src/ai.ts';
 
 export const card = (id: string): Target => ({ kind: 'card', card: id });
 export const player = (id: string): Target => ({ kind: 'player', player: id });
@@ -133,6 +134,9 @@ export function settle(
     } else if (p.kind === 'chooseCards' && p.purpose === 'search') {
       // A library search: the first matching cards, as many as allowed.
       action = { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, p.max) };
+    } else if (p.kind === 'chooseCards' && p.purpose === 'proliferate') {
+      // Proliferate: as a computer player would choose.
+      action = { type: 'ChooseCards', player: p.player, cards: proliferatePicks(s, p.player, p.cards) };
     } else if (p.kind === 'chooseCards' && p.purpose === 'copyToken') {
       // Good King Mog XII: the first token is copied.
       action = { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, 1) };
