@@ -3345,8 +3345,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const theirs = battlefield(s).filter((c) => c.controller === pid && hasType(s, c, 'creature'));
         if (theirs.length === 0) continue;
         const greatest = Math.max(...theirs.map((c) => powerOf(s, c)));
-        // On a tie the player would choose; the engine sacrifices the one that has been there longest.
-        sacrifice(ctx, theirs.find((c) => powerOf(s, c) === greatest)!.id);
+        // On a tie the player chooses which one to sacrifice.
+        const tied = theirs.filter((c) => powerOf(s, c) === greatest);
+        if (tied.length === 1) sacrifice(ctx, tied[0]!.id);
+        else r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'sacrifice', cards: tied.map((c) => c.id), min: 1, max: 1 }];
       }
       return;
     case 'SacrificeGreatestManaValue':
@@ -3632,8 +3634,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const theirs = battlefield(s).filter((c) => c.controller === pid && hasType(s, c, 'creature'));
         if (theirs.length === 0) continue;
         const greatest = Math.max(...theirs.map((c) => objectManaValue(s, c)));
-        // On a tie the player would choose; the engine returns the one that has been there longest.
-        moveCard(ctx, theirs.find((c) => objectManaValue(s, c) === greatest)!.id, 'hand');
+        // Summon: Valefor: "Each opponent chooses a creature with the greatest mana value among creatures they control."
+        const tied = theirs.filter((c) => objectManaValue(s, c) === greatest);
+        if (tied.length === 1) moveCard(ctx, tied[0]!.id, 'hand');
+        else r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'bounce', cards: tied.map((c) => c.id), min: 1, max: 1 }];
       }
       return;
     case 'AdditionalCombat':
@@ -5105,11 +5109,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       for (const pid of alivePlayers(s)) {
         const matching = s.players[pid]!.graveyard.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: item.controller }));
         if (matching.length === 0) continue;
-        // The controller would choose; the engine takes the one with the greatest mana value.
-        const best = matching.reduce((a, b) => (objectManaValue(s, s.cards[b]!) > objectManaValue(s, s.cards[a]!) ? b : a));
-        moveCard(ctx, best, 'exile');
-        // Face up: everyone may look at it.
-        s.cards[best]!.linkedExile = { source, sourceObject: object, lookers: [...s.turnOrder] };
+        // "Exile an instant or sorcery card from each graveyard": the Saga's controller chooses one from each.
+        if (matching.length === 1) {
+          moveCard(ctx, matching[0]!, 'exile');
+          // Face up: everyone may look at it.
+          s.cards[matching[0]!]!.linkedExile = { source, sourceObject: object, lookers: [...s.turnOrder] };
+        } else r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'exile', cards: matching, min: 1, max: 1, exileLinkedTo: { source, sourceObject: object } }];
       }
       return;
     }
@@ -6497,7 +6502,11 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     if (cards.length > 0) r.sacrificedBy = [...(r.sacrificedBy ?? []), pending.player];
   }
   else if (pending.purpose === 'exile') {
-    for (const id of cards) moveCard(ctx, id, 'exile');
+    for (const id of cards) {
+      moveCard(ctx, id, 'exile');
+      // Summon: Esper Valigarmanda: exiled face up "with this Saga", so it may be cast later.
+      if (pending.exileLinkedTo) s.cards[id]!.linkedExile = { ...pending.exileLinkedTo, lookers: [...s.turnOrder] };
+    }
   }
   else if (pending.purpose === 'destroy') {
     for (const id of cards) if (destroy(ctx, id)) r.destroyedCount = (r.destroyedCount ?? 0) + 1;

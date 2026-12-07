@@ -123,7 +123,7 @@ choices keep opponents' hand identities hidden.
 | Leaves-the-battlefield look-back | Anything that left the battlefield during the action sees every death in it | Only things that left at the same time (rule 603.10a) |
 | Beatrix, Loyal General | "You may attach any number of Equipment": all of them or none | Any subset |
 | Layers | Type/color and base P/T setters use timestamps; counters and P/T modifiers apply after base setters. Keyword removal still wins over grants | Full dependency and layer/timestamp order, including ability removal (rule 613) |
-| Sacrifice the greatest power (Crackling Doom) | On a tie, the creature that has been on the battlefield longest is sacrificed | The player chooses among the tied creatures |
+| Sacrifice the greatest power (Crackling Doom) | Fixed 2026-12-07: on a tie the player chooses among the tied creatures | The player chooses among the tied creatures |
 | Path to Exile | Fixed (verified 2026-12-07): the exiled creature's controller may search, or take nothing | Searching is optional ("may") |
 | Explorer's Scope | Fixed 2026-11-04: you may put the land onto the battlefield; it stays on top if you don't | Optional ("you may") |
 | Armory Automaton | Fixed 2026-11-04: any number of Equipment, anyone's (chosen as it resolves) | Any subset, and other players' Equipment too |
@@ -142,7 +142,7 @@ choices keep opponents' hand identities hidden.
 | Yuna's Whistle | The creature to get counters is chosen when the spell is cast | It's chosen when the card is revealed (a reflexive trigger) |
 | Explore | The revealed nonland card always stays on top of the library | The player may put it into the graveyard |
 | Reflexive "when you do" triggers (Auron) | The target is chosen with the trigger, and may be left out | Chosen when the reflexive trigger happens |
-| Summon: Valefor | On a tie for greatest mana value, the creature that has been on the battlefield longest returns | Each opponent chooses |
+| Summon: Valefor | Fixed 2026-12-07: on a tie each opponent chooses which of their creatures returns | Each opponent chooses |
 | Lifestream's Blessing | X is the greatest power among your creatures as it resolves | As it was cast |
 | Foretell and the AI | The AI never foretells; it casts foretell cards from hand | The AI could foretell to save mana later |
 | Tataru Taru | The target opponent always draws | They may choose not to |
@@ -163,7 +163,7 @@ choices keep opponents' hand identities hidden.
 | Rebound | Castable without paying its mana cost at any time during your next turn, then it's gone for good | Only while the upkeep trigger resolves (rule 702.88) |
 | "You may cast target card from your graveyard" (Torrential Gearhulk, Emet-Selch) | Castable later that turn, with normal timing rules, instead of during the ability's resolution | Cast while the ability resolves, ignoring timing (rule 608.2g) |
 | "You may cast that card without paying its mana cost" from exile (Strago and Relm, Kefka, Fight Rigging) | Castable later that turn. Kefka's and Fight Rigging's ignore timing; Strago and Relm's use normal timing, and a land found by Fight Rigging still needs a main phase and an unused land play | Cast while the ability resolves (rule 608.2g) |
-| Summon: Esper Valigarmanda's chapter I | The engine exiles the instant or sorcery with the greatest mana value from each graveyard | The Saga's controller chooses |
+| Summon: Esper Valigarmanda's chapter I | Fixed 2026-12-07: the Saga's controller chooses the card from each graveyard that has more than one | The Saga's controller chooses |
 | Espers to Magicite's "choose up to one target creature card exiled this way" | Chosen as the spell resolves, not by a reflexive trigger | A reflexive triggered ability with a target (rule 603.12) |
 | Good King Mog XII's "a copy of a non-Saga token you control" | The token is targeted | Chosen as the ability resolves, without targeting |
 | Station mana abilities (Uthros, Evendo, The Eternity Elevator's 20+) and Gene Pollinator | Ordinary activated abilities: they use the stack and can be responded to, and the mana arrives when they resolve | Mana abilities: no stack, usable while paying a cost (rule 605) |

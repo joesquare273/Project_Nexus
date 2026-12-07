@@ -18,6 +18,17 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 2: ties and "a card from each graveyard" (2026-12-07)
+
+Where an effect picks "the greatest" and two or more are tied, the player now
+chooses instead of the engine taking the one that has been there longest:
+Crackling Doom (each opponent chooses which tied creature to sacrifice) and
+Summon: Valefor (each opponent chooses which tied creature returns). Summon:
+Esper Valigarmanda's chapter I lets you choose the instant or sorcery from each
+graveyard that has more than one, instead of the engine taking the one with the
+greatest mana value; the chosen card stays linked to the Saga, so you may cast
+it later. Test: `packages/bots/test/tie-choices.test.ts`.
+
 ### Rules simplifications, part 1: "in any order" and the table checked (2026-12-07)
 
 The known-simplifications table in docs/decisions.md was checked against the

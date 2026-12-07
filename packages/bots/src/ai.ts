@@ -765,6 +765,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     const lands = s.players[me]!.battlefield.filter((id) => isLandCard(s, id)).length;
     if (lands >= 3) return pick(byValue.slice(0, 1));
   }
+  // Summon: Esper Valigarmanda: the exiled spell may be cast later, so the best one.
+  if (p.purpose === 'exile' && p.exileLinkedTo) return pick(byValue.slice(-p.min));
   if (p.purpose === 'sacrifice' || p.purpose === 'exile') return pick(byValue.slice(0, p.min));
   // Dina's Guidance: keep the creature it found in hand.
   if (p.purpose === 'graveyardInstead') return pick([]);

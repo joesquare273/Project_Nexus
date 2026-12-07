@@ -3868,6 +3868,8 @@ export interface CardChoice {
   attackDefender?: PlayerId;
   /** lookTop: the cards not chosen stay on top of the library. */
   restOnTop?: boolean;
+  /** exile: the chosen card is exiled face up and linked to this source (Summon: Esper Valigarmanda's chapter I). */
+  exileLinkedTo?: { source: InstanceId; sourceObject: number };
   /** lookTop and hand: "the rest on the bottom of your library in any order": the player orders them (a 'bottomOrder' choice). */
   restAnyOrder?: boolean;
   /** lookTop: an Equipment put onto the battlefield may be attached to a creature you control (Armored Skyhunter). */

@@ -1623,7 +1623,7 @@ function PromptBar(p: PromptProps) {
           : c.purpose === 'sacrifice'
             ? 'to sacrifice'
           : c.purpose === 'exile'
-            ? 'to exile'
+            ? (c.exileLinkedTo ? `to exile with ${cardName(s, c.exileLinkedTo.source)} (you may cast it later)` : 'to exile')
           : c.purpose === 'graveyardInstead'
             ? 'to put into your graveyard instead (choose none to keep it in your hand)'
           : c.purpose === 'drawnThisTurn'
