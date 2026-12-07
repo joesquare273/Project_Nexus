@@ -82,7 +82,8 @@ if (over) {
 // cast (its first legal way, with X = N if given), stopping at its choice: to see a "choose from your
 // library" interface (Sleight of Hand, Stargaze). &stopAt=<purpose> plays on to a later choice;
 // &activate=N puts it onto your battlefield and activates its ability N instead; &stock=1 adds cards
-// to graveyards, battlefields and your hand first.
+// to graveyards, battlefields and your hand first; &bait=1 casts a few spells first (something to counter);
+// &hold=1 leaves the card in your hand.
 const pick = params.get('pick');
 if (pick) {
   const mine = () => { const s = session.state; return 'player' in s.pending && s.pending.player === YOU; };
@@ -93,7 +94,7 @@ if (pick) {
     if (mine()) session.submit([me(s, session.legal())]);
     else session.advance();
   }
-  const s = session.state;
+  let s = session.state;
   // &stock=1: every player gets a few cards in the graveyard and on the battlefield, and you some in hand,
   // so choices among them can be seen (graveyard and battlefield choices).
   if (params.get('stock')) {
@@ -118,12 +119,35 @@ if (pick) {
   if (zone === 'hand') s.players[YOU]!.hand.push(id);
   else s.players[YOU]!.battlefield.push(id);
   s.players[YOU]!.manaPool = { W: 5, U: 5, B: 5, R: 5, G: 5, C: 10 };
+  // &bait=1 (or a list of card ids): you cast those spells first (the picked card already in hand, so you keep priority), so a counterspell
+  // or "target spell" card has spells of several kinds on the stack to choose from.
+  const bait = params.get('bait');
+  if (bait) {
+    // Your own spells aren't worth stopping for, so without this the session would pass and let them resolve.
+    session.stopEverywhere = true;
+    s.players[YOU]!.manaPool = { W: 9, U: 9, B: 9, R: 9, G: 9, C: 20 };
+    for (const d of bait === '1' ? ['sneering-shadewriter', 'giant-growth', 'burst-lightning'] : bait.split(',')) {
+      s = session.state;
+      if (!s.cardDefs[d]) continue;
+      const bid = `t${s.nextId++}`;
+      s.cards[bid] = { id: bid, defId: d, owner: YOU, controller: YOU, zone: 'hand', tapped: false, summoningSick: false, damage: 0, deathtouched: false };
+      s.players[YOU]!.hand.push(bid);
+      const cast = session.legal().find((a) => a.type === 'CastSpell' && a.card === bid);
+      if (cast) session.submit([cast]);
+      // Targets and other choices for the bait are made for you.
+      for (let guard = 0; guard < 20 && mine() && session.state.pending.kind !== 'priority'; guard++) session.submit([me(session.state, session.legal())]);
+    }
+    s = session.state;
+    s.players[YOU]!.manaPool = { W: 5, U: 5, B: 5, R: 5, G: 5, C: 10 };
+  }
   // &x=N: cast it with X = N (Stargaze).
   const pickX = params.get('x') === null ? undefined : Number(params.get('x'));
+  (window as unknown as { previewPick: string }).previewPick = id;
   const castIt = activate !== undefined
     ? session.legal().find((a) => a.type === 'ActivateAbility' && a.card === id && a.ability === activate)
     : session.legal().find((a) => a.type === 'CastSpell' && a.card === id && (pickX === undefined || a.x === pickX));
-  if (castIt) {
+  // &hold=1: the card stays in your hand, to be cast by clicking it (its targeting as a player sees it).
+  if (castIt && !params.get('hold')) {
     session.submit([castIt]);
     for (let guard = 0; guard < 50 && !(mine() && session.state.pending.kind !== 'priority'); guard++) {
       if (mine()) session.submit([{ type: 'PassPriority', player: YOU }]);

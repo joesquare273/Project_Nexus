@@ -18,6 +18,21 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Card-choice audit, part 3: counterspells and casting from the hand (2026-12-07)
+
+The 29 cards the sweep couldn't cast (mostly counterspells, which need a spell
+to target) and all 1,039 cards with choices were clicked through again, this
+time cast from the hand as a player does, so every targeting screen is seen.
+All pass. Fixed:
+
+- Storm copies (Flusterstorm): after the first copy's target was picked, the
+  second copy asked for a "target 2" that didn't exist, with nothing to click
+  and no buttons. Each copy's choice now starts fresh.
+- Paying mana: the prompt listed all your floating mana as "Chosen". It now
+  says "Mana ready", and a long list is shown as counts (5 {W}, 4 {U}).
+- Board preview: `&bait=1` casts a few spells first (something to counter or
+  copy), and `&hold=1` leaves the picked card in your hand to cast by clicking.
+
 ### Card-choice audit, part 2: every card with a choice (2026-12-05)
 
 The browser click-through now covers every built card that asks for a choice

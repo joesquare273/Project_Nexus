@@ -260,7 +260,7 @@ export function Game({
 
   // Any change of decision clears half-made selections.
   // Two card choices in a row (Expressive Iteration: one for your hand, then one for the bottom) are different decisions too.
-  const choiceKey = pending.kind === 'chooseCards' ? `${pending.purpose}:${pending.cards.join(',')}` : '';
+  const choiceKey = pending.kind === 'chooseCards' ? `${pending.purpose}:${pending.cards.join(',')}` : pending.kind === 'chooseCopyTargets' ? `copy:${pending.copy}` : '';
   const decisionKey = `${s.turnNumber}|${s.step}|${pending.kind}|${choiceKey}|${s.stack.length}|${s.triggerQueue.length}|${s.nextId}|${s.combat?.damageStep ?? ''}`;
   const [bottomPicks, setBottomPicks] = useState<InstanceId[]>([]);
   useEffect(() => {
@@ -1519,12 +1519,15 @@ function PromptBar(p: PromptProps) {
   } else if (p.paying) {
     // The mana you'd have once the marked sources are tapped (floating mana included).
     const pl = p.planState.players[ME]!;
-    const ready = [pl.manaPool, pl.equipmentMana, pl.artifactMana ?? {}, pl.noncreatureSpellMana, ...Object.values(pl.restrictedMana ?? {})]
-      .flatMap((pool) => Object.entries(pool).flatMap(([m, n]) => Array.from({ length: n as number }, () => `{${m}}`)))
-      .join('');
+    const symbols = [pl.manaPool, pl.equipmentMana, pl.artifactMana ?? {}, pl.noncreatureSpellMana, ...Object.values(pl.restrictedMana ?? {})]
+      .flatMap((pool) => Object.entries(pool).flatMap(([m, n]) => Array.from({ length: n as number }, () => `{${m}}`)));
+    // A long list (lots of floating mana) is shown as counts: 5 {W}, 4 {U}.
+    const counts = new Map<string, number>();
+    for (const m of symbols) counts.set(m, (counts.get(m) ?? 0) + 1);
+    const ready = symbols.length > 12 ? [...counts].map(([m, n]) => `${n} ${m}`).join(', ') : symbols.join('');
     text =
       `${p.paying.title}: pay ${p.paying.cost}. Click your lands and other mana sources to choose them (click again to unchoose). ` +
-      (ready ? `Chosen: ${ready}. ` : '') +
+      (ready ? `Mana ready: ${ready}. ` : '') +
       (p.canConfirm ? 'Press Confirm to tap them and go ahead.' : 'Choose enough mana, then Confirm.');
     buttons = [
       { label: 'Cancel', onClick: p.onCancel },
