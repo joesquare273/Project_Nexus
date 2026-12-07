@@ -134,13 +134,13 @@ export function enterStep(ctx: Ctx, step: Step): void {
     case 'upkeep':
       // Firion: "Sacrifice that token at the beginning of the next upkeep."
       for (const c of battlefield(s)) if (c.sacrificeAtNextUpkeep) sacrifice(ctx, c.id);
-      // Rebound: "At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost."
-      // Simplified: it can be cast free at any time during this turn.
+      // Rebound: "At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost":
+      // a trigger; the card can be cast only as it resolves.
       for (const id of s.players[s.activePlayer]!.exile) {
         const c = s.cards[id]!;
         if (!c.rebounding) continue;
         delete c.rebounding;
-        c.castPermission = { player: s.activePlayer, turn: s.turnNumber, free: true };
+        s.triggerQueue.push({ source: id, ability: -1, controller: s.activePlayer, sourceZone: 'exile', sourceObject: c.zoneChanges ?? 0, spec: { when: 'Reflexive', effects: [{ effect: 'ReboundCast', target: 'You' }] } });
       }
       givePriority(ctx, s.activePlayer);
       return;
@@ -172,13 +172,14 @@ export function enterStep(ctx: Ctx, step: Step): void {
           delete c.attachedTo;
           delete c.attachedTimestamp;
         }
-        if (c.warped) {
-          // Warp: exiled, and castable from exile on a later turn (a token just leaves).
-          moveCard(ctx, c.id, 'exile');
-          if (c.zone === 'exile') c.warpExiledTurn = s.turnNumber;
-        } else if (c.unearthed || c.exileAtEndStep) moveCard(ctx, c.id, 'exile');
-        else if (c.returnToHandAtEndStep) moveCard(ctx, c.id, 'hand');
-        else if (c.blitzed || (c.sacrificeAtEndStep && (!c.sacrificeAtEndStepOf || c.sacrificeAtEndStepOf === s.activePlayer) && (c.sacrificeAfterTurn === undefined || s.turnNumber > c.sacrificeAfterTurn))) sacrifice(ctx, c.id);
+        // Warp, unearth, blitz, "exile (or sacrifice, or return) it at the beginning of the next end step":
+        // delayed triggered abilities that use the stack (rule 603.7), done only if it's still the same object.
+        const action = c.warped ? 'warp'
+          : c.unearthed || c.exileAtEndStep ? 'exile'
+          : c.returnToHandAtEndStep ? 'hand'
+          : c.blitzed || (c.sacrificeAtEndStep && (!c.sacrificeAtEndStepOf || c.sacrificeAtEndStepOf === s.activePlayer) && (c.sacrificeAfterTurn === undefined || s.turnNumber > c.sacrificeAfterTurn)) ? 'sacrifice'
+          : undefined;
+        if (action) s.triggerQueue.push({ source: c.id, ability: -1, controller: c.controller, sourceZone: 'battlefield', sourceObject: c.zoneChanges ?? 0, spec: { when: 'Reflexive', effects: [{ effect: 'EndStepLeave', target: 'You', endStepAction: action }] } });
       }
       givePriority(ctx, s.activePlayer);
       return;

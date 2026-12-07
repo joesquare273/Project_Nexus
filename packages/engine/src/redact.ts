@@ -299,7 +299,7 @@ const PLAYER_FIELDS = {
   lifeLostThisTurn: 'copy',
   ordersTriggers: 'copy',
   combatDamageThisTurn: 'copy',
-  nextCreatureCounters: 'copy',
+  nextCreatureCounters: 'refs',
   nextArtifactSunburstTurn: 'copy',
   sacrificedNontokenTurn: 'copy',
   warpedSpellTurn: 'copy',

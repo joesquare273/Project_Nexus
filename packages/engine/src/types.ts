@@ -360,6 +360,10 @@ export const EFFECT_KINDS = [
   'TapOrUntap',
   'ReturnToHand',
   /** Put +1/+1 counters on the target(s). */
+  /** Warp, unearth, blitz and "at the beginning of the next end step" removals: the delayed trigger's action on its own source (`endStepAction`). */
+  'EndStepLeave',
+  /** Rebound's upkeep trigger: you may cast its source from exile now, without paying its mana cost. */
+  'ReboundCast',
   'AddCounters',
   /** Create `amount` copies of the token `token`. */
   'CreateToken',
@@ -1223,6 +1227,8 @@ export interface EffectSpec {
   ifRevealed?: boolean;
   /** ReflexiveTrigger: only if counters were put earlier in this resolution (Auron: "When you do"). */
   ifCountersPut?: boolean;
+  /** EndStepLeave: what happens to the source, if it's still the same object. */
+  endStepAction?: 'warp' | 'exile' | 'hand' | 'sacrifice';
   /** ExileGraveyardsCopyCreature as its reflexive trigger: the creature cards exiled this way. */
   copyFrom?: InstanceId[];
   /** CreateTokenCopy: the permanent to copy is chosen as it resolves, without targeting (Good King Mog XII). */
@@ -3400,7 +3406,7 @@ export interface PlayerState {
   /** Life lost this turn ("if a player lost 4 or more life this turn"). Reset as each turn begins. */
   lifeLostThisTurn?: number;
   /** The next creature spell this player casts on `turn` enters with `amount` additional +1/+1 counters. */
-  nextCreatureCounters?: { turn: number; amount: number };
+  nextCreatureCounters?: { turn: number; amount: number; /** The permanent whose delayed trigger it is (Yuna). */ source?: InstanceId };
   /** Solar Array: the next artifact spell this player casts this turn gains sunburst. */
   nextArtifactSunburstTurn?: number;
   /** The last turn this player cast a spell for its warp cost (void). */

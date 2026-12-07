@@ -1045,7 +1045,7 @@ export function activateManaAbility(
   if (ability?.nextCreatureCounters) {
     const p = player(s, playerId);
     const before = p.nextCreatureCounters?.turn === s.turnNumber ? p.nextCreatureCounters.amount : 0;
-    p.nextCreatureCounters = { turn: s.turnNumber, amount: before + ability.nextCreatureCounters };
+    p.nextCreatureCounters = { turn: s.turnNumber, amount: before + ability.nextCreatureCounters, source: id };
   }
   // Pain lands and Talismans: "This land deals 1 damage to you."
   if (ability?.painFor?.includes(mana)) dealDamage(ctx, id, { kind: 'player', player: playerId }, 1, false);
@@ -1823,7 +1823,11 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   }
   const next = player(s, playerId).nextCreatureCounters;
   if (next && def.types.includes('creature')) {
-    if (next.turn === s.turnNumber) c.extraCountersOnEnter = next.amount;
+    // "When you next cast a creature spell this turn, that creature enters with N additional +1/+1 counters": a delayed trigger (rule 603.7).
+    if (next.turn === s.turnNumber) {
+      const from = next.source && s.cards[next.source] ? s.cards[next.source]! : c;
+      s.triggerQueue.push({ source: from.id, ability: -1, controller: playerId, sourceZone: from.zone, sourceObject: from.zoneChanges ?? 0, subject: id, spec: { when: 'Reflexive', effects: [{ effect: 'SpellEntersWithCounters', target: 'You', amount: next.amount }] } });
+    }
     delete player(s, playerId).nextCreatureCounters;
   }
   // Theorist's Proxy: "The next spell you cast this turn can't be countered."
@@ -3542,6 +3546,26 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         else if (untap(ctx, c)) ctx.ev.push({ type: 'CardsUntapped', player: item.controller, cards: [id] });
       }
       return;
+    case 'ReboundCast': {
+      // Rebound: "you may cast this card from exile without paying its mana cost": as this trigger resolves (rule 702.88a).
+      const c = item.kind === 'ability' ? s.cards[item.source] : undefined;
+      if (!c || item.kind !== 'ability' || c.zone !== 'exile' || (c.zoneChanges ?? 0) !== (item.sourceObject ?? 0)) return;
+      c.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, immediate: true };
+      return;
+    }
+    case 'EndStepLeave': {
+      // The delayed trigger of warp, unearth, blitz and the like: only if it's still the same object on the battlefield.
+      const c = item.kind === 'ability' ? s.cards[item.source] : undefined;
+      if (!c || item.kind !== 'ability' || c.zone !== 'battlefield' || (c.zoneChanges ?? 0) !== (item.sourceObject ?? 0)) return;
+      if (effect.endStepAction === 'warp') {
+        // Warp: exiled, and castable from exile on a later turn (a token just leaves).
+        moveCard(ctx, c.id, 'exile');
+        if ((c.zone as string) === 'exile') c.warpExiledTurn = s.turnNumber;
+      } else if (effect.endStepAction === 'exile') moveCard(ctx, c.id, 'exile');
+      else if (effect.endStepAction === 'hand') moveCard(ctx, c.id, 'hand');
+      else if (effect.endStepAction === 'sacrifice') sacrifice(ctx, c.id);
+      return;
+    }
     case 'ReturnToHand':
       for (const id of cards) {
         // A spell returned to its owner's hand leaves the stack (Venser).
@@ -3764,7 +3788,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'NextCreatureEntersWithCounters': {
       const p = player(s, item.controller);
       const before = p.nextCreatureCounters?.turn === s.turnNumber ? p.nextCreatureCounters.amount : 0;
-      p.nextCreatureCounters = { turn: s.turnNumber, amount: before + amount };
+      p.nextCreatureCounters = { turn: s.turnNumber, amount: before + amount, source };
       return;
     }
     case 'ReturnFromGraveyardTotalManaValue': {

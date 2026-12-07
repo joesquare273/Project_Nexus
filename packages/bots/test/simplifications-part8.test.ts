@@ -151,3 +151,37 @@ describe('rules simplifications, part 10: Kefka, Blue Mage’s Cane, multikicker
     expect(Math.max(...kicks)).toBe(8);
   });
 });
+
+describe('rules simplifications, part 11: delayed triggers use the stack', () => {
+  it('Yuna, Grand Summoner: casting the next creature spell triggers; the counters come from that trigger', () => {
+    let s = newGame();
+    const yuna = put(s, 'P1', 'yuna-grand-summoner');
+    const rat = put(s, 'P1', 'undercity-dire-rat', 'hand');
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: yuna, mana: 'B' });
+    mana(s, 'P1', { C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: rat, targets: [] });
+    // The trigger waits above the creature spell.
+    expect(s.stack.map((i) => i.kind)).toEqual(['spell', 'ability']);
+    expect(s.stack[1]).toMatchObject({ kind: 'ability', source: yuna });
+    s = settle(s).state;
+    expect(s.cards[rat]!.counters).toBe(2);
+  });
+
+  it('Blitz/unearth: the end step trigger goes on the stack and does nothing to a new object', () => {
+    for (const flicker of [false, true]) {
+      let s = newGame();
+      const rat = put(s, 'P1', 'undercity-dire-rat');
+      s.cards[rat]!.blitzed = true;
+      s = goTo(s, 'main2');
+      // Into the end step: the trigger is put on the stack.
+      for (let i = 0; i < 4 && s.step !== 'end'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+      expect(s.step).toBe('end');
+      expect(s.stack).toHaveLength(1);
+      expect(s.stack[0]).toMatchObject({ kind: 'ability', source: rat });
+      // In response, it leaves and returns (a new object): the sacrifice does nothing.
+      if (flicker) s.cards[rat]!.zoneChanges = (s.cards[rat]!.zoneChanges ?? 0) + 2;
+      s = settle(s).state;
+      expect(s.cards[rat]!.zone).toBe(flicker ? 'battlefield' : 'graveyard');
+    }
+  });
+});

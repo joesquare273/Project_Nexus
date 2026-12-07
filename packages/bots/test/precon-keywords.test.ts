@@ -275,8 +275,17 @@ describe('Rebound', () => {
     s = choose(s, [land]);
     const wizards = () => s.players.P1!.battlefield.filter((c) => s.cards[c]!.defId === 'wizard-token').length;
     expect([s.players.P1!.life, wizards(), s.cards[transpose]!.zone]).toEqual([19, 1, 'exile']);
-    s = nextOwnMain(s);
+    // Rebound: P1's next upkeep trigger; the card can be cast only as it resolves.
+    for (let i = 0; i < 80 && !s.cards[transpose]!.castPermission?.immediate; i++) {
+      const p = s.pending;
+      s = p.kind === 'declareAttackers' ? act(s, { type: 'DeclareAttackers', player: p.player, attacks: [] })
+        : p.kind === 'declareBlockers' ? act(s, { type: 'DeclareBlockers', player: p.player, blocks: [] })
+        : act(s, { type: 'PassPriority', player: (p as { player: string }).player });
+    }
+    expect([s.step, s.activePlayer, s.pending]).toEqual(['upkeep', 'P1', { kind: 'priority', player: 'P1', passes: 0 }]);
     expect(getLegalActions(s)).toContainEqual(castSpell(transpose));
+    // Not later: passing ends the chance.
+    expect(getLegalActions(act(s, { type: 'PassPriority', player: 'P1' }))).not.toContainEqual(castSpell(transpose));
     s = settle(act(s, castSpell(transpose))).state;
     if (s.pending.kind === 'chooseCards') s = choose(s, [s.pending.cards[0]!]);
     expect([wizards(), s.cards[transpose]!.zone]).toEqual([1, 'graveyard']);

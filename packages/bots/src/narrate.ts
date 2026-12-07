@@ -266,6 +266,10 @@ function effectText(e: EffectSpec): string {
       return `tap or untap ${who}`;
     case 'ReturnToHand':
       return `return ${who} to ${e.target === 'This' ? 'your' : "its owner's"} hand`;
+    case 'ReboundCast':
+      return 'you may cast this card from exile without paying its mana cost (rebound)';
+    case 'EndStepLeave':
+      return e.endStepAction === 'sacrifice' ? 'sacrifice it' : e.endStepAction === 'hand' ? "return it to its owner's hand" : 'exile it';
     case 'AddCounters':
       if (e.monstrosity) return `monstrosity ${n}`;
       if (e.ifSourceHasNoCounters) return `adapt ${n}`;

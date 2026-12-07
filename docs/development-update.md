@@ -18,6 +18,21 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 11: delayed triggers use the stack (2026-12-07)
+
+- Warp, unearth, blitz, and "exile (return, sacrifice) it at the beginning of
+  the next end step": a delayed trigger per permanent (`EndStepLeave`) that
+  players can respond to; it does nothing if the permanent has become a new
+  object.
+- Rebound: an upkeep trigger (`ReboundCast`); the card can be cast free only
+  as it resolves.
+- Yuna, Grand Summoner: casting the next creature spell this turn triggers
+  (SpellEntersWithCounters, above the spell); `nextCreatureCounters` now
+  remembers its source, so it's redacted as `refs`.
+
+Tests: `packages/bots/test/simplifications-part8.test.ts` and Transpose in
+`precon-keywords.test.ts`.
+
 ### Rules simplifications, part 10: Kefka, Blue Mage's Cane, multikicker (2026-12-07)
 
 - Kefka: "Then each player who owns a spell you cast this way loses life":
