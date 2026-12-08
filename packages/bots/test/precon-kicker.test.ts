@@ -75,14 +75,15 @@ describe('Escalate', () => {
     mana(s, 'P1', { W: 2, C: 1 });
     const targets = [card(big), player('P1')];
     expect(rejected(s, castSpell(effort, targets, { modes: [0, 2] }))).toMatch(/escalate/i);
-    // The legal list offers it, tapping a creature.
-    expect(getLegalActions(s)).toContainEqual(castSpell(effort, targets, { modes: [0, 2], tapCreatures: [mine[0]!] }));
-    s = cast(s, castSpell(effort, targets, { modes: [0, 2], tapCreatures: [mine[0]!] })).state;
+    // The legal list offers it, tapping a creature by default, with every creature you could choose.
+    expect(getLegalActions(s)).toContainEqual(castSpell(effort, targets, { modes: [0, 2], tapCreatures: [mine[0]!], tapCreaturesPool: mine }));
+    // The player chooses: tap the other one.
+    s = cast(s, castSpell(effort, targets, { modes: [0, 2], tapCreatures: [mine[1]!] })).state;
     expect(s.cards[big]!.zone).toBe('graveyard');
     expect(s.cards[small]!.counters ?? 0).toBe(0);
     expect(mine.map((c) => [s.cards[c]!.counters, s.cards[c]!.tapped])).toEqual([
-      [1, true],
       [1, false],
+      [1, true],
     ]);
   });
 });

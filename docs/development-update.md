@@ -18,6 +18,28 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 15: escalate taps the creatures you choose (2026-12-08)
+
+- Collective Effort's escalate ("Tap an untapped creature you control" for
+  each extra mode): any untapped creatures you control can pay it, including
+  summoning-sick creatures and creatures that make mana (escalate used not to
+  be offered when only mana creatures were untapped). CastSpell legal
+  actions carry `tapCreaturesPool`, every creature that could be chosen; the
+  listed default puts creatures without mana abilities first.
+- Browser: after the modes, "tap which creature to escalate? (1 of 2)";
+  identical tokens show once with a count and ask how many. The chosen
+  creatures can't also be marked for mana while paying (`withEscalateTaps`
+  in `client/src/game/choices.ts`).
+- Computer: taps creatures that can't make mana first, then ones that
+  couldn't attack this turn, then the least valuable (`escalateTaps` in
+  `bots/src/ai.ts`). Terminal client: uses the listed default and names it.
+
+Tests: part 15 in `simplifications-part8.test.ts` (any creature, mana and
+summoning-sick creatures, rejections, no pool without a choice, the
+computer's choice, online aliasing); `packages/client/test/escalate-choice.test.ts`;
+`precon-kicker.test.ts` now expects the pool and casts tapping the other
+creature.
+
 ### Rules simplifications, part 14: Requiem Monolith's granted ability uses the stack (2026-12-08)
 
 - Requiem Monolith grants a real triggered ability now ("Whenever this

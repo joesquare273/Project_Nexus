@@ -4206,6 +4206,12 @@ export type Action =
       /** Escalate: untapped creatures you control to tap, one per mode beyond the first. */
       tapCreatures?: InstanceId[];
       /**
+       * Only in legal actions: every untapped creature you control that can pay escalate
+       * ("Tap an untapped creature you control": Collective Effort), when there's a choice.
+       * Any set of the right size may be submitted in `tapCreatures`; the engine checks it.
+       */
+      tapCreaturesPool?: InstanceId[];
+      /**
        * Only in legal actions: each target slot's legal choices, when there were too many
        * combinations to list them all. Any legal combination may be submitted (the engine
        * checks it); this field is ignored on submitted actions.

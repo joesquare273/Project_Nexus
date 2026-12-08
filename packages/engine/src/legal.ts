@@ -252,9 +252,12 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
         for (const kicks of kickChoices(s, playerId, def, c)) {
         // Weftwalking's "pay normally" only differs from the free cast at X = 0 without an alternative cost.
         if (permission.payNormally && ((x ?? 0) > 0 || alternative)) continue;
-        // Escalate: the first untapped creatures that don't make mana, one per extra mode.
+        // Escalate ("Tap an untapped creature you control", one per extra mode): any untapped creatures you
+        // control, summoning sick or able to make mana. The listed default puts creatures without mana abilities
+        // first; `tapCreaturesPool` offers every choice (rule 702.120: the player chooses).
         const extraModes = def.escalateTapCreature ? Math.max(0, (modes.modes?.length ?? 1) - 1) : 0;
-        const tappable = extraModes > 0 ? convokeCandidates(s, playerId).filter((k) => manaChoices(s, k).length === 0) : [];
+        const candidates = extraModes > 0 ? convokeCandidates(s, playerId) : [];
+        const tappable = [...candidates.filter((k) => manaChoices(s, k).length === 0), ...candidates.filter((k) => manaChoices(s, k).length > 0)];
         if (tappable.length < extraModes) continue;
         const tapCreatures = tappable.slice(0, extraModes).map((k) => k.id);
         const choice: SpellChoice = {
@@ -265,6 +268,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           ...(x !== undefined ? { x } : {}),
           ...(kicks > 0 ? { kicks } : {}),
           ...(extraModes > 0 ? { tapCreatures } : {}),
+          ...(extraModes > 0 && tappable.length > extraModes ? { tapCreaturesPool: tappable.map((k) => k.id) } : {}),
         };
         // Deep Analysis: "Flashback—{1}{U}, Pay 3 life" needs that much life.
         if (way === 'flashback' && def.flashbackLife && s.players[playerId]!.life < def.flashbackLife) continue;

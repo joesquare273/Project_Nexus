@@ -24,6 +24,7 @@ import {
   canBlock as engineCanBlock,
   hasKeyword,
   isEquipment,
+  manaChoices,
   manaValue,
   matchesObject,
   parseManaCost,
@@ -344,6 +345,19 @@ function needsLand(s: GameState, me: PlayerId): boolean {
  */
 const isFreeCast = (o: CostedOption) => o.action.type === 'CastSpell' && !!o.action.freeCastSource;
 
+/**
+ * Escalate ("Tap an untapped creature you control"): which creatures to tap. Creatures that can't make mana
+ * first, then ones that couldn't attack this turn anyway, then the least valuable.
+ */
+function escalateTaps(s: GameState, me: PlayerId, pool: readonly InstanceId[], n: number): InstanceId[] {
+  const couldAttack = (c: CardInstance) => s.activePlayer === me && ['upkeep', 'draw', 'main1', 'beginCombat'].includes(s.step) && (!c.summoningSick || has(s, c, 'Haste'));
+  const rank = (id: InstanceId) => {
+    const c = s.cards[id]!;
+    return (manaChoices(s, c).length > 0 ? 1000 : 0) + (couldAttack(c) ? 100 : 0) + value(s, c);
+  };
+  return [...pool].sort((a, b) => rank(a) - rank(b)).slice(0, n);
+}
+
 function bestPlay(s: GameState, me: PlayerId, legal: Action[]): Action | null {
   const plan = optionTapPlanner(s, me);
   const targetScores = new Map<EffectSpec, Map<string, number>>();
@@ -357,7 +371,11 @@ function bestPlay(s: GameState, me: PlayerId, legal: Action[]): Action | null {
     if (!taps) continue;
     if (taps.length > 0) return tapActions(me, taps)[0]!;
     // Only return actions the engine agrees are legal right now.
-    if (legal.some((a) => JSON.stringify(a) === JSON.stringify(o.action))) return o.action;
+    if (legal.some((a) => JSON.stringify(a) === JSON.stringify(o.action))) {
+      const a = o.action;
+      if (a.type === 'CastSpell' && a.tapCreaturesPool && a.tapCreatures) return { ...a, tapCreatures: escalateTaps(s, me, a.tapCreaturesPool, a.tapCreatures.length) };
+      return a;
+    }
   }
   return null;
 }

@@ -40,8 +40,8 @@ import { planTaps, tapActions } from '@nexus/bots';
 import { activatedText, cardName, modeText, stepName, targetDescription, triggerText } from '@nexus/bots/narrate';
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
-import { tokenStackKey } from '../game/tokenStacks.ts';
-import { needsOffBoardPanel } from '../game/choices.ts';
+import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
+import { needsOffBoardPanel, withEscalateTaps } from '../game/choices.ts';
 import { CenterHub } from './LifeTotals.tsx';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
@@ -477,7 +477,8 @@ export function Game({
 
   /** Offer each legal mana ability, including a Relic's choice of creature to tap. While paying, choosing one marks it. */
   const useManaSource = (id: InstanceId) => {
-    const actions = (paying ? manaAbilityActions(planState, ME) : getLegalActions(s)).filter((a): a is ManaTap => a.type === 'ActivateManaAbility' && a.card === id);
+    const actions = (paying ? manaAbilityActions(planState, ME) : getLegalActions(s)).filter((a): a is ManaTap => a.type === 'ActivateManaAbility' && a.card === id
+      && !(paying?.action.type === 'CastSpell' && (paying.action.tapCreatures ?? []).some((t) => t === id || t === a.sacrifice || t === a.tapCreature)));
     if (actions.length === 0) return showError(paying ? 'That source has no mana left to give for this.' : 'That source can’t make mana right now.');
     const choose = (a: ManaTap) => {
       setMenu(null);
@@ -547,6 +548,34 @@ export function Game({
           pick: () => startPlay(play, k),
         })),
       });
+      return;
+    }
+    // Escalate: choose which creatures to tap, one per extra mode (identical tokens ask "how many").
+    const escalating = play.choices.filter((c) => modeKey === undefined || keyOf(c) === modeKey)
+      .map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && !!a.tapCreaturesPool);
+    if (escalating?.tapCreaturesPool && escalating.tapCreatures) {
+      const need = escalating.tapCreatures.length;
+      const pool = escalating.tapCreaturesPool;
+      const finish = (chosen: InstanceId[]) => startPlay({ ...play, choices: withEscalateTaps(play.choices.filter((c) => modeKey === undefined || keyOf(c) === modeKey), chosen) }, modeKey);
+      const pickNext = (chosen: InstanceId[]) => {
+        if (chosen.length >= need) { finish(chosen); return; }
+        const left = pool.filter((id) => !chosen.includes(id));
+        setMenu({
+          title: `${def.name}: tap which creature to escalate? (${chosen.length + 1} of ${need})`,
+          options: groupTokenCards(left, (id) => tokenStackKey(s, id)).map((g) => ({
+            label: g.members.length > 1 ? `${cardName(s, g.id)} (${g.members.length})` : cardName(s, g.id),
+            pick: () => {
+              const most = Math.min(g.members.length, need - chosen.length);
+              if (most <= 1) { pickNext([...chosen, g.members[0]!]); return; }
+              setMenu({
+                title: `${def.name}: tap how many ${cardName(s, g.id)}?`,
+                options: Array.from({ length: most }, (_, i) => i + 1).map((n) => ({ label: String(n), pick: () => pickNext([...chosen, ...g.members.slice(0, n)]) })),
+              });
+            },
+          })),
+        });
+      };
+      pickNext([]);
       return;
     }
     // A discard or sacrifice cost: choose which card pays it.
@@ -671,9 +700,11 @@ export function Game({
   // Your untapped mana sources, while you could tap them.
   // While paying: the sources that could still be marked, and the ones already marked (to unmark).
   const markedIds = new Set(paying ? paying.taps.map((t) => t.card) : []);
+  // Creatures chosen to escalate are tapped by the spell itself, so they can't also be tapped for mana.
+  const escalateTapped = new Set(paying?.action.type === 'CastSpell' ? paying.action.tapCreatures ?? [] : []);
   const manaIds = new Set(
     paying
-      ? manaAbilityActions(planState, ME).map((a) => (a as ManaTap).card)
+      ? manaAbilityActions(planState, ME).map((a) => (a as ManaTap).card).filter((id) => !escalateTapped.has(id))
       : yourMove && pending.kind === 'priority'
         ? getLegalActions(s).filter((a) => a.type === 'ActivateManaAbility').map((a) => a.card)
         : [],

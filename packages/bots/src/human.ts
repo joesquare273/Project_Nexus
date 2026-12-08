@@ -93,6 +93,8 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const delved = a.type === 'CastSpell' ? (a.delve?.length ?? 0) : 0;
     const improvised = a.type === 'CastSpell' ? (a.improvise?.length ?? 0) : 0;
     const helped = `${convoked ? `, tapping ${convoked} creature${plural(convoked)} (convoke)` : ''}${delved ? `, exiling ${delved} card${plural(delved)} from your graveyard (delve)` : ''}${improvised ? `, tapping ${improvised} artifact${plural(improvised)} (improvise)` : ''}`;
+    // Escalate: the terminal uses the listed creatures (the browser lets you choose).
+    const escalateNames = a.type === 'CastSpell' && a.tapCreatures?.length ? `, tapping ${a.tapCreatures.map((id) => s.cardDefs[s.cards[id]!.defId]!.name).join(', ')} (escalate)` : '';
     const permissionSource = a.type === 'CastSpell' ? a.graveyardSource : undefined;
     const castGroup = a.type === 'CastSpell' ? a.castGroup : undefined;
     const freeCastSource = a.type === 'CastSpell' ? a.freeCastSource : undefined;
@@ -106,7 +108,7 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const kicked = kicks === 0 ? '' : kicks === 1 ? ', kicked' : `, kicked ${kicks} times`;
     // "Sacrifice X creatures" (Immoral Bargain, Plumb the Forbidden): X is how many are sacrificed.
     const sacX = !isAbility && !!s.cardDefs[card.defId]!.additionalCost?.sacrificeX;
-    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
+    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${escalateNames}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
     const key = isAbility
       ? `${a.card}#${a.ability}${x !== undefined ? `#x${x}` : ''}${a.counterKind ? `#ck${a.counterKind}` : ''}`
       : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${payNormally ? '#pay' : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}`;

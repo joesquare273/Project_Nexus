@@ -181,7 +181,7 @@ choices keep opponents' hand identities hidden.
 | "Put the rest on the bottom of your library in any order" (Flow State and other look-at-the-top cards) | Fixed 2026-12-07 for every built card that says "any order" (Dig Through Time, Stock Up, Flow State, Experimental Augury, Commune with Beavers, Quandrix Apprentice, Proteus Staff): a `bottomOrder` choice, one card at a time. Cards that say "random order" stay random | The player chooses the order |
 | Emet-Selch's "once each turn" | Fixed 2026-12-07: used up only when a spell is cast this way (`oncePerTurnWhenCast`); declining keeps it for a later trigger | Counts whenever you cast a spell this way |
 | Multikicker | Fixed 2026-12-07: offered as many times as your mana could pay (12 for a multikicker with no mana cost) | Any number of times |
-| Escalate | The legal list taps your first untapped creatures that don't make mana | The player chooses which creatures |
+| Escalate | Fixed 2026-12-08: the player chooses any untapped creatures they control (summoning-sick and mana creatures too); the legal action lists them in `tapCreaturesPool`, and the browser asks "tap which creature to escalate?". The terminal client uses the listed default | The player chooses which creatures |
 | Blade Beam (Cloud's Limit Break) | Verified 2026-12-07: four slots, each with a different controller, cover every possible choice (at most four players) | Any number, each with a different controller |
 
 ## 2026-10-23: Floating mana with delayed cast triggers

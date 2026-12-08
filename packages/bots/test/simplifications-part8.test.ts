@@ -1,8 +1,8 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { getLegalActions, type GameState } from '@nexus/engine';
-import { act, cast, goTo, mana, newGame, put, settle } from './kit-helpers.ts';
+import { applyAction, getLegalActions, type Action, type GameState } from '@nexus/engine';
+import { act, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
   it('Torrential Gearhulk on an opponent’s turn: you may cast the instant right away, and only then', () => {
@@ -269,5 +269,89 @@ describe('rules simplifications, part 14: Requiem Monolith’s granted ability u
     expect(text).toContain('Whenever this creature is dealt damage');
     expect(text).toContain('that many');
     expect(text).not.toContain('permanents destroyed');
+  });
+});
+
+describe('rules simplifications, part 15: escalate taps the creatures you choose', () => {
+  type Cast = Extract<Action, { type: 'CastSpell' }>;
+  const effortCasts = (s: GameState, effort: string, extra: number) => getLegalActions(s)
+    .filter((a): a is Cast => a.type === 'CastSpell' && a.card === effort && (a.modes?.length ?? 1) === extra + 1);
+  const setup = () => {
+    const s = newGame();
+    const big = put(s, 'P2', 'barret-wallace');
+    const effort = put(s, 'P1', 'collective-effort', 'hand');
+    return { s, big, effort };
+  };
+
+  it('any untapped creature you control can pay, summoning-sick and mana creatures too; the engine still checks', () => {
+    let { s, big, effort } = setup();
+    const elf = put(s, 'P1', 'elvish-mystic');
+    const fresh = put(s, 'P1', 'coeurl');
+    s = goTo(s, 'main1');
+    s.cards[fresh]!.summoningSick = true;
+    const theirs = put(s, 'P2', 'coeurl');
+    const tapped = put(s, 'P1', 'undercity-dire-rat', 'battlefield', { tapped: true } as never);
+    mana(s, 'P1', { W: 2, C: 1 });
+    const two = effortCasts(s, effort, 1)[0]!;
+    // The default leaves the mana creature for paying; the pool has both.
+    expect([two.tapCreatures, [...two.tapCreaturesPool!].sort()]).toEqual([[fresh], [elf, fresh].sort()]);
+    // With only a mana creature untapped, escalate is offered now (it used to skip mana creatures).
+    const only = setup();
+    put(only.s, 'P1', 'elvish-mystic');
+    only.s = goTo(only.s, 'main1');
+    mana(only.s, 'P1', { W: 2, C: 1 });
+    expect(effortCasts(only.s, only.effort, 1).length).toBeGreaterThan(0);
+    const base: Cast = { type: 'CastSpell', player: 'P1', card: effort, modes: [0, 2], targets: [{ kind: 'card', card: big }, { kind: 'player', player: 'P1' }] };
+    for (const bad of [[theirs], [tapped], [elf, elf], [elf, fresh]]) expect(rejected(s, { ...base, tapCreatures: bad })).toMatch(/escalate/i);
+    s = cast(s, { ...base, tapCreatures: [elf] }).state;
+    expect([s.cards[elf]!.tapped, s.cards[fresh]!.tapped, s.cards[big]!.zone]).toEqual([true, false, 'graveyard']);
+  });
+
+  it('no choice, no pool', () => {
+    let { s, effort } = setup();
+    put(s, 'P1', 'coeurl');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { W: 2, C: 1 });
+    const two = effortCasts(s, effort, 1)[0]!;
+    expect([two.tapCreatures?.length, two.tapCreaturesPool]).toEqual([1, undefined]);
+    expect(effortCasts(s, effort, 0).every((a) => !a.tapCreatures && !a.tapCreaturesPool)).toBe(true);
+  });
+
+  it('the computer taps a creature that couldn’t attack this turn first', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    let { s, effort } = setup();
+    const ready = put(s, 'P1', 'coeurl');
+    const sick = put(s, 'P1', 'coeurl');
+    s = goTo(s, 'main1');
+    s.cards[ready]!.summoningSick = false;
+    s.cards[sick]!.summoningSick = true;
+    mana(s, 'P1', { W: 2, C: 4 });
+    const ai = basicAi(1);
+    let chose: Cast | undefined;
+    for (let i = 0; i < 6 && !chose; i++) {
+      const a = ai(s, getLegalActions(s));
+      if (a.type === 'CastSpell' && a.card === effort) chose = a;
+      else s = act(s, a);
+    }
+    expect(chose).toBeTruthy();
+    expect([chose!.modes, chose!.tapCreatures]).toEqual([[0, 2], [sick]]);
+    expect(applyAction(s, chose!).ok).toBe(true);
+  });
+
+  it('online: the pool is aliased, and a chosen alias maps back', async () => {
+    const { AliasBook, playerUpdate, resolveAction } = await import('@nexus/engine');
+    let { s, big, effort } = setup();
+    const mine = [put(s, 'P1', 'coeurl'), put(s, 'P1', 'coeurl')];
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { W: 2, C: 1 });
+    let n = 0;
+    const book = new AliasBook(() => `alias${n++}`);
+    const update = playerUpdate(s, 'P1', book);
+    const listed = update.legal.find((a): a is Cast => a.type === 'CastSpell' && !!a.tapCreaturesPool)!;
+    expect(listed.tapCreaturesPool!.some((id) => mine.includes(id))).toBe(false);
+    const chosen = resolveAction({ ...listed, tapCreatures: [listed.tapCreaturesPool![1]!] }, book) as Cast;
+    expect(mine).toContain(chosen.tapCreatures![0]);
+    expect(applyAction(s, chosen).ok).toBe(true);
+    void big;
   });
 });
