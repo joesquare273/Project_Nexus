@@ -2519,8 +2519,9 @@ describe('M21: restricted mana, Moonlit Meditation and Lightstall Inquisitor', (
     const block = put(t, 'P1', 'nutrient-block');
     const ring2 = put(t, 'P1', 'sol-ring', 'hand');
     t = goTo(t, 'main1');
-    t = drain(cast(t, { type: 'ActivateAbility', player: 'P1', card: op2, ability: 0 }).state);
-    expect(t.players.P1!.restrictedMana?.artifactAbility?.U).toBe(2);
+    // A mana ability: no stack.
+    t = act(t, { type: 'ActivateManaAbility', player: 'P1', card: op2, mana: 'U', output: 0, payWith: 0 });
+    expect([t.stack.length, t.players.P1!.restrictedMana?.artifactAbility?.U]).toEqual([0, 2]);
     expect(rejected(t, { type: 'CastSpell', player: 'P1', card: ring2 })).toBeTruthy();
     t = drain(cast(t, { type: 'ActivateAbility', player: 'P1', card: block, ability: 0 }).state);
     expect(zone(t, block)).toBe('graveyard');

@@ -185,3 +185,19 @@ describe('rules simplifications, part 11: delayed triggers use the stack', () =>
     }
   });
 });
+
+describe('rules simplifications, part 12: "add mana" abilities are mana abilities', () => {
+  it('Ferrous Lake: {1}, {T}: Add {U}{R} without the stack, and the computer can plan with it', async () => {
+    const { manaAbilityActions } = await import('@nexus/engine');
+    const { planTaps } = await import('../src/mana.ts');
+    let s = newGame();
+    const lake = put(s, 'P1', 'ferrous-lake');
+    const waste = put(s, 'P1', 'wastes');
+    s = goTo(s, 'main1');
+    expect(planTaps(s, 'P1', '{U}{R}')?.map((t) => t.card)).toEqual([waste, lake]);
+    mana(s, 'P1', { C: 1 });
+    expect(manaAbilityActions(s, 'P1').some((a) => a.type === 'ActivateManaAbility' && a.card === lake && a.output === 0)).toBe(true);
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: lake, mana: 'U', output: 0, payWith: 0 });
+    expect([s.stack.length, s.players.P1!.manaPool.C, s.players.P1!.manaPool.U, s.players.P1!.manaPool.R, s.cards[lake]!.tapped]).toEqual([0, 0, 1, 1, true]);
+  });
+});

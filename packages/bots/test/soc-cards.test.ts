@@ -1536,9 +1536,8 @@ describe('SOC3c: Quandrix Unlimited (lands, mana and odd/even)', () => {
     let s = newGame();
     const troyan = put(s, 'P1', 'troyan-gutsy-explorer');
     s.cards[troyan]!.summoningSick = false;
-    s = act(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === troyan && a.ability === 0)!);
-    s = settle(s).state;
-    expect(s.players.P1!.restrictedMana?.bigOrXSpell?.G).toBe(1);
+    s = act(s, getLegalActions(s).find((a) => a.type === 'ActivateManaAbility' && a.card === troyan)!);
+    expect([s.stack.length, s.players.P1!.restrictedMana?.bigOrXSpell?.G, s.players.P1!.restrictedMana?.bigOrXSpell?.U]).toEqual([0, 1, 1]);
     const small = put(s, 'P1', 'rank-rat', 'hand');
     expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === small)).toBe(false);
     const stroke = put(s, 'P1', 'stroke-of-genius', 'hand');
@@ -1734,16 +1733,18 @@ describe('SOC3e: Quandrix Unlimited (Kinetic Ooze, Primo, Zimone, Unbound Flouri
     let s = newGame();
     const palette = put(s, 'P1', 'elementalists-palette');
     const scope = put(s, 'P1', 'brass-infiniscope');
-    s = cast(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === scope)!).state;
-    expect(s.players.P1!.manaPool.C).toBe(2);
+    // Palette has no charge counters yet: its {C} ability isn't offered.
+    expect(getLegalActions(s).some((a) => a.type === 'ActivateManaAbility' && a.card === palette && a.output !== undefined)).toBe(false);
+    s = act(s, getLegalActions(s).find((a) => a.type === 'ActivateManaAbility' && a.card === scope)!);
+    expect([s.stack.length, s.players.P1!.manaPool.C]).toEqual([0, 2]);
     const stroke = put(s, 'P1', 'stroke-of-genius', 'hand');
     const hand = s.players.P1!.hand.length;
     mana(s, 'P1', { U: 1 });
     s = cast(s, { type: 'CastSpell', player: 'P1', card: stroke, x: 0, targets: [{ kind: 'player', player: 'P1' }] }).state;
     expect(s.cards[palette]!.namedCounters?.charge).toBe(2);
     expect(s.players.P1!.hand.length - hand).toBe(0); // drew one from Infiniscope, cast the spell
-    s = cast(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === palette)!).state;
-    expect(s.players.P1!.restrictedMana?.xCost?.C).toBe(2);
+    s = act(s, getLegalActions(s).find((a) => a.type === 'ActivateManaAbility' && a.card === palette && a.output !== undefined)!);
+    expect([s.stack.length, s.players.P1!.restrictedMana?.xCost?.C]).toEqual([0, 2]);
   });
 });
 

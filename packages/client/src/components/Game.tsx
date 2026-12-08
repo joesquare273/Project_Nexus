@@ -16,6 +16,9 @@ import {
   manaAbilityActions,
   manaChoices,
   manaAbilityAmount,
+  countersOf,
+  type CardDefinition,
+  type CardInstance,
   spellOptions,
   spellDefinition,
   triggerSpec,
@@ -110,6 +113,14 @@ interface Paying {
   /** The cost as shown ("{2}{R}"). */
   cost: string;
   taps: ManaTap[];
+}
+
+/** A paid mana ability's menu line: "Pay {1}: add {U}{R}", or just "Add {C}{C}" when it costs no mana (repeated per counter for Elementalist's Palette). */
+function paidManaLabel(c: CardInstance, def: CardDefinition, output: number, payWith: number): string {
+  const ability = def.manaAbility!;
+  const cost = ability.paid!.costs[payWith] ?? '{0}';
+  const made = (ability.paid!.outputs[output] ?? '').repeat(ability.paidPerCounter ? countersOf(c, ability.paidPerCounter) : 1);
+  return cost === '{0}' ? `Add ${made}` : `Pay ${cost}: add ${made}`;
 }
 
 /** What an action costs right now, e.g. "{3}{R}" (commander tax and discounts included), as the engine lists it. */
@@ -479,7 +490,7 @@ export function Game({
       title: `${cardName(s, id)}: add which mana?`,
       options: [
         ...actions.filter((a) => !a.tapCreature).map((a) => ({
-          label: a.output !== undefined ? `Pay ${def.manaAbility!.paid!.costs[a.payWith ?? 0]}: add ${def.manaAbility!.paid!.outputs[a.output]}`
+          label: a.output !== undefined ? paidManaLabel(s.cards[id]!, def, a.output, a.payWith ?? 0)
             : a.sacrifice && def.manaAbility?.exileFromGraveyard ? `Exile ${cardName(s, a.sacrifice)} from your graveyard: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
             : a.sacrifice ? `Sacrifice ${cardName(s, a.sacrifice)}: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
             : `Add ${`{${a.mana}}`.repeat(a.grantedBy ? 1 : manaAbilityAmount(s.cards[id]!, def))}${a.grantedBy ? ` via ${cardName(s, a.grantedBy)}` : ''}`,

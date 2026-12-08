@@ -170,8 +170,8 @@ choices keep opponents' hand identities hidden.
 | Requiem Monolith's granted ability | The creature's controller draws and loses life as the damage is dealt | A triggered ability that uses the stack |
 | Weftwalking | Fixed 2026-12-07: the first spell may be cast free or for its mana cost (two cast options) | The player may choose to pay instead (rule 118.9) |
 | Moonlit Meditation | The first tokens you create each turn always become copies of the enchanted permanent (a "may" here would need a decision in the middle of creating tokens, which the engine can't pause for yet) | "You may": the player chooses |
-| Steelswarm Operator's {U}{U} | An ordinary activated ability that uses the stack | A mana ability (rule 605) |
-| Activated abilities that add mana: Ferrous Lake, Troyan, Brass Infiniscope, Elementalist's Palette's {C} | Ordinary activated abilities that use the stack (Brass Infiniscope's delayed draw is made as it resolves) | Mana abilities (rule 605) |
+| Steelswarm Operator's {U}{U} | Fixed 2026-12-08: a mana ability (no stack, usable while paying a cost) | A mana ability (rule 605) |
+| Activated abilities that add mana: Ferrous Lake, Troyan, Brass Infiniscope, Elementalist's Palette's {C} | Fixed 2026-12-08: mana abilities (`manaAbility.paid`; Palette's is offered only with charge counters, Infiniscope's delayed draw is made with the mana) | Mana abilities (rule 605) |
 | The Dominion Bracelet | The "{15}, Exile The Dominion Bracelet" ability is on the Bracelet itself, usable while it's attached; a computer player that controls you plays your turn as if it were you | The equipped creature has the ability; the controller makes decisions in their own interest (rule 722) |
 | Blue Mage's Cane's copy | Fixed 2026-12-07: cast right away as the trigger resolves, as a copy (the card stays in exile); the exiled card stands in for the copy object | A copy is cast while the ability resolves (rules 707.12, 608.2g) |
 | Sin's "as it enters, remove all counters" | Only when Sin is cast (as the spell resolves); put onto the battlefield another way, it enters with no counters | Also when it enters another way (rule 614.1c) |

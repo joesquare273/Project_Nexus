@@ -928,6 +928,8 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
   if (out === undefined || cost === undefined) reject('That permanent has no such mana ability.');
   if (c.tapped) reject('That permanent is already tapped.');
   if (hasType(ctx.s, c, 'creature') && c.summoningSick && !hasKeyword(ctx.s, c, 'Haste')) reject('Creatures with summoning sickness can’t use tap abilities.');
+  const perCounter = defOf(ctx.s, c).manaAbility?.paidPerCounter;
+  if (perCounter && countersOf(c, perCounter) === 0) reject('There are no counters on it, so it would add no mana.');
   payMana(ctx, playerId, parseManaCost(cost));
   tap(ctx, c);
   // Codie: "When you next cast a spell this turn, exile cards from the top of your library until ..."
@@ -935,8 +937,13 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
     ctx.s.delayedTriggers = [...(ctx.s.delayedTriggers ?? []), { source: c.id, sourceObject: c.zoneChanges ?? 0, controller: playerId, turn: ctx.s.turnNumber, next: true,
       spec: { when: 'SpellCast', what: { controller: 'You' }, effects: [{ effect: 'ExileUntilFound', target: 'You', filter: { anyOf: [{ types: ['instant'] }, { types: ['sorcery'] }] }, lesserThanSubject: true, castThisTurn: true, restToBottom: true }] } }];
   }
+  const ability = defOf(ctx.s, c).manaAbility!;
+  if (ability.paidNextSpell) {
+    ctx.s.delayedTriggers = [...(ctx.s.delayedTriggers ?? []), { source: c.id, sourceObject: c.zoneChanges ?? 0, controller: playerId, turn: ctx.s.turnNumber, next: true, spec: structuredClone(ability.paidNextSpell) }];
+  }
+  const times = ability.paidPerCounter ? countersOf(c, ability.paidPerCounter) : 1;
   const made = parseManaCost(out);
-  for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id, defOf(ctx.s, c).manaAbility?.paidRestricted);
+  for (let n = 0; n < times; n++) for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id, defOf(ctx.s, c).manaAbility?.paidRestricted);
   const firstMade = MANA_TYPES.find((t) => (made[t] ?? 0) > 0);
   if (firstMade) kinnanBonus(ctx, playerId, c, firstMade);
 }

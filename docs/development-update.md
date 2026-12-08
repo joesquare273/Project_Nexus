@@ -18,6 +18,20 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 12: "add mana" abilities are mana abilities (2026-12-08)
+
+- Steelswarm Operator's {U}{U}, Ferrous Lake, Troyan, Brass Infiniscope and
+  Elementalist's Palette's {C} are mana abilities now (`manaAbility.paid` with
+  a {0} or {1} cost): they don't use the stack and can be used while paying a
+  cost. New fields: `paidPerCounter` (Palette: {C} per charge counter, not
+  offered with none) and `paidNextSpell` (Infiniscope's "when you next cast a
+  spell with {X}" delayed trigger). The client shows "Add {C}{C}" for the
+  ones with no mana cost. The computer can plan with Ferrous Lake and
+  Infiniscope (the restricted ones are made by hand).
+
+Tests: part 12 in `packages/bots/test/simplifications-part8.test.ts`, and the
+card tests in `soc-cards.test.ts` and `eoe-set-cards.test.ts`.
+
 ### Rules simplifications, part 11: delayed triggers use the stack (2026-12-07)
 
 - Warp, unearth, blitz, and "exile (return, sacrifice) it at the beginning of

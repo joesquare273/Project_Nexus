@@ -2703,6 +2703,10 @@ export interface CardDefinition {
      * ways to pay (a hybrid symbol is two), `outputs` the mana it can add.
      */
     paid?: { costs: string[]; outputs: string[] };
+    /** The paid ability adds its output once for each counter of this kind on the permanent (Elementalist's Palette: "Add {C} for each charge counter"); it can't be activated with none. */
+    paidPerCounter?: AnyCounter;
+    /** "When you next cast ... this turn, ...": a delayed trigger made by the paid ability (Brass Infiniscope). */
+    paidNextSpell?: TriggerSpec;
     /** The paid ability's mana can be spent only this way (Tablet of Discovery: "{T}: Add {R}{R}. Spend this mana only to cast instant and sorcery spells"). */
     paidRestricted?: ManaRestriction;
     /** "{T}, Exile a card from your graveyard: Add ..." (Rubble Rouser): the card is chosen with the action's `sacrifice`. */

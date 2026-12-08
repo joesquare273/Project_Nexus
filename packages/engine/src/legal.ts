@@ -9,7 +9,7 @@ import type { ManaRestriction } from './types.ts';
 
 import { currentDefinition, spellDefinition } from './cardface.ts';
 import { canAttackPlayer, hasAttackRequirements, completeRequiredAttacks, attackRequirementProblem } from './combat.ts';
-import { isEquipment, totalCounters } from './characteristics.ts';
+import { countersOf, isEquipment, totalCounters } from './characteristics.ts';
 import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock } from './combat.ts';
 import { hasFlag } from './characteristics.ts';
 import { canPay, manaValue, parseManaCost } from './cost.ts';
@@ -547,6 +547,7 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
     // Paid mana abilities, for each way to pay that the pool covers.
     const paid = def.manaAbility?.paid;
     if (!paid) continue;
+    if (def.manaAbility?.paidPerCounter && countersOf(c, def.manaAbility.paidPerCounter) === 0) continue;
     paid.costs.forEach((cost, payWith) => {
       if (!canPayFromPool(s, player, parseManaCost(cost))) return;
       paid.outputs.forEach((out, output) => {
