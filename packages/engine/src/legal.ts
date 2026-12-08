@@ -248,7 +248,8 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
     if (def.alternativeCost && way !== 'flashback' && way !== 'escape' && way !== 'blitz' && !free && !alternativeCostProblem(s, def, playerId, c.id)) alternatives.push(true);
     for (const modes of modeChoices(def, s, playerId)) {
       for (const alternative of alternatives) {
-       for (const x of free ? [undefined] : xChoices(s, playerId, def, alternative, c)) {
+       const xs = free ? [undefined] : xChoices(s, playerId, def, alternative, c);
+       for (const x of xs) {
         for (const kicks of kickChoices(s, playerId, def, c)) {
         // Weftwalking's "pay normally" only differs from the free cast at X = 0 without an alternative cost.
         if (permission.payNormally && ((x ?? 0) > 0 || alternative)) continue;
@@ -266,6 +267,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           ...modes,
           ...(alternative ? { alternative: true } : {}),
           ...(x !== undefined ? { x } : {}),
+          ...xMaxFor(xs, x),
           ...(kicks > 0 ? { kicks } : {}),
           ...(extraModes > 0 ? { tapCreatures } : {}),
           ...(extraModes > 0 && tappable.length > extraModes ? { tapCreaturesPool: tappable.map((k) => k.id) } : {}),
@@ -441,8 +443,26 @@ function availableMana(s: GameState, playerId: PlayerId, improvisedSpell?: CardI
   return available;
 }
 
-/** Most X ever offered, to keep the list of choices short. */
-const MAX_X = 12;
+/**
+ * {X} values listed one by one (0 to 12). Beyond that, only the largest X the
+ * player could pay is listed too, carrying `xMax`: any X up to it may be
+ * submitted (the client offers them), which keeps the legal list short.
+ */
+const LISTED_X = 12;
+
+/** X from `least` to `most`: every value when there are few, else `least`..`least + LISTED_X` and `most`. */
+function xRange(least: number, most: number): number[] {
+  if (most < least) return [];
+  const listed = Array.from({ length: Math.min(most, least + LISTED_X) - least + 1 }, (_, i) => least + i);
+  return most > least + LISTED_X ? [...listed, most] : listed;
+}
+
+/** `xMax` for an action with this X: the largest X, when values below it weren't listed. */
+function xMaxFor(xs: readonly (number | undefined)[], x: number | undefined): { xMax?: number } {
+  const values = xs.filter((v): v is number => v !== undefined);
+  const top = values.length ? Math.max(...values) : undefined;
+  return x !== undefined && x === top && values.length < top - Math.min(...values) + 1 ? { xMax: top } : {};
+}
 
 /**
  * The values of {X} worth offering: 1 up to what the player's pool and
@@ -452,32 +472,29 @@ function xChoices(s: GameState, playerId: PlayerId, def: CardDefinition, alterna
   // "Sacrifice X creatures": X from none to all you could sacrifice.
   if (def.additionalCost?.sacrificeX) {
     const able = battlefield(s).filter((x) => x.controller === playerId && !x.phasedOut && matchesObject(s, def.additionalCost!.sacrificeX, x, { controller: playerId })).length;
-    return Array.from({ length: Math.min(MAX_X, able) + 1 }, (_, i) => i);
+    return Array.from({ length: able + 1 }, (_, i) => i);
   }
   const cost = parseManaCost(alternative ? def.alternativeCost?.mana : def.manaCost);
   if (!cost.x) return [undefined];
   const available = availableMana(s, playerId, c);
   const base = cost.generic + MANA_TYPES.reduce((n, t) => n + (cost[t] ?? 0), 0);
   // Open the Way: "X can't be greater than the number of players in the game."
-  const most = Math.min(MAX_X, def.maxXIsPlayers ? s.turnOrder.length : MAX_X, Math.floor((available - base) / cost.x));
-  return Array.from({ length: Math.max(0, most) + 1 }, (_, i) => i);
+  const payable = Math.floor((available - base) / cost.x);
+  return xRange(0, Math.max(0, def.maxXIsPlayers ? Math.min(s.turnOrder.length, payable) : payable));
 }
 
 /** The values of X an activated ability could be given with the mana available ({X}{X}: Gogo). */
 function abilityXChoices(s: GameState, playerId: PlayerId, spec: ActivatedSpec, costCards: InstanceId[] = [], source?: CardInstance): (number | undefined)[] {
-  if (spec.loyaltyX) return Array.from({ length: Math.min(MAX_X, source?.namedCounters?.loyalty ?? 0) + 1 }, (_, i) => i);
+  if (spec.loyaltyX) return Array.from({ length: (source?.namedCounters?.loyalty ?? 0) + 1 }, (_, i) => i);
   // "Remove X counters from an artifact or creature you control": 1 to the counters on the chosen permanent.
   if (spec.cost.removeCounter?.amountX) {
     const from = costCards[0] ? s.cards[costCards[0]] : undefined;
-    const most = Math.min(MAX_X, from ? totalCounters(from) : 0);
-    return Array.from({ length: most }, (_, i) => i + 1);
+    return Array.from({ length: from ? totalCounters(from) : 0 }, (_, i) => i + 1);
   }
   const cost = parseManaCost(spec.cost.mana);
   if (!cost.x) return [undefined];
   const base = cost.generic + MANA_TYPES.reduce((n, t) => n + (cost[t] ?? 0), 0);
-  const most = Math.min(MAX_X, Math.floor((availableMana(s, playerId) - base) / cost.x));
-  const least = spec.xMin ?? 0;
-  return most < least ? [] : Array.from({ length: most - least + 1 }, (_, i) => least + i);
+  return xRange(spec.xMin ?? 0, Math.floor((availableMana(s, playerId) - base) / cost.x));
 }
 
 /** A land that may be played right now, ignoring timing (a "play it now" permission from a resolving ability). */
@@ -499,11 +516,12 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
         // "Any number of target players": each one at most once.
         if (groupProblem(s, choosingEffects(spec.effects), targets)) continue;
         for (const costCards of costCardChoices(s, playerId, spec, c.id)) {
-         for (const x of abilityXChoices(s, playerId, spec, costCards, c)) {
+         const xs = abilityXChoices(s, playerId, spec, costCards, c);
+         for (const x of xs) {
          const kinds = counterKindChoices(s, spec, c.id, costCards);
          for (const counterKind of kinds.length ? kinds : [undefined]) {
           out.push({
-            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...(counterKind ? { counterKind } : {}) },
+            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}) },
             cost: abilityCost(s, spec, targets, c, x ?? 0),
             forEquipment: spec.equip ?? false,
             forArtifact: hasType(s, c, 'artifact'),

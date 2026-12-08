@@ -261,6 +261,8 @@ export interface SpellChoice {
   sacrificeLand?: InstanceId;
   /** The value chosen for {X}. */
   x?: number;
+  /** Only in legal actions: any X up to this may be chosen, though only some values are listed (ignored when cast). */
+  xMax?: number;
   mode?: number;
   modes?: number[];
   alternative?: boolean;

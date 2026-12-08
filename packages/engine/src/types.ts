@@ -4194,6 +4194,8 @@ export type Action =
       costCards?: InstanceId[];
       /** The value chosen for {X} in its cost. */
       x?: number;
+      /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed (the largest is). */
+      xMax?: number;
       /** Convoke: untapped creatures you control to tap as part of the payment. */
       convoke?: InstanceId[];
       /** Only in legal actions: every untapped creature you control that could convoke instead (any set the engine accepts may be submitted in `convoke`). */
@@ -4224,7 +4226,7 @@ export type Action =
   | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId }
   /** `costCards`: the cards discarded or the permanent sacrificed to pay the cost. */
   /** `x`: the value chosen for {X} in the ability's cost (Gogo); a "discard X cards" cost takes X from `costCards`. */
-  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter }
+  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter }
   /** Foretell: pay {2} and exile a card from your hand face down (a special action during your turn). */
   | { type: 'Foretell'; player: PlayerId; card: InstanceId }
   /** Suspend: pay the suspend cost and exile the card from your hand with time counters (a special action, rule 116.2f). */

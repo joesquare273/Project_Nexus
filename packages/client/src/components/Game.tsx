@@ -42,7 +42,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { needsOffBoardPanel, withChosenCreatures } from '../game/choices.ts';
+import { needsOffBoardPanel, playWithX, withChosenCreatures } from '../game/choices.ts';
 import { CenterHub } from './LifeTotals.tsx';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
@@ -132,17 +132,24 @@ function costText(s: GameState, action: Extract<Action, { type: 'CastSpell' | 'A
   if (option) return formatManaCost(option.cost);
   // The player chose other creatures for convoke or escalate than the listed ones: the same option
   // without convoke, with the chosen creatures' convoke applied.
-  if (action.type === 'CastSpell') {
-    const strip = (a: Action) => {
-      const { convoke: _c, convokePool: _cp, tapCreatures: _t, tapCreaturesPool: _tp, ...rest } = a as Extract<Action, { type: 'CastSpell' }>;
-      return JSON.stringify(rest);
-    };
-    const same = strip(action);
-    const base = options.find((o) => o.action.type === 'CastSpell' && !o.action.convoke?.length && strip(o.action) === same);
-    if (base) {
-      const helped = action.convoke?.length ? convokeCost(s, base.cost, action.convoke.map((id) => s.cards[id]!)) : base.cost;
-      if (helped) return formatManaCost(helped);
-    }
+  // An X past the listed ones (up to `xMax`): each X adds the same as from the second-largest listed X to the largest.
+  const strip = (a: Action) => {
+    const { convoke: _c, convokePool: _cp, tapCreatures: _t, tapCreaturesPool: _tp, x: _x, xMax: _xm, ...rest } = a as Extract<Action, { type: 'CastSpell' }> & { xMax?: number };
+    return JSON.stringify(rest);
+  };
+  const same = strip(action);
+  const peers = options.filter((o) => o.action.type === action.type && !(o.action.type === 'CastSpell' && o.action.convoke?.length) && strip(o.action) === same);
+  let base = peers.find((o) => 'x' in o.action && o.action.x === action.x)?.cost;
+  if (!base && action.x !== undefined) {
+    const xOf = (o: (typeof peers)[number]) => ('x' in o.action ? o.action.x : undefined) ?? -1;
+    const top = [...peers].sort((a, b) => xOf(b) - xOf(a))[0];
+    const below = top && peers.find((o) => xOf(o) === xOf(top) - 1);
+    if (top && below) base = { ...top.cost, generic: top.cost.generic + (top.cost.generic - below.cost.generic) * (action.x - xOf(top)) };
+  }
+  if (!base && action.x === undefined) base = peers[0]?.cost;
+  if (base) {
+    const helped = action.type === 'CastSpell' && action.convoke?.length ? convokeCost(s, base, action.convoke.map((id) => s.cards[id]!)) : base;
+    if (helped) return formatManaCost(helped);
   }
   return defOf(s.cards[action.card]!.defId).manaCost ?? '';
 }
@@ -691,12 +698,29 @@ export function Game({
   const usePlays = (id: InstanceId, cardPlays: CardPlay[]) => {
     if (cardPlays.length === 1) return startPlay(cardPlays[0]!);
     const def = defOf(s.cards[id]!.defId);
+    const labelOf = (p: CardPlay) => p.kind === 'spell' ? (p.choices[0]?.action.type === 'CastSpell' && p.choices[0].action.adventure ? `${p.label}${p.detail ?? ''}` : `${p.label} ${def.name.split(' // ')[0]}${p.detail ?? ''}`) : p.kind === 'land' && p.label === 'Play' ? `Play ${def.name}` : `${p.label}${p.detail ?? ''}`;
     setMenu({
       title: def.name,
-      options: cardPlays.map((p) => ({
-        label: p.kind === 'spell' ? (p.choices[0]?.action.type === 'CastSpell' && p.choices[0].action.adventure ? `${p.label}${p.detail ?? ''}` : `${p.label} ${def.name.split(' // ')[0]}${p.detail ?? ''}`) : p.kind === 'land' && p.label === 'Play' ? `Play ${def.name}` : p.label,
-        pick: () => startPlay(p),
-      })),
+      options: cardPlays.flatMap((p) => {
+        const entry = { label: labelOf(p), pick: () => startPlay(p) };
+        // {X} past 12: only the largest X is listed (with `xMax`); offer the values in between too.
+        const top = p.choices.map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' | 'ActivateAbility' }> => (a.type === 'CastSpell' || a.type === 'ActivateAbility') && a.xMax !== undefined);
+        if (!top?.xMax) return [entry];
+        const xMax = top.xMax;
+        const listedBelow = cardPlays.flatMap((q) => q.choices.map((c) => c.action))
+          .filter((a): a is Extract<Action, { type: 'CastSpell' | 'ActivateAbility' }> => (a.type === top.type) && a.x !== undefined && a.x < xMax && (a.type !== 'ActivateAbility' || (top.type === 'ActivateAbility' && a.ability === top.ability)))
+          .map((a) => a.x!);
+        const from = (listedBelow.length ? Math.max(...listedBelow) : -1) + 1;
+        if (from >= xMax) return [entry];
+        const withX = (n: number) => playWithX(p, xMax, n);
+        return [{
+          label: `${labelOf(p).replace(`X = ${xMax}`, `X = ${from} to ${xMax - 1}`)}…`,
+          pick: () => setMenu({
+            title: `${def.name}: choose X`,
+            options: Array.from({ length: xMax - from }, (_, i) => xMax - 1 - i).map((n) => ({ label: `X = ${n}`, pick: () => startPlay(withX(n)) })),
+          }),
+        }, entry];
+      }),
     });
   };
 

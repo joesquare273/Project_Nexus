@@ -392,3 +392,31 @@ describe('rules simplifications, part 16: convoke with the creatures you choose'
     expect([s.cards[elf]!.tapped, ...cats.map((c) => s.cards[c]!.tapped), s.cards[victim]!.zone]).toEqual([true, false, false, 'graveyard']);
   });
 });
+
+describe('rules simplifications, part 17: {X} has no cap of 12', () => {
+  type Cast = Extract<Action, { type: 'CastSpell' }>;
+
+  it('Stroke of Genius with 20 mana: X up to 17; the legal list shows 0-12 and 17 (with xMax), and any X in between can be cast', () => {
+    let s = newGame();
+    const stroke = put(s, 'P1', 'stroke-of-genius', 'hand');
+    for (let i = 0; i < 25; i++) put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { U: 1, C: 19 });
+    const atMe = getLegalActions(s).filter((a): a is Cast => a.type === 'CastSpell' && a.card === stroke && a.targets?.[0]?.kind === 'player' && a.targets[0].player === 'P1');
+    expect(atMe.map((a) => a.x)).toEqual([...Array.from({ length: 13 }, (_, i) => i), 17]);
+    expect(atMe.filter((a) => a.xMax !== undefined).map((a) => [a.x, a.xMax])).toEqual([[17, 17]]);
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: stroke, x: 15, targets: [{ kind: 'player', player: 'P1' }] }).state;
+    expect([s.players.P1!.hand.length, s.players.P1!.manaPool.C]).toEqual([hand - 1 + 15, 2]);
+  });
+
+  it('Plumb the Forbidden: sacrifice more than 12 creatures', () => {
+    let s = newGame();
+    const plumb = put(s, 'P1', 'plumb-the-forbidden', 'hand');
+    for (let i = 0; i < 14; i++) put(s, 'P1', 'coeurl');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { B: 1, C: 1 });
+    const xs = getLegalActions(s).filter((a): a is Cast => a.type === 'CastSpell' && a.card === plumb).map((a) => a.x);
+    expect(Math.max(...xs.map((x) => x ?? 0))).toBe(14);
+  });
+});

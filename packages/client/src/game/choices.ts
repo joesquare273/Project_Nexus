@@ -43,3 +43,19 @@ export function withChosenCreatures<C extends { taps: readonly { type: string; c
 export function withEscalateTaps<C extends { taps: readonly { type: string; card?: string; tapCreature?: string; sacrifice?: string }[]; action: { type: string } }>(choices: readonly C[], chosen: readonly string[]): C[] {
   return withChosenCreatures(choices, chosen, 'tapCreatures');
 }
+
+/**
+ * {X} past 12: the legal list holds only the largest X (with `xMax`). The same play with another X:
+ * each choice gets that X (and loses `xMax` and its planned taps, since the cost differs), and the
+ * label's "X = n" changes.
+ */
+export function playWithX<P extends { detail?: string; choices: readonly { taps: readonly unknown[]; action: object }[] }>(play: P, xMax: number, x: number): P {
+  return {
+    ...play,
+    ...(play.detail ? { detail: play.detail.replace(`X = ${xMax}`, `X = ${x}`) } : {}),
+    choices: play.choices.map((c) => {
+      const { xMax: _xm, ...rest } = c.action as { xMax?: number };
+      return { ...c, taps: [], action: { ...rest, x } };
+    }),
+  };
+}

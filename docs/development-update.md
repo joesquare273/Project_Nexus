@@ -18,6 +18,24 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 17: {X} has no cap of 12 (2026-12-08)
+
+- {X} in spell and ability costs goes up to what the player's mana could
+  pay (it stopped at 12). To keep the legal list short, X = 0-12 are listed
+  one by one, plus the largest payable X, which carries `xMax` (on CastSpell
+  and ActivateAbility legal actions): any X up to it may be submitted.
+- Browser: the play menu adds "… with X = 13 to N-1…", which opens a list
+  of those values (`playWithX` in `client/src/game/choices.ts`); the cost
+  text works out an unlisted X from the listed ones. Ability plays now show
+  their X in the menu (two X choices of one ability used to look the same).
+- Sacrifice X (Plumb the Forbidden, Immoral Bargain), loyalty X and "remove
+  X counters" go up to what's there.
+- The computer and the terminal client choose among the listed values,
+  which include the largest.
+
+Tests: part 17 in `simplifications-part8.test.ts`;
+`packages/client/test/escalate-choice.test.ts` (`playWithX`).
+
 ### Rules simplifications, part 16: convoke with the creatures you choose (2026-12-08)
 
 - Convoke (Vote Out, Clever Concealment, Lethal Scheme, Return to the Ranks,

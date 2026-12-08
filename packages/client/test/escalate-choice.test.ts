@@ -39,3 +39,12 @@ describe('withChosenCreatures for convoke', () => {
     expect(withChosenCreatures([both], ['b'], 'convoke')).toEqual([]);
   });
 });
+
+describe('playWithX', () => {
+  it('sets X on every choice, drops xMax and the planned taps, and relabels', async () => {
+    const { playWithX } = await import('../src/game/choices.ts');
+    const play = { card: 'stroke', detail: ' with X = 17', choices: [{ taps: [{ type: 'ActivateManaAbility' }], targets: [], action: { type: 'CastSpell', card: 'stroke', x: 17, xMax: 17 } }] };
+    const out = playWithX(play, 17, 15);
+    expect([out.detail, out.choices[0]!.action, out.choices[0]!.taps]).toEqual([' with X = 15', { type: 'CastSpell', card: 'stroke', x: 15 }, []]);
+  });
+});
