@@ -42,7 +42,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { needsOffBoardPanel, playWithX, withChosenCreatures } from '../game/choices.ts';
+import { addDamagePick, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withChosenCreatures } from '../game/choices.ts';
 import { CenterHub } from './LifeTotals.tsx';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
@@ -1585,6 +1585,10 @@ function PromptBar(p: PromptProps) {
   const [orderPicks, setOrderPicks] = useState<number[]>([]);
   const orderKey = pending.kind === 'orderTriggers' ? `${s.turnNumber}:${s.triggerQueue.map((t) => t.source).join()}` : '';
   useEffect(() => setOrderPicks([]), [orderKey]);
+  /** Dividing an attacker's combat damage: the split so far (blockers, then the defender with trample). */
+  const damageKey = pending.kind === 'assignCombatDamage' ? `${s.turnNumber}:${s.combat?.damageStep ?? ''}:${pending.attacker}:${pending.blockers.join()}` : '';
+  const [damagePicks, setDamagePicks] = useState<number[]>([]);
+  useEffect(() => setDamagePicks(pending.kind === 'assignCombatDamage' ? defaultDamagePicks(pending) : []), [damageKey]);
   let text: string;
   let buttons: { label: string; onClick: () => void; primary?: boolean; disabled?: boolean; title?: string }[] = [];
 
@@ -1967,6 +1971,24 @@ function PromptBar(p: PromptProps) {
         onClick: () => declare(p.attackers),
         primary: true,
       },
+    ];
+  } else if (pending.kind === 'assignCombatDamage') {
+    // Rule 510.1c: divide the damage among the blockers as you choose; with trample, past them once each has lethal damage.
+    const names = pending.blockers.map((id) => cardName(s, id));
+    const label = (i: number) => (names.filter((n) => n === names[i]).length > 1 ? `${names[i]} #${names.slice(0, i + 1).filter((n) => n === names[i]).length}` : names[i]!);
+    const defender = pending.defender?.kind === 'player' ? (pending.defender.player === ME ? 'you' : pending.defender.player) : pending.defender?.kind === 'card' ? cardName(s, pending.defender.card) : '';
+    const picks = damagePicks.length === pending.blockers.length + (pending.defender ? 1 : 0) ? damagePicks : defaultDamagePicks(pending);
+    const left = pending.amount - picks.reduce((a, b) => a + b, 0);
+    const split = [...pending.blockers.map((_, i) => `${label(i)} ${picks[i]} (lethal ${pending.lethal[i]})`), ...(pending.defender ? [`${defender} ${picks.at(-1)}`] : [])].join(', ');
+    text = `Divide ${cardName(s, pending.attacker)}'s ${pending.amount} combat damage: ${split}.${left > 0 ? ` ${left} left to assign.` : ''}${pending.defender ? ' Trample: damage goes past the blockers only once each has lethal damage.' : ''}`;
+    const problem = damagePicksProblem(pending, picks);
+    const allLethal = pending.blockers.every((_, i) => picks[i]! >= pending.lethal[i]!);
+    buttons = [
+      ...pending.blockers.map((_, i) => ({ label: `+1 to ${label(i)}`, disabled: left === 0, onClick: () => setDamagePicks(addDamagePick(pending, picks, i)) })),
+      ...(pending.defender ? [{ label: `+1 to ${defender}`, disabled: left === 0 || !allLethal, onClick: () => setDamagePicks(addDamagePick(pending, picks, pending.blockers.length)) }] : []),
+      { label: 'Clear', disabled: left === pending.amount, onClick: () => setDamagePicks(picks.map(() => 0)) },
+      { label: 'Default split', onClick: () => setDamagePicks(defaultDamagePicks(pending)) },
+      { label: 'Assign damage', primary: true, disabled: !!problem, ...(problem ? { title: problem } : {}), onClick: () => p.submit([damagePicksAction(pending, picks)]) },
     ];
   } else if (pending.kind === 'declareBlockers') {
     text = 'Declare blockers: click an attacker, then the creature that blocks it. Click a blocker again to undo.';

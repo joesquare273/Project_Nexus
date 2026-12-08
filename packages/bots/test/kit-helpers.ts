@@ -145,6 +145,9 @@ export function settle(
       action = { type: 'ChooseCards', player: p.player, cards: (opts.accept ?? true) ? p.cards.slice(0, p.max) : [] };
     } else if (p.kind === 'surveil') {
       action = { type: 'Surveil', player: p.player, toGraveyard: opts.surveilToGraveyard ?? false };
+    } else if (p.kind === 'assignCombatDamage') {
+      // Dividing combat damage: the default split (lethal damage to each blocker in turn).
+      action = getLegalActions(s)[0]!;
     } else if (p.kind === 'chooseOption' && p.firstTokens) {
       // Moonlit Meditation's "you may": copies, unless the test declines.
       action = { type: 'ChooseOption', player: p.player, option: (opts.accept ?? true) ? p.options[0]! : p.options.at(-1)! };
@@ -164,6 +167,8 @@ export function settle(
 export function nextStep(s: GameState): GameState {
   const living = s.turnOrder.filter((id) => !s.players[id]!.eliminated).length;
   for (let i = 0; i < living && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+  // Dividing combat damage (rule 510.1c): the default split.
+  while (s.pending.kind === 'assignCombatDamage') s = act(s, getLegalActions(s)[0]!);
   return s;
 }
 

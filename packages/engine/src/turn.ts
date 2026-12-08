@@ -94,8 +94,8 @@ export function enterStep(ctx: Ctx, step: Step): void {
       startBlockers(ctx);
       return;
     case 'combatDamage':
-      dealCombatDamage(ctx);
-      givePriority(ctx, s.activePlayer);
+      // Waits while the attacking player divides an attacker's damage (rule 510.1c).
+      if (dealCombatDamage(ctx)) givePriority(ctx, s.activePlayer);
       return;
     case 'endCombat':
       // Myriad: "exile the tokens at end of combat" (done as the step begins, without using the stack).

@@ -10,7 +10,7 @@ import type { ManaRestriction } from './types.ts';
 import { currentDefinition, spellDefinition } from './cardface.ts';
 import { canAttackPlayer, hasAttackRequirements, completeRequiredAttacks, attackRequirementProblem } from './combat.ts';
 import { isEquipment, totalCounters } from './characteristics.ts';
-import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock } from './combat.ts';
+import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock, defaultDamageAssignment } from './combat.ts';
 import { hasFlag } from './characteristics.ts';
 import { canPay, manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
@@ -782,6 +782,11 @@ export function getLegalActions(s: GameState): Action[] {
 
     case 'declareBlockers':
       return blockActions(s, pending.player);
+    case 'assignCombatDamage': {
+      // The default split; any valid one is accepted (the client lets the player change it).
+      const split = defaultDamageAssignment(pending);
+      return [{ type: 'AssignCombatDamage', player: pending.player, attacker: pending.attacker, amounts: split.amounts, ...(pending.defender ? { toDefender: split.toDefender } : {}) }];
+    }
 
     case 'copyCreature': return [{type:'CopyCreature',player:pending.player,accept:false},...(canChooseCopy(s,pending)?[{type:'CopyCreature' as const,player:pending.player,accept:true}]:[])];
     case 'priority': {

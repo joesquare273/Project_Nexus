@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, currentDefinition, getLegalActions, playerUpdate, type Action, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, currentDefinition, getLegalActions, playerUpdate, resolveAction, type Action, type GameState } from '@nexus/engine';
 import { act, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -433,6 +433,8 @@ describe('rules simplifications, part 18: combat damage dealt at once is one eve
     for (let i = 0; i < 10 && s.pending.kind !== 'declareBlockers'; i++) s = pass(s);
     s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: blockers.map((blocker) => ({ blocker, attacker })) });
     for (let i = 0; i < 20 && s.step !== 'combatDamage'; i++) s = pass(s);
+    // Two blockers: the attacking player divides the damage (part 20); the default split.
+    while (s.pending.kind === 'assignCombatDamage') s = act(s, getLegalActions(s)[0]!);
     return s;
   }
 
@@ -546,5 +548,121 @@ describe('rules simplifications, part 19: Moonlit Meditation asks "you may"', ()
     expect(s.pending.kind === 'chooseOption' && s.pending.firstTokens).toBeTruthy();
     s = untilAsked(act(s, { type: 'ChooseOption', player: 'P1', option: 'Copies of Icecave Crasher' }));
     expect(tokens(s)).toEqual(['Icecave Crasher']);
+  });
+});
+
+describe('rules simplifications, part 20: the attacking player divides combat damage', () => {
+  type Assign = Extract<Action, { type: 'AssignCombatDamage' }>;
+  type Asked = Extract<GameState['pending'], { kind: 'assignCombatDamage' }>;
+  const pass = (s: GameState) => act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+  /** P1's attacker blocked by P2's blockers, up to the damage step (where the division is asked). */
+  function blocked(attackerId: string, blockerIds: string[], players = 2) {
+    let s = newGame(players);
+    const attacker = put(s, 'P1', attackerId);
+    s.cards[attacker]!.summoningSick = false;
+    const blockers = blockerIds.map((id) => put(s, 'P2', id));
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+    for (let i = 0; i < 10 && s.pending.kind !== 'declareBlockers'; i++) s = pass(s);
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: blockers.map((blocker) => ({ blocker, attacker })) });
+    for (let i = 0; i < 10 && s.pending.kind === 'declareBlockers'; i++) s = act(s, { type: 'DeclareBlockers', player: (s.pending as { player: string }).player, blocks: [] });
+    for (let i = 0; i < 10 && s.pending.kind === 'priority' && s.step !== 'combatDamage'; i++) s = pass(s);
+    return { s, attacker, blockers };
+  }
+
+  it('two blockers: asked, with lethal for each; any split goes, not only lethal damage in order', () => {
+    const { s, attacker, blockers } = blocked('beast-token-eoc', ['rank-rat', 'rank-rat']);
+    const asked = s.pending as Asked;
+    expect([asked.kind, asked.player, asked.attacker, asked.amount, asked.blockers, asked.lethal, asked.defender]).toEqual(['assignCombatDamage', 'P1', attacker, 4, blockers, [1, 1], undefined]);
+    // Listed: the default split.
+    expect(getLegalActions(s)).toEqual([{ type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [1, 3] }]);
+    // All 4 to the second Rat: the first one lives.
+    const t = act(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [0, 4] });
+    expect([t.cards[blockers[0]!]!.zone, t.cards[blockers[1]!]!.zone]).toEqual(['battlefield', 'graveyard']);
+    expect(t.pending.kind).toBe('priority');
+    expect(rejected(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [1, 2] })).toContain('Assign all 4');
+    expect(rejected(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [1, 1], toDefender: 2 })).toContain('trample');
+    expect(rejected(s, { type: 'AssignCombatDamage', player: 'P2', attacker, amounts: [2, 2] })).toBeTruthy();
+  });
+
+  it('trample: past the blockers only once each has lethal damage, and more than lethal may stay on them', () => {
+    const { s, attacker, blockers } = blocked('beast-token-fra', ['rank-rat']);
+    const asked = s.pending as Asked;
+    expect([asked.kind, asked.lethal, asked.defender]).toEqual(['assignCombatDamage', [1], { kind: 'player', player: 'P2' }]);
+    expect((getLegalActions(s)[0] as Assign)).toMatchObject({ amounts: [1], toDefender: 3 });
+    expect(rejected(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [0], toDefender: 4 })).toContain('lethal');
+    const life = s.players.P2!.life;
+    const all = act(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [4], toDefender: 0 });
+    expect([all.players.P2!.life, all.cards[blockers[0]!]!.zone]).toEqual([life, 'graveyard']);
+    const past = act(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [1], toDefender: 3 });
+    expect(past.players.P2!.life).toBe(life - 3);
+  });
+
+  it('one blocker without trample: all of it to that blocker, without asking', () => {
+    const { s, blockers } = blocked('beast-token-eoc', ['rank-rat']);
+    expect(s.pending.kind).toBe('priority');
+    expect(s.cards[blockers[0]!]!.zone).toBe('graveyard');
+  });
+
+  it('online: the attacking player gets the question and its default with aliases, and the answer resolves', () => {
+    const { s, attacker, blockers } = blocked('beast-token-eoc', ['rank-rat', 'rank-rat']);
+    let n = 0;
+    const book = new AliasBook(() => `a${n++}`);
+    const update = playerUpdate(s, 'P1', book);
+    const listed = update.legal[0] as Assign;
+    expect(listed.attacker).not.toBe(attacker);
+    expect(update.view.pending.kind).toBe('assignCombatDamage');
+    const t = act(s, resolveAction({ ...listed, amounts: [4, 0] }, book));
+    expect([t.cards[blockers[0]!]!.zone, t.cards[blockers[1]!]!.zone]).toEqual(['graveyard', 'battlefield']);
+    expect(playerUpdate(s, 'P2', new AliasBook(() => `b${n++}`)).legal).toEqual([]);
+  });
+
+  it('two blocked attackers: asked one after the other, each split kept for its own attacker', () => {
+    let s = newGame();
+    const [a, b] = [put(s, 'P1', 'beast-token-eoc'), put(s, 'P1', 'beast-token-eoc')];
+    for (const id of [a, b]) s.cards[id]!.summoningSick = false;
+    const rats = [put(s, 'P2', 'rank-rat'), put(s, 'P2', 'rank-rat'), put(s, 'P2', 'rank-rat'), put(s, 'P2', 'rank-rat')];
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: a, defender: 'P2' }, { attacker: b, defender: 'P2' }] });
+    for (let i = 0; i < 10 && s.pending.kind !== 'declareBlockers'; i++) s = pass(s);
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: rats[0]!, attacker: a }, { blocker: rats[1]!, attacker: a }, { blocker: rats[2]!, attacker: b }, { blocker: rats[3]!, attacker: b }] });
+    for (let i = 0; i < 10 && s.pending.kind === 'priority' && s.step !== 'combatDamage'; i++) s = pass(s);
+    expect(s.pending.kind === 'assignCombatDamage' && s.pending.attacker).toBe(a);
+    s = act(s, { type: 'AssignCombatDamage', player: 'P1', attacker: a, amounts: [4, 0] });
+    // Nothing is dealt until every attacker's damage is divided.
+    expect(rats.map((r) => s.cards[r]!.zone)).toEqual(['battlefield', 'battlefield', 'battlefield', 'battlefield']);
+    expect(s.pending.kind === 'assignCombatDamage' && s.pending.attacker).toBe(b);
+    s = act(s, { type: 'AssignCombatDamage', player: 'P1', attacker: b, amounts: [0, 4] });
+    expect(rats.map((r) => s.cards[r]!.zone)).toEqual(['graveyard', 'battlefield', 'battlefield', 'graveyard']);
+  });
+
+  it('double strike: divided again in the regular damage step, for the blockers and damage left then', () => {
+    let s = newGame();
+    const attacker = put(s, 'P1', 'beast-token-eoc');
+    s.cards[attacker]!.summoningSick = false;
+    s.temporaryEffects.push({ source: attacker, affected: attacker, keywords: ['DoubleStrike'] });
+    const rats = [put(s, 'P2', 'rank-rat', 'battlefield', { counters: 2 }), put(s, 'P2', 'rank-rat', 'battlefield', { counters: 2 }), put(s, 'P2', 'rank-rat', 'battlefield', { counters: 2 })];
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+    for (let i = 0; i < 10 && s.pending.kind !== 'declareBlockers'; i++) s = pass(s);
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: rats.map((blocker) => ({ blocker, attacker })) });
+    for (let i = 0; i < 10 && s.pending.kind === 'priority' && s.step !== 'combatDamage'; i++) s = pass(s);
+    expect([s.combat?.damageStep, (s.pending as Asked).lethal]).toEqual(['first', [3, 3, 3]]);
+    s = act(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [3, 1, 0] });
+    expect(s.cards[rats[0]!]!.zone).toBe('graveyard');
+    for (let i = 0; i < 10 && s.pending.kind === 'priority'; i++) s = pass(s);
+    const again = s.pending as Asked;
+    expect([s.combat?.damageStep, again.kind, again.blockers, again.lethal]).toEqual(['regular', 'assignCombatDamage', [rats[1], rats[2]], [2, 3]]);
+    s = act(s, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [1, 3] });
+    expect(rats.map((r) => s.cards[r]!.zone)).toEqual(['graveyard', 'battlefield', 'graveyard']);
+  });
+
+  it('a player who leaves during the division: it is asked again for what is left, then the damage is dealt', () => {
+    const { s, attacker, blockers } = blocked('beast-token-eoc', ['rank-rat', 'rank-rat'], 3);
+    expect(s.pending.kind).toBe('assignCombatDamage');
+    let t = act(s, { type: 'Concede', player: 'P3' });
+    expect(t.pending.kind === 'assignCombatDamage' && t.pending.blockers).toEqual(blockers);
+    t = act(t, { type: 'AssignCombatDamage', player: 'P1', attacker, amounts: [2, 2] });
+    expect(blockers.map((b) => t.cards[b]!.zone)).toEqual(['graveyard', 'graveyard']);
   });
 });

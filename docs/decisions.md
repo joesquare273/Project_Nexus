@@ -113,7 +113,7 @@ choices keep opponents' hand identities hidden.
 | Area | Engine today | Real rule |
 |---|---|---|
 | First strike | Fixed 2026-10-24: separate first-strike and normal damage steps, state-based actions and priority between them | Rule 510.4 |
-| Damage assignment | Attackers assign lethal damage to blockers in block-declaration order automatically | The attacking player divides damage |
+| Damage assignment | Fixed 2026-12-08: a creature blocked by two or more creatures, or a trampler with more than lethal damage for its blocker, has its damage divided by its controller (`assignCombatDamage`): any split among the blockers, and with trample past them once each has lethal damage. The computer kills the most valuable blockers it can | The attacking player divides damage |
 | Mulligans | London mulligan, first one free in multiplayer (103.5c). Players decide one at a time in turn order, each finishing before the next | Everyone decides, then all mulligans happen at once, repeating (103.5). The PRD's "one free redo" would also make the first one free in duels; the engine follows the official rule |
 | Active player leaves | The rest of their turn is skipped and their spells go to graveyards | Rule 800.4 is more nuanced |
 | Elimination mid-round | Priority restarts with the active player | Priority continues from where it was |

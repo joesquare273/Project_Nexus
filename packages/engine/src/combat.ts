@@ -362,13 +362,41 @@ function lethalDamage(s: GameState, source: CardInstance, victim: CardInstance):
   return remaining;
 }
 
+/** What the attacking player divides (rule 510.1c): `assignCombatDamage` without its player and attacker. */
+export interface DamageDivision { amount: number; lethal: readonly number[]; defender?: Target }
+
 /**
- * One combat damage pass. With no first or double strike involved there is
- * a single pass. Blocked attackers assign lethal damage to blockers in
- * declaration order; the rest goes to the last blocker, or to the defending
- * player with trample. (Choosing the split yourself comes later.)
+ * The default split, which the computer and the legal actions use: lethal damage to each blocker in turn, the rest
+ * to the last one, or with trample to the player or planeswalker it's attacking.
  */
-function damagePass(ctx: Ctx, pass: DamagePass): void {
+export function defaultDamageAssignment(d: DamageDivision): { amounts: number[]; toDefender: number } {
+  let remaining = d.amount;
+  const amounts = d.lethal.map((lethal, i) => {
+    const n = i === d.lethal.length - 1 && !d.defender ? remaining : Math.min(remaining, lethal);
+    remaining -= n;
+    return n;
+  });
+  return { amounts, toDefender: d.defender ? remaining : 0 };
+}
+
+/** Why a division of combat damage isn't allowed (rules 510.1c and 702.19b), or undefined when it is. */
+export function damageAssignmentProblem(d: DamageDivision, amounts: readonly number[], toDefender = 0): string | undefined {
+  if (amounts.length !== d.lethal.length) return `Give an amount for each of the ${d.lethal.length} blockers (0 is allowed).`;
+  if ([...amounts, toDefender].some((n) => !Number.isInteger(n) || n < 0)) return 'Damage is assigned in whole numbers, 0 or more.';
+  const total = amounts.reduce((a, b) => a + b, 0) + toDefender;
+  if (total !== d.amount) return `Assign all ${d.amount} damage (${total} assigned).`;
+  if (toDefender > 0 && !d.defender) return 'Only a creature with trample assigns damage past its blockers.';
+  if (toDefender > 0 && amounts.some((n, i) => n < d.lethal[i]!)) return 'With trample, every blocker must be assigned lethal damage before any goes past them.';
+  return undefined;
+}
+
+/**
+ * One combat damage pass. With no first or double strike involved there is a single pass. A creature blocked by
+ * two or more creatures, or a trampler with more than lethal damage for its blocker, has its damage divided by its
+ * controller first (rule 510.1c): this sets `assignCombatDamage` and returns false, to carry on once it's answered
+ * (`combat.assigned`). Returns true once the damage is dealt.
+ */
+function damagePass(ctx: Ctx, pass: DamagePass): boolean {
   const s = ctx.s;
   const combat = s.combat!;
   const participates = (c: CardInstance | undefined): c is CardInstance =>
@@ -385,23 +413,31 @@ function damagePass(ctx: Ctx, pass: DamagePass): void {
     const pw = attack.planeswalker ? s.cards[attack.planeswalker] : undefined;
     const pwThere = !!pw && pw.zone === 'battlefield' && !pw.phasedOut && pw.controller === attack.defender && currentDefinition(s, pw).types.includes('planeswalker');
     const toDefender: Target = attack.planeswalker ? { kind: 'card', card: attack.planeswalker } : { kind: 'player', player: attack.defender };
+    const defenderThere = defenderAlive && (!attack.planeswalker || pwThere);
 
     if (participates(attacker)) {
-      let remaining = combatPowerOf(s, attacker);
+      const amount = combatPowerOf(s, attacker);
       if (declared.length === 0 && !combat.blockedAttackers?.includes(attacker.id)) {
-        if (defenderAlive && (!attack.planeswalker || pwThere)) assignments.push({ source: attacker.id, target: toDefender, amount: remaining });
+        if (defenderThere) assignments.push({ source: attacker.id, target: toDefender, amount });
+      } else if (liveBlockers.length === 0) {
+        // Trample with no creature still blocking it: all of it to the player or planeswalker (rule 702.19).
+        if (hasKeyword(s, attacker, 'Trample') && defenderThere) assignments.push({ source: attacker.id, target: toDefender, amount });
       } else {
-        const trample = hasKeyword(s, attacker, 'Trample');
-        liveBlockers.forEach((blocker, i) => {
-          const lethal = lethalDamage(s, attacker, blocker);
-          const last = i === liveBlockers.length - 1;
-          const amount = last && !trample ? remaining : Math.min(remaining, lethal);
-          remaining -= amount;
-          if (amount > 0) assignments.push({ source: attacker.id, target: { kind: 'card', card: blocker.id }, amount });
-        });
-        if (trample && remaining > 0 && defenderAlive && (!attack.planeswalker || pwThere)) {
-          assignments.push({ source: attacker.id, target: toDefender, amount: remaining });
+        const lethal = liveBlockers.map((b) => lethalDamage(s, attacker, b));
+        const division: DamageDivision = { amount, lethal, ...(hasKeyword(s, attacker, 'Trample') && defenderThere ? { defender: toDefender } : {}) };
+        const blockers = liveBlockers.map((b) => b.id);
+        let split = defaultDamageAssignment(division);
+        if (blockers.length > 1 || (division.defender && amount > lethal[0]!)) {
+          // The attacking player chooses; asked again if its blockers changed since (a player left).
+          const chosen = combat.assigned?.[attacker.id];
+          if (!chosen || chosen.blockers.join() !== blockers.join()) {
+            s.pending = { kind: 'assignCombatDamage', player: attacker.controller, attacker: attacker.id, amount, blockers, lethal, ...(division.defender ? { defender: division.defender } : {}) };
+            return false;
+          }
+          split = chosen;
         }
+        split.amounts.forEach((n, i) => { if (n > 0) assignments.push({ source: attacker.id, target: { kind: 'card', card: blockers[i]! }, amount: n }); });
+        if (split.toDefender > 0) assignments.push({ source: attacker.id, target: toDefender, amount: split.toDefender });
       }
     }
     for (const blocker of liveBlockers) {
@@ -414,33 +450,50 @@ function damagePass(ctx: Ctx, pass: DamagePass): void {
       }
     }
   }
+  delete combat.assigned;
 
   // All combat damage in a pass is dealt at the same time.
   const snapshots = new Map(assignments.map(a=>[a.source,damageSourceSnapshot(s,s.cards[a.source]!)]));
   for (const a of assignments) dealDamage(ctx, a.source, a.target, a.amount, true, snapshots.get(a.source));
+  return true;
 }
 
-export function dealCombatDamage(ctx: Ctx): void {
+/** The attacking player's answer to `assignCombatDamage`; the damage step carries on. */
+export function assignCombatDamage(ctx: Ctx, playerId: PlayerId, attacker: InstanceId, amounts: readonly number[], toDefender = 0): void {
+  const s = ctx.s;
+  const pending = s.pending;
+  if (pending.kind !== 'assignCombatDamage' || pending.player !== playerId) reject('You are not dividing combat damage right now.');
+  if (pending.attacker !== attacker) reject(`Divide the damage of ${currentDefinition(s, s.cards[pending.attacker]!).name}.`);
+  const problem = damageAssignmentProblem(pending, amounts, toDefender);
+  if (problem) reject(problem);
+  s.combat!.assigned = { ...s.combat!.assigned, [attacker]: { blockers: [...pending.blockers], amounts: [...amounts], toDefender } };
+  resumeCombatDamage(ctx);
+}
+
+/** Carries on the damage step after a division (or after a player left during one). */
+export function resumeCombatDamage(ctx: Ctx): void {
+  const s = ctx.s;
+  if (!s.combat || damagePass(ctx, s.combat.damageStep ?? 'only')) givePriority(ctx, s.activePlayer);
+}
+
+/** Deals the combat damage step's damage. Returns false while the attacking player is dividing it (`assignCombatDamage`). */
+export function dealCombatDamage(ctx: Ctx): boolean {
   const s = ctx.s;
   const combat = s.combat;
-  if (!combat) return;
+  if (!combat) return true;
   const involved = [...combat.attacks.map((a) => a.attacker), ...combat.blocks.map((b) => b.blocker)];
   const split = involved.some((id) => {
     const c = s.cards[id];
     return isCreatureOnBattlefield(s, c) && (hasKeyword(s, c, 'FirstStrike') || hasKeyword(s, c, 'DoubleStrike'));
   });
-  if (!split && !combat.damageStep) {
-    damagePass(ctx, 'only');
-    return;
-  }
+  if (!split && !combat.damageStep) return damagePass(ctx, 'only');
   if (!combat.damageStep) {
     combat.firstStrikeParticipants=Object.fromEntries(involved.filter(id=>{
       const c=s.cards[id];return isCreatureOnBattlefield(s,c) && (hasKeyword(s,c,'FirstStrike')||hasKeyword(s,c,'DoubleStrike'));
     }).map(id=>[id,s.cards[id]!.zoneChanges??0]));
     combat.damageStep='first';
-    damagePass(ctx,'first');
-  } else {
-    combat.damageStep='regular';
-    damagePass(ctx,'regular');
+    return damagePass(ctx,'first');
   }
+  combat.damageStep='regular';
+  return damagePass(ctx,'regular');
 }

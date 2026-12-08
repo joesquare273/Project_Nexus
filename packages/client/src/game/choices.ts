@@ -1,4 +1,5 @@
 // Card choices among cards that aren't on the board (the top of your library, exiled cards).
+import { damageAssignmentProblem, defaultDamageAssignment, type DamageDivision } from '@nexus/engine';
 
 /** Card choices that have their own panel in Game.tsx (the general one would show the same cards twice). */
 export const OWN_PANEL_PURPOSES: ReadonlySet<string> = new Set(['fateBottom', 'search', 'digLands', 'discard', 'hand', 'lookTop']);
@@ -57,5 +58,36 @@ export function playWithX<P extends { detail?: string; choices: readonly { taps:
       const { xMax: _xm, ...rest } = c.action as { xMax?: number };
       return { ...c, taps: [], action: { ...rest, x } };
     }),
+  };
+}
+
+/**
+ * Dividing an attacker's combat damage (rule 510.1c). The picks are the damage to each blocker, in the pending's
+ * order, then (with trample) to the player or planeswalker it's attacking. They start at the default split.
+ */
+export function defaultDamagePicks(d: DamageDivision): number[] {
+  const split = defaultDamageAssignment(d);
+  return d.defender ? [...split.amounts, split.toDefender] : split.amounts;
+}
+
+/** One more damage to pick `i`, while some is still unassigned. */
+export function addDamagePick(d: DamageDivision, picks: readonly number[], i: number): number[] {
+  const total = picks.reduce((a, b) => a + b, 0);
+  return total < d.amount ? picks.map((n, j) => (j === i ? n + 1 : n)) : [...picks];
+}
+
+/** Why the picks can't be assigned yet, or undefined. */
+export function damagePicksProblem(d: DamageDivision, picks: readonly number[]): string | undefined {
+  return damageAssignmentProblem(d, picks.slice(0, d.lethal.length), d.defender ? picks[d.lethal.length] ?? 0 : 0);
+}
+
+/** The AssignCombatDamage action for the picks. */
+export function damagePicksAction(p: DamageDivision & { player: string; attacker: string }, picks: readonly number[]) {
+  return {
+    type: 'AssignCombatDamage' as const,
+    player: p.player,
+    attacker: p.attacker,
+    amounts: picks.slice(0, p.lethal.length),
+    ...(p.defender ? { toDefender: picks[p.lethal.length] ?? 0 } : {}),
   };
 }

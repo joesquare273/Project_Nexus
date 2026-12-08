@@ -3,7 +3,7 @@
 
 import type { InstanceId } from './types.ts';
 import { isMulliganing, repairMulligans } from './mulligan.ts';
-import { nextBlockerDecision } from './combat.ts';
+import { nextBlockerDecision, resumeCombatDamage } from './combat.ts';
 import { detectTriggers, placeTriggers } from './triggers.ts';
 import { cleanupDamage, givePriority, startNextTurn } from './turn.ts';
 import { toughnessOf } from './characteristics.ts';
@@ -283,6 +283,10 @@ function repairPending(ctx: Ctx): void {
       break;
     case 'declareBlockers':
       nextBlockerDecision(ctx);
+      break;
+    case 'assignCombatDamage':
+      // Its blockers may have left with their controller: asked again for what's left, or the damage is dealt.
+      resumeCombatDamage(ctx);
       break;
     case 'chooseModes':
     case 'chooseTargets':

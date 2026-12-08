@@ -604,6 +604,17 @@ async function playOneGame(gameSeed: number): Promise<void> {
       const scrying = !!pending.scry;
       const toGraveyard = (await ask(`  ${scrying ? 'Scry' : 'Surveil'}: put ${cardName(s, pending.card)} ${scrying ? 'on the bottom of your library' : 'into your graveyard'}? (y/N) `)).toLowerCase() === 'y';
       actions = [{ type: 'Surveil', player: YOU, toGraveyard }];
+    } else if (pending.kind === 'assignCombatDamage') {
+      // Rule 510.1c: divide the attacker's damage; Enter keeps the default split.
+      const fallback = getLegalActions(s)[0]!;
+      const names = [...pending.blockers.map((id, i) => `${cardName(s, id)} (lethal ${pending.lethal[i]})`), ...(pending.defender ? ['the player or planeswalker (trample)'] : [])];
+      console.log(`\n  Divide ${cardName(s, pending.attacker)}'s ${pending.amount} combat damage among: ${names.join(', ')}`);
+      if (fallback.type === 'AssignCombatDamage') console.log(`  Default: ${[...fallback.amounts, ...(pending.defender ? [fallback.toDefender ?? 0] : [])].join(' ')}`);
+      const typed = (await ask('  Amounts in that order, separated by spaces (Enter = default): ')).trim();
+      const n = typed ? typed.split(/\s+/).map(Number) : [];
+      actions = [n.length === names.length
+        ? { type: 'AssignCombatDamage', player: YOU, attacker: pending.attacker, amounts: n.slice(0, pending.blockers.length), ...(pending.defender ? { toDefender: n.at(-1)! } : {}) }
+        : fallback];
     } else if (pending.kind === 'chooseOption') {
       // A named choice (Moonlit Meditation: copies of the enchanted permanent, or the tokens as usual).
       console.log(`\n  ${cardName(s, pending.card)}: choose one`);

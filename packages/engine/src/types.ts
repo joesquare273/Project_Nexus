@@ -3979,8 +3979,13 @@ export interface CombatState {
   /** Objects with first/double strike as the first damage step began. */
   firstStrikeParticipants?: Record<InstanceId, number>;
   attacks: Attack[];
-  /** In declaration order, which is also the damage assignment order for now. */
+  /** In declaration order. */
   blocks: Block[];
+  /**
+   * Rule 510.1c: how the attacking player divided a blocked attacker's combat damage in the current damage
+   * step, by attacker: `amounts` to each of `blockers`, `toDefender` (trample) to the player or planeswalker.
+   */
+  assigned?: Record<InstanceId, { blockers: InstanceId[]; amounts: number[]; toDefender: number }>;
   /** Defending players who still have to declare blockers, in turn order. */
   blockersPending: PlayerId[];
 }
@@ -4002,6 +4007,13 @@ export type Pending =
   | { kind: 'priority'; player: PlayerId; passes: number }
   | { kind: 'declareAttackers'; player: PlayerId }
   | { kind: 'declareBlockers'; player: PlayerId }
+  /**
+   * Rule 510.1c: a creature blocked by two or more creatures (or a trampler with more than lethal damage for its
+   * blockers) has its combat damage divided by its controller. `lethal`: lethal damage for each of `blockers`
+   * (counting damage already marked and deathtouch). With trample (rule 702.19b), `defender` may be assigned the
+   * rest once every blocker has been assigned lethal damage.
+   */
+  | { kind: 'assignCombatDamage'; player: PlayerId; attacker: InstanceId; amount: number; blockers: InstanceId[]; lethal: number[]; defender?: Target }
   /** Choose targets for the first queued trigger; `then` gets priority once triggers are on the stack. */
   | { kind: 'chooseTargets'; player: PlayerId; then: PlayerId }
   /** "You may choose new targets for the copy": the copy's targets, its current ones among the choices (rule 707.10c). */
@@ -4240,6 +4252,13 @@ export type Action =
   | { type: 'PassPriority'; player: PlayerId }
   | { type: 'DeclareAttackers'; player: PlayerId; attacks: Attack[] }
   | { type: 'DeclareBlockers'; player: PlayerId; blocks: Block[] }
+  /**
+   * Divides an attacker's combat damage (`assignCombatDamage`): `amounts` to each blocker in the pending's order,
+   * `toDefender` to the player or planeswalker it's attacking (trample only). Legal actions list the default split
+   * (lethal damage to each blocker in turn, the rest to the last one or, with trample, to the defender); any valid
+   * split is accepted.
+   */
+  | { type: 'AssignCombatDamage'; player: PlayerId; attacker: InstanceId; amounts: number[]; toDefender?: number }
   /** `targetSlots`: as for CastSpell, each slot's choices when the listed combinations were cut short (ignored when submitted). */
   | { type: 'ChooseTargets'; player: PlayerId; targets: Target[]; targetSlots?: Target[][] }
   | { type: 'ChooseDefender'; player: PlayerId; defender: PlayerId }

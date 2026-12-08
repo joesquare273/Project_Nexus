@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 20: the attacking player divides combat damage (2026-12-08)
+
+- A creature blocked by two or more creatures, or a trampler with more than
+  lethal damage for its blocker, no longer splits its damage automatically
+  (lethal to each blocker in block order). Its controller divides it as they
+  choose (rule 510.1c). With trample (rule 702.19b), damage goes to the
+  player or planeswalker only once every blocker has been assigned lethal
+  damage, and more than lethal may stay on the blockers.
+- Engine: the new pending `assignCombatDamage` (attacker, blockers, lethal
+  for each, amount, defender with trample) and the action
+  `AssignCombatDamage` (`amounts`, `toDefender`). Answers are kept in
+  `combat.assigned` until the step's damage is dealt; each damage step
+  (first strike, regular) asks again. The legal action is the default split;
+  any valid split is accepted (`damageAssignmentProblem`).
+- A trampler whose planeswalker left now puts the rest on its blockers
+  instead of losing it. If a player leaves while it asks, it asks again for
+  the blockers that are left.
+- Computer: kills the most valuable blockers it can, the rest past them with
+  trample. Browser: "+1 to …" buttons from the default split, Clear,
+  Default split, Assign damage. Terminal: type the amounts, or Enter for
+  the default.
+
+Tests: part 20 in `simplifications-part8.test.ts`.
+
 ### Rules simplifications, part 19: Moonlit Meditation's "you may" (2026-12-08)
 
 - "The first time you would create one or more tokens each turn, you may

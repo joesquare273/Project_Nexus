@@ -21,6 +21,7 @@ import {
   allCounters,
   amountOf,
   blockProblem,
+  damageAssignmentProblem,
   canBlock as engineCanBlock,
   hasKeyword,
   isEquipment,
@@ -925,6 +926,21 @@ export function basicAi(seed = 0): Bot {
       // Fall back to a legal declaration if a "must be blocked" requirement isn't met.
       if (!blockProblem(s, pending.player, blocks)) return { type: 'DeclareBlockers', player: pending.player, blocks };
       return legal.at(-1)!;
+    }
+    // Dividing combat damage (rule 510.1c): kill the most valuable blockers it can; the rest goes past them with
+    // trample, or onto the best blocker it couldn't kill.
+    if (pending.kind === 'assignCombatDamage') {
+      const order = pending.blockers.map((_, i) => i).sort((a, b) => value(s, s.cards[pending.blockers[b]!]!) - value(s, s.cards[pending.blockers[a]!]!));
+      const amounts = pending.blockers.map(() => 0);
+      let left = pending.amount;
+      for (const i of order) if (pending.lethal[i]! <= left) { amounts[i] = pending.lethal[i]!; left -= pending.lethal[i]!; }
+      let toDefender = 0;
+      if (left > 0) {
+        if (pending.defender && amounts.every((n, i) => n >= pending.lethal[i]!)) toDefender = left;
+        else amounts[order.find((i) => amounts[i]! < pending.lethal[i]!) ?? order[0]!]! += left;
+      }
+      if (damageAssignmentProblem(pending, amounts, toDefender)) return legal[0]!;
+      return { type: 'AssignCombatDamage', player: pending.player, attacker: pending.attacker, amounts, ...(pending.defender ? { toDefender } : {}) };
     }
     // "Choose a color": the color most of its other cards need.
     if (pending.kind === 'chooseColor') {

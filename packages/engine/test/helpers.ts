@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 import {
   FREE_FOR_ALL,
   applyAction,
+  getLegalActions,
   createGame,
   type Action,
   type CardDefinition,
@@ -250,6 +251,12 @@ export function passAll(s: GameState): ActResult {
     const r = pass(s);
     s = r.state;
     events.push(...r.events);
+    // Dividing combat damage (rule 510.1c): the default split.
+    while (s.pending.kind === 'assignCombatDamage') {
+      const d = act(s, getLegalActions(s)[0]!);
+      s = d.state;
+      events.push(...d.events);
+    }
   }
   return { state: s, events };
 }

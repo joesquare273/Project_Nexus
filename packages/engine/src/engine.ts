@@ -1,7 +1,7 @@
 // The engine is a pure function: (state, action) -> (newState, events).
 // The input state is never mutated.
 
-import { declareAttackers, declareBlockers } from './combat.ts';
+import { assignCombatDamage, declareAttackers, declareBlockers } from './combat.ts';
 import { chooseCardType, chooseOption, chooseCommanderZone, chooseColor, chooseLegend, stabilize } from './sba.ts';
 import { chooseCopy, chooseResolutionOption, chooseEntryCopy, chooseEntryCounters, chooseDevour, activateAbility, activateManaAbility, castSpell, decide, foretell, suspend, playLand, chooseMana, exileTop, surveil, chooseCards, chooseDefender, chooseOpponent, chooseCopyTargets } from './stack.ts';
 import { chooseTriggerModes, chooseTriggerTargets, orderTriggers, placeTriggers } from './triggers.ts';
@@ -233,6 +233,9 @@ export function applyAction(state: GameState, action: Action): ActionResult {
         break;
       case 'DeclareBlockers':
         declareBlockers(ctx, action.player, action.blocks);
+        break;
+      case 'AssignCombatDamage':
+        assignCombatDamage(ctx, action.player, action.attacker, action.amounts, action.toDefender ?? 0);
         break;
       default:
         reject(`Unknown action type "${(action as { type: string }).type}".`);
