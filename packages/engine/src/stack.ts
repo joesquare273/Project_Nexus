@@ -51,7 +51,7 @@ import {
   turnFaceUp,
 } from './state.ts';
 import { enterStep, givePriority } from './turn.ts';
-import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, objectManaValue, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, paidManaTimes, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, objectManaValue, tapOtherManaTypes } from './typerules.ts';
 import {
   CHOSEN_TARGET_KINDS,
   COLORS,
@@ -928,8 +928,8 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
   if (out === undefined || cost === undefined) reject('That permanent has no such mana ability.');
   if (c.tapped) reject('That permanent is already tapped.');
   if (hasType(ctx.s, c, 'creature') && c.summoningSick && !hasKeyword(ctx.s, c, 'Haste')) reject('Creatures with summoning sickness can’t use tap abilities.');
-  const perCounter = defOf(ctx.s, c).manaAbility?.paidPerCounter;
-  if (perCounter && countersOf(c, perCounter) === 0) reject('There are no counters on it, so it would add no mana.');
+  const times = paidManaTimes(ctx.s, c);
+  if (times === 0) reject('That mana ability can’t be activated now.');
   payMana(ctx, playerId, parseManaCost(cost));
   tap(ctx, c);
   // Codie: "When you next cast a spell this turn, exile cards from the top of your library until ..."
@@ -941,7 +941,6 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
   if (ability.paidNextSpell) {
     ctx.s.delayedTriggers = [...(ctx.s.delayedTriggers ?? []), { source: c.id, sourceObject: c.zoneChanges ?? 0, controller: playerId, turn: ctx.s.turnNumber, next: true, spec: structuredClone(ability.paidNextSpell) }];
   }
-  const times = ability.paidPerCounter ? countersOf(c, ability.paidPerCounter) : 1;
   const made = parseManaCost(out);
   for (let n = 0; n < times; n++) for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id, defOf(ctx.s, c).manaAbility?.paidRestricted);
   const firstMade = MANA_TYPES.find((t) => (made[t] ?? 0) > 0);
@@ -963,7 +962,8 @@ export function activateManaAbility(
   const s = ctx.s;
   const c = card(s, id);
   const def = defOf(s, c);
-  if (sacrificed !== undefined && !def.manaAbility?.sacrificeLand && !def.manaAbility?.exileFromGraveyard) reject('That mana ability has no sacrifice cost.');
+  if (sacrificed !== undefined && !def.manaAbility?.sacrificeLand && !def.manaAbility?.exileFromGraveyard && !def.manaAbility?.tapAnother) reject('That mana ability has no sacrifice cost.');
+  if (def.manaAbility?.tapAnother && output === undefined && grantedBy === undefined && tapCreature === undefined && !manaTapOthers(s, playerId, id).includes(sacrificed!)) reject('Choose another untapped permanent you control to tap.');
   if (def.manaAbility?.exileFromGraveyard && output === undefined && grantedBy === undefined && (sacrificed === undefined || !s.players[playerId]!.graveyard.includes(sacrificed))) reject('Choose a card in your graveyard to exile.');
   if (def.manaAbility?.sacrificeLand && !manaSacrificeLands(s, playerId, id).includes(sacrificed!)) reject('Choose a land you control to sacrifice.');
   if (c.zone !== 'battlefield' || c.phasedOut || c.controller !== playerId) reject('You do not control that permanent.');
@@ -1026,6 +1026,8 @@ export function activateManaAbility(
   }
   if (ability?.sacrifice) sacrifice(ctx, id);
   if (ability?.sacrificeLand) sacrifice(ctx, sacrificed!);
+  // Gene Pollinator: "{T}, Tap an untapped permanent you control".
+  if (ability?.tapAnother) tap(ctx, card(s, sacrificed!));
   // Rubble Rouser: "{T}, Exile a card from your graveyard: Add {R}. When you do, ..."
   if (ability?.exileFromGraveyard) {
     moveCard(ctx, sacrificed!, 'exile');
@@ -1059,6 +1061,11 @@ export function activateManaAbility(
   if (ability?.lifeFor?.includes(mana)) changeLife(ctx, playerId, -1);
   // Millikin: "{T}, Mill a card".
   for (const top of s.players[playerId]!.library.slice(0, ability?.mill ?? 0)) moveCard(ctx, top, 'graveyard');
+}
+
+/** Gene Pollinator's "Tap an untapped permanent you control": the other permanents a player could tap for it. */
+export function manaTapOthers(s: GameState, playerId: PlayerId, source: InstanceId): InstanceId[] {
+  return battlefield(s).filter((p) => p.id !== source && p.controller === playerId && !p.phasedOut && !p.tapped).map((p) => p.id);
 }
 
 /** "{T}, Sacrifice a land: Add {R}{R}": the lands a player could sacrifice for it. */

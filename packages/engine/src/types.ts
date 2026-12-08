@@ -2703,8 +2703,12 @@ export interface CardDefinition {
      * ways to pay (a hybrid symbol is two), `outputs` the mana it can add.
      */
     paid?: { costs: string[]; outputs: string[] };
-    /** The paid ability adds its output once for each counter of this kind on the permanent (Elementalist's Palette: "Add {C} for each charge counter"); it can't be activated with none. */
-    paidPerCounter?: AnyCounter;
+    /** The paid ability adds its output this many times ("Add {C} for each charge counter on this artifact": Elementalist's Palette; "Add {U} for each artifact you control": Uthros); it isn't offered when that's none. */
+    paidTimes?: Amount;
+    /** Station: the paid ability works only with this many charge counters ("12+ | {U}, {T}: Add ..."). */
+    paidStationLevel?: number;
+    /** "{T}, Tap an untapped permanent you control: Add ..." (Gene Pollinator): that other permanent is chosen with the action's `sacrifice`; summoning sickness doesn't matter for it. */
+    tapAnother?: boolean;
     /** "When you next cast ... this turn, ...": a delayed trigger made by the paid ability (Brass Infiniscope). */
     paidNextSpell?: TriggerSpec;
     /** The paid ability's mana can be spent only this way (Tablet of Discovery: "{T}: Add {R}{R}. Spend this mana only to cast instant and sorcery spells"). */

@@ -7,7 +7,7 @@ import type { ManaRestriction } from './types.ts';
 import { currentDefinition } from './cardface.ts';
 import { manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
-import { powerOf } from './characteristics.ts';
+import { amountOf, powerOf } from './characteristics.ts';
 import {
   COLORS,
   MANA_TYPES,
@@ -125,6 +125,18 @@ export function manaAbilityAmount(c: CardInstance, def: CardDefinition, s?: Game
   }
   if (ability?.amountWithCounters && (c.counters ?? 0) > 0) return ability.amountWithCounters;
   return ability?.amount ?? 1;
+}
+
+/**
+ * How many times a paid mana ability adds its output right now: 0 when it
+ * can't be used (below its station level, or "for each" counts nothing),
+ * otherwise 1 or its "for each" count.
+ */
+export function paidManaTimes(s: GameState, c: CardInstance): number {
+  const ability = currentDefinition(s, c).manaAbility;
+  if (!ability?.paid) return 0;
+  if (ability.paidStationLevel !== undefined && (c.namedCounters?.charge ?? 0) < ability.paidStationLevel) return 0;
+  return ability.paidTimes === undefined ? 1 : amountOf(s, ability.paidTimes, c.controller, c.id);
 }
 
 /**

@@ -16,7 +16,7 @@ import {
   manaAbilityActions,
   manaChoices,
   manaAbilityAmount,
-  countersOf,
+  paidManaTimes,
   type CardDefinition,
   type CardInstance,
   spellOptions,
@@ -115,11 +115,11 @@ interface Paying {
   taps: ManaTap[];
 }
 
-/** A paid mana ability's menu line: "Pay {1}: add {U}{R}", or just "Add {C}{C}" when it costs no mana (repeated per counter for Elementalist's Palette). */
-function paidManaLabel(c: CardInstance, def: CardDefinition, output: number, payWith: number): string {
+/** A paid mana ability's menu line: "Pay {1}: add {U}{R}", or just "Add {C}{C}" when it costs no mana (repeated "for each": Elementalist's Palette, Uthros). */
+function paidManaLabel(s: GameState, c: CardInstance, def: CardDefinition, output: number, payWith: number): string {
   const ability = def.manaAbility!;
   const cost = ability.paid!.costs[payWith] ?? '{0}';
-  const made = (ability.paid!.outputs[output] ?? '').repeat(ability.paidPerCounter ? countersOf(c, ability.paidPerCounter) : 1);
+  const made = (ability.paid!.outputs[output] ?? '').repeat(paidManaTimes(s, c));
   return cost === '{0}' ? `Add ${made}` : `Pay ${cost}: add ${made}`;
 }
 
@@ -490,7 +490,8 @@ export function Game({
       title: `${cardName(s, id)}: add which mana?`,
       options: [
         ...actions.filter((a) => !a.tapCreature).map((a) => ({
-          label: a.output !== undefined ? paidManaLabel(s.cards[id]!, def, a.output, a.payWith ?? 0)
+          label: a.output !== undefined ? paidManaLabel(s, s.cards[id]!, def, a.output, a.payWith ?? 0)
+            : a.sacrifice && def.manaAbility?.tapAnother ? `Tap ${cardName(s, a.sacrifice)}: add {${a.mana}}`
             : a.sacrifice && def.manaAbility?.exileFromGraveyard ? `Exile ${cardName(s, a.sacrifice)} from your graveyard: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
             : a.sacrifice ? `Sacrifice ${cardName(s, a.sacrifice)}: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
             : `Add ${`{${a.mana}}`.repeat(a.grantedBy ? 1 : manaAbilityAmount(s.cards[id]!, def))}${a.grantedBy ? ` via ${cardName(s, a.grantedBy)}` : ''}`,

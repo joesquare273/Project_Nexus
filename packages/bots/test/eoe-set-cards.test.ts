@@ -1786,9 +1786,11 @@ describe('M13: Planets, new tokens and spells', () => {
     put(s, 'P1', 'sol-ring');
     s = goTo(s, 'main1');
     mana(s, 'P1', { U: 1, G: 1 });
-    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: evendo, ability: 0 })).toBeTruthy();
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: uthros, ability: 0 }).state;
-    expect(s.players.P1!.manaPool.U).toBe(2);
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P1', card: evendo, mana: 'G', output: 0, payWith: 0 })).toBeTruthy();
+    expect(getLegalActions(s).some((a) => a.type === 'ActivateManaAbility' && a.card === evendo && a.output !== undefined)).toBe(false);
+    // A mana ability: no stack.
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: uthros, mana: 'U', output: 0, payWith: 0 });
+    expect([s.stack.length, s.players.P1!.manaPool.U]).toEqual([0, 2]);
   });
 
   it('Susur Secundi draws cards equal to the sacrificed creature’s power; The Eternity Elevator taps for {C}{C}{C}, and at 20+ for X of one color', () => {
@@ -1807,8 +1809,8 @@ describe('M13: Planets, new tokens and spells', () => {
     t = goTo(t, 'main1');
     let u = act(t, { type: 'ActivateManaAbility', player: 'P1', card: lift, mana: 'C' });
     expect(u.players.P1!.manaPool.C).toBe(3);
-    u = cast(t, { type: 'ActivateAbility', player: 'P1', card: lift, ability: 0 }).state;
-    expect(u.pending).toMatchObject({ kind: 'chooseMana', amount: 20 });
+    u = act(t, { type: 'ActivateManaAbility', player: 'P1', card: lift, mana: 'R', output: 3, payWith: 0 });
+    expect([u.stack.length, u.players.P1!.manaPool.R]).toEqual([0, 20]);
   });
 
   it('Weapons Manufacturing makes Munitions that deal 2 damage when they leave; Thrumming Hivepool makes two Slivers with double strike and haste', () => {
@@ -2089,8 +2091,10 @@ describe('M15: Auras, affinity and more one-offs', () => {
     const life = s.players.P2!.life;
     s = cast(s, { type: 'ActivateAbility', player: 'P1', card: harvester, ability: 0, costCards: [scrap], targets: [{ kind: 'player', player: 'P2' }] }).state;
     expect([zone(s, scrap), s.cards[harvester]!.counters, s.players.P2!.life]).toEqual(['exile', 1, life - 2]);
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: bug, ability: 0, costCards: [land] }).state;
-    expect([s.pending.kind, s.cards[land]!.tapped, s.cards[bug]!.tapped]).toEqual(['chooseMana', true, true]);
+    s.cards[bug]!.summoningSick = false;
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P1', card: bug, mana: 'B', sacrifice: bug })).toBeTruthy();
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: bug, mana: 'B', sacrifice: land });
+    expect([s.stack.length, s.players.P1!.manaPool.B, s.cards[land]!.tapped, s.cards[bug]!.tapped]).toEqual([0, 1, true, true]);
   });
 
   it('Systems Override steals until end of turn; a Spacecraft gets ten charge counters that are removed at the end step', () => {

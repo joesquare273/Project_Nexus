@@ -10,6 +10,7 @@ import {
   hasKeyword,
   MANA_TYPES,
   manaChoices,
+  paidManaTimes,
   parseManaCost,
   planPayment,
   hybridResolutions,
@@ -67,7 +68,7 @@ export function manaSources(s: GameState, playerId: PlayerId, opts: TapOptions =
       if (opts.exclude?.includes(c.id) || manaChoices(s, c).length === 0 || (c.tapped && !tapFree) || c.controller !== playerId) return false;
       if (def.manaAbility?.onlyForEquipment && !opts.forEquipment) return false;
       // "{T}, Sacrifice a land" needs a land chosen: never used to pay automatically.
-      if (def.manaAbility?.sacrificeLand || def.manaAbility?.exileFromGraveyard) return false;
+      if (def.manaAbility?.sacrificeLand || def.manaAbility?.exileFromGraveyard || def.manaAbility?.tapAnother) return false;
       if (def.manaAbility?.onlyForNoncreatureSpells && !opts.forNoncreatureSpell) return false;
       if (def.manaAbility?.onlyForArtifacts && !opts.forArtifact) return false;
       // Other restricted mana (artifact spells only, and so on) is never tapped automatically.
@@ -99,7 +100,7 @@ export function paidManaSources(s: GameState, playerId: PlayerId): CardInstance[
     .filter((c) => {
       const def = currentDefinition(s,c);
       const sick = def.types.includes('creature') && c.summoningSick && !def.keywords?.includes('Haste');
-      return !!def.manaAbility?.paid && !def.manaAbility.paidRestricted && !c.tapped && c.controller === playerId && !sick;
+      return !!def.manaAbility?.paid && !def.manaAbility.paidRestricted && paidManaTimes(s, c) > 0 && !c.tapped && c.controller === playerId && !sick;
     });
 }
 
@@ -188,7 +189,7 @@ function planWith(
       for (let output = 0; output < ability.outputs.length; output++) {
         const made = parseManaCost(ability.outputs[output]);
         const pool2 = { ...after };
-        for (const t of MANA_TYPES) pool2[t] += made[t] ?? 0;
+        for (const t of MANA_TYPES) pool2[t] += (made[t] ?? 0) * paidManaTimes(s, conv);
         const tail = planWith(s, need, pool2, rest, others.filter((c) => !used.has(c.id)), depth - 1);
         if (!tail) continue;
         const mana = MANA_TYPES.find((t) => (made[t] ?? 0) > 0)!;

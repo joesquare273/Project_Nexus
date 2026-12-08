@@ -66,6 +66,7 @@ export {
   tapOtherManaTypes,
   manaProduced,
   manaAbilityAmount,
+  paidManaTimes,
   manaCounters,
   tapFreeManaAbility,
   objectManaValue,

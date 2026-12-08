@@ -18,6 +18,21 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 13: station mana abilities and Gene Pollinator (2026-12-08)
+
+- Uthros, Titanic Godcore and Evendo, Waking Haven (12+), and The Eternity
+  Elevator (20+, X mana of one color) are mana abilities now:
+  `manaAbility.paidStationLevel` gates them, and `paidTimes` (an Amount,
+  replacing part 12's `paidPerCounter`) is the "for each" count. The engine
+  helper `paidManaTimes` is shared by the engine, legal actions, the
+  computer's mana planner and the client's menu.
+- Gene Pollinator: "{T}, Tap an untapped permanent you control: Add one mana
+  of any color" is a mana ability (`manaAbility.tapAnother`; the other
+  permanent goes in the action's `sacrifice` field, as for Rubble Rouser's
+  exiled card). The computer doesn't tap it automatically.
+
+Tests: `eoe-set-cards.test.ts` (M13 Planets and Elevator, Gene Pollinator).
+
 ### Rules simplifications, part 12: "add mana" abilities are mana abilities (2026-12-08)
 
 - Steelswarm Operator's {U}{U}, Ferrous Lake, Troyan, Brass Infiniscope and

@@ -9,7 +9,7 @@ import type { ManaRestriction } from './types.ts';
 
 import { currentDefinition, spellDefinition } from './cardface.ts';
 import { canAttackPlayer, hasAttackRequirements, completeRequiredAttacks, attackRequirementProblem } from './combat.ts';
-import { countersOf, isEquipment, totalCounters } from './characteristics.ts';
+import { isEquipment, totalCounters } from './characteristics.ts';
 import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock } from './combat.ts';
 import { hasFlag } from './characteristics.ts';
 import { canPay, manaValue, parseManaCost } from './cost.ts';
@@ -43,6 +43,7 @@ import {
   counterKindChoices,
   discardCandidates,
   manaSacrificeLands,
+  manaTapOthers,
   RETRACE_DISCARD,
   castingForbidden,
   nonartifactSpellLimited,
@@ -82,7 +83,7 @@ import {
 import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './state.ts';
 import { cardsToBottom } from './mulligan.ts';
 import { differentPlayersProblem, triggerModeOptions, triggerTargetOptions } from './triggers.ts';
-import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
 import { COLORS, MANA_TYPES, type Action, type ActivatedSpec, type Block, type CardDefinition, type CardInstance, type EffectSpec, type GameState, type InstanceId, type ManaCost, type PlayerId, type Target } from './types.ts';
 
 const MAX_TARGET_COMBOS = 96;
@@ -538,6 +539,11 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
       for (const land of manaSacrificeLands(s, player, id)) for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana, sacrifice: land });
       continue;
     }
+    // Gene Pollinator: "{T}, Tap an untapped permanent you control": one action per permanent.
+    if (def.manaAbility?.tapAnother) {
+      for (const other of manaTapOthers(s, player, id)) for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana, sacrifice: other });
+      continue;
+    }
     // "{T}, Exile a card from your graveyard": one action per card.
     if (def.manaAbility?.exileFromGraveyard) {
       for (const gone of s.players[player]!.graveyard) for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana, sacrifice: gone });
@@ -547,7 +553,7 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
     // Paid mana abilities, for each way to pay that the pool covers.
     const paid = def.manaAbility?.paid;
     if (!paid) continue;
-    if (def.manaAbility?.paidPerCounter && countersOf(c, def.manaAbility.paidPerCounter) === 0) continue;
+    if (paidManaTimes(s, c) === 0) continue;
     paid.costs.forEach((cost, payWith) => {
       if (!canPayFromPool(s, player, parseManaCost(cost))) return;
       paid.outputs.forEach((out, output) => {
