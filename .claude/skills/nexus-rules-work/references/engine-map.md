@@ -1,0 +1,114 @@
+# Engine map
+
+Where things live in `packages/engine/src`, and the patterns to reuse. Line
+numbers drift, so grep for the names.
+
+## Contents
+- Choices (cards, options)
+- Triggers: reflexive and delayed
+- Cast and play permissions
+- Mana abilities
+- Amounts and counts
+- Counters
+- Redaction
+- Client and terminal labels
+- AI
+
+## Choices
+
+- **Choosing cards:** push a `CardChoice` onto `r.choiceQueue`:
+  `{player, purpose, cards, min, max, ...}`.
+  - Each `purpose` is resolved in `stack.ts`, in the chooseCards resolution
+    (grep `purpose === '`).
+  - Each purpose needs a client label in `client/src/components/Game.tsx`
+    (grep `purpose === '` there too).
+  - Each purpose needs an AI answer in `bots/src/ai.ts` `chooseCardsToPick`.
+- **Choosing an option:** use `chooseOption` with `forResolution`
+  (`counterKind`, `topOrBottom`, …), handled in `chooseResolutionOption` in
+  `stack.ts`.
+- **"Choose one per round" effects:** the queue-a-round pattern. Proliferate
+  uses `queueProliferate(ctx, r, pid, rounds, front)`.
+
+## Triggers
+
+- **Reflexive ("when you do") and delayed ("at the next end step") triggers:**
+  push onto `s.triggerQueue`:
+  ```ts
+  { source, ability: -1, controller, sourceZone, sourceObject, spec: { when: 'Reflexive', effects: [...] }, subject?, defender? }
+  ```
+  - They go on the stack, so players can respond.
+  - `sourceObject` is the source's `zoneChanges`. Compare it when resolving,
+    so a permanent that left and came back is a new object and is ignored.
+  - Examples: `EndStepLeave` (blitz, unearth, warp) and `ReboundCast`, pushed
+    from `turn.ts`.
+- **"When you next cast …" triggers:** push onto `s.delayedTriggers`
+  `{source, sourceObject, controller, turn, next: true, spec}`, checked by the
+  trigger code when spells are cast.
+- **Reflexive conditions:**
+  - `ifRevealed` and `ifCountersPut` on `ReflexiveTrigger`.
+  - `oncePerTurnWhenCast` on a trigger.
+
+## Cast and play permissions
+
+- `castPermission { immediate, ignoreTiming, free, asCopy, onceMark, ownerLosesLife }`.
+- `dropImmediatePermissions` (`engine.ts`) removes immediate permissions once the
+  player does anything else. It also applies `GameState.deferredOwnerLoss`.
+- `finishResolving` gives the controller of an item that grants an immediate
+  cast priority first (`holdsImmediateCast`).
+- Lands: `landPlayNow(c, player)` in `legal.ts`.
+
+## Mana abilities (rule 605: no stack)
+
+Mana abilities are defined in `CardDefinition.produces` plus `manaAbility`
+(types.ts). The legal actions are `ActivateManaAbility`, listed by
+`manaAbilities()` in `legal.ts` and performed by `activateManaAbility` in
+`stack.ts`.
+
+- `paid: {costs, outputs}`: "{1}, {T}: Add {U}{R}". Use cost `{0}` for a
+  second {T} ability with fixed output.
+  - `paidRestricted` limits what the mana can be spent on.
+  - `paidTimes` (an Amount) is the "for each" count.
+  - `paidStationLevel` gates it on charge counters.
+  - `paidNextSpell` adds a "when you next cast" delayed trigger.
+  - `paidManaTimes(s, c)` in `typerules.ts` gives the multiplier, or 0 when the
+    ability is unusable.
+- Extra costs that pick another object (`sacrificeLand`, `exileFromGraveyard`,
+  `tapAnother`) put that object in the action's `sacrifice` field.
+- An `activated` ability whose only effect is `AddMana` is **not** a mana
+  ability: it uses the stack. Move it to `manaAbility` instead.
+- Restricted mana goes into `restrictedMana[restriction]`.
+
+## Amounts and counts
+
+- `amountOf(s, amount, player, source)` and `countOf(...)`, both in
+  `characteristics.ts`.
+- `{of: '...'}` amounts refer back to the resolving spell. Add new ones to
+  `cards/src/validate.ts`.
+
+## Counters
+
+- `countersOf(c, kind)` and `allCounters(c)` read counters.
+- `addCounters(ctx, id, n, by, kind)` and `removeCounters(ctx, id, kind, n)`
+  change them.
+- `counterKindChoices` (`stack.ts`) offers the choice of counter kind to remove.
+
+## Redaction
+
+- `engine/src/redact.ts` is an allowlist. Every new state field needs an entry.
+- Use `copy` for plain data, and `refs` for anything holding instance ids,
+  which are aliased per player.
+
+## Client and terminal labels
+
+- `client/src/components/Game.tsx` holds the mana menu (`paidManaLabel`),
+  the choice prompts and the mode labels.
+- `bots/src/human.ts` is the terminal client.
+- `bots/src/narrate.ts` holds effect and trigger text, used by both.
+
+## AI
+
+- `bots/src/ai.ts`: action scoring, choice answers, and planeswalker attacks
+  (`PLANESWALKER_ATTACK_CHANCE`).
+- `bots/src/mana.ts`: `manaSources`, `paidManaSources` and `planTaps`.
+  - Restricted mana and sources that need a chosen object are never tapped
+    automatically.
