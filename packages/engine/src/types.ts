@@ -586,6 +586,11 @@ export const EFFECT_KINDS = [
   'ExileTopMayCastElseDamage',
   /** Ward—Discard a card (rule 702.21): counter the spell or ability that targeted the source unless its controller discards a card (Gideon, the Oathless). */
   'CounterUnlessDiscard',
+  /**
+   * Ward (rule 702.21a): "counter that spell or ability unless that player pays [cost]". The engine's own trigger for
+   * each instance of ward (`ward` holds the cost); cards don't list it.
+   */
+  'CounterUnlessPaysWard',
   /** The targets lose all abilities until end of turn (Flourishing Grapple). */
   'LoseAllAbilities',
   /** Choose one of `keywords` as this resolves; a later GrantKeywords with `chosenKeyword` grants it (Hungering Puppetbeast). */
@@ -1261,6 +1266,8 @@ export interface EffectSpec {
   untilEndOfTurn?: boolean;
   /** DrawUnlessPays: how much generic mana the caster pays to stop the draw (default 1). */
   payGeneric?: number;
+  /** CounterUnlessPaysWard: what the ward asks for. */
+  ward?: WardCost;
   /** CounterUnlessPays: a spell countered this way is exiled instead of put into its owner's graveyard. */
   exileCountered?: boolean;
   /** DealDamage with damageSource PreviousTarget: the chosen creature also deals the damage to itself ("and X damage to itself", Self-Destruct). */
@@ -2913,11 +2920,11 @@ export interface CardDefinition {
   absorbsDamage?: boolean;
   /** Shinryu: "When the chosen player loses the game, you win the game." */
   winsWhenRivalLoses?: boolean;
-  /** "Ward—Pay life equal to this creature's power" (Raubahn): opponents targeting it pay that life. */
+  /** "Ward—Pay life equal to this creature's power" (Raubahn): its ward trigger asks for that much life, as it resolves. */
   wardLifeEqualsPower?: boolean;
-  /** "Ward—Pay N life" (Strife Scholar): opponents targeting it pay that life. */
+  /** "Ward—Pay N life" (Strife Scholar): its ward trigger asks for that much life. */
   wardLife?: number;
-  /** "Ward—Discard a card at random" (Alpharael): opponents targeting it discard a card at random. */
+  /** "Ward—Discard a card at random" (Alpharael): its ward trigger asks for a card discarded at random. */
   wardDiscardRandom?: boolean;
   /** "As long as your devotion to [color] is less than N, this isn't a creature" (Purphoros). */
   creatureOnlyWithDevotion?: { color: 'W' | 'U' | 'B' | 'R' | 'G'; atLeast: number };
@@ -3672,6 +3679,18 @@ export interface AbilityItem {
 export type StackItem = SpellItem | AbilityItem;
 
 /** A triggered ability waiting to be put on the stack. */
+/**
+ * One instance of ward (rule 702.21): what an opponent whose spell or ability targets the permanent pays to keep it
+ * from being countered. Ward {N}: `generic`; "Ward—Pay N life": `life`; Raubahn's "Ward—Pay life equal to Raubahn's
+ * power": `lifeEqualsPower`; Alpharael's "Ward—Discard a card at random": `discardRandom`.
+ */
+export interface WardCost {
+  generic?: number;
+  life?: number;
+  lifeEqualsPower?: boolean;
+  discardRandom?: boolean;
+}
+
 export interface QueuedTrigger {
   /** From an emblem (a permanent delayed trigger). */
   emblem?: boolean;
@@ -3877,8 +3896,11 @@ export interface CardChoice {
   /** payToAvoidCounter: if they don't pay, their creatures can't attack this subtype of planeswalkers `protectFor` controls this turn. */
   protectSubtype?: string;
   protectFor?: PlayerId;
-  /** wardDiscard: the spell or ability countered unless a card is discarded. */
+  /** wardDiscard, wardSacrifice and payToAvoidCounter for ward: the spell or ability countered unless its controller pays. */
   wardTarget?: { kind: 'spell'; card: InstanceId } | { kind: 'ability'; item: string };
+  /** payToAvoidCounter for ward: life to pay ("Ward—Pay 3 life"), or a card to discard at random ("Ward—Discard a card at random"). */
+  payLife?: number;
+  discardRandom?: boolean;
   /** library: if its owner puts it on top, the spell deals this much damage to them (Clash of Elements). */
   damageIfTop?: number;
   /** discard: exile the card instead; the chooser may cast it while they have threshold (Null Summoner). */

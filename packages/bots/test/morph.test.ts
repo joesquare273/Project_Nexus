@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, toughnessOf, type CardDefinition, type GameState } from '@nexus/engine';
-import { act, actWithEvents, cast, mana, newGame, put } from './kit-helpers.ts';
+import { act, actWithEvents, cast, mana, newGame, put, settle } from './kit-helpers.ts';
 
 const TEST_CARDS: CardDefinition[] = [
   {
@@ -152,9 +152,11 @@ describe('face-down permanents', () => {
     let s = game();
     const d = put(s, 'P2', 'test-disguised', 'battlefield', { faceDown: true, faceDownWard: true });
     const copier = put(s, 'P1', 'test-copier', 'hand');
-    // Its ward {2} is paid as it's targeted.
+    // Its ward {2} triggers; P1 pays it.
     mana(s, 'P1', { C: 3 });
     s = cast(s, { type: 'CastSpell', player: 'P1', card: copier, targets: [card(d)] }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'payToAvoidCounter', payGeneric: 2 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [d] })).state;
     const token = s.players.P1!.battlefield.map((id) => s.cards[id]!).find((c) => c.isToken)!;
     expect(token.faceDown).toBeUndefined();
     const def = currentDefinition(s, token);

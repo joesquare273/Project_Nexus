@@ -24,6 +24,7 @@ import type {
   StaticSpec,
   TemporaryEffect,
   TemporaryFlag,
+  WardCost,
 } from './types.ts';
 
 /** How many counters of a kind are on a card. */
@@ -47,8 +48,10 @@ export interface Characteristics {
   toughness: number;
   keywords: Set<Keyword>;
   subtypes: string[];
-  /** Total ward cost: each instance of ward asks for its own payment (rule 702.21b). */
+  /** Total ward cost, for display. */
   ward: number;
+  /** Each instance of ward {N}: each triggers and asks for its own payment (rule 702.21b). */
+  wards: number[];
 }
 
 const def = currentDefinition;
@@ -386,6 +389,20 @@ function staticApplies(s: GameState, source: CardInstance, spec: StaticSpec): In
   return affected;
 }
 
+/**
+ * Each instance of ward the permanent has (rule 702.21): ward {N} from its card and from other permanents, and the
+ * "Ward—" costs printed on it. Each one triggers on its own (rule 702.21b).
+ */
+export function wardInstances(s: GameState, c: CardInstance): WardCost[] {
+  const d = def(s, c);
+  return [
+    ...characteristics(s, c).wards.map((generic) => ({ generic })),
+    ...(d.wardLife ? [{ life: d.wardLife }] : []),
+    ...(d.wardLifeEqualsPower ? [{ lifeEqualsPower: true }] : []),
+    ...(d.wardDiscardRandom ? [{ discardRandom: true }] : []),
+  ];
+}
+
 /** The card's current characteristics. Cards off the battlefield are just their printed card. */
 export function characteristics(s: GameState, c: CardInstance): Characteristics {
   const d = def(s, c);
@@ -395,6 +412,7 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
     keywords: new Set(d.keywords ?? []),
     subtypes: subtypesOf(s, c),
     ward: d.ward ?? 0,
+    wards: d.ward ? [d.ward] : [],
   };
   // "Adeline's power is equal to the number of creatures you control" (rule 604.3: in every zone).
   if (d.powerFromCount) {
@@ -438,7 +456,10 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
       if (spec.powerPerAttackThisTurn && c.attacksThisTurn?.turn === s.turnNumber) out.power += spec.powerPerAttackThisTurn * c.attacksThisTurn.n;
       for (const k of spec.keywords ?? []) out.keywords.add(k);
       if (spec.protectionFromChosenColor && source.chosenColor) out.keywords.add(PROTECTION[source.chosenColor]);
-      out.ward += spec.ward ?? 0;
+      if (spec.ward) {
+        out.ward += spec.ward;
+        out.wards.push(spec.ward);
+      }
       removed.push(...(spec.removeKeywords ?? []));
     }
   }

@@ -4391,11 +4391,16 @@ describe('S4 group 42: Giott, Nyxbloom Ancient, Noctis, Raubahn', () => {
     const theirs = put(s, 'P2', 'raubahn-bull-of-ala-mhigo');
     const bolt = put(s, 'P1', 'thunder-magic', 'hand');
     mana(s, 'P1', { R: 1 });
+    // Its ward triggers (rule 702.21a): with 1 life, P1 can't pay 2 life (rule 119.4), so the spell is countered.
     s.players.P1!.life = 1;
-    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: bolt, mode: 0, targets: [card(theirs)] })).toMatch(/life/);
+    let u = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, mode: 0, targets: [card(theirs)] }).state;
+    expect([u.cards[bolt]!.zone, u.cards[theirs]!.zone, u.players.P1!.life]).toEqual(['graveyard', 'battlefield', 1]);
+    // With 20 life, P1 pays 2 life (its power as the ward resolves) and the spell resolves.
     s.players.P1!.life = 20;
-    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, mode: 0, targets: [card(theirs)] }).state;
-    expect(s.players.P1!.life).toBe(18);
+    u = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, mode: 0, targets: [card(theirs)] }).state;
+    expect(u.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'payToAvoidCounter', payLife: 2 });
+    u = settle(act(u, { type: 'ChooseCards', player: 'P1', cards: [theirs] })).state;
+    expect([u.players.P1!.life, u.cards[theirs]!.zone]).toEqual([18, 'graveyard']);
     let t = newGame();
     const mine = put(t, 'P1', 'raubahn-bull-of-ala-mhigo');
     const plate = put(t, 'P1', 'darksteel-plate');
@@ -5822,11 +5827,13 @@ describe('S4 group 58: Rydia, Ancient Adamantoise, Zenos', () => {
     s.cards[turtle]!.damage = 19;
     s = goTo(s, 'main1');
     const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
-    // Ward {3} is paid on top.
+    // Its ward {3} triggers; P2 pays it to keep the Bolt.
     mana(s, 'P2', { R: 1, C: 3 });
     const priority = s.pending.kind === 'priority' ? s.pending.player : 'P1';
     if (priority !== 'P2') s = act(s, { type: 'PassPriority', player: priority });
     s = settle(act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(turtle)] })).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'payToAvoidCounter', payGeneric: 3 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [turtle] })).state;
     expect(s.cards[turtle]!.zone).toBe('exile');
     const treasures = s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'treasure-token');
     expect(treasures).toHaveLength(10);

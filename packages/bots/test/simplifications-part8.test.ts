@@ -715,3 +715,134 @@ describe('rules simplifications, part 21: "one or more" triggers once per event'
     expect(s.players.P1!.life).toBe(20 + 5 + 5 * 4);
   });
 });
+
+describe('rules simplifications, part 22: ward is a triggered ability', () => {
+  type Item = GameState['stack'][number];
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const toChoice = (s: GameState) => {
+    for (let i = 0; i < 12 && s.pending.kind !== 'chooseCards'; i++) s = settle(s.pending.kind === 'priority' ? act(s, { type: 'PassPriority', player: s.pending.player }) : s).state;
+    return s;
+  };
+
+  it('Thornfist Striker: the Bolt is cast without its ward; the trigger counters it unless P2 pays {1}, tapping a land while asked', async () => {
+    const { manaAbilityActions } = await import('@nexus/engine');
+    let s = newGame();
+    const striker = put(s, 'P1', 'thornfist-striker');
+    const mountain = put(s, 'P2', 'mountain');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(striker)] });
+    // The ward trigger goes on the stack above the Bolt, under P1's control (rule 702.21a).
+    expect(s.stack.map((i: Item) => i.kind)).toEqual(['spell', 'ability']);
+    expect(s.stack[1]).toMatchObject({ controller: 'P1', source: striker, targetedBy: { kind: 'spell', card: bolt } });
+    s = toChoice(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'payToAvoidCounter', payGeneric: 1 });
+    expect(rejected(s, { type: 'ChooseCards', player: 'P2', cards: [striker] })).toMatch(/Tap mana/);
+    s = act(s, manaAbilityActions(s, 'P2').find((a) => a.type === 'ActivateManaAbility' && a.card === mountain)!);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [striker] })).state;
+    expect([s.cards[mountain]!.tapped, s.cards[striker]!.zone]).toEqual([true, 'graveyard']);
+  });
+
+  it('two instances of ward trigger separately (rule 702.21b): Kappa Cannoneer’s ward {4} and Bronze Guardian’s ward {2}', () => {
+    let s = newGame();
+    put(s, 'P1', 'bronze-guardian');
+    const kappa = put(s, 'P1', 'kappa-cannoneer');
+    const path = put(s, 'P2', 'path-to-exile', 'hand');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { W: 1, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: path, targets: [card(kappa)] });
+    if (s.pending.kind === 'orderTriggers') s = act(s, getLegalActions(s)[0]!);
+    expect(s.stack.filter((i: Item) => i.kind === 'ability' && i.source === kappa)).toHaveLength(2);
+    s = settle(s).state;
+    // P2 pays the {2} but not the {4}: Path to Exile is countered anyway.
+    const asked: number[] = [];
+    while (s.pending.kind === 'chooseCards' && s.pending.purpose === 'payToAvoidCounter') {
+      const amount = s.pending.payGeneric!;
+      asked.push(amount);
+      s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: amount === 2 ? [kappa] : [] })).state;
+    }
+    expect(asked.sort()).toEqual([2, 4]);
+    expect([s.cards[path]!.zone, s.cards[kappa]!.zone]).toEqual(['graveyard', 'battlefield']);
+  });
+
+  it('an activated ability is countered too: Coeurl tapping a ward creature without paying', () => {
+    let s = newGame();
+    const coeurl = put(s, 'P1', 'coeurl');
+    const dragon = put(s, 'P2', 'hraesvelgr-of-the-first-brood');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = act(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === coeurl && a.targets?.[0]?.kind === 'card' && a.targets[0].card === dragon)!);
+    s = toChoice(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'payToAvoidCounter', payGeneric: 2, wardTarget: { kind: 'ability' } });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect([s.cards[coeurl]!.tapped, s.cards[dragon]!.tapped, s.stack.length]).toEqual([true, false, 0]);
+  });
+
+  it('the computer targets a ward creature only when it can also pay the ward, and then pays it', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    let s = newGame();
+    s = goTo(s, 'end');
+    s = goTo(s, 'main1');
+    expect(s.activePlayer).toBe('P2');
+    const striker = put(s, 'P1', 'thornfist-striker');
+    // No land to play: the only mana is what's in the pool.
+    for (const id of s.players.P2!.hand) s.cards[id]!.zone = 'library';
+    s.players.P2!.library.push(...s.players.P2!.hand);
+    s.players.P2!.hand = [];
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    const ai = basicAi(1);
+    const boltChoice = (u: GameState) => {
+      for (let i = 0; i < 4; i++) {
+        const a = ai(u, getLegalActions(u));
+        if (a.type === 'CastSpell' && a.card === bolt) return { a, u };
+        if (a.type === 'PassPriority') return { a: undefined, u };
+        u = act(u, a);
+      }
+      return { a: undefined, u };
+    };
+    // {R} only: the Striker's ward {1} couldn't be paid, so the Bolt doesn't go at it.
+    const poor = structuredClone(s);
+    mana(poor, 'P2', { R: 1 });
+    const first = boltChoice(poor).a;
+    expect(first?.targets?.some((t) => t.kind === 'card' && t.card === striker) ?? false).toBe(false);
+    // {R} and one more: it bolts the Striker and pays the ward.
+    mana(s, 'P2', { R: 1, C: 1 });
+    const { a, u } = boltChoice(s);
+    expect(a?.targets).toEqual([card(striker)]);
+    let t = act(u, a!);
+    for (let i = 0; i < 12 && s.cards[striker]!.zone === 'battlefield' && t.cards[striker]!.zone === 'battlefield' && (t.pending.kind !== 'priority' || t.stack.length > 0); i++) {
+      t = act(t, ai(t, getLegalActions(t)));
+    }
+    expect(t.cards[striker]!.zone).toBe('graveyard');
+  });
+
+  it('Harmonic Prodigy makes a Wizard’s ward trigger an additional time (Fractal Tender)', () => {
+    let s = newGame();
+    put(s, 'P1', 'harmonic-prodigy');
+    const tender = put(s, 'P1', 'fractal-tender');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(tender)] });
+    if (s.pending.kind === 'orderTriggers') s = act(s, getLegalActions(s)[0]!);
+    expect(s.stack.filter((i: Item) => i.kind === 'ability' && i.source === tender)).toHaveLength(2);
+  });
+
+  it('Subtlety can choose a planeswalker spell (Tezzeret, Cruel Captain), not only a creature spell', () => {
+    let s = newGame();
+    const subtlety = put(s, 'P1', 'subtlety', 'hand');
+    const tezzeret = put(s, 'P2', 'tezzeret-cruel-captain', 'hand');
+    s.activePlayer = 'P2';
+    s.pending = { kind: 'priority', player: 'P2' } as GameState['pending'];
+    mana(s, 'P2', { C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: tezzeret });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    mana(s, 'P1', { U: 2, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: subtlety });
+    s = settle(s, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && t[0].card === tezzeret)! }).state;
+    expect(s.pending.kind === 'chooseCards' && s.pending.player).toBe('P2');
+    s = act(s, { type: 'ChooseCards', player: 'P2', cards: [] }); // not chosen: the top
+    expect(s.cards[tezzeret]!.zone).toBe('library');
+    expect(s.players.P2!.library[0]).toBe(tezzeret);
+  });
+});

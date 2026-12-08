@@ -7,7 +7,7 @@
 import { activatedAbilities, checkTargets, choosingEffects, queuedTriggerSpec, targetOptions } from './stack.ts';
 import { randomInt } from './rng.ts';
 import { parseManaCost } from './cost.ts';
-import { characteristics, countOf, countersOf, manaSpentOverPowerOrToughness } from './characteristics.ts';
+import { characteristics, countOf, countersOf, manaSpentOverPowerOrToughness, wardInstances } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
 import { aliveFromActive, battlefield, defOf, eventNumbers, newId, reject, type Ctx } from './state.ts';
 import { givePriority } from './turn.ts';
@@ -94,6 +94,11 @@ function isCrime(s: GameState, player: PlayerId, targets: readonly Target[]): bo
   });
 }
 
+/** The cards among `targets`, each once: a permanent targeted twice by one spell becomes its target once (one event). */
+function targetedCards(targets: readonly Target[] = []): InstanceId[] {
+  return [...new Set(targets.flatMap((t) => (t.kind === 'card' ? [t.card] : [])))];
+}
+
 function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[] {
   const out: Occurrence[] = [];
   // Combat damage is dealt at once (rule 510.2), as one event: "whenever this creature is dealt damage" triggers once
@@ -158,11 +163,11 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
           out.push({ when: 'AbilityActivated', at, subject: e.card, subjectController: e.controller, subjectAbility: e.item, abilityHasX, ...(e.loyalty !== undefined ? { loyalty: e.loyalty } : {}) });
         }
         if (isCrime(s, e.controller, e.targets)) out.push({ when: 'OpponentCommitsCrime', at, subjectController: e.controller });
-        for (const t of e.targets) if (t.kind === 'card') out.push({ when: 'BecomesTarget', at, subject: t.card, by: e.controller, targetedBy: { kind: 'ability', item: e.item } });
+        for (const card of targetedCards(e.targets)) out.push({ when: 'BecomesTarget', at, subject: card, by: e.controller, targetedBy: { kind: 'ability', item: e.item } });
         break;
       case 'AbilityTriggered':
         if (isCrime(s, e.controller, e.targets)) out.push({ when: 'OpponentCommitsCrime', at, subjectController: e.controller });
-        for (const t of e.targets) if (t.kind === 'card') out.push({ when: 'BecomesTarget', at, subject: t.card, by: e.controller, targetedBy: { kind: 'ability', item: e.item } });
+        for (const card of targetedCards(e.targets)) out.push({ when: 'BecomesTarget', at, subject: card, by: e.controller, targetedBy: { kind: 'ability', item: e.item } });
         break;
       case 'ManaAdded':
         // A mana ability was activated (one occurrence per source in a batch).
@@ -222,7 +227,7 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         break;
       case 'SpellCast':
         if (isCrime(s, e.player, e.targets)) out.push({ when: 'OpponentCommitsCrime', at, subjectController: e.player });
-        for (const t of e.targets ?? []) if (t.kind === 'card') out.push({ when: 'BecomesTarget', at, subject: t.card, by: e.player, targetedBy: { kind: 'spell', card: e.card } });
+        for (const card of targetedCards(e.targets)) out.push({ when: 'BecomesTarget', at, subject: card, by: e.player, targetedBy: { kind: 'spell', card: e.card } });
         out.push({
           when: 'SpellCast',
           from: e.castFrom,
@@ -697,6 +702,17 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[], offset = 
           ...(o.defender ? { defender: o.defender } : {}), ...(o.subject ? { subject: o.subject } : {}) });
       }
     }
+    // Ward (rule 702.21a): "Whenever this permanent becomes the target of a spell or ability an opponent controls,
+    // counter that spell or ability unless that player pays [cost]": one trigger for each instance (rule 702.21b).
+    if (o.when === 'BecomesTarget' && o.subject && o.targetedBy && o.by !== undefined) {
+      const c = s.cards[o.subject];
+      if (c?.zone === 'battlefield' && !c.phasedOut && o.by !== c.controller && !s.players[c.controller]!.eliminated) {
+        for (const ward of wardInstances(s, c)) {
+          found.push({ spec: { when: 'BecomesTarget', effects: [{ effect: 'CounterUnlessPaysWard', target: 'You', ward }] }, source: c.id, sourceObject: c.zoneChanges ?? 0,
+            ability: -1, controller: c.controller, sourceZone: 'battlefield', subject: c.id, targetedBy: o.targetedBy });
+        }
+      }
+    }
     for (const c of leftBattlefield) {
       const m = moved.get(c.id)!;
       const lookBack = o.when === 'Dies' || o.when === 'LeavesBattlefield';
@@ -745,7 +761,9 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[], offset = 
 
 /** How many extra times a found trigger triggers, from "triggers an additional time" abilities its controller has. */
 function extraTriggerCount(s: GameState, t: QueuedTrigger): number {
-  if (t.rule || (t.ability < 0 && !t.emblem)) return 0;
+  // Ward is the permanent's own triggered ability, so Harmonic Prodigy doubles a Wizard's ward.
+  const ward = t.spec?.effects?.some((e) => e.effect === 'CounterUnlessPaysWard');
+  if (t.rule || (t.ability < 0 && !t.emblem && !ward)) return 0;
   const source = s.cards[t.source];
   const spec = t.spec;
   let extra = 0;

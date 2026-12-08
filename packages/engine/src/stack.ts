@@ -520,10 +520,7 @@ export function exileFromHandChoices(s: GameState, def: CardDefinition, playerId
 /** For triggered abilities: the player attacked or damaged ("artifact that player controls"). */
 export interface TargetContext {
   defender?: PlayerId;
-  /**
-   * For a triggered ability. Ward is simplified: an opponent's triggered
-   * ability can't target a permanent with ward (as if its ward cost went unpaid).
-   */
+  /** For a triggered ability. */
   triggered?: boolean;
   /** For a triggered ability: the object the event happened to (the spell that was cast). */
   subject?: InstanceId;
@@ -604,7 +601,6 @@ export function isLegalTarget(
     return c.zone === 'graveyard' && !s.players[c.owner]!.eliminated && matchesObject(s, effect.filter, c, viewpoint);
   }
   if (c.zone !== 'battlefield' || c.phasedOut) return false;
-  if (context.triggered && c.controller !== controller && characteristics(s, c).ward > 0) return false;
   // Shroud: nobody can target it. Hexproof: its controller's opponents can't (rules 702.11, 702.18).
   if (hasKeyword(s, c, 'Shroud')) return false;
   if (hasKeyword(s, c, 'Hexproof') && c.controller !== controller) return false;
@@ -1231,60 +1227,6 @@ function graveyardCastStatic(s: GameState, playerId: PlayerId, c: CardInstance, 
   return allow ? { ...allow, source } : undefined;
 }
 
-/**
- * Ward, simplified to an additional cost: targeting permanents with ward that
- * an opponent of `playerId` controls costs their ward on top (rule 702.21 counters
- * the spell or ability unless that's paid).
- */
-/** "Ward—Pay life equal to its power" (Raubahn): the life an opponent targeting these must pay. */
-export function wardLife(s: GameState, targets: readonly Target[], playerId: PlayerId): number {
-  const seen = new Set<InstanceId>();
-  let total = 0;
-  for (const t of targets) {
-    if (t.kind !== 'card' || seen.has(t.card)) continue;
-    seen.add(t.card);
-    const c = s.cards[t.card];
-    if (c?.zone === 'battlefield' && c.controller !== playerId && defOf(s, c).wardLifeEqualsPower) total += Math.max(0, powerOf(s, c));
-    if (c?.zone === 'battlefield' && c.controller !== playerId) total += defOf(s, c).wardLife ?? 0;
-  }
-  return total;
-}
-
-/** "Ward—Discard a card at random" (Alpharael): how many cards an opponent targeting these discards. */
-export function wardDiscards(s: GameState, targets: readonly Target[], playerId: PlayerId): number {
-  const seen = new Set<InstanceId>();
-  let total = 0;
-  for (const t of targets) {
-    if (t.kind !== 'card' || seen.has(t.card)) continue;
-    seen.add(t.card);
-    const c = s.cards[t.card];
-    if (c?.zone === 'battlefield' && c.controller !== playerId && defOf(s, c).wardDiscardRandom) total += 1;
-  }
-  return total;
-}
-
-/** Pays "Ward—Discard a card at random": with too few cards in hand the ward can't be paid, so the targeting is refused (a simplification of rule 702.21a). */
-function payWardDiscards(ctx: Ctx, targets: readonly Target[], playerId: PlayerId, casting?: InstanceId): void {
-  const s = ctx.s;
-  const n = wardDiscards(s, targets, playerId);
-  if (n === 0) return;
-  const hand = player(s, playerId).hand.filter((id) => id !== casting);
-  if (hand.length < n) reject(`You need ${n === 1 ? 'a card' : `${n} cards`} in hand to discard at random for that ward.`);
-  for (let i = 0; i < n; i++) discard(ctx, hand.splice(randomInt(s, hand.length), 1)[0]!);
-}
-
-export function wardCost(s: GameState, targets: readonly Target[], playerId: PlayerId): number {
-  const seen = new Set<InstanceId>();
-  let total = 0;
-  for (const t of targets) {
-    if (t.kind !== 'card' || seen.has(t.card)) continue;
-    seen.add(t.card);
-    const c = s.cards[t.card];
-    if (c?.zone === 'battlefield' && c.controller !== playerId) total += characteristics(s, c).ward;
-  }
-  return total;
-}
-
 const COLOR_MANA: Record<string, ManaType> = { W: 'W', U: 'U', B: 'B', R: 'R', G: 'G' };
 
 /**
@@ -1427,8 +1369,6 @@ export function spellCost(
     const colored = MANA_TYPES.reduce((n, t) => n + (cost[t] ?? 0), 0);
     cost = { generic: cost.generic + colored, ...(cost.x ? { x: cost.x } : {}) };
   }
-  // Ward on the targets (an additional cost here, see wardCost).
-  if (card) cost = { ...cost, generic: cost.generic + wardCost(s, targets, payer!) };
   // {X}: each X symbol costs the chosen value (rule 107.3).
   if (cost.x) cost = { ...cost, generic: cost.generic + x * cost.x };
   // Kicker, multikicker and tiered modes add to the cost (rules 601.2f, 702.33).
@@ -1804,14 +1744,13 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (!land || land.zone !== 'battlefield' || land.controller !== playerId || !hasType(s, land, 'land')) reject('Sacrifice a land you control to cast it this way.');
     sacrifice(ctx, land.id);
   } else if (choice.sacrificeLand) reject('Nothing asks you to sacrifice a land for that spell.');
-  // Noctis: "by paying 3 life in addition to paying their other costs". Raubahn's ward: life equal to his power.
+  // Noctis: "by paying 3 life in addition to paying their other costs".
   const citadelLife = from === 'library' && libraryTopCostsLife(s, playerId) ? manaValue(parseManaCost(def.manaCost)) : 0;
-  const lifeToPay = (edgar?.payLife ?? 0) + wardLife(s, targets, playerId) + citadelLife;
+  const lifeToPay = (edgar?.payLife ?? 0) + citadelLife;
   if (lifeToPay > 0) {
     if (player(s, playerId).life < lifeToPay) reject(`You need ${lifeToPay} life to pay for that.`);
     changeLife(ctx, playerId, -lifeToPay);
   }
-  payWardDiscards(ctx, targets, playerId, id);
   if (from === 'command') {
     const casts = player(s, c.owner).commanderCasts;
     casts[id] = (casts[id] ?? 0) + 1;
@@ -2088,7 +2027,6 @@ export function abilityCost(s: GameState, spec: ActivatedSpec, targets: Target[]
         for (const st of defOf(s, permanent).statics ?? []) cost = reduceGeneric(cost, st.firstFriendlyTargetActivationDiscount ?? 0);
       }
     }
-    cost = { ...cost, generic: cost.generic + wardCost(s, targets, who) };
   }
   return cost;
 }
@@ -2437,13 +2375,6 @@ export function activateAbility(
   if (creatureTargets.some((target) => s.cards[target]!.controller === playerId)) player(s, playerId).friendlyTargetAbilityTurn = s.turnNumber;
   if (spec.cost.life) changeLife(ctx, playerId, -spec.cost.life);
   if (spec.cost.lifeCommanderColors && commanderColorCount(s, playerId) > 0) changeLife(ctx, playerId, -commanderColorCount(s, playerId));
-  // Raubahn's ward: targeting him with an ability costs life equal to his power.
-  const wardLifeCost = wardLife(s, targets, playerId);
-  if (wardLifeCost > 0) {
-    if (player(s, playerId).life < wardLifeCost) reject(`You need ${wardLifeCost} life to pay for Raubahn's ward.`);
-    changeLife(ctx, playerId, -wardLifeCost);
-  }
-  payWardDiscards(ctx, targets, playerId);
   if (spec.oncePerTurn) c.activatedTurns = { ...c.activatedTurns, [index]: s.turnNumber };
   if (spec.exhaust) c.exhausted = [...(c.exhausted ?? []), index];
   if (spec.loyalty !== undefined) {
@@ -2858,6 +2789,7 @@ export function choiceProblem(s: GameState, choice: CardChoice, cards: InstanceI
   if (choice.purpose === 'distributeCounter' && cards.some((id) => !isCreatureOnBattlefield(s, s.cards[id]))) return 'Choose a creature still on the battlefield.';
   // "Counter it unless its controller pays {2}": paying needs that mana in the pool first.
   if (choice.purpose === 'payToAvoidCounter' && cards.length > 0 && (choice.payGeneric ?? 0) > 0 && !canPayFromPool(s, choice.player, parseManaCost(`{${choice.payGeneric}}`))) return `Tap mana for {${choice.payGeneric}} first, or don't pay.`;
+  if (choice.purpose === 'payToAvoidCounter' && cards.length > 0 && (choice.payLife ?? 0) > s.players[choice.player]!.life) return `You need ${choice.payLife} life to pay for that ward.`;
   // Divided damage: a creature or planeswalker still on the battlefield, or a player still in the game.
   if (choice.purpose === 'divideDamage' && cards.some((id) => (s.players[id] ? s.players[id]!.eliminated : !(s.cards[id]?.zone === 'battlefield' && (isCreatureOnBattlefield(s, s.cards[id]) || hasType(s, s.cards[id]!, 'planeswalker')))))) return 'Choose a creature, planeswalker or player still in the game.';
   if (new Set(cards).size !== cards.length || cards.some((id) => !choice.cards.includes(id))) return 'Choose from the cards offered.';
@@ -3455,6 +3387,27 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'ChooseKeyword':
       s.pending = { kind: 'chooseOption', player: item.controller, card: source, options: [...(effect.keywords ?? [])], resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'keyword' };
       return;
+    case 'CounterUnlessPaysWard': {
+      // Ward (rule 702.21a): "counter that spell or ability unless that player pays [cost]".
+      const by = item.kind === 'ability' ? item.targetedBy : undefined;
+      const ward = effect.ward;
+      if (!by || !ward) return;
+      const onStack = s.stack.find((i) => (by.kind === 'spell' ? i.kind === 'spell' && i.card === by.card : i.kind === 'ability' && i.id === by.item));
+      // Already gone, or a spell that can't be countered: nothing to pay for.
+      if (!onStack || (by.kind === 'spell' && cantBeCountered(s, by.card))) return;
+      const payer = player(s, onStack.controller);
+      // Raubahn: life equal to his power as this resolves (his last known power if he has left).
+      const self = s.cards[source];
+      const life = ward.lifeEqualsPower ? Math.max(0, self ? powerOf(s, self) : 0) : ward.life ?? 0;
+      // Life can be paid only from a life total at least that high (rule 119.4); a random discard needs a card.
+      if ((life > 0 && payer.life < life) || (ward.discardRandom && payer.hand.length === 0)) {
+        counterStackObject(ctx, by, source);
+        return;
+      }
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: onStack.controller, purpose: 'payToAvoidCounter', cards: [source], min: 0, max: 1, wardTarget: by,
+        ...(ward.generic ? { payGeneric: ward.generic } : {}), ...(life > 0 ? { payLife: life } : {}), ...(ward.discardRandom ? { discardRandom: true } : {}) }];
+      return;
+    }
     case 'CounterUnlessDiscard': {
       const by = item.kind === 'ability' ? item.targetedBy : undefined;
       if (!by) return;
@@ -6301,6 +6254,24 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       library.splice(library.indexOf(id), 1);
       library.unshift(id);
     }
+  } else if (pending.purpose === 'payToAvoidCounter' && pending.wardTarget) {
+    // Ward: pay to keep the spell or ability, or it's countered.
+    if (cards.length > 0) {
+      const cost = { generic: pending.payGeneric ?? 0 } as ManaCost;
+      if (cost.generic > 0) {
+        if (!canPayFromPool(s, pending.player, cost)) reject(`Tap mana for {${pending.payGeneric}} first, or don't pay.`);
+        payMana(ctx, pending.player, cost);
+      }
+      if (pending.payLife) {
+        if (player(s, pending.player).life < pending.payLife) reject(`You need ${pending.payLife} life to pay for that ward.`);
+        changeLife(ctx, pending.player, -pending.payLife);
+      }
+      if (pending.discardRandom) {
+        const hand = player(s, pending.player).hand;
+        if (hand.length === 0) reject('You have no card to discard for that ward.');
+        discard(ctx, hand[randomInt(s, hand.length)]!);
+      }
+    } else counterStackObject(ctx, pending.wardTarget, sourceOf(r.item));
   } else if (pending.purpose === 'payToAvoidCounter' && pending.protectSubtype) {
     const cost = { generic: pending.payGeneric ?? 0 } as ManaCost;
     if (cards.length > 0) {

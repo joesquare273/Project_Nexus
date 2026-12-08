@@ -18,6 +18,48 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 22: ward is a triggered ability (2026-12-08)
+
+- Ward (rule 702.21) used to make an opponent's spell or activated ability
+  cost more, and kept an opponent's triggered abilities from targeting the
+  permanent at all. Now the spell or ability is cast or activated as usual,
+  and each instance of ward triggers when the permanent becomes its target
+  (triggered abilities included). The trigger is the ward permanent's
+  controller's; as it resolves, it counters the spell or ability unless its
+  controller pays.
+- Paying: mana (the browser says "Ward on X: pay {2}, or your spell is
+  countered", and you may tap lands while asked), life (Raubahn's life equal
+  to its power, "Ward—Pay N life"; with less life than that, the spell is
+  countered without asking), or a card at random (Alpharael; with an empty
+  hand it's countered). Sunset Saboteur's "Ward—Discard a card" is now a
+  chosen discard (its own printed trigger, as Gideon's is). A spell that
+  can't be countered isn't asked. A permanent targeted twice by one spell
+  triggers once (it became the target once).
+- Two instances trigger separately (Kappa Cannoneer with Bronze Guardian's
+  ward {2}: pay {4} and {2}, or it's countered). Harmonic Prodigy makes a
+  Wizard's ward trigger an additional time (Fractal Tender).
+- Engine: `wardInstances(s, card)` lists each instance (`Characteristics.wards`
+  keeps each ward {N} apart), `triggers.ts` makes a `CounterUnlessPaysWard`
+  trigger for each with `targetedBy`, and the pay step reuses the
+  `payToAvoidCounter` choice (`wardTarget`, plus new `payLife` and
+  `discardRandom`). The old extra-cost code (`wardCost`, `wardLife`,
+  `payWardDiscards`) is gone.
+- Computer players count a ward in what a target is worth: they leave a ward
+  permanent alone when they couldn't pay (keeping 5 life), and pay when
+  asked if they can.
+- Tidied in decisions.md: Subtlety now takes planeswalker spells too (it took
+  creature spells only); the notes on spell copies' new targets, protection
+  from creatures, transforming lands and myriad were out of date.
+- Still approximate: a spell copy given new targets doesn't trigger ward.
+
+Tests: part 22 in `simplifications-part8.test.ts` (Thornfist Striker paid by
+tapping a Mountain while asked; Hraesvelgr's ward countering an activated
+ability; Kappa Cannoneer's two wards; the computer choosing and paying;
+Harmonic Prodigy with Fractal Tender; Subtlety with Tezzeret, Cruel
+Captain). Changed to the correct rule: the ward tests for Bronze Guardian
+(precon keywords), Alpharael (EOE set), Raubahn and Ancient Adamantoise
+(FIN set), Strife Scholar (SOS), Locke and morph.
+
 ### Rules simplifications, part 21: "one or more" triggers once per event (2026-12-08)
 
 - A "one or more" ability (rule 603.2c) used to trigger once for everything

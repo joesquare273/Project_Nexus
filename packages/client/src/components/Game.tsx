@@ -1659,10 +1659,23 @@ function PromptBar(p: PromptProps) {
   } else if (pending.kind === 'chooseCards') {
     const c = pending;
     const picks = p.bottomPicks;
-    if (c.purpose === 'payToAvoidCounter') {
+    if (c.purpose === 'payToAvoidCounter' && c.wardTarget && !c.payGeneric) {
+      // Ward—Pay N life, or Ward—Discard a card at random (rule 702.21).
+      const what = c.wardTarget.kind === 'spell' ? cardName(s, c.wardTarget.card) : 'your ability';
+      const life = c.payLife ?? 0;
+      const can = (s.players[ME]?.life ?? 0) >= life && (!c.discardRandom || (s.players[ME]?.hand.length ?? 0) > 0);
+      const pay = c.discardRandom ? 'discard a card at random' : `pay ${life} life`;
+      text = `Ward on ${cardName(s, c.cards[0]!)}: ${pay}, or ${what} is countered.`;
+      buttons = [
+        ...(can ? [{ label: c.discardRandom ? 'Discard at random' : `Pay ${life} life`, onClick: () => p.submit([{ type: 'ChooseCards', player: ME, cards: [...c.cards] }]), primary: true }] : []),
+        { label: 'Don’t pay', onClick: () => p.submit([{ type: 'ChooseCards', player: ME, cards: [] }]) },
+      ];
+    } else if (c.purpose === 'payToAvoidCounter') {
       const x = c.payGeneric ?? 0;
       const can = !!planTaps(s, ME, { generic: x });
-      text = c.protectSubtype
+      text = c.wardTarget
+        ? `Ward on ${cardName(s, c.cards[0]!)}: pay {${x}}, or ${c.wardTarget.kind === 'spell' ? cardName(s, c.wardTarget.card) : 'your ability'} is countered.`
+        : c.protectSubtype
         ? `${cardName(s, c.cards[0]!)}: pay {${x}}, or your creatures can't attack ${c.protectSubtype} planeswalkers ${c.protectFor} controls this turn.`
         : c.drawFor
         ? `Its controller draws a card from ${cardName(s, c.cards[0]!)} unless you pay {${x}}.`

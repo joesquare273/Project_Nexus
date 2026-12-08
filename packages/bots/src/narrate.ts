@@ -149,6 +149,11 @@ function effectText(e: EffectSpec): string {
       return `choose ${(e.keywords ?? []).join(', ')}`;
     case 'CounterUnlessDiscard':
       return 'counter that spell or ability unless its controller discards a card';
+    case 'CounterUnlessPaysWard': {
+      const w = e.ward ?? {};
+      const pays = w.discardRandom ? 'discards a card at random' : `pays ${w.generic ? `{${w.generic}}` : w.lifeEqualsPower ? 'life equal to its power' : `${w.life ?? 0} life`}`;
+      return `ward: counter that spell or ability unless its controller ${pays}`;
+    }
     case 'ExileTopMayCastElseDamage':
       return `exile the top card of your library; you may cast it, or ${e.amount ?? 2} damage to each opponent`;
     case 'ExileAllButBottomOfOpponentsLibraries':

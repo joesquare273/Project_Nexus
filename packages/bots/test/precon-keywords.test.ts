@@ -43,40 +43,46 @@ describe('Ward', () => {
     expect(powerOf(s, s.cards[guardian]!)).toBe(2);
     expect([characteristics(s, s.cards[guardian]!).ward, characteristics(s, s.cards[helm]!).ward]).toEqual([2, 2]);
     expect(hasKeyword(s, s.cards[guardian]!, 'DoubleStrike')).toBe(true);
-    // An opponent's spell targeting it costs {2} more.
+    // An opponent's spell targeting it costs nothing more; ward triggers and counters it unless they pay {2} (rule 702.21a).
     s = act(s, { type: 'PassPriority', player: 'P1' });
     const path = put(s, 'P2', 'path-to-exile', 'hand');
-    mana(s, 'P2', { W: 1 });
-    expect(rejected(s, castSpell(path, [guardian], {}, 'P2'))).toMatch(/Not enough mana/);
     const options = spellOptions(s, 'P2').filter((o) => o.action.card === path);
-    expect(options.find((o) => o.action.targets?.[0]?.kind === 'card' && o.action.targets[0].card === guardian)?.cost).toEqual({ generic: 2, W: 1 });
-    mana(s, 'P2', { C: 2 });
+    expect(options.find((o) => o.action.targets?.[0]?.kind === 'card' && o.action.targets[0].card === guardian)?.cost).toEqual({ generic: 0, W: 1 });
+    mana(s, 'P2', { W: 1 });
     s = settle(act(s, castSpell(path, [guardian], {}, 'P2'))).state;
-    expect(s.cards[guardian]!.zone).toBe('exile');
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'payToAvoidCounter', payGeneric: 2, wardTarget: { kind: 'spell', card: path } });
+    // P2 has no mana left: Path to Exile is countered.
+    s = choose(s, []);
+    expect([s.cards[path]!.zone, s.cards[guardian]!.zone]).toEqual(['graveyard', 'battlefield']);
+    // Again, paying the {2}.
+    const path2 = put(s, 'P2', 'path-to-exile', 'hand');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { W: 1, C: 2 });
+    s = settle(act(s, castSpell(path2, [guardian], {}, 'P2'))).state;
+    s = choose(s, [guardian]);
+    expect([s.cards[guardian]!.zone, pool(s, 'P2')]).toEqual(['exile', 0]);
     // With Bronze Guardian gone, the Equipment has no ward left.
     expect(characteristics(s, s.cards[helm]!).ward).toBe(0);
   });
 
-  it("ward doesn't tax its controller, and an opponent's triggered ability can't target it", () => {
+  it("ward doesn't tax its controller; an opponent's triggered ability that targets it is countered unless they pay", () => {
     let s = newGame();
     const dragon = put(s, 'P2', id('Hraesvelgr of the First Brood'));
     const path = put(s, 'P2', 'path-to-exile', 'hand');
     s = act(s, { type: 'PassPriority', player: 'P1' });
     expect(spellOptions(s, 'P2').find((o) => o.action.card === path && o.action.targets?.[0]?.kind === 'card' && o.action.targets[0].card === dragon)?.cost).toEqual({ generic: 0, W: 1 });
-    // P1's Hraesvelgr trigger can't choose P2's ward creature.
+    // P1's Hraesvelgr trigger may choose P2's ward creature; P2's ward then counters it unless P1 pays {2}.
     let t = newGame();
     const theirs = put(t, 'P2', id('Hraesvelgr of the First Brood'));
-    const mine = put(t, 'P1', 'coeurl');
+    put(t, 'P1', 'coeurl');
     const hraesvelgr = put(t, 'P1', id('Hraesvelgr of the First Brood'), 'hand');
     mana(t, 'P1', { U: 1, C: 4 });
     t = act(t, castSpell(hraesvelgr));
-    t = settle(t, {
-      targets: (options) => {
-        expect(options.some((o) => o[0]?.kind === 'card' && o[0].card === theirs)).toBe(false);
-        return options.find((o) => o[0]?.kind === 'card' && o[0].card === mine)!;
-      },
-    }).state;
-    expect(powerOf(t, t.cards[mine]!)).toBe(3);
+    t = settle(t, { targets: (options) => options.find((o) => o[0]?.kind === 'card' && o[0].card === theirs)! }).state;
+    expect(t.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'payToAvoidCounter', payGeneric: 2, wardTarget: { kind: 'ability' } });
+    t = choose(t, []);
+    expect(powerOf(t, t.cards[theirs]!)).toBe(5);
+    expect(t.stack).toHaveLength(0);
   });
 });
 

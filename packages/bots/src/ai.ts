@@ -38,6 +38,7 @@ import {
   triggerCostMaxX,
   triggerManaCost,
   triggerSpec,
+  wardInstances,
   type Action,
   type Attack,
   type Block,
@@ -47,6 +48,7 @@ import {
   type EffectSpec,
   type GameState,
   type InstanceId,
+  type ManaCost,
   type PlayerId,
   type Target,
 } from '@nexus/engine';
@@ -165,6 +167,41 @@ const HARMFUL = new Set([
 ]);
 
 /** How good it is for `me` to apply `effect` to `target`. */
+/**
+ * What targeting these permanents would ask of `me` through their ward (rule 702.21): generic mana, life and
+ * discards. "Ward—Discard a card" printed as a trigger (Gideon, the Oathless) counts as a discard.
+ */
+function wardBurden(s: GameState, me: PlayerId, targets: readonly Target[]): { generic: number; life: number; discards: number } {
+  const out = { generic: 0, life: 0, discards: 0 };
+  for (const id of new Set(targets.flatMap((t) => (t.kind === 'card' ? [t.card] : [])))) {
+    const c = s.cards[id];
+    if (!c || c.zone !== 'battlefield' || c.controller === me) continue;
+    for (const w of wardInstances(s, c)) {
+      out.generic += w.generic ?? 0;
+      out.life += w.lifeEqualsPower ? Math.max(0, power(s, c)) : w.life ?? 0;
+      out.discards += w.discardRandom ? 1 : 0;
+    }
+    out.discards += (def(s, c).triggers ?? []).filter((t) => t.when === 'BecomesTarget' && t.byOpponent && t.effects.some((e) => e.effect === 'CounterUnlessDiscard')).length;
+  }
+  return out;
+}
+
+/**
+ * How much the ward on these targets takes off a spell or ability's score: a little for what it costs, or enough
+ * to rule it out when `me` couldn't pay it (keeping 5 life). `cost` is what the spell or ability costs itself;
+ * `cards` how many cards casting it takes from the hand.
+ */
+function wardPenalty(s: GameState, me: PlayerId, targets: readonly Target[], cost: ManaCost | null, cards = 0): number {
+  const w = wardBurden(s, me, targets);
+  if (!w.generic && !w.life && !w.discards) return 0;
+  const p = s.players[me]!;
+  const payable =
+    p.life - w.life >= 5 &&
+    p.hand.length - cards >= w.discards &&
+    (!w.generic || !!planTaps(s, me, cost ? { ...cost, generic: cost.generic + w.generic } : { generic: w.generic }));
+  return payable ? w.generic / 2 + w.life / 3 + w.discards : 100;
+}
+
 function scoreTarget(s: GameState, me: PlayerId, effect: EffectSpec, target: Target): number {
   const amount = amountOf(s, effect.amount, me);
   const harmful =
@@ -320,6 +357,8 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   }
   // "Remove a counter" of a chosen kind: keep the useful ones (+1/+1, shield) if another kind will do.
   if (a.type === 'ActivateAbility' && a.counterKind) score -= a.counterKind === '+1/+1' || a.counterKind === 'shield' || a.counterKind === 'loyalty' ? 0.5 : a.counterKind === 'stun' ? -0.25 : 0;
+  // Ward on an opponent's target: paid as its trigger resolves, after the spell or ability's own cost.
+  score -= wardPenalty(s, me, targets, o.cost, a.type === 'CastSpell' && card.zone === 'hand' ? 1 + (a.costCards?.length ?? 0) : a.costCards?.length ?? 0);
   return score;
 }
 
@@ -541,7 +580,7 @@ function chooseTriggerTargets(s: GameState, me: PlayerId, legal: Action[]): Acti
     CHOSEN_TARGET_KINDS.includes(e.target),
   );
   const score = (a: Action) =>
-    a.type === 'ChooseTargets' ? a.targets.reduce((n, target, i) => n + scoreTarget(s, me, effects[i]!, target) + (target.kind==='card' && queuedTriggerSpec(s,t).effects.some(e=>e.effect==='CopyCreature'&&e.target==='PreviousTarget') ? scoreTarget(s,me,{effect:'CopyCreature',target:'TargetCreature'},target) : 0), 0) : -1e9;
+    a.type === 'ChooseTargets' ? a.targets.reduce((n, target, i) => n + scoreTarget(s, me, effects[i]!, target) + (target.kind==='card' && queuedTriggerSpec(s,t).effects.some(e=>e.effect==='CopyCreature'&&e.target==='PreviousTarget') ? scoreTarget(s,me,{effect:'CopyCreature',target:'TargetCreature'},target) : 0), 0) - wardPenalty(s, me, a.targets, null) : -1e9;
   return [...legal].sort((a, b) => score(b) - score(a))[0]!;
 }
 
@@ -667,6 +706,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   // Syncopate: pay to keep our spell if we can (tapping mana first), else let it go.
   // The computer attacks players, not planeswalkers: no need to pay Jace's tax.
   if (p.purpose === 'payToAvoidCounter' && p.protectSubtype) return pick([]);
+  // Ward—Pay life / Discard a card at random: pay while 5 life would be left.
+  if (p.purpose === 'payToAvoidCounter' && p.wardTarget && !p.payGeneric) return pick(s.players[me]!.life - (p.payLife ?? 0) >= 5 ? [...p.cards] : []);
   if (p.purpose === 'payToAvoidCounter') {
     const cost = { generic: p.payGeneric ?? 0 };
     const pool = s.players[me]!.manaPool;

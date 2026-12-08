@@ -43,6 +43,7 @@ export {
   isEquipped,
   powerOf,
   toughnessOf,
+  wardInstances,
   type Characteristics,
 } from './characteristics.ts';
 export { viewFor, filterEventsFor, type GameView, type PermanentStats, type PlayerView } from './view.ts';

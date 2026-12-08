@@ -433,12 +433,17 @@ describe('SOS2b: black and red prepared creatures', () => {
     mana(s, 'P1', { R: 1, C: 5 });
     s = cast(s, castCopy(s, scholar)[0]!).state;
     expect(s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'spirit-token-sos')).toHaveLength(2);
-    // An opponent's Lightning Bolt at it costs 2 life more.
+    // An opponent's Lightning Bolt at it triggers ward: it's countered unless they pay 2 life.
     const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
     s.players.P2!.manaPool.R = 1;
     s.pending = { kind: 'priority', player: 'P2', passes: 0 } as never;
     s = act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [{ kind: 'card', card: scholar }] });
+    expect(s.players.P2!.life).toBe(20);
+    s = settle(s).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'payToAvoidCounter', payLife: 2 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [scholar] })).state;
     expect(s.players.P2!.life).toBe(18);
+    expect(s.cards[bolt]!.zone).toBe('graveyard');
   });
 });
 

@@ -153,7 +153,7 @@ choices keep opponents' hand identities hidden.
 | "Search for up to N cards" | Fixed 2026-10-30: the player may take fewer, or none | The player may take fewer |
 | Choices in "each player" effects | Players choose one at a time in turn order from the active player, seeing earlier choices | Simultaneous, in APNAP order (rule 101.4) |
 | {X} costs | Fixed 2026-12-08: any X the caster's mana could pay. The legal list holds X = 0-12 and the largest X, which carries `xMax`; the browser offers every X in between ("X = 13 to N…"). Sacrifice X, loyalty X and "remove X counters" go up to what's there. The computer and the terminal client choose among the listed values | Any X |
-| Ward | An opponent's spell or activated ability that targets it simply costs the ward amount more (Alpharael's "discard a card at random" is discarded as the spell is cast, and targeting it is refused with an empty hand; Sunset Saboteur's "discard a card" is discarded at random the same way, not chosen); an opponent's triggered ability can't target it | A triggered ability that counters the spell or ability unless its controller pays (rule 702.21) |
+| Ward | Fixed 2026-12-08: each instance of ward is its own triggered ability (`CounterUnlessPaysWard`, made by the engine) when the permanent becomes the target of an opponent's spell or ability, triggered abilities included. It counters that spell or ability unless its controller pays: mana (they may tap mana while asked), life (Raubahn's life equal to its power; with too little life it's countered), or a card at random (Alpharael; with an empty hand it's countered). Sunset Saboteur's "Ward—Discard a card" lets the player choose the card. A spell that can't be countered isn't asked. Harmonic Prodigy makes a Wizard's ward trigger an additional time. Still approximate: a spell copy given new targets doesn't trigger ward | A triggered ability that counters the spell or ability unless its controller pays (rule 702.21) |
 | Convoke | Partly fixed 2026-12-08: the player chooses the creatures (any untapped ones, mana creatures too; `convokePool` in the legal action, "convoke with which creature?" in the browser). Still simplified: which mana each creature pays for is the engine's choice: a search that pays colored symbols first and picks an assignment the mana in your pool can pay (first-fit used to refuse some valid sets) | The player assigns each creature (rule 702.51) |
 | Connive with several creatures (Lethal Scheme) | Draw one card per creature, discard that many, then each nonland card discarded puts a +1/+1 counter on the next creature | Each creature connives in turn (rule 701.50) |
 | "Any number of target" permanents (Clever Concealment) | Fixed 2026-12-07: any number (`anyNumberOfTargets`) | Any number |
@@ -600,14 +600,17 @@ connection was lost).
   target; once the first point is assigned, all 4 must be.
 - **Grief** shows the opponent's nonland cards only to its controller (the
   card reveals the whole hand to everyone).
-- **Subtlety** can choose creature spells (the engine has no planeswalkers).
+- **Subtlety** can choose a creature spell or a planeswalker spell (fixed
+  2026-12-08; it used to take creature spells only).
 - **Converge** counts the mana the engine's payment actually used; with a
   floating pool it spends new colors on generic mana first.
 - **Temporal Extortion** asks only the caster's opponents (the caster
   could pay too, but never would).
 - **Protection from a color** (rule 702.16) covers damage, blocking,
-  targeting, and Auras and Equipment of that color; protection from other
-  qualities (from creatures, from everything) isn't built.
+  targeting, and Auras and Equipment of that color. Protection from creatures
+  (Spirit Mantle), from multicolored, from creature types and from a chosen
+  card type are built too; protection from everything isn't (no built card
+  has it).
 
 ## 2026-10-29: Transforming double-faced cards
 
@@ -626,16 +629,19 @@ connection was lost).
   `ExileAndReturn` effect (a new object; front face up without
   `transformed`). A card that enters transformed uses its back face's
   "as this enters" rules, so a Saga back face gets its lore counter.
-- Not yet: "when this transforms into ..." triggers and transforming lands
-  (Balamb Garden). Modal double-faced cards are a
-  different layout and aren't in the Final Fantasy set.
+- Transforming lands are built (Balamb Garden). "When this transforms into
+  ..." abilities are built as part of the ability that transforms it
+  (Black Chocobo's land search, Ultimecia's extra turn), not as triggers of
+  their own. Modal double-faced cards are a different layout and aren't in
+  the Final Fantasy set.
 
 ## Spell copies (2026-11-03)
 
 Copies of spells (Ether, Summon: G.F. Cerberus) keep the original's
 targets, modes and X; rule 707.10c lets the controller choose new targets,
-which isn't offered yet. A copy is a card object flagged `spellCopy` that
-goes to the void when it leaves the stack (rule 707.10a). Ether's mana
+which is now offered (pending `chooseCopyTargets`). A copy is a card object
+flagged `spellCopy` that goes to the void when it leaves the stack (rule
+707.10a). Ether's mana
 ability uses the stack (it also sets up the copy), unlike real mana
 abilities.
 
@@ -716,10 +722,9 @@ recorded again.
 
 ## 2026-11-24: Myriad (known simplification)
 
-- Myriad (rule 702.116) makes a token copy attacking each other opponent
-  without asking, and only attacking the player, not a planeswalker they
-  control. The card says "you may" and "that player or a planeswalker they
-  control"; this is still to do (Muddle and the Equipment that grant it).
+- Myriad (rule 702.116) makes a token copy attacking each other opponent.
+  What's still simplified is in the Myriad row of the simplifications table
+  (one "you may" for every opponent, players only, no delayed trigger).
 
 ## 2026-11-25: Opal Palace's mana (payment choice)
 

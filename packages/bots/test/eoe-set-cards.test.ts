@@ -1295,10 +1295,15 @@ describe('M9: Landers, void and warp', () => {
     s = act(s, { type: 'PassPriority', player: 'P1' });
     mana(s, 'P2', { R: 1, C: 1 });
     s.players.P2!.hand = [bolt];
-    expect(rejected(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(alpha)] })).toMatch(/discard/);
+    // Ward—Discard a card at random triggers (rule 702.21a); with no card left to discard, the spell is countered.
+    let t = settle(act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(alpha)] })).state;
+    expect([zone(t, bolt), zone(t, alpha)]).toEqual(['graveyard', 'battlefield']);
+    // With a card in hand, P2 may discard one at random to keep the spell.
     const spare = put(s, 'P2', 'plasma-bolt', 'hand');
-    const t = act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(alpha)] });
-    expect([zone(t, spare), t.players.P2!.hand.length]).toEqual(['graveyard', 0]);
+    t = settle(act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(alpha)] })).state;
+    expect(t.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'payToAvoidCounter', discardRandom: true });
+    t = settle(act(t, { type: 'ChooseCards', player: 'P2', cards: [alpha] })).state;
+    expect([zone(t, spare), zone(t, alpha), t.players.P2!.hand.length]).toEqual(['graveyard', 'graveyard', 0]);
 
     // No void yet: the attack does nothing; then void, and 15 life loses 8.
     let u = newGame();

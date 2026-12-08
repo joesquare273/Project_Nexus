@@ -498,6 +498,10 @@ async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind
             ? 'put into your graveyard instead'
           : p.purpose === 'payLifeToKeep'
             ? 'keep by paying life'
+          : p.purpose === 'payToAvoidCounter'
+            ? p.wardTarget
+              ? `pay for (ward: ${p.payGeneric ? `{${p.payGeneric}}` : p.discardRandom ? 'discard a card at random' : `${p.payLife ?? 0} life`}; choose none to let it be countered)`
+              : `pay {${p.payGeneric ?? 0}} for (choose none to let it be countered)`
           : p.purpose === 'libraryTopInstead'
             ? 'put on top of your library instead'
           : p.purpose === 'damageSource'
