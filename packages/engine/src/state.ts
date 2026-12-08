@@ -636,7 +636,14 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
   const damagedMonarch = combat && target.kind === 'player' && s.monarch === target.player && hasType(s, source, 'creature') ? target.player : undefined;
   const sourceSnapshot=combat && target.kind==='player' ? frozen ?? damageSourceSnapshot(s,source) : undefined;
   if (combat) source.dealtCombatDamage = true;
+  // "Whenever this creature is dealt damage" granted until end of turn (Requiem Monolith): copied onto the event,
+  // since lethal damage ends the effect (the creature leaves) before triggers are found.
+  const damaged = target.kind === 'card' && amount > 0 ? s.cards[target.card] : undefined;
+  const damagedTriggers = damaged?.zone === 'battlefield'
+    ? s.temporaryEffects.filter((e) => e.affected === damaged.id && e.trigger?.when === 'DealtDamage').map((e) => structuredClone(e.trigger!))
+    : [];
   ctx.ev.push({ type: 'DamageDealt', source: sourceId, target, amount, combat,
+    ...(damagedTriggers.length ? { damagedTriggers, damagedController: damaged!.controller, damagedObject: damaged!.zoneChanges ?? 0 } : {}),
     ...(sourceSnapshot ? {sourceSnapshot,sourceController:sourceSnapshot.card.controller} : {}),
     ...(damagedMonarch ? { damagedMonarch } : {}),
     ...(grantedTriggers.length || damagedMonarch ? { grantedTriggers, sourceController: source.controller, sourceObject: source.zoneChanges ?? 0, sourceCounterKinds: allCounters(source).length } : {}),
@@ -688,11 +695,6 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     if (hasKeyword(s, source, 'Infect')) addCounters(ctx, victim.id, amount, source.controller, '-1/-1');
     else victim.damage += amount;
     if (amount > 0) victim.damagedTurn = s.turnNumber;
-    // Requiem Monolith: "Whenever this creature is dealt damage, you draw that many cards and lose that much life."
-    if (amount > 0 && hasFlag(s, victim, 'damageDrawsAndDrains')) {
-      drawCards(ctx, victim.controller, amount);
-      changeLife(ctx, victim.controller, -amount);
-    }
     if (hasKeyword(s, source, 'Deathtouch')) victim.deathtouched = true;
   }
   if (hasKeyword(s, source, 'Lifelink')) changeLife(ctx, source.controller, amount);

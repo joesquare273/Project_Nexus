@@ -2366,7 +2366,10 @@ describe('M18: granted warp, toughness damage and Requiem Monolith', () => {
     const life = s.players.P1!.life;
     s = cast(s, { type: 'ActivateAbility', player: 'P1', card: monolith, ability: 0, targets: [card(bear)] }).state;
     expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'mark' });
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [monolith] })).state;
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [monolith] });
+    // The granted ability is a trigger: it waits on the stack.
+    expect([s.cards[bear]!.damage, s.stack.length, s.players.P1!.hand.length]).toEqual([1, 1, hand]);
+    s = settle(s).state;
     expect([s.cards[bear]!.damage, s.players.P1!.hand.length, s.players.P1!.life]).toEqual([1, hand + 1, life - 1]);
   });
 });

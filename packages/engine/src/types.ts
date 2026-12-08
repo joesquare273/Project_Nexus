@@ -1162,8 +1162,6 @@ export const TEMPORARY_FLAGS = [
   'damageBecomesCounters',
   /** "Can't block this turn." */
   'cantBlock',
-  /** Requiem Monolith: whenever it's dealt damage, its controller draws that many cards and loses that much life (applied as the damage is dealt). */
-  'damageDrawsAndDrains',
 ] as const;
 export type TemporaryFlag = (typeof TEMPORARY_FLAGS)[number];
 
@@ -4367,7 +4365,8 @@ export type GameEvent =
   | { type: 'AttackDeclared'; attacker: InstanceId; defendingPlayer: PlayerId }
   | { type: 'BlockDeclared'; blocker: InstanceId; attacker: InstanceId }
   | { type: 'AttackersUnblocked'; player: PlayerId; defender: PlayerId; attackers: InstanceId[] }
-  | { type: 'DamageDealt'; sourceSnapshot?: DamageSourceSnapshot; damagedMonarch?: PlayerId; source: InstanceId; target: Target; amount: number; combat: boolean; grantedTriggers?: TriggerSpec[]; sourceController?: PlayerId; sourceObject?: number; sourceCounterKinds?: number }
+  /** `damagedTriggers`: "Whenever this creature is dealt damage, you draw that many cards and lose that much life" granted until end of turn (Requiem Monolith), with the damaged creature's controller and object number then. */
+  | { type: 'DamageDealt'; sourceSnapshot?: DamageSourceSnapshot; damagedMonarch?: PlayerId; source: InstanceId; target: Target; amount: number; combat: boolean; grantedTriggers?: TriggerSpec[]; sourceController?: PlayerId; sourceObject?: number; sourceCounterKinds?: number; damagedTriggers?: TriggerSpec[]; damagedController?: PlayerId; damagedObject?: number }
   /** `grantedTriggers`: "when this creature dies" abilities it was given until end of turn (Galuf's Final Act). */
   | { type: 'CreatureDied'; card: InstanceId; defId: CardDefId; owner: PlayerId; controller?: PlayerId; grantedTriggers?: TriggerSpec[] }
   | { type: 'PermanentDestroyed'; card: InstanceId; defId: CardDefId; owner: PlayerId }

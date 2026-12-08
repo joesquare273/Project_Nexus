@@ -1,8 +1,8 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { getLegalActions } from '@nexus/engine';
-import { act, goTo, mana, newGame, put, settle } from './kit-helpers.ts';
+import { getLegalActions, type GameState } from '@nexus/engine';
+import { act, cast, goTo, mana, newGame, put, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
   it('Torrential Gearhulk on an opponent’s turn: you may cast the instant right away, and only then', () => {
@@ -199,5 +199,75 @@ describe('rules simplifications, part 12: "add mana" abilities are mana abilitie
     expect(manaAbilityActions(s, 'P1').some((a) => a.type === 'ActivateManaAbility' && a.card === lake && a.output === 0)).toBe(true);
     s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: lake, mana: 'U', output: 0, payWith: 0 });
     expect([s.stack.length, s.players.P1!.manaPool.C, s.players.P1!.manaPool.U, s.players.P1!.manaPool.R, s.cards[lake]!.tapped]).toEqual([0, 0, 1, 1, true]);
+  });
+});
+
+describe('rules simplifications, part 14: Requiem Monolith’s granted ability uses the stack', () => {
+  const grant = (s: GameState, monolith: string, creature: string, takeOne: boolean) => {
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: monolith, ability: 0, targets: [{ kind: 'card', card: creature }] }).state;
+    const chooser = s.pending.kind === 'chooseCards' ? s.pending.player : 'P1';
+    return act(s, { type: 'ChooseCards', player: chooser, cards: takeOne ? [monolith] : [] });
+  };
+
+  it('the trigger goes on the stack under the creature’s controller, who draws', () => {
+    let s = newGame();
+    const monolith = put(s, 'P1', 'requiem-monolith');
+    const theirs = put(s, 'P2', 'icecave-crasher');
+    s = goTo(s, 'main1');
+    const [hand1, hand2, life2] = [s.players.P1!.hand.length, s.players.P2!.hand.length, s.players.P2!.life];
+    expect(s.pending.kind).toBe('priority');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: monolith, ability: 0, targets: [{ kind: 'card', card: theirs }] }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'mark' });
+    s = act(s, { type: 'ChooseCards', player: 'P2', cards: [monolith] });
+    expect(s.stack.map((i) => i.controller)).toEqual(['P2']);
+    expect(s.players.P2!.hand.length).toBe(hand2);
+    s = settle(s).state;
+    expect([s.players.P2!.hand.length, s.players.P2!.life, s.players.P1!.hand.length]).toEqual([hand2 + 1, life2 - 1, hand1]);
+  });
+
+  it('lethal damage still triggers it', () => {
+    let s = newGame();
+    const monolith = put(s, 'P1', 'requiem-monolith');
+    const bear = put(s, 'P1', 'icecave-crasher');
+    s.cards[bear]!.damage = 3;
+    s = goTo(s, 'main1');
+    const hand = s.players.P1!.hand.length;
+    s = grant(s, monolith, bear, true);
+    expect([s.cards[bear]!.zone, s.stack.length]).toEqual(['graveyard', 1]);
+    s = settle(s).state;
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('combat damage from two blockers is one event: one trigger for the total, and it ends with the turn', () => {
+    let s = newGame();
+    const monolith = put(s, 'P1', 'requiem-monolith');
+    const bear = put(s, 'P1', 'icecave-crasher');
+    s.cards[bear]!.summoningSick = false;
+    const rats = [put(s, 'P2', 'rank-rat'), put(s, 'P2', 'rank-rat')];
+    s = goTo(s, 'main1');
+    s = settle(grant(s, monolith, bear, false)).state;
+    const [hand, life] = [s.players.P1!.hand.length, s.players.P1!.life];
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: bear, defender: 'P2' }] });
+    for (let i = 0; i < 10 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, getLegalActions(s).find((a) => a.type === 'PassPriority') ?? getLegalActions(s)[0]!);
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: rats.map((blocker) => ({ blocker, attacker: bear })) });
+    for (let i = 0; i < 20 && s.cards[bear]!.damage === 0; i++) s = act(s, getLegalActions(s).find((a) => a.type === 'PassPriority') ?? getLegalActions(s)[0]!);
+    expect(s.cards[bear]!.damage).toBe(2);
+    expect(s.stack.filter((i) => i.controller === 'P1' && 'amount' in i && i.amount === 2)).toHaveLength(1);
+    s = settle(s).state;
+    expect([s.players.P1!.hand.length, s.players.P1!.life]).toEqual([hand + 2, life - 2]);
+    // Next turn the creature no longer has the ability.
+    s = settle(goTo(s, 'end')).state;
+    s = settle(goTo(s, 'main1')).state;
+    expect(s.temporaryEffects.some((e) => e.affected === bear && e.trigger)).toBe(false);
+  });
+
+  it('the stack and card text read "Whenever this creature is dealt damage … that many"', async () => {
+    const { activatedText } = await import('../src/narrate.ts');
+    const { CARD_DEFS } = await import('@nexus/cards');
+    const text = activatedText(CARD_DEFS['requiem-monolith']!.activated![0]!);
+    expect(text).toContain('Whenever this creature is dealt damage');
+    expect(text).toContain('that many');
+    expect(text).not.toContain('permanents destroyed');
   });
 });

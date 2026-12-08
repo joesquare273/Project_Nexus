@@ -529,6 +529,8 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
   const inCommand = s.turnOrder.flatMap((pid) => s.players[pid]!.command.map((id) => s.cards[id]!)).filter((c) => defOf(s, c).triggers?.some((t) => t.eminence));
 
   const found: QueuedTrigger[] = [];
+  // Requiem Monolith: the triggers made for each creature dealt combat damage in this batch (one event per creature).
+  const combatDamaged = new Map<InstanceId, QueuedTrigger[]>();
   for (const e of events) {
     if (e.type === 'StepChanged' && e.step === 'end' && s.monarch === e.activePlayer) {
       found.push({ source: '@monarch', sourceZone: 'command', rule: 'monarch', ability: -1, controller: e.activePlayer,
@@ -563,6 +565,19 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
           sourceZone: 'battlefield', ability: -1, spec, subject: e.card });
       }
       continue;
+    }
+    // Requiem Monolith's granted "Whenever this creature is dealt damage": under the creature's controller. Combat
+    // damage dealt at once is one event, so a creature blocked by (or blocking) several triggers once, for the total.
+    if (e.type === 'DamageDealt' && e.target.kind === 'card' && e.damagedTriggers?.length && e.damagedController && !s.players[e.damagedController]!.eliminated) {
+      const damagedCard = e.target.card;
+      const earlier = e.combat ? combatDamaged.get(damagedCard) : undefined;
+      if (earlier) for (const q of earlier) q.amount = (q.amount ?? 0) + e.amount;
+      else {
+        const made = e.damagedTriggers.map((spec): QueuedTrigger => ({ source: damagedCard, sourceObject: e.damagedObject ?? 0, controller: e.damagedController!,
+          sourceZone: 'battlefield', ability: -1, spec, subject: damagedCard, amount: e.amount }));
+        found.push(...made);
+        if (e.combat) combatDamaged.set(damagedCard, made);
+      }
     }
     if (e.type !== 'DamageDealt' || !e.combat || e.target.kind !== 'player') continue;
     for (const spec of e.grantedTriggers ?? []) {

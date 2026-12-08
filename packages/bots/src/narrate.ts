@@ -95,7 +95,7 @@ function amountText(a: Amount | undefined): string {
     if (a.of === 'previousTargetPower' || a.of === 'subjectPower') return 'its power';
     if (a.of === 'sourceCounterKinds') return 'the number of kinds of counters on this creature';
     if (a.of === 'sourcePower') return "this creature's power";
-    if (a.of === 'subjectCounters' || a.of === 'lifeLostInEvent') return 'that many';
+    if (a.of === 'subjectCounters' || a.of === 'lifeLostInEvent' || a.of === 'damageDealt') return 'that many';
     if (a.of === 'landsToGraveyardThisWay') return 'a card for each land card put into a graveyard this way';
     if (a.of === 'chosenCardTypes') return 'the number of card types among the discarded cards';
     return 'the number of permanents destroyed this way';
@@ -793,6 +793,7 @@ function triggerCondition(t: TriggerSpec): string {
   }
   if (t.when === 'LandPlayed') return 'Whenever you play a land' + (t.fromZone ? ' from ' + t.fromZone : '');
   if (t.when === 'SpellCast' && t.fromZone) return 'Whenever you cast a spell from ' + t.fromZone;
+  if (t.when === 'DealtDamage' && !t.what) return 'Whenever this creature is dealt damage';
   if (!t.what) return `When this ${verb}`;
   if (t.when === 'SpellCast') return `Whenever ${t.what.controller === 'You' ? 'you cast' : 'a player casts'} a ${subjectText({ ...t.what, controller: undefined }, 'spell')}`;
   if (t.oneOrMore) {

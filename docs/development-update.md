@@ -18,6 +18,26 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 14: Requiem Monolith's granted ability uses the stack (2026-12-08)
+
+- Requiem Monolith grants a real triggered ability now ("Whenever this
+  creature is dealt damage, you draw that many cards and lose that much
+  life"): `GrantTrigger` with a `DealtDamage` trigger replaces the
+  `damageDrawsAndDrains` flag. It goes on the stack under the creature's
+  controller and triggers on any damage. `dealDamage` copies the granted
+  triggers onto the `DamageDealt` event (`damagedTriggers`,
+  `damagedController`, `damagedObject`), so lethal damage still triggers it,
+  and `detectTriggers` makes one trigger for all the combat damage a creature
+  is dealt at once (a double block draws the total once).
+- Narration: "that many" for `{of: 'damageDealt'}` (this also fixes the text
+  of Starwinder, Pain for All and Kain), and "Whenever this creature is dealt
+  damage".
+- Not changed here: printed "whenever this creature is dealt damage" triggers
+  still trigger once per damage source in combat, not once for the total.
+
+Tests: part 14 in `simplifications-part8.test.ts`; the M18 Requiem Monolith
+test in `eoe-set-cards.test.ts` now expects the trigger on the stack first.
+
 ### Rules simplifications, part 13: station mana abilities and Gene Pollinator (2026-12-08)
 
 - Uthros, Titanic Godcore and Evendo, Waking Haven (12+), and The Eternity

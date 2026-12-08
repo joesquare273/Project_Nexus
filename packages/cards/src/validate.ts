@@ -381,7 +381,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
     else {
       validateTrigger(e.trigger, err);
       const selfAttacks = e.trigger.when === 'Attacks' && e.trigger.what?.self && Object.keys(e.trigger.what).length === 1;
-      if (!selfAttacks && (!['CombatDamageToPlayer', 'Dies'].includes(e.trigger.when) || e.trigger.what)) err('GrantTrigger supports self combat damage to a player, "when this creature dies" and "whenever this creature attacks".');
+      if (!selfAttacks && (!['CombatDamageToPlayer', 'Dies', 'DealtDamage'].includes(e.trigger.when) || e.trigger.what)) err('GrantTrigger supports self combat damage to a player, "when this creature dies", "whenever this creature is dealt damage" and "whenever this creature attacks".');
     }
   }
   if (e.effect === 'GrantFlags' && !e.flags?.length) err('GrantFlags needs flags.');
