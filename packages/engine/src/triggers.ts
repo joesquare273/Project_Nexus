@@ -9,7 +9,7 @@ import { randomInt } from './rng.ts';
 import { parseManaCost } from './cost.ts';
 import { characteristics, countOf, countersOf, manaSpentOverPowerOrToughness } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
-import { aliveFromActive, battlefield, defOf, newId, reject, type Ctx } from './state.ts';
+import { aliveFromActive, battlefield, defOf, eventNumbers, newId, reject, type Ctx } from './state.ts';
 import { givePriority } from './turn.ts';
 import type {
   AbilityItem,
@@ -504,15 +504,17 @@ interface Movement {
 /**
  * Finds the abilities that `events` trigger and adds them to the queue.
  *
- * Which permanents "see" an event: those on the battlefield when it happened.
- * Abilities that trigger on dying look back in time (rule 603.10a), so a
- * permanent that left the battlefield anywhere in the same batch still sees
- * a death, which covers creatures that die at the same time.
+ * Which permanents "see" an event: those on the battlefield when it happened, counting those that entered at the
+ * same time (rule 603.6a). Abilities that trigger on dying or leaving look back in time (rule 603.10a): a
+ * permanent that left in the same event, or later, still sees it, which covers creatures that die at the same time.
+ * `offset` is where `events` begins in `ctx.ev`; `ctx.events` says where each separate event begins, and a
+ * "one or more" ability triggers once per event (rule 603.2c).
  */
-export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
+export function detectTriggers(ctx: Ctx, events: readonly GameEvent[], offset = 0): void {
   const s = ctx.s;
   const occurrences = occurrencesIn(s, events);
   if (occurrences.length === 0) return;
+  const eventOf = eventNumbers(ctx, offset, events.length);
 
   const moved = new Map<InstanceId, Movement>();
   events.forEach((e, at) => {
@@ -601,6 +603,8 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
   }
   const batched = new Set<string>();
   const batchFirst = new Map<string, QueuedTrigger>();
+  // "One or more": once per event (and per player dealt combat damage).
+  const oneOrMoreKey = (key: string, o: Occurrence) => `${key}@${eventOf[o.at]}${o.when === 'CombatDamageToPlayer' ? ':' + o.defender : ''}`;
   const consider = (c: CardInstance, controller: PlayerId, zone: 'battlefield' | 'graveyard' | 'command' | 'exile', o: Occurrence) => {
     if (s.players[controller]!.eliminated) return;
     const definition = zone === 'battlefield' && c.zone !== 'battlefield' ? c.lastDefinition ?? defOf(s,c) : defOf(s,c);
@@ -610,7 +614,7 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
       if (!inZone || !triggersOn(spec, o, s, c.id, controller)) return;
       const key = `${c.id}#${spec.onceKey ?? ability}`;
       if (spec.oneOrMore) {
-        const batchKey=o.when==='CombatDamageToPlayer' ? key+':'+o.defender : key;
+        const batchKey = oneOrMoreKey(key, o);
         if (batched.has(batchKey)) {
           // Collect every object of the batch ("tap those creatures").
           const first = batchFirst.get(batchKey);
@@ -660,7 +664,7 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
       found.push(queued);
       if (spec.oneOrMore) {
         queued.subjects = o.subject ? [o.subject] : [];
-        batchFirst.set(o.when==='CombatDamageToPlayer' ? key+':'+o.defender : key, queued);
+        batchFirst.set(oneOrMoreKey(key, o), queued);
       }
       // "II, III —" is two chapter abilities: lore counters added at once trigger each chapter they pass (rule 714.2b).
       if (o.when === 'Chapter') {
@@ -678,9 +682,9 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
       if (types.includes('artifact') || types.includes('creature')) continue;
     }
     for (const c of onBattlefield) {
-      // Skip permanents that entered after this happened.
+      // Skip permanents that entered after this happened; those entering at the same time see it (rule 603.6a).
       const m = moved.get(c.id);
-      if (m?.entered !== undefined && m.entered > o.at) continue;
+      if (m?.entered !== undefined && eventOf[m.entered]! > eventOf[o.at]!) continue;
       consider(c, c.controller, 'battlefield', o);
     }
     // "Until end of turn, it gains 'Whenever this creature attacks, ...'" (backup: Guardian Scalelord).
@@ -696,7 +700,10 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[]): void {
     for (const c of leftBattlefield) {
       const m = moved.get(c.id)!;
       const lookBack = o.when === 'Dies' || o.when === 'LeavesBattlefield';
-      const sawIt = lookBack || (m.left! >= o.at && (m.entered === undefined || m.entered <= o.at));
+      // Looking back (rule 603.10a): it was there just before the event, so it left in that event or later.
+      const sawIt = lookBack
+        ? eventOf[m.left!]! >= eventOf[o.at]! && (m.entered === undefined || eventOf[m.entered]! <= eventOf[o.at]!)
+        : m.left! >= o.at && (m.entered === undefined || m.entered <= o.at);
       if (sawIt) consider(c, m.controller ?? c.owner, 'battlefield', o);
     }
     for (const c of inGraveyards) consider(c, c.owner, 'graveyard', o);

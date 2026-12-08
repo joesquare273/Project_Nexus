@@ -33,6 +33,31 @@ export interface Ctx {
   ev: GameEvent[];
   /** applyAction can stop to ask a question before the action (Moonlit Meditation's "you may"), then apply it again. */
   ask?: boolean;
+  /**
+   * Where each separate event begins in `ev` (rule 603.2c): a "one or more" ability triggers once per event, and
+   * leaves-the-battlefield abilities look back only to the event their source left in (rule 603.10a). An action
+   * starts a new one; so do each step of a resolving spell or ability, each round of state-based actions, each
+   * step of the turn and each combat damage step.
+   */
+  events?: number[];
+}
+
+/** Starts a new simultaneous event: what happens from here on is a separate event from what came before. */
+export function newEvent(ctx: Ctx): void {
+  const at = ctx.ev.length;
+  if (ctx.events?.at(-1) !== at) (ctx.events ??= []).push(at);
+}
+
+/** Which simultaneous event each of `ctx.ev[offset...]` belongs to (a number that grows with each new event). */
+export function eventNumbers(ctx: Ctx, offset: number, length: number): number[] {
+  const starts = ctx.events ?? [];
+  const out: number[] = [];
+  let n = 0;
+  for (let i = 0; i < length; i++) {
+    while (n < starts.length && starts[n]! <= offset + i) n++;
+    out.push(n);
+  }
+  return out;
 }
 
 export class RuleError extends Error {}

@@ -17,6 +17,7 @@ import { battlefield, aliveFromActive,
   isCreatureOnBattlefield,
   reject,
   tap,
+  newEvent,
   type Ctx,
 } from './state.ts';
 import type { Attack, Block, CardInstance, GameState, InstanceId, PlayerId, Target } from './types.ts';
@@ -452,7 +453,8 @@ function damagePass(ctx: Ctx, pass: DamagePass): boolean {
   }
   delete combat.assigned;
 
-  // All combat damage in a pass is dealt at the same time.
+  // All combat damage in a pass is dealt at the same time, as one event.
+  newEvent(ctx);
   const snapshots = new Map(assignments.map(a=>[a.source,damageSourceSnapshot(s,s.cards[a.source]!)]));
   for (const a of assignments) dealDamage(ctx, a.source, a.target, a.amount, true, snapshots.get(a.source));
   return true;

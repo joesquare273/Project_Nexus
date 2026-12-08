@@ -49,6 +49,7 @@ import {
   unprepare,
   turnFaceDown,
   turnFaceUp,
+  newEvent,
 } from './state.ts';
 import { enterStep, givePriority } from './turn.ts';
 import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, paidManaTimes, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, objectManaValue, tapOtherManaTypes } from './typerules.ts';
@@ -5677,6 +5678,9 @@ function continueResolving(ctx: Ctx): void {
     }
     if (r.next >= effects.length) break;
     const effect = effects[r.next++]!;
+    // Each instruction is its own event (rule 608.2c); consecutive parts of one kind ("destroy target creature and
+    // target artifact", one slot per target) are one.
+    if (effects[r.next - 2]?.effect !== effect.effect) newEvent(ctx);
     let chosen = CHOSEN_TARGET_KINDS.includes(effect.target) ? item.targets[r.chosenUsed++] : undefined;
     if (chosen && !sameTargetObject(s, item, r.chosenUsed - 1)) continue;
     // "Among one or two targets": with only one, it gets this part too.

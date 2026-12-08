@@ -25,6 +25,7 @@ import {
   sacrifice,
   removeCounters,
   reject,
+  newEvent,
   type Ctx,
 } from './state.ts';
 import { shuffleInPlace } from './rng.ts';
@@ -511,6 +512,8 @@ export function stabilize(ctx: Ctx, opts: { holdTriggers?: boolean } = {}): void
   // Repeats also cover the next turn after an uneventful cleanup.
   // The guard protects against a failure to settle.
   for (let guard = 0; guard < 64; guard++) {
+    // State-based actions are performed at the same time, as one event (rule 704.3), after what led to them.
+    newEvent(ctx);
     const beforeSba = ctx.ev.length;
     const eliminated = applyStateBasedActions(ctx, ctx.ev.slice(scanned));
     if (s.cleanupCheck && ctx.ev.length > beforeSba) s.cleanupNeedsPriority = true;
@@ -529,7 +532,7 @@ export function stabilize(ctx: Ctx, opts: { holdTriggers?: boolean } = {}): void
       continue;
     }
     if (eliminated) repairPending(ctx);
-    detectTriggers(ctx, ctx.ev.slice(scanned));
+    detectTriggers(ctx, ctx.ev.slice(scanned), scanned);
     scanned = ctx.ev.length;
     // These need a choice; triggers go on the stack after it's made.
     if (checkCommanderZone(ctx) || checkLegendRule(ctx) || checkColorChoice(ctx) || checkCardTypeChoice(ctx) || checkOptionChoice(ctx)) {

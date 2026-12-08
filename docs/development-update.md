@@ -18,6 +18,36 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 21: "one or more" triggers once per event (2026-12-08)
+
+- A "one or more" ability (rule 603.2c) used to trigger once for everything
+  that happened in one action. It now triggers once per simultaneous event.
+  Each step of a resolving spell or ability is its own event (rule 608.2c),
+  and so are each round of state-based actions (rule 704.3), each turn step
+  and each combat damage step. Quintorius, History Chaser's +1 discards a
+  land and later mills one, so The Gitrog Monster draws twice.
+- Leaves-the-battlefield look-back (rule 603.10a): a permanent sees a death
+  only if it left in that same event or later. Cauldron of Essence, destroyed
+  by Subterranean Tremors' "destroy all artifacts", no longer sees the
+  creatures that the spell's damage kills afterward. Pitiless Plunderer
+  dying alongside another creature still sees it die.
+- Permanents that enter at the same time see each other enter (rule
+  603.6a). Five Greenhouse Propagator tokens from a kicked Rite of
+  Replication each see the other four.
+- Engine: `Ctx.events` lists where each event begins in `ctx.ev`. The
+  engine marks a new event with `newEvent(ctx)` in the stack, state-based
+  actions, turn steps and combat damage. `detectTriggers(ctx, events,
+  offset)` groups "one or more" batches by event (`eventNumbers`). No game
+  state changes, so redaction is unaffected.
+- Still approximate (recorded in decisions.md): costs paid and the spell
+  cast in one action are one event, and two instructions of the same kind
+  in a row count as one.
+
+Tests: part 21 in `simplifications-part8.test.ts` (The Gitrog Monster with
+Quintorius; Subterranean Tremors with Cauldron of Essence, Bastion of
+Remembrance and Pitiless Plunderer; kicked Rite of Replication on
+Greenhouse Propagator). Each fails without the fix.
+
 ### Rules simplifications, part 20: the attacking player divides combat damage (2026-12-08)
 
 - A creature blocked by two or more creatures, or a trampler with more than

@@ -666,3 +666,52 @@ describe('rules simplifications, part 20: the attacking player divides combat da
     expect(blockers.map((b) => t.cards[b]!.zone)).toEqual(['graveyard', 'graveyard']);
   });
 });
+
+describe('rules simplifications, part 21: "one or more" triggers once per event', () => {
+  type Item = GameState['stack'][number];
+  const fromSource = (s: GameState, source: string) => s.stack.filter((i: Item) => i.kind === 'ability' && i.source === source);
+
+  it('The Gitrog Monster: Quintorius’s +1 discards a land, then mills one: two events, two draws', () => {
+    let s = newGame();
+    const gitrog = put(s, 'P1', 'the-gitrog-monster');
+    const q = put(s, 'P1', 'quintorius-history-chaser', 'battlefield', { namedCounters: { loyalty: 5 } });
+    const forest = put(s, 'P1', 'forest', 'hand');
+    const hand = s.players.P1!.hand.length;
+    s = act(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === q && (a as { ability: number }).ability === 0)!);
+    for (let i = 0; i < 6 && s.pending.kind !== 'chooseCards'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [forest] });
+    // The discarded Forest and the milled Island went to the graveyard in separate events (rule 603.2c).
+    expect(s.cards[forest]!.zone).toBe('graveyard');
+    expect(fromSource(s, gitrog)).toHaveLength(2);
+    s = settle(s).state;
+    expect(s.players.P1!.hand.length).toBe(hand - 1 + 2 + 2);
+  });
+
+  it('Subterranean Tremors: an artifact destroyed by the spell doesn’t see the creatures its damage kills afterward', () => {
+    let s = newGame();
+    put(s, 'P1', 'cauldron-of-essence');
+    put(s, 'P1', 'bastion-of-remembrance');
+    const plunderer = put(s, 'P1', 'pitiless-plunderer');
+    const rat = put(s, 'P1', 'rank-rat');
+    const st = put(s, 'P1', 'subterranean-tremors', 'hand');
+    mana(s, 'P1', { R: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: st, x: 4, targets: [] }).state;
+    expect([s.cards[plunderer]!.zone, s.cards[rat]!.zone]).toEqual(['graveyard', 'graveyard']);
+    // Cauldron of Essence was destroyed before the creatures died (state-based actions after the spell), so it
+    // doesn't trigger (rule 603.10a); Bastion of Remembrance triggers for both.
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([22, 18]);
+    // Pitiless Plunderer died at the same time as the Rat, so it saw the Rat die: one Treasure.
+    expect(s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'treasure-token')).toHaveLength(1);
+  });
+
+  it('Rite of Replication kicked: five Greenhouse Propagators enter at once and each sees the other four (rule 603.6a)', () => {
+    let s = newGame();
+    const cat = put(s, 'P1', 'greenhouse-propagator');
+    const rite = put(s, 'P1', 'rite-of-replication', 'hand');
+    mana(s, 'P1', { U: 2, C: 7 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rite, kicks: 1, targets: [{ kind: 'card', card: cat }] }).state;
+    expect(s.players.P1!.battlefield.filter((id) => s.cards[id]!.isToken && s.cards[id]!.defId === 'greenhouse-propagator')).toHaveLength(5);
+    // The original sees five creatures enter; each token sees the other four.
+    expect(s.players.P1!.life).toBe(20 + 5 + 5 * 4);
+  });
+});

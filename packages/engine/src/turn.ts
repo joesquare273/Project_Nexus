@@ -24,6 +24,7 @@ import {
   untap,
   type Ctx,
   staticRule,
+  newEvent,
 } from './state.ts';
 import { STEPS, type GameState, type InstanceId, type PlayerId, type Step } from './types.ts';
 
@@ -37,6 +38,7 @@ export function enterStep(ctx: Ctx, step: Step): void {
   const s = ctx.s;
   emptyAllManaPools(s);
   s.step = step;
+  newEvent(ctx);
   ctx.ev.push({ type: 'StepChanged', step, activePlayer: s.activePlayer });
 
   switch (step) {
