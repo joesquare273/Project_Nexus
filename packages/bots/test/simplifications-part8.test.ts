@@ -420,3 +420,61 @@ describe('rules simplifications, part 17: {X} has no cap of 12', () => {
     expect(Math.max(...xs.map((x) => x ?? 0))).toBe(14);
   });
 });
+
+describe('rules simplifications, part 18: combat damage dealt at once is one event for damage triggers', () => {
+  type Item = GameState['stack'][number];
+  const pass = (s: GameState) => act(s, getLegalActions(s).find((a) => a.type === 'PassPriority') ?? getLegalActions(s)[0]!);
+  const fromSource = (s: GameState, source: string) => s.stack.filter((i: Item) => i.kind === 'ability' && i.source === source);
+  /** P1's attacker blocked by P2's blockers; stops once combat damage has been dealt (or the first-strike damage). */
+  function combat(s: GameState, attacker: string, blockers: string[]): GameState {
+    s.cards[attacker]!.summoningSick = false;
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+    for (let i = 0; i < 10 && s.pending.kind !== 'declareBlockers'; i++) s = pass(s);
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: blockers.map((blocker) => ({ blocker, attacker })) });
+    for (let i = 0; i < 20 && s.step !== 'combatDamage'; i++) s = pass(s);
+    return s;
+  }
+
+  it('Hexhaven Invigorator blocked by two creatures triggers once, for the total', () => {
+    let s = newGame();
+    const beast = put(s, 'P1', 'hexhaven-invigorator');
+    const lands = [put(s, 'P1', 'forest', 'library'), put(s, 'P1', 'forest', 'library'), put(s, 'P1', 'forest', 'library')];
+    const rats = [put(s, 'P2', 'rank-rat'), put(s, 'P2', 'rank-rat')];
+    s = combat(s, beast, rats);
+    expect(s.cards[beast]!.damage).toBe(2);
+    const triggers = fromSource(s, beast);
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]!.kind === 'ability' && triggers[0]!.amount).toBe(2);
+    s = settle(s).state;
+    expect(lands.filter((id) => s.cards[id]!.zone === 'battlefield')).toHaveLength(2);
+  });
+
+  it('first-strike damage and regular damage are two events: two triggers', () => {
+    let s = newGame();
+    const beast = put(s, 'P1', 'hexhaven-invigorator');
+    const page = put(s, 'P2', 'honorbound-page-forums-favor');
+    const rat = put(s, 'P2', 'rank-rat');
+    s = combat(s, beast, [page, rat]);
+    expect(s.cards[beast]!.damage).toBe(3);
+    expect(fromSource(s, beast).map((i) => i.kind === 'ability' && i.amount)).toEqual([3]);
+    for (let i = 0; i < 20 && s.cards[beast]!.damage === 3; i++) s = pass(s);
+    expect(s.cards[beast]!.damage).toBe(4);
+    expect(fromSource(s, beast).map((i) => i.kind === 'ability' && i.amount)).toEqual([1]);
+  });
+
+  it('Cecil trampling over a blocker triggers once: "you lose that much life" for all of it', () => {
+    let s = newGame();
+    const cecil = put(s, 'P1', 'cecil-dark-knight-cecil-redeemed-paladin');
+    s.temporaryEffects.push({ source: cecil, affected: cecil, keywords: ['Trample'] });
+    const rat = put(s, 'P2', 'rank-rat');
+    const life = s.players.P1!.life;
+    s = combat(s, cecil, [rat]);
+    for (let i = 0; i < 5 && s.players.P2!.life === 20 && s.pending.kind !== 'priority'; i++) s = act(s, getLegalActions(s)[0]!);
+    const triggers = fromSource(s, cecil);
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]!.kind === 'ability' && triggers[0]!.amount).toBe(2);
+    s = settle(s).state;
+    expect(s.players.P1!.life).toBe(life - 2);
+  });
+});

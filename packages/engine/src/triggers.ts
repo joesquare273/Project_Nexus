@@ -96,6 +96,15 @@ function isCrime(s: GameState, player: PlayerId, targets: readonly Target[]): bo
 
 function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[] {
   const out: Occurrence[] = [];
+  // Combat damage is dealt at once (rule 510.2), as one event: "whenever this creature is dealt damage" triggers once
+  // for a creature blocked by (or blocking) several, and "whenever Cecil deals damage" once for Cecil trampling over a
+  // blocker, each for the total. Keyed by kind and object.
+  const combatDamage = new Map<string, Occurrence>();
+  const once = (key: string, o: Occurrence) => {
+    const earlier = combatDamage.get(key);
+    if (earlier) earlier.amount = (earlier.amount ?? 0) + (o.amount ?? 0);
+    else { combatDamage.set(key, o); out.push(o); }
+  };
   events.forEach((e, at) => {
     switch (e.type) {
       case 'CoinFlipped':
@@ -229,9 +238,13 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         break;
       case 'DamageDealt':
         if (e.target.kind === 'card' && s.cards[e.target.card]) {
-          out.push({ when: 'DealtDamage', at, subject: e.target.card, subjectController: s.cards[e.target.card]!.controller, amount: e.amount });
+          const o: Occurrence = { when: 'DealtDamage', at, subject: e.target.card, subjectController: s.cards[e.target.card]!.controller, amount: e.amount };
+          if (e.combat) once(`dealt:${e.target.card}`, o); else out.push(o);
         }
-        if (s.cards[e.source]) out.push({ when: 'DealsDamage', at, subject: e.source, subjectController: e.sourceController ?? s.cards[e.source]!.controller, amount: e.amount });
+        if (s.cards[e.source]) {
+          const o: Occurrence = { when: 'DealsDamage', at, subject: e.source, subjectController: e.sourceController ?? s.cards[e.source]!.controller, amount: e.amount };
+          if (e.combat) once(`deals:${e.source}`, o); else out.push(o);
+        }
         if (!e.combat && e.target.kind === 'player' && e.amount > 0) out.push({ when: 'OpponentDealtNoncombatDamage', at, defender: e.target.player });
         if (e.combat && e.target.kind === 'player' && e.amount > 0) out.push({ when: 'OpponentsDealtCombatDamageYourTurn', at, defender: e.target.player });
         if (e.combat) {

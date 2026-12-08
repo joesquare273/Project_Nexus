@@ -18,6 +18,25 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 18: combat damage is one event for damage triggers (2026-12-08)
+
+- Printed "whenever this creature is dealt damage" triggers (Hexhaven
+  Invigorator; on Auras, Pain for All, Sleep Magic and Cryoshatter) fired
+  once per damage source in combat. Combat damage is dealt at once, as one
+  event, so they now trigger once for the total: Hexhaven Invigorator
+  blocked by two 1/1s searches for up to two lands, once.
+- The same for "whenever this deals damage" (Cecil, Dark Knight): trampling
+  over a blocker is one trigger, "you lose that much life" for all of it.
+- First-strike and regular combat damage are separate events, so they
+  still make two triggers. Noncombat damage is unchanged (each event
+  triggers on its own).
+- Engine: `occurrencesIn` in `engine/src/triggers.ts` merges a combat
+  batch's `DealtDamage` occurrences per damaged permanent and `DealsDamage`
+  occurrences per source, adding up the amounts. Requiem Monolith's granted
+  ability already worked this way (part 14).
+
+Tests: part 18 in `simplifications-part8.test.ts`.
+
 ### Rules simplifications, part 17: {X} has no cap of 12 (2026-12-08)
 
 - {X} in spell and ability costs goes up to what the player's mana could
@@ -95,7 +114,8 @@ creature.
   of Starwinder, Pain for All and Kain), and "Whenever this creature is dealt
   damage".
 - Not changed here: printed "whenever this creature is dealt damage" triggers
-  still trigger once per damage source in combat, not once for the total.
+  still trigger once per damage source in combat, not once for the total
+  (fixed in part 18).
 
 Tests: part 14 in `simplifications-part8.test.ts`; the M18 Requiem Monolith
 test in `eoe-set-cards.test.ts` now expects the trigger on the stack first.
