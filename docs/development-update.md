@@ -18,6 +18,28 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 16: convoke with the creatures you choose (2026-12-08)
+
+- Convoke (Vote Out, Clever Concealment, Lethal Scheme, Return to the Ranks,
+  Winter, Team Player): any untapped creatures you control can convoke,
+  including mana creatures (the listed sets put creatures without mana
+  abilities first). CastSpell legal actions carry `convokePool`; the browser
+  asks "convoke with which creature? (1 of N)" after you choose how many,
+  with identical tokens grouped ("how many"), and the chosen creatures can't
+  also be marked for mana.
+- `convokeCost` searches the assignments instead of first-fit, so a
+  two-color creature covers whichever color is needed (first-fit refused,
+  for example, a white-blue and a white creature for {W}{U}); when casting,
+  it picks an assignment the mana in the pool can pay. The player still
+  doesn't pick each creature's mana (recorded in docs/decisions.md).
+- The browser's cost text now handles creatures chosen for convoke or
+  escalate that differ from the listed ones (it used to fall back to the
+  printed mana cost). Convoke and escalate can't use the same creature.
+- Computer and terminal client: the listed creatures.
+
+Tests: part 16 in `simplifications-part8.test.ts`;
+`packages/client/test/escalate-choice.test.ts` (`withChosenCreatures`).
+
 ### Rules simplifications, part 15: escalate taps the creatures you choose (2026-12-08)
 
 - Collective Effort's escalate ("Tap an untapped creature you control" for

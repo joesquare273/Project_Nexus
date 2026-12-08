@@ -17,6 +17,7 @@ import {
   manaChoices,
   manaAbilityAmount,
   paidManaTimes,
+  convokeCost,
   type CardDefinition,
   type CardInstance,
   spellOptions,
@@ -41,7 +42,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { needsOffBoardPanel, withEscalateTaps } from '../game/choices.ts';
+import { needsOffBoardPanel, withChosenCreatures } from '../game/choices.ts';
 import { CenterHub } from './LifeTotals.tsx';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
@@ -128,7 +129,22 @@ function costText(s: GameState, action: Extract<Action, { type: 'CastSpell' | 'A
   const key = JSON.stringify(action);
   const options = action.type === 'CastSpell' ? spellOptions(s, action.player) : abilityOptions(s, action.player);
   const option = options.find((o) => JSON.stringify(o.action) === key);
-  return option ? formatManaCost(option.cost) : (defOf(s.cards[action.card]!.defId).manaCost ?? '');
+  if (option) return formatManaCost(option.cost);
+  // The player chose other creatures for convoke or escalate than the listed ones: the same option
+  // without convoke, with the chosen creatures' convoke applied.
+  if (action.type === 'CastSpell') {
+    const strip = (a: Action) => {
+      const { convoke: _c, convokePool: _cp, tapCreatures: _t, tapCreaturesPool: _tp, ...rest } = a as Extract<Action, { type: 'CastSpell' }>;
+      return JSON.stringify(rest);
+    };
+    const same = strip(action);
+    const base = options.find((o) => o.action.type === 'CastSpell' && !o.action.convoke?.length && strip(o.action) === same);
+    if (base) {
+      const helped = action.convoke?.length ? convokeCost(s, base.cost, action.convoke.map((id) => s.cards[id]!)) : base.cost;
+      if (helped) return formatManaCost(helped);
+    }
+  }
+  return defOf(s.cards[action.card]!.defId).manaCost ?? '';
 }
 
 /**
@@ -478,7 +494,7 @@ export function Game({
   /** Offer each legal mana ability, including a Relic's choice of creature to tap. While paying, choosing one marks it. */
   const useManaSource = (id: InstanceId) => {
     const actions = (paying ? manaAbilityActions(planState, ME) : getLegalActions(s)).filter((a): a is ManaTap => a.type === 'ActivateManaAbility' && a.card === id
-      && !(paying?.action.type === 'CastSpell' && (paying.action.tapCreatures ?? []).some((t) => t === id || t === a.sacrifice || t === a.tapCreature)));
+      && !(paying?.action.type === 'CastSpell' && [...(paying.action.tapCreatures ?? []), ...(paying.action.convoke ?? [])].some((t) => t === id || t === a.sacrifice || t === a.tapCreature)));
     if (actions.length === 0) return showError(paying ? 'That source has no mana left to give for this.' : 'That source can’t make mana right now.');
     const choose = (a: ManaTap) => {
       setMenu(null);
@@ -550,18 +566,22 @@ export function Game({
       });
       return;
     }
-    // Escalate: choose which creatures to tap, one per extra mode (identical tokens ask "how many").
-    const escalating = play.choices.filter((c) => modeKey === undefined || keyOf(c) === modeKey)
-      .map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && !!a.tapCreaturesPool);
-    if (escalating?.tapCreaturesPool && escalating.tapCreatures) {
-      const need = escalating.tapCreatures.length;
-      const pool = escalating.tapCreaturesPool;
-      const finish = (chosen: InstanceId[]) => startPlay({ ...play, choices: withEscalateTaps(play.choices.filter((c) => modeKey === undefined || keyOf(c) === modeKey), chosen) }, modeKey);
+    // Escalate, then convoke: choose which creatures to tap (identical tokens ask "how many").
+    const inMode = play.choices.filter((c) => modeKey === undefined || keyOf(c) === modeKey);
+    const casts = inMode.map((c) => c.action).filter((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell');
+    const escalating = casts.find((a) => !!a.tapCreaturesPool && !!a.tapCreatures);
+    const convoking = escalating ? undefined : casts.find((a) => !!a.convokePool && !!a.convoke?.length);
+    const choosing = escalating
+      ? { field: 'tapCreatures' as const, pool: escalating.tapCreaturesPool!, need: escalating.tapCreatures!.length, verb: 'tap which creature to escalate' }
+      : convoking ? { field: 'convoke' as const, pool: convoking.convokePool!, need: convoking.convoke!.length, verb: 'convoke with which creature' } : undefined;
+    if (choosing) {
+      const { field, pool, need, verb } = choosing;
+      const finish = (chosen: InstanceId[]) => startPlay({ ...play, choices: withChosenCreatures(inMode, chosen, field) }, modeKey);
       const pickNext = (chosen: InstanceId[]) => {
         if (chosen.length >= need) { finish(chosen); return; }
         const left = pool.filter((id) => !chosen.includes(id));
         setMenu({
-          title: `${def.name}: tap which creature to escalate? (${chosen.length + 1} of ${need})`,
+          title: `${def.name}: ${verb}? (${chosen.length + 1} of ${need})`,
           options: groupTokenCards(left, (id) => tokenStackKey(s, id)).map((g) => ({
             label: g.members.length > 1 ? `${cardName(s, g.id)} (${g.members.length})` : cardName(s, g.id),
             pick: () => {
@@ -700,8 +720,8 @@ export function Game({
   // Your untapped mana sources, while you could tap them.
   // While paying: the sources that could still be marked, and the ones already marked (to unmark).
   const markedIds = new Set(paying ? paying.taps.map((t) => t.card) : []);
-  // Creatures chosen to escalate are tapped by the spell itself, so they can't also be tapped for mana.
-  const escalateTapped = new Set(paying?.action.type === 'CastSpell' ? paying.action.tapCreatures ?? [] : []);
+  // Creatures chosen to escalate or convoke are tapped by the spell itself, so they can't also be tapped for mana.
+  const escalateTapped = new Set(paying?.action.type === 'CastSpell' ? [...(paying.action.tapCreatures ?? []), ...(paying.action.convoke ?? [])] : []);
   const manaIds = new Set(
     paying
       ? manaAbilityActions(planState, ME).map((a) => (a as ManaTap).card).filter((id) => !escalateTapped.has(id))

@@ -29,3 +29,13 @@ describe('withEscalateTaps', () => {
     expect(withEscalateTaps([play([], { convoke: ['b'] })], ['b'])).toEqual([]);
   });
 });
+
+describe('withChosenCreatures for convoke', () => {
+  it('puts the chosen creatures in convoke, drops the pool, and never reuses an escalate creature', async () => {
+    const { withChosenCreatures } = await import('../src/game/choices.ts');
+    const c = { taps: [], targets: [], action: { type: 'CastSpell', card: 'vote', convoke: ['a'], convokePool: ['a', 'b'] } };
+    expect(withChosenCreatures([c], ['b'], 'convoke')[0]!.action).toEqual({ type: 'CastSpell', card: 'vote', convoke: ['b'] });
+    const both = { ...c, action: { ...c.action, tapCreatures: ['b'] } };
+    expect(withChosenCreatures([both], ['b'], 'convoke')).toEqual([]);
+  });
+});

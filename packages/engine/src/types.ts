@@ -4196,6 +4196,8 @@ export type Action =
       x?: number;
       /** Convoke: untapped creatures you control to tap as part of the payment. */
       convoke?: InstanceId[];
+      /** Only in legal actions: every untapped creature you control that could convoke instead (any set the engine accepts may be submitted in `convoke`). */
+      convokePool?: InstanceId[];
       improvise?: InstanceId[];
       /** Delve: cards in your graveyard to exile as part of the payment. */
       delve?: InstanceId[];

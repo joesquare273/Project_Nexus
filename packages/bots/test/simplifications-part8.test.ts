@@ -355,3 +355,40 @@ describe('rules simplifications, part 15: escalate taps the creatures you choose
     void big;
   });
 });
+
+describe('rules simplifications, part 16: convoke with the creatures you choose', () => {
+  type Cast = Extract<Action, { type: 'CastSpell' }>;
+
+  it('a two-color creature covers whichever color is needed, and the assignment fits the mana you have', async () => {
+    const { convokeCost } = await import('@nexus/engine');
+    const s = newGame();
+    const lyse = s.cards[put(s, 'P1', 'lyse-hext')]!; // white and blue
+    const cat = s.cards[put(s, 'P1', 'coeurl')]!; // white
+    const wu = { generic: 0, W: 1, U: 1 };
+    // First-fit would spend Lyse on {W} and leave the Coeurl nothing to pay for.
+    expect(convokeCost(s, wu, [lyse, cat])).toEqual({ generic: 0, W: 0, U: 0 });
+    // With only {W} in the pool, Lyse pays the {U}.
+    expect(convokeCost(s, wu, [lyse], (rest) => !rest.U)).toEqual({ generic: 0, W: 1, U: 0 });
+  });
+
+  it('Vote Out: any untapped creatures can convoke, mana creatures too, and the player picks which', () => {
+    let s = newGame();
+    const vote = put(s, 'P1', 'vote-out', 'hand');
+    const cats = [put(s, 'P1', 'coeurl'), put(s, 'P1', 'coeurl')];
+    const elf = put(s, 'P1', 'elvish-mystic');
+    const victim = put(s, 'P2', 'coeurl');
+    const theirs = put(s, 'P2', 'coeurl');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { B: 1, C: 2 });
+    const casts = getLegalActions(s).filter((a): a is Cast => a.type === 'CastSpell' && a.card === vote && a.targets?.[0]?.kind === 'card' && a.targets[0].card === victim);
+    const one = casts.find((a) => a.convoke?.length === 1)!;
+    // The listed default keeps the mana creature for mana; the pool offers it.
+    expect([one.convoke, [...one.convokePool!].sort()]).toEqual([[cats[0]], [...cats, elf].sort()]);
+    // All three can convoke now (it used to leave out the mana creature).
+    expect(casts.some((a) => a.convoke?.length === 3)).toBe(true);
+    const base: Cast = { type: 'CastSpell', player: 'P1', card: vote, targets: [{ kind: 'card', card: victim }] };
+    expect(rejected(s, { ...base, convoke: [theirs] })).toMatch(/convoke/i);
+    s = cast(s, { ...base, convoke: [elf] }).state;
+    expect([s.cards[elf]!.tapped, ...cats.map((c) => s.cards[c]!.tapped), s.cards[victim]!.zone]).toEqual([true, false, false, 'graveyard']);
+  });
+});

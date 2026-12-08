@@ -371,16 +371,20 @@ function helpedPayments(
   c: CardInstance,
   cost: ManaCost,
   reserved: InstanceId[] = [],
-): { extra: Pick<SpellChoice, 'convoke' | 'delve' | 'improvise' | 'lifeForB'>; cost: ManaCost }[] {
-  const out: { extra: Pick<SpellChoice, 'convoke' | 'delve' | 'improvise' | 'lifeForB'>; cost: ManaCost }[] = [{ extra: {}, cost }];
+): { extra: Pick<SpellChoice, 'convoke' | 'convokePool' | 'delve' | 'improvise' | 'lifeForB'>; cost: ManaCost }[] {
+  const out: { extra: Pick<SpellChoice, 'convoke' | 'convokePool' | 'delve' | 'improvise' | 'lifeForB'>; cost: ManaCost }[] = [{ extra: {}, cost }];
   if (def.convoke) {
+    // Any untapped creatures you control (rule 702.51a). The listed sets put creatures without mana
+    // abilities first; `convokePool` lets the player choose any others instead.
+    const all = convokeCandidates(s, playerId).filter((k) => !reserved.includes(k.id));
+    const ordered = [...all.filter((k) => manaChoices(s, k).length === 0), ...all.filter((k) => manaChoices(s, k).length > 0)];
     const picked: CardInstance[] = [];
-    for (const creature of convokeCandidates(s, playerId).filter((k) => manaChoices(s, k).length === 0)) {
+    for (const creature of ordered) {
       if (picked.length >= manaValue(cost)) break;
       const next = convokeCost(s, cost, [...picked, creature]);
       if (!next) continue;
       picked.push(creature);
-      out.push({ extra: { convoke: picked.map((k) => k.id) }, cost: next });
+      out.push({ extra: { convoke: picked.map((k) => k.id), ...(ordered.length > picked.length ? { convokePool: ordered.map((k) => k.id) } : {}) }, cost: next });
     }
   }
   if (def.delve) {

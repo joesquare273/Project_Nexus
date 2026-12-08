@@ -14,6 +14,7 @@ export {
   castsAtInstantSpeed,
   canPayFromPool,
   choiceProblem,
+  convokeCost,
   effectsOf,
   playableZone,
   castGroupsFor,

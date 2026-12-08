@@ -268,6 +268,8 @@ export interface SpellChoice {
   costCards?: InstanceId[];
   /** Convoke: creatures tapped to help pay. */
   convoke?: InstanceId[];
+  /** Only in legal actions: every creature that could convoke instead (ignored when cast). */
+  convokePool?: InstanceId[];
   /** Delve: graveyard cards exiled to help pay. */
   delve?: InstanceId[];
   /** Times kicker or multikicker is paid. */
@@ -1283,18 +1285,35 @@ export function wardCost(s: GameState, targets: readonly Target[], playerId: Pla
 const COLOR_MANA: Record<string, ManaType> = { W: 'W', U: 'U', B: 'B', R: 'R', G: 'G' };
 
 /**
- * Convoke: each creature pays for one mana of its color if the cost still has
- * some, or else {1}. Null if a creature would have nothing left to pay for.
+ * Convoke (rule 702.51a): each tapped creature pays for {1} or one mana of its
+ * color. Searches the ways to assign the creatures (a multicolored creature can
+ * cover either color, so first-fit could wrongly fail), trying colored
+ * payments first, since covering a colored symbol is never worse than
+ * covering {1}. With `fits`, the first assignment whose remaining cost it
+ * accepts (the mana in the pool can pay it); otherwise the first found. Null
+ * if no assignment uses every creature.
  */
-export function convokeCost(s: GameState, cost: ManaCost, creatures: readonly CardInstance[]): ManaCost | null {
-  let out = { ...cost };
-  for (const c of creatures) {
-    const color = colorsOf(defOf(s, c)).map((k) => COLOR_MANA[k]!).find((t) => (out[t] ?? 0) > 0);
-    if (color) out = { ...out, [color]: out[color]! - 1 };
-    else if (out.generic > 0) out = { ...out, generic: out.generic - 1 };
-    else return null;
-  }
-  return out;
+export function convokeCost(s: GameState, cost: ManaCost, creatures: readonly CardInstance[], fits?: (rest: ManaCost) => boolean): ManaCost | null {
+  const options = creatures.map((c) => colorsOf(defOf(s, c)).map((k) => COLOR_MANA[k]!));
+  let first: ManaCost | null = null;
+  let found: ManaCost | null = null;
+  let tries = 0;
+  const seen = new Set<string>();
+  const walk = (i: number, rest: ManaCost): boolean => {
+    if (++tries > 2000) return true;
+    if (i === creatures.length) {
+      const key = JSON.stringify(rest);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      first ??= rest;
+      if (!fits || fits(rest)) { found = rest; return true; }
+      return false;
+    }
+    for (const t of new Set(options[i])) if ((rest[t] ?? 0) > 0 && walk(i + 1, { ...rest, [t]: rest[t]! - 1 })) return true;
+    return rest.generic > 0 && walk(i + 1, { ...rest, generic: rest.generic - 1 });
+  };
+  walk(0, { ...cost });
+  return found ?? first;
 }
 
 /** Untapped creatures a player could tap for convoke, in battlefield order. */
@@ -1701,10 +1720,12 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   if (convoked.length > 0) {
     if (!def.convoke) reject(`${def.name} doesn't have convoke.`);
     const able = convokeCandidates(s, playerId);
-    if (new Set(convoked).size !== convoked.length || convoked.some((k) => !able.includes(k))) {
-      reject('Convoke with different untapped creatures you control.');
+    if (new Set(convoked).size !== convoked.length || convoked.some((k) => !able.includes(k) || escalated.includes(k))) {
+      reject('Convoke with different untapped creatures you control (not ones tapped for escalate).');
     }
-    cost = convokeCost(s, cost, convoked) ?? reject('That is more creatures than the spell needs.');
+    // The player assigns each creature; the engine picks an assignment the mana in the pool can pay.
+    const helpedGeneric = (choice.improvise?.length ?? 0) + (choice.delve?.length ?? 0);
+    cost = convokeCost(s, cost, convoked, (rest) => canPayFromPool(s, playerId, { ...rest, generic: Math.max(0, rest.generic - helpedGeneric) }, { lifeForB: choice.lifeForB })) ?? reject('That is more creatures than the spell needs.');
   }
   const delved = choice.delve ?? [];
   const improvised = (choice.improvise ?? []).map((id) => card(s, id));
