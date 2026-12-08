@@ -5,7 +5,8 @@ numbers drift, so grep for the names.
 
 ## Contents
 - Choices (cards, options)
-- Triggers: reflexive and delayed
+- Triggers: reflexive and delayed, granted
+- Legal-only choice pools
 - Cast and play permissions
 - Mana abilities
 - Amounts and counts
@@ -47,6 +48,25 @@ numbers drift, so grep for the names.
 - **Reflexive conditions:**
   - `ifRevealed` and `ifCountersPut` on `ReflexiveTrigger`.
   - `oncePerTurnWhenCast` on a trigger.
+
+- **Granting a trigger until end of turn:** use the `GrantTrigger` effect
+  (for example a `DealtDamage` trigger, as Kain does). `{of:'damageDealt'}`
+  is "that many".
+- **The source dies at the same moment:** `stabilize` (`sba.ts`) runs
+  state-based actions before `detectTriggers`, and `moveCard` drops a leaving
+  creature's temporary effects. A granted trigger on a creature that dies from
+  the same damage is lost, unless it's copied onto the event first (Galuf's
+  granted dies trigger, and granted "combat damage to a player" triggers, do
+  this).
+
+## Legal-only choice pools
+
+- An action can carry a list of choices that appears only in legal actions,
+  such as `costPool` (Group Project, escape). The engine ignores it on
+  submitted actions. The client lets the player pick from it, and the AI sends
+  the default.
+- Use this pattern when the engine already accepts any choice but the legal
+  list fixes one, as escalate and convoke do.
 
 ## Cast and play permissions
 

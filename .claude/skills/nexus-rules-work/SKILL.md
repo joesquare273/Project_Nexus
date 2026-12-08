@@ -29,6 +29,11 @@ CLAUDE.md has the ground rules. This skill is the working method.
 - Build what the card says. "Any number" means any number, and a "may" stays
   optional. If the engine can't do something yet, say so and record it as a
   row in `docs/decisions.md` rather than quietly simplifying.
+- While investigating you'll often find a wider rules gap next to the one you
+  were asked about (for example, printed "whenever this is dealt damage"
+  triggers firing once per damage source instead of once per event). Fix only
+  what this part covers. Name the wider gap in the report as a choice for the
+  user, so one commit stays one reviewable step.
 
 ## 2. Find how the engine already does it
 
@@ -59,6 +64,9 @@ An engine change usually has a tail. Check each of these:
 - **Redaction:** every new `GameState`, `PlayerState` or `CardInstance` field
   gets a classification in `engine/src/redact.ts` (`copy`, `refs`, …).
   Hidden-information tests depend on it, and online play leaks without it.
+  New instance ids inside actions or events are aliased per player
+  automatically. Still add an online check (`playerUpdate` → `resolveAction`)
+  when a legal action gains a new list of ids.
 - **Card validation:** a new `{of: ...}` amount goes in `cards/src/validate.ts`.
 - **Narration:** new effects need text in `bots/src/narrate.ts`.
 - **Legal actions:** `engine/src/legal.ts` lists the actions. The AI and the
@@ -68,6 +76,15 @@ An engine change usually has a tail. Check each of these:
   (`manaSources`, `paidManaSources`, `planTaps`).
 - **Client:** labels for choices and menus live in
   `client/src/components/Game.tsx`. Hand card sizes stay unchanged.
+  - A new "choose creatures or permanents" step must respect the token-stack
+    rule in CLAUDE.md: identical tokens show once with a count and ask "how
+    many" (`game/tokenStacks.ts`, `groupTokenCards`).
+  - Small pure helpers go in `client/src/game/choices.ts`, with a test in
+    `packages/client/test/`.
+  - The terminal client (`bots/src/human.ts`) needs at least a readable label.
+- **Tutorial:** if the change touches the Starter Kit cards or the general
+  flow (casting, paying, combat), rerun
+  `packages/client/test/lesson.test.ts`. The lesson must keep working.
 - **Test helper:** `bots/test/kit-helpers.ts` `settle()` auto-answers common
   choices. If a new choice stalls older tests, teach `settle` to answer it
   rather than editing each test.
@@ -99,6 +116,11 @@ tail.
 - `docs/development-update.md`: add an entry above the previous one. For
   simplification parts, put it above `### Rules simplifications, part N-1`.
   Say what changed, name the new fields, and list the tests.
+- Card data changed? Rerun the card audit, which regenerates
+  `docs/card-audit-generated.md`:
+  ```bash
+  node packages/cards/scripts/card-audit.ts
+  ```
 
 ## 6. Check, commit, push, report, stop
 
