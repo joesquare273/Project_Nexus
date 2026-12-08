@@ -940,6 +940,8 @@ export function basicAi(seed = 0): Bot {
     // A Siege's mode: Jeskai (a hasty lifelink Goblin each upkeep) unless you have several attack triggers to double.
     if (pending.kind === 'chooseOption') {
       const options = legal.filter((a): a is Extract<Action, { type: 'ChooseOption' }> => a.type === 'ChooseOption');
+      // Moonlit Meditation: copies of the enchanted permanent (the first option) rather than the usual tokens.
+      if (pending.firstTokens) return options[0] ?? legal[0]!;
       // A creature type to spare (Kindred Judgment): the one most of its own creatures have.
       if (pending.forResolution === 'creatureType') {
         const mine = s.players[pending.player]!.battlefield.map((id) => s.cards[id]!).filter((c) => currentDefinition(s, c).types.includes('creature'));

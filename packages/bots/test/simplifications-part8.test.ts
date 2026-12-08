@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { applyAction, getLegalActions, type Action, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, currentDefinition, getLegalActions, playerUpdate, type Action, type GameState } from '@nexus/engine';
 import { act, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -476,5 +476,75 @@ describe('rules simplifications, part 18: combat damage dealt at once is one eve
     expect(triggers[0]!.kind === 'ability' && triggers[0]!.amount).toBe(2);
     s = settle(s).state;
     expect(s.players.P1!.life).toBe(life - 2);
+  });
+});
+
+describe('rules simplifications, part 19: Moonlit Meditation asks "you may"', () => {
+  type Option = Extract<GameState['pending'], { kind: 'chooseOption' }>;
+  /** Passes until Moonlit Meditation asks, or the stack is empty. */
+  const untilAsked = (s: GameState) => {
+    for (let i = 0; i < 12 && s.stack.length > 0 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+  const tokens = (s: GameState) => s.players.P1!.battlefield.filter((id) => s.cards[id]!.isToken).map((id) => currentDefinition(s, s.cards[id]!).name);
+  function setup(players = 2) {
+    let s = newGame(players);
+    const aura = put(s, 'P1', 'moonlit-meditation', 'hand');
+    const host = put(s, 'P1', 'icecave-crasher');
+    const knight = put(s, 'P1', 'knight-luminary', 'hand');
+    const captain = put(s, 'P1', 'honored-knight-captain', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = untilAsked(cast(s, { type: 'CastSpell', player: 'P1', card: aura, targets: [{ kind: 'card', card: host }] }).state);
+    expect(s.cards[aura]!.attachedTo).toBe(host);
+    mana(s, 'P1', { W: 3, C: 4 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: knight }));
+    return { s, aura, captain };
+  }
+
+  it('the first tokens of the turn: its controller is asked, and declining creates them as usual', () => {
+    let { s, aura, captain } = setup();
+    expect(s.pending.kind).toBe('chooseOption');
+    const asked = s.pending as Option;
+    expect([asked.player, asked.options, asked.firstTokens]).toEqual(['P1', ['Copies of Icecave Crasher', 'Human Soldier as usual'], { auras: [aura], turn: s.turnNumber }]);
+    expect(getLegalActions(s).map((a) => a.type === 'ChooseOption' && a.option)).toEqual(asked.options);
+    // Nothing of the action that creates them has happened yet: the Knight's trigger is still on the stack.
+    expect(tokens(s)).toEqual([]);
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P1', option: 'Human Soldier as usual' }));
+    expect(tokens(s)).toEqual(['Human Soldier']);
+    // Only the first time each turn: the Captain's token is a Human Soldier, without asking.
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: captain }));
+    expect(s.pending.kind).toBe('priority');
+    expect(tokens(s)).toEqual(['Human Soldier', 'Human Soldier']);
+    // "Each turn": on P1's next turn it asks again.
+    const another = put(s, 'P1', 'knight-luminary', 'hand');
+    s = goTo(goTo(goTo(goTo(s, 'end'), 'main1'), 'end'), 'main1');
+    expect(s.activePlayer).toBe('P1');
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: another }));
+    expect(s.pending.kind === 'chooseOption' && s.pending.firstTokens?.turn).toBe(s.turnNumber);
+  });
+
+  it('accepting creates copies of the enchanted permanent; the opponent sees the question, never the held action', () => {
+    let { s } = setup();
+    const update = playerUpdate(s, 'P2', new AliasBook((() => { let n = 0; return () => `a${n++}`; })()));
+    expect(JSON.stringify(update)).not.toContain('replayAfterChoice');
+    expect(update.view.pending.kind).toBe('chooseOption');
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P1', option: 'Copies of Icecave Crasher' }));
+    expect(tokens(s)).toEqual(['Icecave Crasher']);
+    expect(s.replayAfterChoice).toBeUndefined();
+  });
+
+  it('a player who leaves while it asks: the game goes back to before that action, and it asks again', () => {
+    let { s } = setup(3);
+    expect(s.pending.kind).toBe('chooseOption');
+    s = act(s, { type: 'Concede', player: 'P3' });
+    expect(s.players.P3!.eliminated).toBe(true);
+    expect([s.pending.kind, s.replayAfterChoice]).toEqual(['priority', undefined]);
+    expect(tokens(s)).toEqual([]);
+    s = untilAsked(s);
+    expect(s.pending.kind === 'chooseOption' && s.pending.firstTokens).toBeTruthy();
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P1', option: 'Copies of Icecave Crasher' }));
+    expect(tokens(s)).toEqual(['Icecave Crasher']);
   });
 });

@@ -31,9 +31,30 @@ export { hasKeyword } from './characteristics.ts';
 export interface Ctx {
   s: GameState;
   ev: GameEvent[];
+  /** applyAction can stop to ask a question before the action (Moonlit Meditation's "you may"), then apply it again. */
+  ask?: boolean;
 }
 
 export class RuleError extends Error {}
+
+/**
+ * Moonlit Meditation: a player would create their first tokens this turn and may create copies of an enchanted
+ * permanent instead. applyAction catches this, asks the player, and applies the action again with the answer.
+ */
+export class FirstTokensQuestion extends Error {
+  readonly player: PlayerId;
+  readonly auras: InstanceId[];
+  readonly options: string[];
+  /** The turn the tokens are created in (the action may have begun a new one). */
+  readonly turn: number;
+  constructor(player: PlayerId, auras: InstanceId[], options: string[], turn: number) {
+    super('Moonlit Meditation: ask first');
+    this.player = player;
+    this.auras = auras;
+    this.options = options;
+    this.turn = turn;
+  }
+}
 
 /** Throws a RuleError, which applyAction turns into { ok: false }. */
 export function reject(message: string): never {
@@ -836,8 +857,24 @@ export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, co
     // Moonlit Meditation: "The first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent."
     const p = player(s, controller);
     const key = `${s.resolving?.item.id ?? ''}:${s.resolving?.next ?? ''}:${s.stack.length}`;
+    // Every token of that first event counts ("that many"): the same spell or ability step.
     const first = p.firstTokens?.turn !== s.turnNumber ? ((p.firstTokens = { turn: s.turnNumber, key }), true) : p.firstTokens.key === key;
-    const aura = first ? battlefield(s).find((x) => x.controller === controller && !x.phasedOut && !!x.attachedTo && s.cards[x.attachedTo]?.zone === 'battlefield' && (defOf(s, x).statics ?? []).some((st) => st.firstTokensBecomeCopies)) : undefined;
+    const auras = first ? battlefield(s).filter((x) => x.controller === controller && !x.phasedOut && !!x.attachedTo && s.cards[x.attachedTo]?.zone === 'battlefield' && (defOf(s, x).statics ?? []).some((st) => st.firstTokensBecomeCopies)) : [];
+    const answer = p.firstTokensChoice?.turn === s.turnNumber ? p.firstTokensChoice : undefined;
+    let chosen = answer?.aura;
+    if (auras.length && !answer) {
+      // "You may": the player chooses (rule 616.1 with two of them). Without anyone to ask, the first applies.
+      if (ctx.ask) {
+        const name = copy?.copiedName ?? s.cardDefs[defId]!.name;
+        const options = auras.map((a, i) => {
+          const host = defOf(s, s.cards[a.attachedTo!]!).name;
+          return auras.slice(0, i).some((b) => defOf(s, s.cards[b.attachedTo!]!).name === host) ? `Copies of ${host} (${i + 1})` : `Copies of ${host}`;
+        });
+        throw new FirstTokensQuestion(controller, auras.map((a) => a.id), [...options, `${name} as usual`], s.turnNumber);
+      }
+      chosen = auras[0]!.id;
+    }
+    const aura = chosen ? auras.find((a) => a.id === chosen) : undefined;
     if (aura) {
       const host = s.cards[aura.attachedTo!]!;
       const definition = structuredClone(copiableDefinition(s, host));

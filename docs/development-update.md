@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 19: Moonlit Meditation's "you may" (2026-12-08)
+
+- "The first time you would create one or more tokens each turn, you may
+  instead create that many tokens that are copies of enchanted permanent":
+  the player is now asked, instead of always getting copies. The options
+  are "Copies of <permanent>" (one per such Aura, rule 616.1) and
+  "<token> as usual". Every token of that first event follows the answer;
+  later tokens that turn are created as usual, without asking.
+- How: tokens are created in the middle of resolving, where the engine
+  can't stop. So `createToken` throws `FirstTokensQuestion` (`state.ts`),
+  and `applyAction` answers it by returning the state from before the
+  action with a `chooseOption` pending (`firstTokens`: the Auras) and the
+  action held in `GameState.replayAfterChoice`. The answer
+  (`PlayerState.firstTokensChoice`, for the turn the tokens are created in)
+  is recorded and the held action is applied again, which gives the same result up to the tokens. This works
+  wherever tokens are created, in any player's action (the question often
+  comes on an opponent's pass that resolves your spell).
+- `replayAfterChoice` is never sent to players (redaction `drop`);
+  `firstTokensChoice` is `refs`, since it holds the chosen Aura. If a player
+  leaves while the question is open, the game goes back to before the held
+  action (`repairPending`).
+- The computer takes the copies; the browser shows the question with both
+  options; the terminal client now lists the options of any named choice.
+
+Tests: part 19 in `simplifications-part8.test.ts` (declining, accepting,
+what the opponent is sent, a player conceding while it asks); the M21
+Moonlit Meditation test in `eoe-set-cards.test.ts` still passes, with the
+test helper `settle` answering "copies".
+
 ### Rules simplifications, part 18: combat damage is one event for damage triggers (2026-12-08)
 
 - Printed "whenever this creature is dealt damage" triggers (Hexhaven
@@ -279,7 +308,7 @@ Optional effects the engine always did are now the player's choice:
 - Demolition Field was already optional (its searches may take nothing).
 
 Still simplified: Moonlit Meditation's "you may" (the engine can't stop in the
-middle of creating tokens to ask). Test: `packages/bots/test/may-choices.test.ts`.
+middle of creating tokens to ask; fixed in part 19). Test: `packages/bots/test/may-choices.test.ts`.
 
 ### Rules simplifications, part 2: ties and "a card from each graveyard" (2026-12-07)
 

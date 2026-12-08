@@ -3398,6 +3398,8 @@ export interface PlayerState {
   artifactMana?: ManaPool;
   /** The first time this player created tokens this turn: which spell or ability step did it (Moonlit Meditation). */
   firstTokens?: { turn: number; key: string };
+  /** Moonlit Meditation's "you may instead create that many tokens that are copies of enchanted permanent", answered for `turn`: the Aura chosen, or null for the tokens as usual. */
+  firstTokensChoice?: { turn: number; aura: InstanceId | null };
   /** Other restricted mana, by what it can pay for. */
   restrictedMana?: Partial<Record<ManaRestriction, ManaPool>>;
   landsPlayedThisTurn: number;
@@ -4021,7 +4023,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind'; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind'; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number } }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.
@@ -4142,6 +4144,8 @@ export interface GameState {
   damageUnpreventableTurn?: number;
   /** Kefka: "Then each player who owns a spell you cast this way loses life": owed once the caster is done casting. */
   deferredOwnerLoss?: { by: PlayerId; owner: PlayerId; amount: number }[];
+  /** Moonlit Meditation's question (`chooseOption` with `firstTokens`): the action to apply again once it's answered. Server only, never sent to players. */
+  replayAfterChoice?: Action;
   combat: CombatState | null;
   pending: Pending;
   /** Set when the game ends. null means a draw (everyone left at once). */

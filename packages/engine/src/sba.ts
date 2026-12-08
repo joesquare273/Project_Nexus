@@ -333,6 +333,14 @@ function repairPending(ctx: Ctx): void {
     case 'commanderZone':
       if (s.players[pending.player]!.eliminated) givePriority(ctx, s.activePlayer);
       break;
+    case 'chooseOption':
+      // Moonlit Meditation's question comes before an action: a player left, so the game goes back to before it.
+      if (pending.firstTokens) {
+        s.pending = pending.resume;
+        delete s.replayAfterChoice;
+        repairPending(ctx);
+      }
+      break;
   }
 }
 

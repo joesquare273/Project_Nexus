@@ -7,7 +7,7 @@ import { chooseCopy, chooseResolutionOption, chooseEntryCopy, chooseEntryCounter
 import { chooseTriggerModes, chooseTriggerTargets, orderTriggers, placeTriggers } from './triggers.ts';
 import { chooseDredge, discardToHandSize, passPriority } from './turn.ts';
 import { bottomCards, mulligan } from './mulligan.ts';
-import { changeLife, cloneState, dealDamage, moveCard, reject, RuleError, type Ctx } from './state.ts';
+import { changeLife, cloneState, dealDamage, FirstTokensQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
 import type { Action, ActionResult, GameState } from './types.ts';
 
 function requirePriority(s: GameState, playerId: string): void {
@@ -52,7 +52,23 @@ function dropImmediatePermissions(ctx: Ctx, action: Action): void {
 
 export function applyAction(state: GameState, action: Action): ActionResult {
   if (state.pending.kind === 'gameOver') return { ok: false, error: 'The game is over.' };
-  const ctx: Ctx = { s: cloneState(state), ev: [] };
+  const asked = state.pending;
+  if (action.type === 'ChooseOption' && asked.kind === 'chooseOption' && asked.firstTokens && state.replayAfterChoice) {
+    // Moonlit Meditation's answer: remember it, then apply again the action that was creating the tokens.
+    if (asked.player !== action.player) return { ok: false, error: 'You are not choosing an option right now.' };
+    const at = asked.options.indexOf(action.option);
+    if (at < 0) return { ok: false, error: `Choose one of: ${asked.options.join(', ')}.` };
+    const s = cloneState(state);
+    const replay = s.replayAfterChoice!;
+    delete s.replayAfterChoice;
+    s.players[action.player]!.firstTokensChoice = { turn: asked.firstTokens.turn, aura: asked.firstTokens.auras[at] ?? null };
+    s.pending = structuredClone(asked.resume);
+    const chosen = { type: 'OptionChosen' as const, player: action.player, card: asked.card, option: action.option };
+    const again = applyAction(s, replay);
+    // It worked before the question, so it works again; if not, the action is dropped and the game goes on from before it.
+    return again.ok ? { ...again, events: [chosen, ...again.events] } : { ok: true, state: s, events: [chosen] };
+  }
+  const ctx: Ctx = { s: cloneState(state), ev: [], ask: true };
   const s = ctx.s;
   try {
     const p = s.players[action.player];
@@ -229,6 +245,13 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     return { ok: true, state: s, events: ctx.ev };
   } catch (e) {
     if (e instanceof RuleError) return { ok: false, error: e.message };
+    if (e instanceof FirstTokensQuestion) {
+      // Asked before the action happens; nothing of it is applied yet.
+      const s = cloneState(state);
+      s.pending = { kind: 'chooseOption', player: e.player, card: e.auras[0]!, options: e.options, resume: structuredClone(state.pending), firstTokens: { auras: e.auras, turn: e.turn } };
+      s.replayAfterChoice = action;
+      return { ok: true, state: s, events: [] };
+    }
     throw e;
   }
 }
