@@ -1710,7 +1710,9 @@ function PromptBar(p: PromptProps) {
       const how = c.orOneMatching ? `${c.max} cards, or one ${(c.orOneMatching.types ?? []).join(' or ')} card instead,` : c.min === c.max ? `${c.min}` : c.min === 0 ? `up to ${c.max}` : `${c.min} to ${c.max}`;
       const verb =
         c.purpose === 'discard' || c.purpose === 'handSize'
-          ? (c.purpose === 'handSize' ? 'to discard down to your maximum hand size' : 'to discard (in your hand)')
+          ? (c.purpose === 'handSize' ? 'to discard down to your maximum hand size'
+            : c.conniver ? `to discard (in your hand) as ${cardName(s, c.conniver.card)} connives: a nonland card puts a +1/+1 counter on it`
+            : 'to discard (in your hand)')
           : c.purpose === 'handToTop'
             ? 'from your hand to put on top of your library (the first one you click goes on top)'
           : c.purpose === 'wardSacrifice'
@@ -1808,6 +1810,7 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'denyCast' ? 'that the caster can’t cast; they may cast up to two of the others free'
                   : c.purpose === 'tokenModel' ? 'for each other token you control to become a copy of (or none)'
                   : c.purpose === 'bottomOrder' ? 'to put on the bottom of your library next (each one goes under the ones before; the last goes at the very bottom)'
+                  : c.purpose === 'conniveOrder' ? 'to connive next: you draw a card, then discard a card; if it’s a nonland card, that creature gets a +1/+1 counter'
                   : c.purpose === 'iterateBottom' ? 'to put on the bottom of your library; the other is exiled, and you may play it this turn'
                   : c.purpose === 'copyCard' ? 'for it to become a copy of until end of turn (or none)'
                   : c.purpose === 'manifestDread' ? 'to manifest (put onto the battlefield face down as a 2/2); the other goes into your graveyard'

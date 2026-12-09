@@ -1168,3 +1168,60 @@ describe('rules simplifications, part 28: "each player" choices are made in turn
     expect([s.cards[p1Hand[0]!]!.zone, last.state.cards[p1Hand[0]!]!.zone, last.state.cards[p2Hand[1]!]!.zone]).toEqual(['hand', 'graveyard', 'graveyard']);
   });
 });
+
+describe('rules simplifications, part 29: each creature connives in turn (rule 701.50)', () => {
+  const RAT = 'undercity-dire-rat';
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const choose = (s: GameState, cards: string[]) => {
+    if (s.pending.kind !== 'chooseCards') throw new Error(`expected a card choice, not ${s.pending.kind}`);
+    return act(s, { type: 'ChooseCards', player: s.pending.player, cards });
+  };
+  const scheme = (s: GameState, target: string, convoke: string[]) => {
+    const spell = put(s, 'P1', 'lethal-scheme', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 - convoke.length });
+    return settle(act(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(target)], convoke })).state;
+  };
+
+  it('Lethal Scheme convoked by two creatures: you choose which connives first; each draws, discards, and gets its own counter', () => {
+    let s = newGame();
+    const [a, b] = [put(s, 'P1', RAT), put(s, 'P1', RAT)];
+    const victim = put(s, 'P2', RAT);
+    s.players.P1!.hand = [];
+    const land = put(s, 'P1', 'swamp', 'library');
+    const spell = put(s, 'P1', 'coeurl', 'library'); // on top: drawn first
+    s = scheme(s, victim, [a, b]);
+    expect(s.cards[victim]!.zone).toBe('graveyard');
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'conniveOrder', cards: [a, b] });
+    s = choose(s, [b]);
+    // B connives: one card drawn, one discarded. A nonland card: B's counter.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'discard', min: 1, max: 1, conniver: { card: b } });
+    expect(s.players.P1!.hand).toEqual([spell]);
+    s = choose(s, [spell]);
+    // Then A: no order to choose with one left. It draws the land and discards it: no counter.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'discard', conniver: { card: a } });
+    s = settle(choose(s, [land])).state;
+    expect([s.cards[a]!.counters ?? 0, s.cards[b]!.counters ?? 0, s.players.P1!.hand.length]).toEqual([0, 1, 0]);
+  });
+
+  it('a creature that convoked it and has left the battlefield still connives: you draw and discard, with no counter', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', RAT);
+    s.players.P1!.hand = [];
+    const drawn = put(s, 'P1', 'coeurl', 'library');
+    // Lethal Scheme destroys the rat that convoked it.
+    s = scheme(s, rat, [rat]);
+    expect([s.cards[rat]!.zone, s.pending]).toMatchObject(['graveyard', { kind: 'chooseCards', purpose: 'discard', conniver: { card: rat } }]);
+    s = settle(choose(s, [drawn])).state;
+    expect([s.cards[drawn]!.zone, s.cards[rat]!.counters ?? 0]).toEqual(['graveyard', 0]);
+  });
+
+  it('Lethal Scheme can destroy a planeswalker ("target creature or planeswalker")', () => {
+    let s = newGame();
+    const walker = put(s, 'P2', 'tezzeret-cruel-captain', 'battlefield', { namedCounters: { loyalty: 4 } });
+    const rat = put(s, 'P1', RAT);
+    s.players.P1!.hand = [];
+    put(s, 'P1', 'swamp', 'library');
+    s = scheme(s, walker, [rat]);
+    expect(s.cards[walker]!.zone).toBe('graveyard');
+  });
+});

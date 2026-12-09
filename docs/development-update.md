@@ -18,6 +18,31 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 29: each creature connives in turn (2026-12-09)
+
+- Lethal Scheme ("each creature that convoked it connives") used to draw
+  one card per convoking creature, discard that many, and hand the counters
+  out by the nonland cards discarded. Now each creature connives on its own,
+  one at a time (rule 701.50): when more than one is left, the player who
+  controls them chooses which goes next (rule 701.50e); that creature's
+  controller draws a card, then discards a card, and only a nonland discard
+  puts a +1/+1 counter on that creature.
+- A creature that convoked it and has since left the battlefield (Lethal
+  Scheme can destroy one of its own convokers) still connives: its last
+  controller draws and discards, and there's no counter to put (rule
+  701.50c). With an empty hand after the draw, nothing is discarded.
+- Lethal Scheme's target was "target creature"; its Oracle text says
+  "target creature or planeswalker", which it now is.
+- How: casting records which object each convoking creature was
+  (`SpellItem.convokedObjects`, its zoneChanges). Resolving keeps the ones
+  still to connive in `Resolving.conniving`; a `conniveOrder` choice picks
+  the next, and its discard is a one-card choice that carries `conniver`, so
+  the board reads "as <creature> connives". The computer picks a creature
+  still on the battlefield first.
+- Tests: simplifications-part8.test.ts, part 29 (two convokers in the chosen
+  order, a land discard with no counter, a destroyed convoker that still
+  connives, a planeswalker target).
+
 ### Rules simplifications, part 28: "each player" choices, then all at once (2026-12-09)
 
 - "Each player sacrifices a creature" (and discards, keeps some and

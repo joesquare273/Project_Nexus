@@ -1838,7 +1838,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     colorsSpent,
     ...(grantedSunburst ? { sunburst: true } : {}),
     ...(x > 0 ? { x } : {}),
-    ...(convoked.length > 0 ? { convoked: convoked.map((k) => k.id) } : {}),
+    ...(convoked.length > 0 ? { convoked: convoked.map((k) => k.id), convokedObjects: convoked.map((k) => k.zoneChanges ?? 0) } : {}),
     ...(kicks > 0 ? { kicks } : {}),
     ...(permission?.exileAfter || group?.exileAfter ? { exileAfter: true } : {}),
     ...(permission?.asCopy ? { asTokenCopy: true } : {}),
@@ -4404,17 +4404,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'Connive': {
-      // Simplified: the creatures connive together: draw one card each, discard as many, then each
-      // nonland card discarded puts a +1/+1 counter on the next of them.
-      const connivers = onBattlefield.filter((id) => isCreatureOnBattlefield(s, s.cards[id]));
-      if (connivers.length === 0) return;
-      const who = s.cards[connivers[0]!]!.controller;
-      drawCards(ctx, who, connivers.length);
-      const hand = s.players[who]!.hand;
-      if (hand.length === 0) return;
-      const n = Math.min(connivers.length, hand.length);
-      r.conniving = connivers;
-      r.choiceQueue = [...(r.choiceQueue ?? []), { player: who, purpose: 'discard', cards: [...hand], min: n, max: n }];
+      // Lethal Scheme: "Each creature that convoked this spell connives." Each connives in turn (rule 701.50e), even
+      // one that has left the battlefield: its controller as it last was there draws and discards, without the counter.
+      const convoked = effect.target === 'ConvokedCreatures' && item.kind === 'spell' ? item.convoked ?? [] : onBattlefield;
+      const objects = effect.target === 'ConvokedCreatures' && item.kind === 'spell' ? item.convokedObjects ?? [] : [];
+      r.conniving = convoked.map((id, i) => {
+        const c = s.cards[id]!, object = objects[i] ?? c.zoneChanges ?? 0;
+        const same = c.zone === 'battlefield' && (c.zoneChanges ?? 0) === object;
+        return { card: id, object, controller: same ? c.controller : item.controller };
+      }).filter((x) => !s.players[x.controller]!.eliminated);
+      conniveNext(ctx, r);
       return;
     }
     case 'LookAtTopPutInHand': {
@@ -6631,6 +6630,10 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       library.push(id);
     }
     if (pending.restAnyOrder) queueBottomOrder(r, pending.player, pending.cards.filter((id) => !cards.includes(id) && library.includes(id)));
+  } else if (pending.purpose === 'conniveOrder') {
+    // Which connives next (rule 701.50e).
+    const next = (r.conniving ?? []).find((x) => x.card === cards[0]);
+    if (next) conniveOne(ctx, r, next);
   } else if (pending.purpose === 'bottomOrder') {
     // "In any order": the chosen card goes on the bottom, under the ones placed before it; with one left, it goes last.
     const library = player(s, pending.player).library;
@@ -6668,6 +6671,37 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   continueResolving(ctx);
 }
 
+/**
+ * Connive, one permanent at a time (rule 701.50e): the first player in turn order who controls any still to connive
+ * chooses which connives next (when there's a choice), then it does.
+ */
+function conniveNext(ctx: Ctx, r: Resolving): void {
+  const s = ctx.s;
+  const left = (r.conniving ?? []).filter((x) => !s.players[x.controller]!.eliminated);
+  if (left.length === 0) {
+    delete r.conniving;
+    return;
+  }
+  const who = aliveFromActive(s).find((pid) => left.some((x) => x.controller === pid))!;
+  const theirs = left.filter((x) => x.controller === who);
+  if (theirs.length > 1) {
+    r.choiceQueue = [{ player: who, purpose: 'conniveOrder', cards: theirs.map((x) => x.card), min: 1, max: 1 }, ...(r.choiceQueue ?? [])];
+    return;
+  }
+  conniveOne(ctx, r, theirs[0]!);
+}
+
+/** One permanent connives (rule 701.50a): its controller draws a card, then discards a card (see applyEachPlayerChoice). */
+function conniveOne(ctx: Ctx, r: Resolving, conniver: { card: InstanceId; object: number; controller: PlayerId }): void {
+  const s = ctx.s;
+  r.conniving = (r.conniving ?? []).filter((x) => x !== conniver);
+  drawCards(ctx, conniver.controller, 1);
+  const hand = s.players[conniver.controller]!.hand;
+  // With nothing to discard it has still connived (rule 701.50b).
+  if (hand.length === 0) return conniveNext(ctx, r);
+  r.choiceQueue = [{ player: conniver.controller, purpose: 'discard', cards: [...hand], min: 1, max: 1, conniver: { card: conniver.card, object: conniver.object } }, ...(r.choiceQueue ?? [])];
+}
+
 /** Removes `kind` from a pending card choice, leaving the CardChoice itself. */
 function withoutKind(pending: Extract<GameState['pending'], { kind: 'chooseCards' }>): CardChoice {
   const { kind: _kind, ...choice } = pending;
@@ -6686,11 +6720,10 @@ function applyEachPlayerChoice(ctx: Ctx, r: Resolving, pending: CardChoice, card
     r.discardedCards = [...(r.discardedCards ?? []), ...cards];
     r.nonlandDiscarded = { ...r.nonlandDiscarded, [pending.player]: (r.nonlandDiscarded?.[pending.player] ?? 0) + nonland };
     for (const id of cards) discard(ctx, id);
-    if (r.conniving) {
-      const nonland = cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
-      for (const id of r.conniving.slice(0, nonland)) addCounters(ctx, id, 1, pending.player);
-      delete r.conniving;
-    }
+    // Connive: "If you discarded a nonland card this way, put a +1/+1 counter on" that permanent, then the next connives.
+    const conniver = pending.conniver && s.cards[pending.conniver.card];
+    if (pending.conniver && nonland > 0 && conniver?.zone === 'battlefield' && (conniver.zoneChanges ?? 0) === pending.conniver.object) addCounters(ctx, conniver.id, 1, pending.player);
+    if (pending.conniver) conniveNext(ctx, r);
     return;
   }
   if (pending.purpose === 'battlefield') {

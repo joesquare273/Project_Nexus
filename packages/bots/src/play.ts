@@ -515,6 +515,7 @@ async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind
             : p.purpose === 'fateBottom' ? 'put on the bottom of the caster’s library (the other returns tapped)'
             : p.purpose === 'addCounters' ? `receive a ${p.counter ?? '+1/+1'} counter each`
             : p.purpose === 'copyOnEntry' ? 'copy as your creature enters (none: it enters as itself)'
+            : p.purpose === 'conniveOrder' ? 'connive next (draw a card, then discard a card; a nonland card puts a +1/+1 counter on it)'
             : 'keep (the rest are sacrificed)';
   if (p.allOrNothing) {
     const yes = (await ask(`\n  Discard your whole hand (${p.cards.length} cards)? (y/N) `)).toLowerCase() === 'y';

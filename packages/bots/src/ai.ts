@@ -728,6 +728,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     const best = [...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!))[0];
     return pick(best && p.cards.some((id) => s.cards[id]!.defId !== s.cards[best]!.defId) ? [best] : []);
   }
+  // Connive: the most valuable creature still on the battlefield connives first, for the best chance at the counter.
+  if (p.purpose === 'conniveOrder') return pick([...p.cards].sort((a, b) => Number(s.cards[b]!.zone === 'battlefield') - Number(s.cards[a]!.zone === 'battlefield') || value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
   // "The rest on the bottom in any order": the order hardly matters to the computer; it places the least useful first.
   if (p.purpose === 'bottomOrder') return pick([...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, 1));
   // Expressive Iteration: the best card to hand, the worst to the bottom.

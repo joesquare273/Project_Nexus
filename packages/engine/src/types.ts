@@ -3622,8 +3622,9 @@ export interface SpellItem {
   sacrificeAtEndStep?: true;
   /** The value chosen for {X}. */
   x?: number;
-  /** The creatures that convoked it. */
+  /** The creatures that convoked it, and their card objects then (Lethal Scheme's "each creature that convoked this spell"). */
   convoked?: InstanceId[];
+  convokedObjects?: number[];
   /** How many times its kicker or multikicker was paid. */
   kicks?: number;
   /** Exiled instead of going to the graveyard (cast with a permission that says so). */
@@ -3877,8 +3878,11 @@ export interface Resolving {
   exiledToPlay?: InstanceId[];
   /** Subtypes of the cards chosen so far ("if you put a Town card into your hand this way"). */
   chosenSubtypes?: string[];
-  /** Connive: the creatures conniving; each gets a +1/+1 counter per nonland card discarded, in order. */
-  conniving?: InstanceId[];
+  /**
+   * Connive (rule 701.50): the permanents still to connive, one at a time, with their card objects and who controls
+   * them (as they last were on the battlefield, if they've left: they still connive, without the counter).
+   */
+  conniving?: { card: InstanceId; object: number; controller: PlayerId }[];
 }
 
 /** One player's card choice during resolution or cleanup. */
@@ -3887,6 +3891,8 @@ export interface CardChoice {
    * One of several players' choices for the same "each player" effect (the effect's number): its action waits
    * until they've all chosen, then they're all done at once (rule 101.4; Resolving.heldChoices).
    */
+  /** discard: the permanent conniving (rule 701.50a): a nonland card discarded puts a +1/+1 counter on it, if it's still that object on the battlefield. */
+  conniver?: { card: InstanceId; object: number };
   together?: number;
   /** addCounters: a named counter instead of +1/+1. */
   counter?: CounterKind;
@@ -3896,7 +3902,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;
