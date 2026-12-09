@@ -32,6 +32,7 @@ import {
   moveCard,
   newId,
   newTimestamp,
+  addTemporaryEffect,
   phaseOut,
   player,
   reject,
@@ -3020,7 +3021,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const c = s.cards[token]!;
         c.sacrificeAtEndStep = true;
         c.mustAttackPlayer = { player: opponent, turn: s.turnNumber };
-        s.temporaryEffects.push({ source: token, affected: token, keywords: ['Haste'] });
+        addTemporaryEffect(s, { source: token, affected: token, keywords: ['Haste'] });
         r.createdTokens.push(token);
       }
       if (r.createdTokens.length) quinaFrogs(ctx, item.controller, r);
@@ -3382,7 +3383,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       return;
     case 'LoseAllAbilities':
-      for (const id of onBattlefield) s.cards[id]!.lostAbilitiesTurn = s.turnNumber;
+      for (const id of onBattlefield) {
+        s.cards[id]!.lostAbilitiesTurn = s.turnNumber;
+        s.cards[id]!.lostAbilitiesTimestamp = newTimestamp(s);
+      }
       return;
     case 'ChooseKeyword':
       s.pending = { kind: 'chooseOption', player: item.controller, card: source, options: [...(effect.keywords ?? [])], resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'keyword' };
@@ -3593,7 +3597,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (effect.removeAtEndStep && s.cards[id]!.zone === 'battlefield') s.cards[id]!.removeCountersAtEndStep = { counter: effect.counter ?? '+1/+1', amount };
         // Sazh Katzroy: "then double the number of +1/+1 counters on that creature".
         if (effect.thenDouble && s.cards[id]!.zone === 'battlefield') addCounters(ctx, id, s.cards[id]!.counters ?? 0, item.controller);
-        if (effect.thenGrantKeywords && s.cards[id]!.zone === 'battlefield') s.temporaryEffects.push({ source, affected: id, keywords: [...effect.thenGrantKeywords] });
+        if (effect.thenGrantKeywords && s.cards[id]!.zone === 'battlefield') addTemporaryEffect(s, { source, affected: id, keywords: [...effect.thenGrantKeywords] });
       }
       return;
     }
@@ -3937,7 +3941,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         c.controller = item.controller;
         c.summoningSick = true;
         if ((effect.entersTapped && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
-        if (effect.keywords?.length) s.temporaryEffects.push({ source, affected: id, keywords: [...effect.keywords] });
+        if (effect.keywords?.length) addTemporaryEffect(s, { source, affected: id, keywords: [...effect.keywords] });
       }
       return;
     }
@@ -4206,7 +4210,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'CreateEmblem':
-      if (effect.emblemStatic) s.emblemStatics = [...(s.emblemStatics ?? []), { controller: item.controller, name: defOf(s, s.cards[source]!).name, spec: structuredClone(effect.emblemStatic) }];
+      if (effect.emblemStatic) s.emblemStatics = [...(s.emblemStatics ?? []), { controller: item.controller, name: defOf(s, s.cards[source]!).name, spec: structuredClone(effect.emblemStatic), timestamp: newTimestamp(s) }];
       return;
     case 'ProtectSubtypeUnlessPays': {
       // The player whose turn it is may pay; if they don't, their creatures can't attack your [subtype]s this turn.
@@ -4505,6 +4509,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         // A face-down permanent can't transform (rule 701.28d).
         if (c.phasedOut || c.faceDown || !s.cardDefs[c.defId]?.backFace || c.copy) continue;
         c.transformed = !c.transformed;
+        // A new timestamp (rule 613.7g).
+        c.enteredTimestamp = newTimestamp(s);
         ctx.ev.push({ type: 'Transformed', card: id, toBack: c.transformed });
       }
       return;
@@ -4680,7 +4686,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'GrantTrigger':
-      for (const id of onBattlefield) s.temporaryEffects.push({ source, affected: id, trigger: effect.trigger! });
+      for (const id of onBattlefield) addTemporaryEffect(s, { source, affected: id, trigger: effect.trigger! });
       return;
     case 'SetBasePT': {
       const timestamp = newTimestamp(s);
@@ -4690,7 +4696,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const src = s.cards[source];
         if (effect.ptFromSource && (!src || src.zone !== 'battlefield')) return;
         const pt: [number, number] = effect.ptFromSource ? [powerOf(s, src!), toughnessOf(s, src!)] : effect.powerFromAmount ? [amount, effect.toughnessFromAmount ? amount : defOf(s, s.cards[id]!).toughness ?? 0] : [effect.power!, effect.toughness!];
-        s.temporaryEffects.push({ source, affected: id, basePowerToughness: pt, timestamp });
+        addTemporaryEffect(s, { source, affected: id, basePowerToughness: pt, timestamp });
       }
       return;
     }
@@ -4702,7 +4708,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const extra = effect.multiplyPT ? effect.multiplyPT - 1 : 0;
         const plusP = extra ? extra * powerOf(s, s.cards[id]!) : 0;
         const plusT = extra ? extra * toughnessOf(s, s.cards[id]!) : 0;
-        s.temporaryEffects.push({
+        addTemporaryEffect(s, {
           source,
           affected: id,
           ...(effect.power !== undefined || effect.powerFromAmount || extra
@@ -5276,7 +5282,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (hosts) r.choiceQueue = [{ player: c.controller, purpose: 'auraHost', cards: hosts, min: 1, max: 1, attachCard: id }, ...(r.choiceQueue ?? [])];
         c.summoningSick = true;
         if ((effect.entersTapped && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
-        if (effect.losesAbilities) c.lostAbilities = true;
+        if (effect.losesAbilities) {
+          c.lostAbilities = true;
+          c.lostAbilitiesTimestamp = newTimestamp(s);
+        }
         if (effect.exileAtEndStep && (c.zone as string) === 'battlefield') c.exileAtEndStep = true;
         // Dance of the Manse: "if X is 6 or more, those permanents are 4/4 creatures in addition to their other types".
         if (effect.becomes && effect.becomesIfXAtLeast !== undefined && (item.x ?? 0) >= effect.becomesIfXAtLeast) c.animated = structuredClone(effect.becomes);
@@ -5296,11 +5305,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         addCounters(ctx, id, effect.counters ?? 0, item.controller, effect.counter);
         if (effect.unearth) {
           c.unearthed = true;
-          s.temporaryEffects.push({ source: id, affected: id, keywords: ['Haste'] });
+          addTemporaryEffect(s, { source: id, affected: id, keywords: ['Haste'] });
         }
         if (effect.returnToHandAtEndStep) {
           c.returnToHandAtEndStep = true;
-          s.temporaryEffects.push({ source: id, affected: id, keywords: ['Haste'] });
+          addTemporaryEffect(s, { source: id, affected: id, keywords: ['Haste'] });
         }
       }
       return;
@@ -5845,7 +5854,7 @@ export function resolveTop(ctx: Ctx): void {
       const extra = c.extraCountersOnEnter ?? 0;
       const haste = !!c.hasteOnEnter;
       moveCard(ctx, c.id, 'battlefield', { controller: item.controller });
-      if (haste) s.temporaryEffects.push({ source: c.id, affected: c.id, keywords: ['Haste'] });
+      if (haste) addTemporaryEffect(s, { source: c.id, affected: c.id, keywords: ['Haste'] });
       if (item.entryCopy) enterAsCopy(ctx, c, item.entryCopy);
       if (item.entryCounters) addCounters(ctx, c.id, item.entryCounters, item.controller);
       if (item.extraEntryCounters) addCounters(ctx, c.id, item.extraEntryCounters, item.controller);
@@ -5886,7 +5895,7 @@ export function resolveTop(ctx: Ctx): void {
       // Strago and Relm: it gains haste, and is sacrificed at the beginning of the next end step.
       if (item.sacrificeAtEndStep) {
         c.sacrificeAtEndStep = true;
-        s.temporaryEffects.push({ source: c.id, affected: c.id, keywords: ['Haste'] });
+        addTemporaryEffect(s, { source: c.id, affected: c.id, keywords: ['Haste'] });
       }
       // Blitz: it gains haste, and is sacrificed at the next end step (see enterStep).
       if (item.alternative && def.alternativeCost?.evoke) c.evoked = true;
@@ -5895,11 +5904,11 @@ export function resolveTop(ctx: Ctx): void {
       if (item.alternative && def.alternativeCost?.warp) c.warped = true;
       if (item.alternative && def.alternativeCost?.dash) {
         c.returnToHandAtEndStep = true;
-        s.temporaryEffects.push({ source: c.id, affected: c.id, keywords: ['Haste'], whileControlledBy: item.controller });
+        addTemporaryEffect(s, { source: c.id, affected: c.id, keywords: ['Haste'], whileControlledBy: item.controller });
       }
       if (item.alternative && def.alternativeCost?.blitz) {
         c.blitzed = true;
-        s.temporaryEffects.push({ source: c.id, affected: c.id, keywords: ['Haste'] });
+        addTemporaryEffect(s, { source: c.id, affected: c.id, keywords: ['Haste'] });
       }
       givePriority(ctx, s.activePlayer);
       return;
@@ -6135,7 +6144,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
         // Winota: "tapped and attacking. It gains indestructible until end of turn."
         // Its controller chooses which player it attacks (rule 506.3a), not necessarily the one Winota's trigger saw.
         if (pending.lookAttacking && pending.attackDefender && s.combat && c.zone === 'battlefield') {
-          s.temporaryEffects.push({ source: sourceOf(r.item), affected: id, keywords: ['Indestructible'] });
+          addTemporaryEffect(s, { source: sourceOf(r.item), affected: id, keywords: ['Indestructible'] });
           const defenders = alivePlayers(s).filter((p) => p !== pending.player);
           if (defenders.length > 1) enteredAttacker = { card: id, defenders };
           else if (defenders[0]) {
@@ -6592,7 +6601,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
         c.leavesDealsManaValueDamage = true;
         c.sacrificeAtEndStep = true;
         c.sacrificeAtEndStepOf = pending.player;
-        s.temporaryEffects.push({ source: id, affected: id, keywords: ['Haste'], whileControlledBy: pending.player });
+        addTemporaryEffect(s, { source: id, affected: id, keywords: ['Haste'], whileControlledBy: pending.player });
       }
       const defender = r.putAttackingDefender;
       if (defender && s.combat && !s.players[defender]!.eliminated && defOf(s, c).types.includes('enchantment')) {
@@ -6896,7 +6905,7 @@ function becomeCopy(ctx: Ctx, p: Extract<GameState['pending'],{kind:'copyCreatur
     newTimestamp(s);
     ctx.ev.push({type:'BecameCopy',card:source.id,copied:target.id,name:original.name});
     if(effect.copyBuffBoth) for(const id of new Set([source.id,target.id])) {
-      s.temporaryEffects.push({source:source.id,affected:id,power:effect.power??0,toughness:effect.toughness??0,keywords:effect.keywords??[],flags:effect.flags??[]});
+      addTemporaryEffect(s, {source:source.id,affected:id,power:effect.power??0,toughness:effect.toughness??0,keywords:effect.keywords??[],flags:effect.flags??[]});
     }
   }
 }

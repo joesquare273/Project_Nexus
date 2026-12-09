@@ -7,7 +7,7 @@
 // or remove keywords; base power/toughness setters use timestamps, then additive
 // modifiers and counters apply in their own layers.
 
-import { currentDefinition } from './cardface.ts';
+import { currentDefinition, lostAllAbilitiesAt, objectTimestamp } from './cardface.ts';
 import { matchesObject } from './filters.ts';
 import { colorsOf, isPermanentCard } from './typerules.ts';
 import { objectManaValue } from './typerules.ts';
@@ -428,13 +428,17 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
   // Ruric Thar, Magecrusher: hexproof until it has dealt combat damage.
   if (d.hexproofUntilCombatDamage && !c.dealtCombatDamage) out.keywords.add('Hexproof');
 
-  const removed: Keyword[] = [];
+  // Layer 6 (rule 613.1f) in timestamp order (rule 613.7): abilities other effects give it, keyword counters, and
+  // effects that remove abilities. "Loses all abilities" also removes what older effects gave it; newer ones still apply.
+  const layer6: Layer6Effect[] = [];
+  const lost = lostAllAbilitiesAt(s, c);
+  if (lost > -Infinity) layer6.push({ timestamp: lost, step: 0, clear: true });
   // Base-setting effects share layer 7b; later timestamps win before additions/counters.
   let baseTimestamp = -1;
   for (const source of staticSources(s)) {
     for (const spec of def(s, source).statics ?? []) {
       if (!(spec.basePowerToughness || spec.basePTFromLife) || (spec.zone ?? 'battlefield') !== source.zone || !staticAffects(s, source, spec, c)) continue;
-      const timestamp = (spec.affects === 'EquippedCreature' ? source.attachedTimestamp : undefined) ?? source.enteredTimestamp ?? 0;
+      const timestamp = objectTimestamp(source);
       // "Base power and toughness X/X, where X is your life total" (Aettir and Priwen).
       const base: [number, number] = spec.basePTFromLife ? [s.players[source.controller]!.life, s.players[source.controller]!.life] : spec.basePowerToughness!;
       if (timestamp >= baseTimestamp) { [out.power, out.toughness] = base; baseTimestamp = timestamp; }
@@ -454,13 +458,11 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
       out.toughness += amountOf(s, spec.toughness, source.controller, source.id);
       // Moraug: "+1/+0 for each time it has attacked this turn".
       if (spec.powerPerAttackThisTurn && c.attacksThisTurn?.turn === s.turnNumber) out.power += spec.powerPerAttackThisTurn * c.attacksThisTurn.n;
-      for (const k of spec.keywords ?? []) out.keywords.add(k);
-      if (spec.protectionFromChosenColor && source.chosenColor) out.keywords.add(PROTECTION[source.chosenColor]);
-      if (spec.ward) {
-        out.ward += spec.ward;
-        out.wards.push(spec.ward);
-      }
-      removed.push(...(spec.removeKeywords ?? []));
+      const timestamp = objectTimestamp(source);
+      const add = spec.protectionFromChosenColor && source.chosenColor ? [...(spec.keywords ?? []), PROTECTION[source.chosenColor]] : spec.keywords;
+      if (add?.length || spec.ward) layer6.push({ timestamp, step: 2, add, ...(spec.ward ? { ward: spec.ward } : {}) });
+      // Colossus Hammer: "loses flying".
+      if (spec.removeKeywords?.length) layer6.push({ timestamp, step: 1, remove: spec.removeKeywords });
     }
   }
   // Emblems (rule 114): "creatures you control get +2/+2 and have flying".
@@ -468,19 +470,34 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
     if (s.players[emblem.controller]?.eliminated || !matchesObject(s, emblem.spec.filter, c, { controller: emblem.controller })) continue;
     out.power += amountOf(s, emblem.spec.power, emblem.controller);
     out.toughness += amountOf(s, emblem.spec.toughness, emblem.controller);
-    for (const k of emblem.spec.keywords ?? []) out.keywords.add(k);
+    if (emblem.spec.keywords?.length) layer6.push({ timestamp: emblem.timestamp ?? 0, step: 2, add: emblem.spec.keywords });
   }
   for (const e of s.temporaryEffects) {
     if (e.affected !== c.id || !effectLasts(s, e)) continue;
     out.power += e.power ?? 0;
     out.toughness += e.toughness ?? 0;
-    for (const k of e.keywords ?? []) out.keywords.add(k);
+    if (e.keywords?.length) layer6.push({ timestamp: e.timestamp ?? 0, step: 2, add: e.keywords });
   }
-  if (countersOf(c, 'flying') > 0) out.keywords.add('Flying');
-  // Keyword counters (rule 122.1b).
-  if (countersOf(c, 'indestructible') > 0) out.keywords.add('Indestructible');
-  // "Loses flying" wins over grants (a simplification of layer 6 timestamps).
-  for (const k of removed) out.keywords.delete(k);
+  // Keyword counters (rule 122.1b), each kind with the timestamp it was last put on with (rule 613.7c).
+  for (const kind of Object.keys(KEYWORD_COUNTERS) as AnyCounter[]) {
+    if (countersOf(c, kind) > 0) layer6.push({ timestamp: c.keywordCounterTimestamps?.[kind] ?? objectTimestamp(c), step: 2, add: [KEYWORD_COUNTERS[kind]!] });
+  }
+  // Within one timestamp (one effect), losing comes before gaining: Darksteel Mutation's creature "has indestructible,
+  // and it loses all other abilities". With only gains, the order doesn't matter.
+  if (layer6.some((e) => e.step < 2)) layer6.sort((a, b) => a.timestamp - b.timestamp || a.step - b.step);
+  for (const e of layer6) {
+    if (e.clear) {
+      out.keywords.clear();
+      out.ward = 0;
+      out.wards = [];
+    }
+    for (const k of e.remove ?? []) out.keywords.delete(k);
+    for (const k of e.add ?? []) out.keywords.add(k);
+    if (e.ward) {
+      out.ward += e.ward;
+      out.wards.push(e.ward);
+    }
+  }
   // Arcane Lighthouse: "creatures your opponents control lose hexproof and shroud and can't have hexproof or shroud".
   if (s.turnOrder.some((pid) => pid !== c.controller && s.players[pid]!.lighthouseTurn === s.turnNumber) && currentDefinition(s, c).types.includes('creature')) {
     out.keywords.delete('Hexproof');
@@ -513,6 +530,12 @@ export function hasKeyword(s: GameState, c: CardInstance, keyword: Keyword): boo
   if (c.zone !== 'battlefield') return def(s, c).keywords?.includes(keyword) ?? false;
   return characteristics(s, c).keywords.has(keyword);
 }
+
+/** Keyword counters (rule 122.1b) and the keyword each gives. */
+export const KEYWORD_COUNTERS: Partial<Record<AnyCounter, Keyword>> = { flying: 'Flying', indestructible: 'Indestructible' };
+
+/** One layer 6 effect (rule 613.1f): `step` orders the parts of one effect (lose all, lose some, then gain). */
+interface Layer6Effect { timestamp: number; step: number; clear?: true; remove?: readonly Keyword[]; add?: readonly Keyword[]; ward?: number }
 
 const PROTECTION = { W: 'ProtectionFromWhite', U: 'ProtectionFromBlue', B: 'ProtectionFromBlack', R: 'ProtectionFromRed', G: 'ProtectionFromGreen' } as const;
 

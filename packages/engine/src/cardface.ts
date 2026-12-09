@@ -182,7 +182,10 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
   const granters = c.zone === 'battlefield' ? grantSources(s) : NO_SOURCES;
   if (granters.length) {
     // Only permanents that grant abilities (cached per state, usually none) are looked at.
-    const granted = granters.filter((src) => src.attachedTo === c.id && src.zone === 'battlefield' && !src.phasedOut).flatMap((src) => (copiableDefinition(s, src).statics ?? []).filter((st) => st.affects === 'EquippedCreature').flatMap((st) => st.grantsActivated ?? []));
+    const attached = granters.filter((src) => src.attachedTo === c.id && src.zone === 'battlefield' && !src.phasedOut);
+    // "Loses all abilities" also removes abilities given before it (rule 613.7).
+    const lost = attached.length ? lostAllAbilitiesAt(s, c) : -Infinity;
+    const granted = attached.filter((src) => objectTimestamp(src) >= lost).flatMap((src) => (copiableDefinition(s, src).statics ?? []).filter((st) => st.affects === 'EquippedCreature').flatMap((st) => st.grantsActivated ?? []));
     if (granted.length) out = { ...out, activated: [...(out.activated ?? []), ...granted] };
   }
   // Suspend (rule 702.62a): while it's exiled with time counters, its two triggered abilities.
@@ -191,13 +194,58 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
   if (increment) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(increment).fill(INCREMENT_TRIGGER)] };
   // "Planeswalkers you control have '[−2]: ...'" (the "Way of the ..." enchantments): after its own abilities.
   if (c.zone === 'battlefield' && out.types.includes('planeswalker')) {
-    const granted = continuousSources(s).flatMap((src) => (src.controller === c.controller && !src.phasedOut ? (copiableDefinition(s, src).statics ?? []).flatMap((st) => st.planeswalkersHave ?? []) : []));
+    const lost = lostAllAbilitiesAt(s, c);
+    const granted = continuousSources(s).flatMap((src) => (src.controller === c.controller && !src.phasedOut && objectTimestamp(src) >= lost ? (copiableDefinition(s, src).statics ?? []).flatMap((st) => st.planeswalkersHave ?? []) : []));
     if (granted.length) out = { ...out, activated: [...(out.activated ?? []), ...granted] };
   }
   // Turning a face-down permanent face up is a special action (rule 116.2b), not an ability, so nothing removes it.
   if (!c.faceDown || c.zone !== 'battlefield') return out;
   const cost = turnFaceUpCost(s, c);
   return cost ? { ...out, activated: [...(out.activated ?? []), { cost: { mana: cost }, turnFaceUp: true, effects: [] }] } : out;
+}
+
+/**
+ * The type, color and "loses all abilities" statics that apply to this permanent, in timestamp order. Type/color
+ * effects never ask for power or abilities, avoiding a recursive layer evaluation.
+ */
+function typeLayerStatics(s: GameState, c: CardInstance, def: CardDefinition): { source: CardInstance; spec: StaticSpec; timestamp: number }[] {
+  const layers: { source: CardInstance; spec: StaticSpec; timestamp: number }[] = [];
+  for (const source of continuousSources(s)) {
+    if (source.phasedOut || (source.id !== c.id && source.attachedTo !== c.id)) continue;
+    for (const spec of copiableDefinition(s,source).statics ?? []) {
+      if (spec.zone || spec.affects === 'EachMatching' || !(spec.addSubtypes || spec.setCardTypes || spec.setCreatureTypes || spec.setColors || spec.losesAllAbilities || spec.noncreatureIfGraveyardBelow !== undefined)) continue;
+      if ((spec.affects === 'Self' ? source.id : source.attachedTo) !== c.id) continue;
+      if (spec.conditions?.some(condition =>
+        condition === 'yourTurn' ? s.activePlayer !== source.controller :
+        condition === 'legendary' ? !def.supertypes?.includes('Legendary') :
+        condition === 'twoNoncreatureSpellsThisTurn' ? (s.players[source.controller]!.noncreatureSpellsThisTurn ?? 0) < 2 :
+        condition === 'twoSpellsThisTurn' ? (s.players[source.controller]!.spellsCastThisTurn ?? 0) < 2 :
+        condition === 'attached' ? !source.attachedTo :
+        condition === 'equipped' ? !s.turnOrder.some(p => s.players[p]!.battlefield.some(id => s.cards[id]!.attachedTo === c.id && copiableDefinition(s,s.cards[id]!).subtypes?.includes('Equipment'))) : false)) continue;
+      layers.push({ source, spec, timestamp: objectTimestamp(source) });
+    }
+  }
+  return layers.sort((a, b) => a.timestamp - b.timestamp);
+}
+
+/** A permanent's timestamp (rule 613.7d-e): when it entered the battlefield, or when it last became attached if later. */
+export function objectTimestamp(c: CardInstance): number {
+  return Math.max(c.enteredTimestamp ?? 0, c.attachedTimestamp ?? 0);
+}
+
+/**
+ * The timestamp of the latest "loses all abilities" effect on this permanent (Observed Stasis, Flourishing Grapple,
+ * Darksteel Mutation), or -Infinity. Abilities that other effects give it are lost too if they're older; newer ones
+ * still apply (layer 6 in timestamp order, rules 613.1f and 613.7). Its own printed abilities are always lost.
+ */
+export function lostAllAbilitiesAt(s: GameState, c: CardInstance): number {
+  if (c.zone !== 'battlefield') return -Infinity;
+  let at = c.lostAbilities || c.lostAbilitiesTurn === s.turnNumber ? c.lostAbilitiesTimestamp ?? objectTimestamp(c) : -Infinity;
+  // Usually nothing attached to it makes it lose its abilities: skip the full layer look.
+  const attached = continuousSources(s).some((src) => !src.phasedOut && (src.id === c.id || src.attachedTo === c.id) && copiableDefinition(s, src).statics?.some((st) => st.losesAllAbilities));
+  if (!attached) return at;
+  for (const { spec, timestamp } of typeLayerStatics(s, c, copiableDefinition(s, c))) if (spec.losesAllAbilities) at = Math.max(at, timestamp);
+  return at;
 }
 
 function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
@@ -277,24 +325,8 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     out.subtypes = [...new Set([...(out.subtypes ?? []), 'Food'])];
     out.activated = [...(out.activated ?? []), { cost: { mana: '{2}', tap: true, sacrificeThis: true }, effects: [{ effect: 'GainLife', amount: 3, target: 'You' }] }];
   }
-  // Type/color effects never ask for power or abilities, avoiding a recursive layer evaluation.
-  const layers: { source: CardInstance; spec: StaticSpec; timestamp: number }[] = [];
-  for (const source of continuousSources(s)) {
-    if (source.phasedOut || (source.id !== c.id && source.attachedTo !== c.id)) continue;
-    for (const spec of copiableDefinition(s,source).statics ?? []) {
-      if (spec.zone || spec.affects === 'EachMatching' || !(spec.addSubtypes || spec.setCardTypes || spec.setCreatureTypes || spec.setColors || spec.losesAllAbilities || spec.noncreatureIfGraveyardBelow !== undefined)) continue;
-      if ((spec.affects === 'Self' ? source.id : source.attachedTo) !== c.id) continue;
-      if (spec.conditions?.some(condition =>
-        condition === 'yourTurn' ? s.activePlayer !== source.controller :
-        condition === 'legendary' ? !def.supertypes?.includes('Legendary') :
-        condition === 'twoNoncreatureSpellsThisTurn' ? (s.players[source.controller]!.noncreatureSpellsThisTurn ?? 0) < 2 :
-        condition === 'twoSpellsThisTurn' ? (s.players[source.controller]!.spellsCastThisTurn ?? 0) < 2 :
-        condition === 'attached' ? !source.attachedTo :
-        condition === 'equipped' ? !s.turnOrder.some(p => s.players[p]!.battlefield.some(id => s.cards[id]!.attachedTo === c.id && copiableDefinition(s,s.cards[id]!).subtypes?.includes('Equipment'))) : false)) continue;
-      layers.push({ source, spec, timestamp: (spec.affects === 'EquippedCreature' ? source.attachedTimestamp : undefined) ?? source.enteredTimestamp ?? 0 });
-    }
-  }
-  for (const {source,spec} of layers.sort((a,b)=>a.timestamp-b.timestamp)) {
+  const layers = typeLayerStatics(s, c, def);
+  for (const {source,spec} of layers) {
     if (spec.noncreatureIfGraveyardBelow !== undefined && s.players[source.controller]!.graveyard.length < spec.noncreatureIfGraveyardBelow) {
       change(); out.types = out.types.filter(t => t !== 'creature'); out.subtypes = (out.subtypes ?? []).filter(t => !CREATURE_SUBTYPES.has(t));
     }

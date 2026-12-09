@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, currentDefinition, getLegalActions, playerUpdate, resolveAction, type Action, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, type Action, type GameState } from '@nexus/engine';
 import { act, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -844,5 +844,73 @@ describe('rules simplifications, part 22: ward is a triggered ability', () => {
     s = act(s, { type: 'ChooseCards', player: 'P2', cards: [] }); // not chosen: the top
     expect(s.cards[tezzeret]!.zone).toBe('library');
     expect(s.players.P2!.library[0]).toBe(tezzeret);
+  });
+});
+
+describe('rules simplifications, part 23: abilities are gained and lost in timestamp order', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  // `put` skips moveCard, so each permanent gets its timestamp here, in the order it's put.
+  const stamp = (s: GameState) => ({ enteredTimestamp: (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1) });
+  const has = (s: GameState, id: string, k: Parameters<typeof hasKeyword>[2]) => hasKeyword(s, s.cards[id]!, k);
+
+  it('Colossus Hammer’s "loses flying" and Academic Ascent’s "gains flying" apply in timestamp order (rule 613.7)', () => {
+    let s = newGame();
+    const bird = put(s, 'P1', 'bird-token-eoc', 'battlefield', { isToken: true, ...stamp(s) });
+    put(s, 'P1', 'colossus-hammer', 'battlefield', { attachedTo: bird, ...stamp(s) });
+    expect(has(s, bird, 'Flying')).toBe(false);
+    const ascent = put(s, 'P1', 'academic-ascent', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ascent, targets: [card(bird)] }).state;
+    // The later effect wins: it flies, and gets +12/+12.
+    expect([has(s, bird, 'Flying'), powerOf(s, s.cards[bird]!)]).toEqual([true, 14]);
+    // A second Hammer attached after the spell takes flying away again.
+    put(s, 'P1', 'colossus-hammer', 'battlefield', { attachedTo: bird, ...stamp(s) });
+    expect(has(s, bird, 'Flying')).toBe(false);
+  });
+
+  it('Observed Stasis removes what older effects gave the creature (Hofri’s trample and haste, Fallen Ideal’s flying and ability), not what newer ones give', () => {
+    const s = newGame();
+    put(s, 'P2', 'hofri-ghostforge', 'battlefield', stamp(s));
+    const spirit = put(s, 'P2', 'spirit-token-sos', 'battlefield', { isToken: true, ...stamp(s) });
+    put(s, 'P2', 'fallen-ideal', 'battlefield', { attachedTo: spirit, ...stamp(s) });
+    expect([has(s, spirit, 'Trample'), has(s, spirit, 'Haste'), has(s, spirit, 'Flying')]).toEqual([true, true, true]);
+    expect(currentDefinition(s, s.cards[spirit]!).activated).toHaveLength(1);
+    put(s, 'P1', 'observed-stasis', 'battlefield', { attachedTo: spirit, ...stamp(s) });
+    expect([has(s, spirit, 'Trample'), has(s, spirit, 'Haste'), has(s, spirit, 'Flying')]).toEqual([false, false, false]);
+    expect(currentDefinition(s, s.cards[spirit]!).activated ?? []).toHaveLength(0);
+    // Hofri's +1/+1 isn't an ability (layer 7c), so it stays.
+    expect(powerOf(s, s.cards[spirit]!)).toBe(3);
+    // A Fallen Ideal attached afterward gives flying and its ability again.
+    put(s, 'P2', 'fallen-ideal', 'battlefield', { attachedTo: spirit, ...stamp(s) });
+    expect(has(s, spirit, 'Flying')).toBe(true);
+    expect(currentDefinition(s, s.cards[spirit]!).activated).toHaveLength(1);
+  });
+
+  it('Flourishing Grapple: until end of turn it loses Hofri’s trample, but a flying spell cast afterward still applies', () => {
+    let s = newGame();
+    put(s, 'P2', 'hofri-ghostforge', 'battlefield', stamp(s));
+    const spirit = put(s, 'P2', 'spirit-token-sos', 'battlefield', { isToken: true, ...stamp(s) });
+    const insect = put(s, 'P1', 'insect-token-eoc', 'battlefield', { isToken: true, ...stamp(s) });
+    const grapple = put(s, 'P1', 'flourishing-grapple', 'hand');
+    const ascent = put(s, 'P1', 'academic-ascent', 'hand');
+    mana(s, 'P1', { G: 1, W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: grapple, targets: [card(insect), card(spirit)] }).state;
+    expect([has(s, spirit, 'Trample'), s.cards[spirit]!.damage]).toEqual([false, 1]);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ascent, targets: [card(spirit)] }).state;
+    expect([has(s, spirit, 'Flying'), has(s, spirit, 'Trample')]).toEqual([true, false]);
+  });
+
+  it('keyword counters have timestamps (rule 613.7c): Colossus Hammer removes an older flying counter’s flying; proliferating restamps it', () => {
+    let s = newGame();
+    const spirit = put(s, 'P1', 'spirit-token-sos', 'battlefield', { isToken: true, namedCounters: { flying: 1 }, ...stamp(s) });
+    expect(has(s, spirit, 'Flying')).toBe(true);
+    put(s, 'P1', 'colossus-hammer', 'battlefield', { attachedTo: spirit, ...stamp(s) });
+    expect(has(s, spirit, 'Flying')).toBe(false);
+    const gambit = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gambit }).state;
+    if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'proliferate') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [spirit] })).state;
+    expect(s.cards[spirit]!.namedCounters?.flying).toBe(2);
+    expect(has(s, spirit, 'Flying')).toBe(true);
   });
 });

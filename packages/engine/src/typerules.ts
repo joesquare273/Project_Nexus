@@ -4,7 +4,7 @@ import type { ManaRestriction } from './types.ts';
 // written once instead of on every card. docs/card-types.md lists every type
 // and which of its rules are built.
 
-import { currentDefinition } from './cardface.ts';
+import { currentDefinition, lostAllAbilitiesAt, objectTimestamp } from './cardface.ts';
 import { manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
 import { amountOf, powerOf } from './characteristics.ts';
@@ -311,7 +311,9 @@ export function grantedManaAbilities(s: GameState, c: CardInstance): { source: s
   // Emrakul, the Exigent Doom: "{T}: Add {C}{C}" until that card is cast from exile.
   const linked = c.manaWhileExiled && s.cards[c.manaWhileExiled.card];
   const fromExiled = linked && linked.zone === 'exile' && (linked.zoneChanges ?? 0) === c.manaWhileExiled!.object ? [{ source: linked.id, mana: ['C'] as ManaType[], amount: 2 }] : [];
-  const sources = Object.values(s.cards).filter((source) => source.zone === 'battlefield' && !source.phasedOut);
+  // "Loses all abilities" also removes mana abilities other permanents gave it before then (rule 613.7).
+  const lost = lostAllAbilitiesAt(s, c);
+  const sources = Object.values(s.cards).filter((source) => source.zone === 'battlefield' && !source.phasedOut && objectTimestamp(source) >= lost);
   // An Equipment's "equipped creature has ..." (Summoning Materia).
   const fromEquipment = !currentDefinition(s, c).types.includes('creature')
     ? []

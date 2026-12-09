@@ -18,6 +18,45 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 23: abilities are gained and lost in timestamp order (2026-12-09)
+
+- Layer 6 (rule 613.1f) now applies in timestamp order (rule 613.7). Before,
+  "loses flying" always beat every grant, and "loses all abilities" only
+  removed the creature's own printed abilities.
+- Colossus Hammer's "loses flying" removes flying given earlier. A later
+  effect still gives it: Academic Ascent cast on the equipped creature makes
+  it fly.
+- "Loses all abilities" (Observed Stasis, Infinite Coursework, Darksteel
+  Mutation, Flourishing Grapple, Xu-Ifit's Skeletons) also removes abilities
+  that other permanents and effects gave it before then. That covers Hofri's
+  trample and haste, Fallen Ideal's flying and "Sacrifice a creature"
+  ability, granted mana abilities, "until end of turn" triggers and the "Way
+  of the ..." planeswalker abilities. A Fallen Ideal attached afterward still
+  works. Power and toughness changes aren't abilities and stay.
+- Keyword counters have timestamps (rule 613.7c): adding a counter of a kind
+  gives every counter of that kind the new timestamp. A flying counter put on
+  before the Hammer is overruled; proliferating it afterward brings flying
+  back.
+- Engine: `addTemporaryEffect(s, effect)` stamps every until-end-of-turn
+  effect; emblems get a `timestamp`; `CardInstance.keywordCounterTimestamps`
+  and `lostAbilitiesTimestamp` are new (both `copy` in redact.ts).
+  `objectTimestamp(c)` is a permanent's timestamp (entered, or last
+  attached), and `lostAllAbilitiesAt(s, c)` the latest "loses all
+  abilities" on it; granted abilities older than that are skipped.
+  `characteristics()` sorts its layer 6 effects by timestamp (losing before
+  gaining within one effect, so Darksteel Mutation keeps its indestructible).
+  Turning face up or down and transforming now store a new timestamp (rules
+  613.7f-g).
+- Still approximate (decisions.md, Layers row): no dependency order (rule
+  613.8); abilities from becoming a creature are lost to "loses all
+  abilities" whatever the order; a card working from a graveyard (Anger)
+  keeps its battlefield timestamp.
+
+Tests: part 23 in `simplifications-part8.test.ts` (Colossus Hammer and
+Academic Ascent both ways; Observed Stasis with Hofri, Ghostforge and two
+Fallen Ideals; Flourishing Grapple then Academic Ascent; a flying counter,
+Colossus Hammer and Tezzeret's Gambit's proliferate).
+
 ### Rules simplifications, part 22: ward is a triggered ability (2026-12-08)
 
 - Ward (rule 702.21) used to make an opponent's spell or activated ability

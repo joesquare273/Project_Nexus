@@ -8,6 +8,7 @@ import { activatedAbilities, checkTargets, choosingEffects, queuedTriggerSpec, t
 import { randomInt } from './rng.ts';
 import { parseManaCost } from './cost.ts';
 import { characteristics, countOf, countersOf, manaSpentOverPowerOrToughness, wardInstances } from './characteristics.ts';
+import { lostAllAbilitiesAt } from './cardface.ts';
 import { matchesObject } from './filters.ts';
 import { aliveFromActive, battlefield, defOf, eventNumbers, newId, reject, type Ctx } from './state.ts';
 import { givePriority } from './turn.ts';
@@ -697,7 +698,7 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[], offset = 
       for (const t of s.temporaryEffects) {
         if (t.trigger?.when !== 'Attacks') continue;
         const c = s.cards[t.affected];
-        if (!c || c.zone !== 'battlefield' || c.phasedOut || s.players[c.controller]!.eliminated || !triggersOn(t.trigger, o, s, c.id, c.controller)) continue;
+        if (!c || c.zone !== 'battlefield' || c.phasedOut || s.players[c.controller]!.eliminated || (t.timestamp ?? 0) < lostAllAbilitiesAt(s, c) || !triggersOn(t.trigger, o, s, c.id, c.controller)) continue;
         found.push({ spec: structuredClone(t.trigger), source: c.id, sourceObject: c.zoneChanges ?? 0, ability: -1, controller: c.controller, sourceZone: 'battlefield',
           ...(o.defender ? { defender: o.defender } : {}), ...(o.subject ? { subject: o.subject } : {}) });
       }

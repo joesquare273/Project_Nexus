@@ -208,6 +208,8 @@ const CARD_FIELDS = {
   outsideGame: 'copy',
   flashbackTurn: 'copy',
   lostAbilitiesTurn: 'copy',
+  lostAbilitiesTimestamp: 'copy',
+  keywordCounterTimestamps: 'copy',
   exhausted: 'copy',
   dealtCombatDamage: 'copy',
   manaWhileExiled: 'copy',

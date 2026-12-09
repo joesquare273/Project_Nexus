@@ -3,8 +3,8 @@ import type { ManaRestriction } from './types.ts';
 // of the state (`ctx.s`) and record events in order (`ctx.ev`). applyAction
 // clones the input first, so callers never see partial mutations.
 
-import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, faceDownCharacteristics } from './cardface.ts';
-import { allCounters, characteristics, countOf, countersOf, hasFlag, hasKeyword, isModified, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf } from './characteristics.ts';
+import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, faceDownCharacteristics, lostAllAbilitiesAt } from './cardface.ts';
+import { allCounters, characteristics, countOf, countersOf, hasFlag, hasKeyword, isModified, KEYWORD_COUNTERS, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
 import { entersTapped, objectManaValue } from './typerules.ts';
 import {
@@ -23,6 +23,7 @@ import {
   type PlayerId,
   type PlayerState,
   type Target,
+  type TemporaryEffect,
   type ZoneName,
 } from './types.ts';
 
@@ -154,6 +155,11 @@ export function newTimestamp(s: GameState): number {
   return s.effectTimestamp;
 }
 
+/** Starts an "until end of turn" effect with a timestamp (rule 613.7b), so it applies after older effects in its layer. */
+export function addTemporaryEffect(s: GameState, effect: TemporaryEffect): void {
+  s.temporaryEffects.push({ ...effect, timestamp: effect.timestamp ?? newTimestamp(s) });
+}
+
 export function emptyManaPool(): ManaPool {
   const pool = {} as ManaPool;
   for (const t of MANA_TYPES) pool[t] = 0;
@@ -257,7 +263,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
     if (c.copyHasteSacrifice) {
       delete c.copyHasteSacrifice;
       c.sacrificeAtEndStep = true;
-      s.temporaryEffects.push({ source: id, affected: id, keywords: ['Haste'] });
+      addTemporaryEffect(s, { source: id, affected: id, keywords: ['Haste'] });
     }
   } else if (c.spellCopy && from === 'stack' && to !== 'stack') {
     to = 'void';
@@ -271,6 +277,8 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   delete c.graveyardCastTurn;
   delete c.flashbackTurn;
   delete c.lostAbilitiesTurn;
+  delete c.lostAbilitiesTimestamp;
+  delete c.keywordCounterTimestamps;
   delete c.exhausted;
   delete c.dealtCombatDamage;
   delete c.activatedTurns;
@@ -677,7 +685,7 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     }
   }
   const grantedTriggers = combat && target.kind === 'player'
-    ? s.temporaryEffects.filter(e => e.affected === sourceId && e.trigger?.when === 'CombatDamageToPlayer').map(e => e.trigger!)
+    ? s.temporaryEffects.filter(e => e.affected === sourceId && e.trigger?.when === 'CombatDamageToPlayer' && (e.timestamp ?? 0) >= lostAllAbilitiesAt(s, source)).map(e => e.trigger!)
     : [];
   const damagedMonarch = combat && target.kind === 'player' && s.monarch === target.player && hasType(s, source, 'creature') ? target.player : undefined;
   const sourceSnapshot=combat && target.kind==='player' ? frozen ?? damageSourceSnapshot(s,source) : undefined;
@@ -686,7 +694,7 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
   // since lethal damage ends the effect (the creature leaves) before triggers are found.
   const damaged = target.kind === 'card' && amount > 0 ? s.cards[target.card] : undefined;
   const damagedTriggers = damaged?.zone === 'battlefield'
-    ? s.temporaryEffects.filter((e) => e.affected === damaged.id && e.trigger?.when === 'DealtDamage').map((e) => structuredClone(e.trigger!))
+    ? s.temporaryEffects.filter((e) => e.affected === damaged.id && e.trigger?.when === 'DealtDamage' && (e.timestamp ?? 0) >= lostAllAbilitiesAt(s, damaged)).map((e) => structuredClone(e.trigger!))
     : [];
   ctx.ev.push({ type: 'DamageDealt', source: sourceId, target, amount, combat,
     ...(damagedTriggers.length ? { damagedTriggers, damagedController: damaged!.controller, damagedObject: damaged!.zoneChanges ?? 0 } : {}),
@@ -813,6 +821,8 @@ export function addCounters(ctx: Ctx, id: InstanceId, amount: number, by?: Playe
   }
   if (kind !== '+1/+1') {
     setCounters(c, kind, countersOf(c, kind) + amount);
+    // A keyword counter applies in timestamp order with other ability effects (rules 122.1b, 613.7c).
+    if (KEYWORD_COUNTERS[kind]) c.keywordCounterTimestamps = { ...c.keywordCounterTimestamps, [kind]: newTimestamp(s) };
     // Summon: Brynhildr: cards it exiled are playable during turns it gets a lore counter.
     if (kind === 'lore') for (const x of Object.values(s.cards)) if (x.playableFromExile?.source === id && x.playableFromExile.loreTurn !== undefined) x.playableFromExile.loreTurn = s.turnNumber;
     c.countersTurn = s.turnNumber;
@@ -1089,7 +1099,8 @@ export function turnFaceUp(ctx: Ctx, id: InstanceId, by: PlayerId): boolean {
   delete c.faceDown;
   delete c.manifested;
   delete c.faceDownWard;
-  newTimestamp(s);
+  // A new timestamp (rule 613.7f).
+  c.enteredTimestamp = newTimestamp(s);
   // "When this is turned face up" triggers from this event (triggers.ts).
   ctx.ev.push({ type: 'TurnedFaceUp', player: by, card: id, defId: c.defId });
   return true;
@@ -1101,7 +1112,8 @@ export function turnFaceDown(ctx: Ctx, id: InstanceId): void {
   if (!c || c.zone !== 'battlefield' || c.faceDown) return;
   c.faceDown = true;
   delete c.transformed;
-  newTimestamp(s);
+  // A new timestamp (rule 613.7f).
+  c.enteredTimestamp = newTimestamp(s);
   ctx.ev.push({ type: 'TurnedFaceDown', player: c.controller, card: id });
 }
 

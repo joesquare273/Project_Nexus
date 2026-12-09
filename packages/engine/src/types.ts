@@ -3106,7 +3106,9 @@ export interface CardInstance {
   exiledWith?: { source: InstanceId; sourceObject: number };
   /** A melded permanent: the other card it's made of (kept out of every zone until the permanent leaves). */
   meldedWith?: InstanceId;
+  /** Its timestamp (rule 613.7): set as it enters the battlefield, turns face up or down, or transforms. */
   enteredTimestamp?: number;
+  /** An Aura or Equipment's new timestamp as it becomes attached (rule 613.7e). */
   attachedTimestamp?: number;
   graveyardArrival?: { turn: number; from: ZoneName };
   /** This object's once-per-turn permission to cast from the graveyard was used. */
@@ -3155,6 +3157,13 @@ export interface CardInstance {
   flashbackTurn?: number;
   /** "Loses all abilities until end of turn" (Flourishing Grapple): the turn. */
   lostAbilitiesTurn?: number;
+  /**
+   * When it lost all abilities (Flourishing Grapple, Xu-Ifit's Skeletons). Abilities other effects gave it before
+   * then are lost too; ones given later still apply (timestamp order, rule 613.7).
+   */
+  lostAbilitiesTimestamp?: number;
+  /** When each kind of keyword counter was last put on it (rule 613.7c: adding one restamps every counter of that kind). */
+  keywordCounterTimestamps?: Partial<Record<AnyCounter, number>>;
   /** Exhaust abilities of this object already activated (their indexes). */
   exhausted?: number[];
   /** This object has dealt combat damage (Ruric Thar, Magecrusher). */
@@ -4151,7 +4160,7 @@ export interface GameState {
   /** "Until end of turn" effects. */
   temporaryEffects: TemporaryEffect[];
   /** Emblems with static abilities (rule 114), for the rest of the game: Elspeth, Sun's Champion. */
-  emblemStatics?: { controller: PlayerId; name: string; spec: StaticSpec }[];
+  emblemStatics?: { controller: PlayerId; name: string; spec: StaticSpec; /** When the emblem was created (rule 613.7). */ timestamp?: number }[];
   /** "Creatures they control can't attack Jaces you control this turn". */
   attackBans?: { attacker: PlayerId; controller: PlayerId; subtype: string; turn: number }[];
   /** Creatures put into a graveyard from the battlefield this turn. */
