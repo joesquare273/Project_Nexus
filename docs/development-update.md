@@ -18,6 +18,33 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 28: "each player" choices, then all at once (2026-12-09)
+
+- "Each player sacrifices a creature" (and discards, keeps some and
+  sacrifices the rest, puts a card from their hand onto the battlefield, or
+  has one of their permanents destroyed by the caster's choice) used to do
+  each player's part as soon as they chose. Now players still choose one at
+  a time in turn order, seeing the earlier choices (rule 101.4b), but
+  nothing happens until the last of them has chosen; then it's all done at
+  once, as one event (rule 101.4). So a "one or more creatures die" ability
+  sees one event, and state-based actions don't run between the choices.
+- Cards chosen from a hand stay there until then, so the other players can't
+  see which ones were chosen (rule 101.4a; the held choices are under
+  `resolving`, where an opponent's hand cards show as "?").
+- How: `queueChoices` marks the choices of one effect for two or more
+  players with `together` (the effect's number). Answering one stores it in
+  `Resolving.heldChoices` (with each card's zoneChanges); `continueResolving`
+  does them all once no more of that group are waiting, skipping a card that
+  has since changed zones (its player left the game). The actions themselves
+  moved into `applyEachPlayerChoice`.
+- Still approximate (docs/decisions.md): a few other "each player" choices
+  (a tie for "greatest power", each player returning a card from a
+  graveyard) still happen as each player chooses.
+- Tests (simplifications-part8, part 28): Deadly Brew in a 3-player game
+  (nothing sacrificed until the last choice; all three together); Pox Plague
+  (a chosen card stays in hand, hidden from the opponent, until both have
+  chosen).
+
 ### Rules simplifications, part 27: when a player leaves the game (2026-12-09)
 
 - When the active player left the game (conceded, or lost on their own

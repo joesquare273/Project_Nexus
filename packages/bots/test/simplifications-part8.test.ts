@@ -1120,3 +1120,51 @@ describe('rules simplifications, part 27: copy tokens copy what a permanent is c
     expect([d.name, d.power, d.toughness, d.triggers?.length ?? 0, token.faceDown ?? false]).toEqual([currentDefinition(s, s.cards[hidden]!).name, 2, 2, 0, false]);
   });
 });
+
+describe('rules simplifications, part 28: "each player" choices are made in turn, then done together (rule 101.4)', () => {
+  const RAT = 'undercity-dire-rat';
+  const choose = (s: GameState, player: string, cards: string[]) => applyAction(s, { type: 'ChooseCards', player, cards });
+
+  it('Deadly Brew in a 3-player game: each player chooses in turn order, and nothing is sacrificed until the last has chosen', () => {
+    let s = newGame(3);
+    const mine = [put(s, 'P1', RAT), put(s, 'P1', RAT)];
+    const p2 = [put(s, 'P2', RAT), put(s, 'P2', RAT)];
+    const p3 = [put(s, 'P3', RAT), put(s, 'P3', RAT)];
+    const brew = put(s, 'P1', 'deadly-brew', 'hand');
+    mana(s, 'P1', { B: 1, G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: brew, targets: [] }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'sacrifice' });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [mine[0]!] });
+    // P2 chooses next, knowing P1's choice (rule 101.4b); P1's creature is still on the battlefield.
+    expect([s.pending.kind === 'chooseCards' && s.pending.player, s.cards[mine[0]!]!.zone]).toEqual(['P2', 'battlefield']);
+    s = act(s, { type: 'ChooseCards', player: 'P2', cards: [p2[1]!] });
+    expect([s.pending.kind === 'chooseCards' && s.pending.player, s.cards[mine[0]!]!.zone, s.cards[p2[1]!]!.zone]).toEqual(['P3', 'battlefield', 'battlefield']);
+    const last = choose(s, 'P3', [p3[0]!]);
+    if (!last.ok) throw new Error(last.error);
+    // All three are sacrificed at once, by the last choice.
+    const sacrificed = last.events.filter((e) => e.type === 'CardMoved' && e.sacrificed).map((e) => (e as { card: string }).card);
+    expect(sacrificed.sort()).toEqual([mine[0]!, p2[1]!, p3[0]!].sort());
+    s = settle(last.state).state;
+    expect([mine, p2, p3].map((ids) => ids.map((id) => s.cards[id]!.zone === 'battlefield'))).toEqual([[false, true], [true, false], [false, true]]);
+  });
+
+  it('Pox Plague: a card chosen to discard stays in its hand, hidden, until everyone has chosen; then they’re discarded together', () => {
+    let s = newGame(2);
+    s.players.P1!.hand = [];
+    s.players.P2!.hand = [];
+    const p1Hand = [put(s, 'P1', RAT, 'hand'), put(s, 'P1', RAT, 'hand')];
+    const p2Hand = [put(s, 'P2', RAT, 'hand'), put(s, 'P2', RAT, 'hand')];
+    const pox = put(s, 'P1', 'pox-plague', 'hand');
+    mana(s, 'P1', { B: 5 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pox, targets: [] }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'discard', min: 1, max: 1 });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [p1Hand[0]!] });
+    expect([s.pending.kind === 'chooseCards' && s.pending.player, s.cards[p1Hand[0]!]!.zone]).toEqual(['P2', 'hand']);
+    // P2 can't tell which card P1 chose (rule 101.4a).
+    const seen = JSON.stringify(playerUpdate(s, 'P2', new AliasBook((() => { let n = 0; return () => `a${n++}`; })())));
+    expect(seen).not.toContain(`"${p1Hand[0]}"`);
+    const last = choose(s, 'P2', [p2Hand[1]!]);
+    if (!last.ok) throw new Error(last.error);
+    expect([s.cards[p1Hand[0]!]!.zone, last.state.cards[p1Hand[0]!]!.zone, last.state.cards[p2Hand[1]!]!.zone]).toEqual(['hand', 'graveyard', 'graveyard']);
+  });
+});

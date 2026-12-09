@@ -3815,6 +3815,11 @@ export interface Resolving {
   sacrificedBy?: PlayerId[];
   /** The permanents sacrificed during this resolution (Deadly Brew: "another permanent card"). */
   sacrificedCards?: InstanceId[];
+  /**
+   * "Each player sacrifices a creature" (or discards, or puts a card onto the battlefield): the choices made so far,
+   * done all at once when the last player of that effect has chosen (rule 101.4). `objects`: each card's zoneChanges.
+   */
+  heldChoices?: { choice: CardChoice; cards: InstanceId[]; objects: number[] }[];
   /** Nonland cards each player discarded to this spell or ability (Garruk, Veiled Butcher). */
   nonlandDiscarded?: Record<PlayerId, number>;
   /** Life players lost to this spell or ability's effects so far. */
@@ -3878,6 +3883,11 @@ export interface Resolving {
 
 /** One player's card choice during resolution or cleanup. */
 export interface CardChoice {
+  /**
+   * One of several players' choices for the same "each player" effect (the effect's number): its action waits
+   * until they've all chosen, then they're all done at once (rule 101.4; Resolving.heldChoices).
+   */
+  together?: number;
   /** addCounters: a named counter instead of +1/+1. */
   counter?: CounterKind;
   /** Counter-distribution progress for the board. */

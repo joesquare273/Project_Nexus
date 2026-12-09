@@ -2709,6 +2709,14 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
  * before the next effect.
  */
 function queueChoices(s: GameState, effect: EffectSpec, r: Resolving, players: PlayerId[], amount: number): void {
+  const queuedBefore = r.choiceQueue?.length ?? 0;
+  queueEachPlayerChoices(s, effect, r, players, amount);
+  // Several players choosing for one effect: each chooses in turn order, then it's all done at once (rule 101.4).
+  const queued = (r.choiceQueue ?? []).slice(queuedBefore);
+  if (queued.length >= 2 && !queued.some((c) => c.exileToCastWithThreshold || c.exileToPlayTaxed)) for (const c of queued) c.together = r.next;
+}
+
+function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, players: PlayerId[], amount: number): void {
   const chosenBefore = (r.chosen ?? []).flatMap((c) => c.cards);
   r.chosen = [];
   r.chosenManaValue = 0;
@@ -5635,6 +5643,15 @@ function continueResolving(ctx: Ctx): void {
       r.choiceQueue = r.choiceQueue!.slice(1);
       continue;
     }
+    // "Each player" choices, all made: now they're done together, as one event (rule 101.4). A card that has since
+    // changed zones (its player left the game) isn't.
+    const held = r.heldChoices;
+    if (held?.length && (r.choiceQueue ?? []).find((c) => !s.players[c.player]!.eliminated)?.together !== held[0]!.choice.together) {
+      delete r.heldChoices;
+      for (const h of held) applyEachPlayerChoice(ctx, r, h.choice, h.cards.filter((id, i) => (s.cards[id]?.zoneChanges ?? 0) === h.objects[i]));
+      delete r.putAttackingDefender;
+      continue;
+    }
     // Players still to choose cards (discard, sacrifice) for the last effect.
     const choice = (r.choiceQueue ?? []).find((c) => !s.players[c.player]!.eliminated);
     r.choiceQueue = (r.choiceQueue ?? []).filter((c) => !s.players[c.player]!.eliminated);
@@ -6154,17 +6171,6 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       moveCard(ctx, id, 'exile');
       if (s.cards[id]?.zone === 'exile') s.cards[id]!.playableFromExile = { player: pending.player, source: sourceOf(r.item), whileExiled: true, costMore: 1, landEntersTapped: true };
     }
-  } else if (pending.purpose === 'discard') {
-    const nonland = cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
-    r.discardedThisWay = (r.discardedThisWay ?? 0) + cards.length;
-    r.discardedCards = [...(r.discardedCards ?? []), ...cards];
-    r.nonlandDiscarded = { ...r.nonlandDiscarded, [pending.player]: (r.nonlandDiscarded?.[pending.player] ?? 0) + nonland };
-    for (const id of cards) discard(ctx, id);
-    if (r.conniving) {
-      const nonland = cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
-      for (const id of r.conniving.slice(0, nonland)) addCounters(ctx, id, 1, pending.player);
-      delete r.conniving;
-    }
   } else if (pending.purpose === 'lookTop') {
     const library = player(s, pending.player).library;
     const attachChoices: CardChoice[] = [];
@@ -6634,7 +6640,60 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     if (left.length === 1) place(left[0]!);
     else if (left.length > 1) r.choiceQueue = [{ player: pending.player, purpose: 'bottomOrder', cards: left, min: 1, max: 1 }, ...(r.choiceQueue ?? [])];
   }
-  else if (pending.purpose === 'battlefield') {
+  else if (pending.purpose === 'discardOrSacrifice') {
+    for (const id of cards) {
+      const c = s.cards[id]!;
+      if (c.zone === 'hand') discard(ctx, id);
+      else if (c.zone === 'battlefield') sacrifice(ctx, id);
+      // "For each land card put into a graveyard this way" (a token isn't a card).
+      if (c.zone === 'graveyard' && defOf(s, c).types.includes('land')) r.landsToGraveyard = (r.landsToGraveyard ?? 0) + 1;
+    }
+  }
+  else if (pending.together !== undefined) {
+    // One player's choice for an "each player" effect: the others choose too, seeing it (rule 101.4b), and then it's
+    // all done at once (rule 101.4). Cards chosen from a hand stay there, hidden, until then (rule 101.4a).
+    r.heldChoices = [...(r.heldChoices ?? []), { choice: withoutKind(pending), cards, objects: cards.map((id) => s.cards[id]?.zoneChanges ?? 0) }];
+  }
+  else {
+    applyEachPlayerChoice(ctx, r, pending, cards);
+    delete r.putAttackingDefender;
+  }
+  // Whose cards they were: the chooser's own, except when the spell's controller chose for everyone.
+  const owner = cards.length && s.cards[cards[0]!] ? s.cards[cards[0]!]!.owner : pending.player;
+  r.chosen = [...(r.chosen ?? []), { player: pending.purpose === 'keep' ? owner : pending.player, cards }];
+  if (enteredAttacker) {
+    s.pending = { kind: 'chooseDefender', player: pending.player, card: enteredAttacker.card, defenders: enteredAttacker.defenders, entered: true };
+    return;
+  }
+  continueResolving(ctx);
+}
+
+/** Removes `kind` from a pending card choice, leaving the CardChoice itself. */
+function withoutKind(pending: Extract<GameState['pending'], { kind: 'chooseCards' }>): CardChoice {
+  const { kind: _kind, ...choice } = pending;
+  return choice;
+}
+
+/**
+ * Does what a player chose for an "each player" effect (or a lone choice of that kind): discard, put onto the
+ * battlefield, sacrifice, exile, destroy, or keep (sacrificing the rest).
+ */
+function applyEachPlayerChoice(ctx: Ctx, r: Resolving, pending: CardChoice, cards: InstanceId[]): void {
+  const s = ctx.s;
+  if (pending.purpose === 'discard') {
+    const nonland = cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
+    r.discardedThisWay = (r.discardedThisWay ?? 0) + cards.length;
+    r.discardedCards = [...(r.discardedCards ?? []), ...cards];
+    r.nonlandDiscarded = { ...r.nonlandDiscarded, [pending.player]: (r.nonlandDiscarded?.[pending.player] ?? 0) + nonland };
+    for (const id of cards) discard(ctx, id);
+    if (r.conniving) {
+      const nonland = cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
+      for (const id of r.conniving.slice(0, nonland)) addCounters(ctx, id, 1, pending.player);
+      delete r.conniving;
+    }
+    return;
+  }
+  if (pending.purpose === 'battlefield') {
     for (const id of cards) {
       moveCard(ctx, id, 'battlefield');
       const c = s.cards[id]!;
@@ -6654,16 +6713,6 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
         s.combat.attacks.push({ attacker: id, defender });
         ctx.ev.push({ type: 'CreatureEnteredAttacking', card: id, defender });
       }
-    }
-    delete r.putAttackingDefender;
-  }
-  else if (pending.purpose === 'discardOrSacrifice') {
-    for (const id of cards) {
-      const c = s.cards[id]!;
-      if (c.zone === 'hand') discard(ctx, id);
-      else if (c.zone === 'battlefield') sacrifice(ctx, id);
-      // "For each land card put into a graveyard this way" (a token isn't a card).
-      if (c.zone === 'graveyard' && defOf(s, c).types.includes('land')) r.landsToGraveyard = (r.landsToGraveyard ?? 0) + 1;
     }
   }
   else if (pending.purpose === 'sacrifice' && pending.exileLinked) {
@@ -6695,14 +6744,6 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     }
     for (const id of pending.cards) if (!cards.includes(id) && s.cards[id]!.zone === 'battlefield') sacrifice(ctx, id);
   }
-  // Whose cards they were: the chooser's own, except when the spell's controller chose for everyone.
-  const owner = cards.length && s.cards[cards[0]!] ? s.cards[cards[0]!]!.owner : pending.player;
-  r.chosen = [...(r.chosen ?? []), { player: pending.purpose === 'keep' ? owner : pending.player, cards }];
-  if (enteredAttacker) {
-    s.pending = { kind: 'chooseDefender', player: pending.player, card: enteredAttacker.card, defenders: enteredAttacker.defenders, entered: true };
-    return;
-  }
-  continueResolving(ctx);
 }
 
 /** Choosing what a returning creature attacks is part of resolution, not targeting. */
