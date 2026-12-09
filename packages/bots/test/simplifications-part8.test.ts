@@ -1017,3 +1017,53 @@ describe('rules simplifications, part 25: "as this enters" choices however it en
     expect([s.cards[mycoloth]!.counters, food.map((id) => s.cards[id]!.zone)]).toEqual([4, ['void', 'void']]);
   });
 });
+
+describe('rules simplifications, part 26: a copy’s own "as this enters" abilities', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const choose = (s: GameState, cards: string[]) => act(s, { type: 'ChooseCards', player: 'P1', cards });
+  const castEgo = (s: GameState) => {
+    const ego = put(s, 'P1', 'altered-ego', 'hand');
+    mana(s, 'P1', { C: 2, G: 1, U: 1 });
+    return { s: cast(s, { type: 'CastSpell', player: 'P1', card: ego, targets: [], x: 0 }).state, ego };
+  };
+  const spirit = (s: GameState) => put(s, 'P1', 'spirit-token-sos', 'battlefield', { isToken: true });
+
+  it('Altered Ego cast as a copy of Mycoloth devours, and may devour the Mycoloth it copied', () => {
+    const s0 = newGame();
+    const mycoloth = put(s0, 'P1', 'mycoloth');
+    const token = spirit(s0);
+    let { s, ego } = castEgo(s0);
+    s = choose(s, [mycoloth]);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'devourOnEntry', counterCount: 2 });
+    expect(s.pending.kind === 'chooseCards' && [...s.pending.cards].sort()).toEqual([mycoloth, token].sort());
+    s = settle(choose(s, [mycoloth, token])).state;
+    // Two creatures devoured, two counters each; it stays a copy of the Mycoloth it sacrificed.
+    expect([s.cards[ego]!.zone, currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.counters, s.cards[mycoloth]!.zone]).toEqual(['battlefield', 'Mycoloth', 4, 'graveyard']);
+  });
+
+  it('Altered Ego returned by Reanimate as a copy of Mycoloth devours before anything sees it enter', () => {
+    let s = newGame();
+    const ego = put(s, 'P1', 'altered-ego', 'graveyard');
+    const mycoloth = put(s, 'P2', 'mycoloth');
+    const token = spirit(s);
+    const lumaret = put(s, 'P1', 'bogwater-lumaret');
+    const spell = put(s, 'P1', 'reanimate', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(ego)] }).state;
+    s = choose(s, [mycoloth]);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'devourOnEntry', counterCount: 2, enteringCard: { card: ego } });
+    expect(s.pending.kind === 'chooseCards' && [...s.pending.cards].sort()).toEqual([token, lumaret].sort());
+    expect(s.players.P1!.life).toBe(20);
+    s = settle(choose(s, [token])).state;
+    // Two counters; Bogwater Lumaret gains 1 once it has entered; Reanimate loses Altered Ego's own 4.
+    expect([currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.counters, s.cards[token]!.zone, s.players.P1!.life]).toEqual(['Mycoloth', 2, 'void', 20 - 4 + 1]);
+  });
+
+  it('a copy of a creature that "enters with two +1/+1 counters" gets them: Altered Ego copying Rampant Rejuvenator survives as a 2/2', () => {
+    const s0 = newGame();
+    const rejuvenator = put(s0, 'P2', 'rampant-rejuvenator', 'battlefield', { counters: 2 });
+    let { s, ego } = castEgo(s0);
+    s = settle(choose(s, [rejuvenator])).state;
+    expect([s.cards[ego]!.zone, currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.counters, powerOf(s, s.cards[ego]!)]).toEqual(['battlefield', 'Rampant Rejuvenator', 2, 2]);
+  });
+});

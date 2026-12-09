@@ -33,6 +33,7 @@ import {
   newId,
   newTimestamp,
   addTemporaryEffect,
+  queueCopiedEntryChoices,
   releaseEntry,
   phaseOut,
   player,
@@ -62,6 +63,7 @@ import {
   type AbilityItem,
   type AnyCounter,
   type ActivatedSpec,
+  type BattlefieldCopy,
   type CardChoice,
   type CardDefinition,
   type CardInstance,
@@ -5808,10 +5810,10 @@ export function resolveTop(ctx: Ctx): void {
   let fizzled = allTargetsIllegal(s, item);
 
   if (item.kind === 'spell') {
-    const entering = defOf(s, s.cards[item.card]!);
+    const own = defOf(s, s.cards[item.card]!);
     // "You may have it enter as a copy": chosen as it resolves (rule 707.5), before it moves.
-    if (entering.entersAsCopy && item.entryCopy === undefined) {
-      const artifactOk = (c: CardInstance) => !!entering.entersAsCopyOfArtifact && !c.phasedOut && hasType(s, c, 'artifact');
+    if (own.entersAsCopy && item.entryCopy === undefined) {
+      const artifactOk = (c: CardInstance) => !!own.entersAsCopyOfArtifact && !c.phasedOut && hasType(s, c, 'artifact');
       const creatures = battlefield(s).filter((c) => artifactOk(c) || isCreatureOnBattlefield(s, c)).map((c) => c.id);
       if (creatures.length) {
         s.pending = { kind: 'chooseCards', purpose: 'copyOnEntry', player: item.controller, cards: creatures, min: 0, max: 1, item: item.id };
@@ -5819,6 +5821,8 @@ export function resolveTop(ctx: Ctx): void {
       }
       item.entryCopy = null;
     }
+    // A copy's own "as this enters" abilities apply too (rule 707.5): Altered Ego copying Mycoloth devours.
+    const entering = item.entryCopy?.copy?.definition ?? own;
     if ((entering.devourLand || entering.devour) && item.entryCounters === undefined) {
       // Devour land: your lands. Devour: your creatures.
       const kind = entering.devourLand ? 'land' : 'creature';
@@ -6042,7 +6046,14 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     if (pending.purpose === 'copyOnEntry') {
       // "You may have it enter as a copy of any creature on the battlefield" (Altered Ego; rule 707.5).
       const chosen = cards[0] ? s.cards[cards[0]] : undefined;
-      if (chosen && same) enterAsCopy(ctx, entering, { card: chosen.id, object: chosen.zoneChanges ?? 0 });
+      if (chosen && same) {
+        enterAsCopy(ctx, entering, { card: chosen.id, object: chosen.zoneChanges ?? 0 });
+        // Then the copy's own "as this enters" choices (Altered Ego copying Mycoloth devours); it's still entering.
+        if (entering.copy && queueCopiedEntryChoices(ctx, entering, pending)) {
+          continueResolving(ctx);
+          return;
+        }
+      }
     } else if (pending.purpose === 'devourOnEntry') {
       // Devour (rule 702.82a): "you may sacrifice any number of creatures. It enters with N +1/+1 counters for each".
       let eaten = 0;
@@ -6841,7 +6852,8 @@ export function chooseEntryCopy(ctx: Ctx, playerId: PlayerId, cards: InstanceId[
   const chosen = cards[0] ? s.cards[cards[0]] : undefined;
   const artifactOk = !!chosen && !!defOf(s, s.cards[item.card]!).entersAsCopyOfArtifact && chosen.zone === 'battlefield' && hasType(s, chosen, 'artifact');
   if (chosen && !artifactOk && !isCreatureOnBattlefield(s, chosen)) reject('Choose a creature (or, for this card, an artifact) still on the battlefield.');
-  item.entryCopy = chosen ? { card: chosen.id, object: chosen.zoneChanges ?? 0 } : null;
+  const copy = chosen ? entryCopyEffect(s, s.cards[item.card]!, { card: chosen.id, object: chosen.zoneChanges ?? 0 }) : undefined;
+  item.entryCopy = chosen ? { card: chosen.id, object: chosen.zoneChanges ?? 0, ...(copy ? { copy } : {}) } : null;
   s.pending = { kind: 'priority', player: playerId, passes: 0 };
   resolveTop(ctx);
 }
@@ -6859,8 +6871,8 @@ export function chooseDevour(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]):
     sacrifice(ctx, id);
     eaten++;
   }
-  const entering = defOf(s, s.cards[item.card]!);
-  item.entryCounters = eaten * (entering.devourLand ?? entering.devour ?? 0);
+  // The entering creature's devour N, or the devour of what it's copying.
+  item.entryCounters = eaten * (p.counterCount ?? 1);
   s.pending = { kind: 'priority', player: playerId, passes: 0 };
   resolveTop(ctx);
 }
@@ -6889,12 +6901,13 @@ export function chooseEntryCounters(ctx: Ctx, playerId: PlayerId, cards: Instanc
 }
 
 /** It enters with the copied creature's copiable values, so its own entry abilities are the copy's (rule 707.5). */
-function enterAsCopy(ctx: Ctx, c: CardInstance, chosen: { card: InstanceId; object: number }): void {
-  const s = ctx.s, target = s.cards[chosen.card];
+/** The copy effect `c` gets as it enters as a copy of `chosen` (rule 707.5), or nothing if that can't be copied now. */
+function entryCopyEffect(s: GameState, c: CardInstance, chosen: { card: InstanceId; object: number }): BattlefieldCopy | undefined {
+  const target = s.cards[chosen.card];
   const artifactsToo = !!defOf(s, c).entersAsCopyOfArtifact;
   const artifactOk = !!target && artifactsToo && target.zone === 'battlefield' && hasType(s, target, 'artifact');
   const copiable = artifactOk || isCreatureOnBattlefield(s, target);
-  if (!copiable || (target.zoneChanges ?? 0) !== chosen.object) return;
+  if (!copiable || (target.zoneChanges ?? 0) !== chosen.object) return undefined;
   const original = copiableDefinition(s, target), definition = structuredClone(original);
   definition.id = c.defId;
   // "Except it's an artifact in addition to its other types" (Phyrexian Metamorph): part of the copy.
@@ -6905,9 +6918,22 @@ function enterAsCopy(ctx: Ctx, c: CardInstance, chosen: { card: InstanceId; obje
   const untilEndOfTurn = !!s.cardDefs[c.defId]?.entersAsCopyUntilEndOfTurn;
   if (untilEndOfTurn) definition.keywords = [...new Set([...(definition.keywords ?? []), 'Haste' as const])];
   const look = copyLook(s, target);
-  c.copy = { definition, artDefId: look.artDefId, copiedName: original.name, ...(look.printing ? { printing: structuredClone(look.printing) } : {}), ...(untilEndOfTurn ? { untilTurn: s.turnNumber } : {}) };
+  return { definition, artDefId: look.artDefId, copiedName: original.name, ...(look.printing ? { printing: structuredClone(look.printing) } : {}), ...(untilEndOfTurn ? { untilTurn: s.turnNumber } : {}) };
+}
+
+/**
+ * Altered Ego, Cursed Mirror, Phyrexian Metamorph: it enters as a copy (rule 707.5), with the copy effect fixed when
+ * it was chosen if it was (a spell's `entryCopy`). The copy's own "enters with N counters" applies too.
+ */
+function enterAsCopy(ctx: Ctx, c: CardInstance, chosen: { card: InstanceId; object: number; copy?: BattlefieldCopy }): void {
+  const s = ctx.s;
+  const copy = chosen.copy ? structuredClone(chosen.copy) : entryCopyEffect(s, c, chosen);
+  if (!copy) return;
+  c.copy = copy;
   newTimestamp(s);
-  ctx.ev.push({ type: 'BecameCopy', card: c.id, copied: target.id, name: original.name });
+  ctx.ev.push({ type: 'BecameCopy', card: c.id, copied: chosen.card, name: copy.copiedName });
+  const d = copy.definition;
+  if (d.entersWithCounters) addCounters(ctx, c.id, d.entersWithCounters, undefined, d.entersWithCounterKind);
 }
 
 /** Copiable values exclude counters and continuous effects (rule 707.2). */

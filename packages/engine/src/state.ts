@@ -497,12 +497,27 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
 function queueEntryChoices(ctx: Ctx, id: InstanceId): void {
   const s = ctx.s, r = s.resolving, c = s.cards[id];
   if (!r || !c || c.zone !== 'battlefield') return;
+  const choices = entryChoices(s, c, true);
+  if (choices.length === 0) return;
+  // Hold back its entering until the last choice is made.
+  const event = ctx.ev.findLast((e): e is EnteringEvent => (e.type === 'CardMoved' && e.card === id && e.to === 'battlefield') || (e.type === 'TokenCreated' && e.card === id));
+  if (event) {
+    choices[choices.length - 1]!.heldEntry = structuredClone(event);
+    event.entryChoicePending = true;
+  }
+  r.choiceQueue = [...choices, ...(r.choiceQueue ?? [])];
+}
+
+type EntryChoice = NonNullable<NonNullable<GameState['resolving']>['choiceQueue']>[number];
+
+/** The "as this enters" choices for `c` as it is now; `withCopy`: also "you may have it enter as a copy". */
+function entryChoices(s: GameState, c: CardInstance, withCopy: boolean): EntryChoice[] {
   const d = defOf(s, c);
-  if (!d.entersAsCopy && !d.devour && !d.devourLand && !d.entersRemovingCounters) return;
-  const others = battlefield(s).filter((x) => x.id !== id && !x.phasedOut);
-  const enteringCard = { card: id, object: c.zoneChanges ?? 0 };
-  const choices: NonNullable<typeof r.choiceQueue> = [];
-  if (d.entersAsCopy) {
+  if (!(withCopy && d.entersAsCopy) && !d.devour && !d.devourLand && !d.entersRemovingCounters) return [];
+  const others = battlefield(s).filter((x) => x.id !== c.id && !x.phasedOut);
+  const enteringCard = { card: c.id, object: c.zoneChanges ?? 0 };
+  const choices: EntryChoice[] = [];
+  if (withCopy && d.entersAsCopy) {
     // Phyrexian Metamorph: "an artifact or creature".
     const options = others.filter((x) => isCreatureOnBattlefield(s, x) || (!!d.entersAsCopyOfArtifact && hasType(s, x, 'artifact'))).map((x) => x.id);
     if (options.length) choices.push({ player: c.controller, purpose: 'copyOnEntry', cards: options, min: 0, max: 1, enteringCard });
@@ -517,14 +532,21 @@ function queueEntryChoices(ctx: Ctx, id: InstanceId): void {
     const options = others.filter((x) => totalCounters(x) > 0 && (['artifact', 'creature', 'enchantment'] as const).some((t) => hasType(s, x, t))).map((x) => x.id);
     if (options.length) choices.push({ player: c.controller, purpose: 'removeCountersOnEntry', cards: options, min: 0, max: options.length, enteringCard });
   }
-  if (choices.length === 0) return;
-  // Hold back its entering until the last choice is made.
-  const event = ctx.ev.findLast((e): e is EnteringEvent => (e.type === 'CardMoved' && e.card === id && e.to === 'battlefield') || (e.type === 'TokenCreated' && e.card === id));
-  if (event) {
-    choices[choices.length - 1]!.heldEntry = structuredClone(event);
-    event.entryChoicePending = true;
-  }
+  return choices;
+}
+
+/**
+ * After it has become a copy as it entered: the copy's own "as this enters" choices (rule 707.5), so an Altered Ego
+ * that copied Mycoloth devours. They come next, and its entering stays held until they're made. False if there are none.
+ */
+export function queueCopiedEntryChoices(ctx: Ctx, c: CardInstance, copyChoice: { heldEntry?: EnteringEvent }): boolean {
+  const r = ctx.s.resolving;
+  if (!r) return false;
+  const choices = entryChoices(ctx.s, c, false);
+  if (choices.length === 0) return false;
+  if (copyChoice.heldEntry) choices[choices.length - 1]!.heldEntry = copyChoice.heldEntry;
   r.choiceQueue = [...choices, ...(r.choiceQueue ?? [])];
+  return true;
 }
 
 /** An entering held for its "as this enters" choices (queueEntryChoices) can trigger abilities now. */

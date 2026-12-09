@@ -3589,8 +3589,11 @@ export interface SpellItem {
   entryCounters?: number;
   /** "That creature enters with N additional +1/+1 counters on it" (Wildgrowth Archaic), from SpellEntersWithCounters. */
   extraEntryCounters?: number;
-  /** entersAsCopy: the creature chosen to copy as it resolves (null: none). */
-  entryCopy?: { card: InstanceId; object: number } | null;
+  /**
+   * entersAsCopy: the creature chosen to copy as it resolves (null: none). `copy` is the copy effect, fixed as it's
+   * chosen (rule 707.5), so an Altered Ego that copies Mycoloth and then devours the Mycoloth it copied stays a copy.
+   */
+  entryCopy?: { card: InstanceId; object: number; copy?: BattlefieldCopy } | null;
   /** One target per effect that requires a choice, in effect order. */
   targets: Target[];
   /** For modal spells, the chosen mode. */

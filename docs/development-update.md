@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 26: a copy's own "as this enters" abilities (2026-12-09)
+
+- A permanent that enters as a copy (Altered Ego, Cursed Mirror, Phyrexian
+  Metamorph) now also gets the copied card's own "as this enters" and
+  "enters with" abilities (rule 707.5), whether it was cast or put onto the
+  battlefield: devour (Altered Ego copying Mycoloth devours, two counters for
+  each creature), Sin's "remove all counters", and "enters with N counters"
+  (Altered Ego copying Rampant Rejuvenator gets its two counters and survives).
+- The copy effect is fixed as it's chosen: a spell's `entryCopy` now carries
+  the copy (`copy`), so an Altered Ego may devour the Mycoloth it copied and
+  stays a Mycoloth. `entryCopyEffect` builds it; `enterAsCopy` applies it and
+  the copy's counters. Put onto the battlefield, the copy's choices come right
+  after the copy choice (`queueCopiedEntryChoices`), and its entering stays
+  held until they're made.
+- Devour's counters now come from the choice's `counterCount` (the copy's
+  devour N), not from the spell card.
+- Still approximate (docs/decisions.md): the copied card's other entering
+  rules (enters tapped, enters prepared, a Saga's lore counter, X counters,
+  another "enter as a copy") don't apply to the copy.
+- Tests (simplifications-part8, part 26): Altered Ego cast as a copy of
+  Mycoloth devours its Mycoloth and a token for four counters; returned by
+  Reanimate as a copy of Mycoloth it devours before Bogwater Lumaret sees it
+  enter; a copy of Rampant Rejuvenator enters with two counters.
+
 ### Rules simplifications, part 25: "as this enters" however it enters (2026-12-09)
 
 - Devour (Mycoloth, Ribtruss Roaster, Famished Worldsire) and "you may have
