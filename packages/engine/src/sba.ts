@@ -128,8 +128,13 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
     // Toughness and damage are checked all at once, then the permanents leave together (rule 704.3).
     const zeroToughness: string[] = [];
     const lethal: string[] = [];
+    // A permanent still making its "as this enters" choice (copy, devour) hasn't finished entering yet (rule 614.1c):
+    // a 0/0 Altered Ego isn't put into the graveyard before it becomes a copy or gets its counters.
+    const entering = new Set(
+      [...(s.pending.kind === 'chooseCards' ? [s.pending] : []), ...(s.resolving?.choiceQueue ?? [])].flatMap((q) => (q.enteringCard ? [q.enteringCard.card] : [])),
+    );
     for (const c of battlefield(s)) {
-      if (!defOf(s, c).types.includes('creature')) continue;
+      if (!defOf(s, c).types.includes('creature') || entering.has(c.id)) continue;
       const toughness = toughnessOf(s, c);
       if (toughness <= 0) zeroToughness.push(c.id);
       else if ((c.damage >= toughness || (c.deathtouched && c.damage > 0)) && !hasKeyword(s, c, 'Indestructible')) {

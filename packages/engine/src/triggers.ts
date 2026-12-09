@@ -123,7 +123,7 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         out.push({ when: 'AbilityTargetsCreature', at, subject: e.card, subjectController: e.controller });
         break;
       case 'CardMoved':
-        if (!e.card) break;
+        if (!e.card || e.entryChoicePending) break;
         if (e.to === 'battlefield') {
           out.push({ when: 'EntersBattlefield', at, subject: e.card, subjectController: s.cards[e.card]!.controller, from: e.from });
         } else if (e.from === 'battlefield' && e.to === 'graveyard') {
@@ -151,6 +151,8 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         out.push({ when: 'Discards', at, subject: e.card, subjectController: e.player });
         break;
       case 'TokenCreated':
+        // Held for its "as this enters" choices: it triggers as EnteredWithChoice instead.
+        if (e.entryChoicePending) break;
         out.push({ when: 'EntersBattlefield', at, subject: e.card, subjectController: e.controller });
         out.push({ when: 'TokensCreated', at, subject: e.card, subjectController: e.controller });
         break;
@@ -518,8 +520,10 @@ interface Movement {
  * `offset` is where `events` begins in `ctx.ev`; `ctx.events` says where each separate event begins, and a
  * "one or more" ability triggers once per event (rule 603.2c).
  */
-export function detectTriggers(ctx: Ctx, events: readonly GameEvent[], offset = 0): void {
+export function detectTriggers(ctx: Ctx, raw: readonly GameEvent[], offset = 0): void {
   const s = ctx.s;
+  // A permanent whose entering was held for its "as this enters" choices triggers abilities once they're made.
+  const events = raw.map((e) => (e.type === 'EnteredWithChoice' ? e.event : e));
   const occurrences = occurrencesIn(s, events);
   if (occurrences.length === 0) return;
   const eventOf = eventNumbers(ctx, offset, events.length);
@@ -527,10 +531,10 @@ export function detectTriggers(ctx: Ctx, events: readonly GameEvent[], offset = 
   const moved = new Map<InstanceId, Movement>();
   events.forEach((e, at) => {
     if (e.type === 'TokenCreated') {
-      moved.set(e.card, { ...moved.get(e.card), entered: at });
+      if (!e.entryChoicePending) moved.set(e.card, { ...moved.get(e.card), entered: at });
       return;
     }
-    if (e.type !== 'CardMoved' || !e.card) return;
+    if (e.type !== 'CardMoved' || !e.card || e.entryChoicePending) return;
     const m = moved.get(e.card) ?? {};
     if (e.to === 'battlefield') m.entered = at;
     if (e.from === 'battlefield') {

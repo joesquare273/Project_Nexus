@@ -204,9 +204,9 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       case 'ChooseCards':
         if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'handSize') discardToHandSize(ctx, action.player, action.cards);
         else if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'dredge') chooseDredge(ctx, action.player, action.cards);
-        else if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'copyOnEntry') chooseEntryCopy(ctx, action.player, action.cards);
+        else if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'copyOnEntry' && s.pending.item) chooseEntryCopy(ctx, action.player, action.cards);
         else if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'removeCountersOnEntry' && s.pending.item) chooseEntryCounters(ctx, action.player, action.cards);
-        else if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'devourOnEntry') chooseDevour(ctx, action.player, action.cards);
+        else if (s.pending.kind === 'chooseCards' && s.pending.purpose === 'devourOnEntry' && s.pending.item) chooseDevour(ctx, action.player, action.cards);
         else chooseCards(ctx, action.player, action.cards);
         break;
       case 'BottomCards':

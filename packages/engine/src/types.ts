@@ -3984,10 +3984,13 @@ export interface CardChoice {
   /** copyOnEntry: the permanent spell waiting on the stack for the choice. */
   item?: string;
   /**
-   * removeCountersOnEntry for a permanent put onto the battlefield while a spell or ability resolves (Sin returned
-   * from a graveyard), not cast: the permanent that gets the +1/+1 counters ("as Sin enters", rule 614.1c).
+   * copyOnEntry, devourOnEntry and removeCountersOnEntry for a permanent put onto the battlefield while a spell or
+   * ability resolves, not cast (Altered Ego, Mycoloth or Sin returned from a graveyard): the entering permanent
+   * ("as this enters", rule 614.1c).
    */
   enteringCard?: { card: InstanceId; object: number };
+  /** With `enteringCard`, on its last choice: its entering event, released once the choice is made (EnteredWithChoice). */
+  heldEntry?: EnteringEvent;
   /** digLands: every card looked at; those still in the library afterwards go to the graveyard. */
   looked?: InstanceId[];
   /** search: where the found cards go (hand, or the battlefield, tapped or not); the library is shuffled afterwards. */
@@ -4336,6 +4339,9 @@ export interface DamageSourceSnapshot {
   toughness: number;
 }
 
+/** The event a permanent's entering makes: moving onto the battlefield, or being created as a token. */
+export type EnteringEvent = Extract<GameEvent, { type: 'CardMoved' }> | Extract<GameEvent, { type: 'TokenCreated' }>;
+
 export type GameEvent =
   | { type: 'BecameCopy'; card: InstanceId; copied: InstanceId; name: string }
   | { type: 'CopyEnded'; card: InstanceId }
@@ -4354,6 +4360,11 @@ export type GameEvent =
   | { type: 'CardDrawn'; player: PlayerId; card?: InstanceId; defId?: CardDefId; n?: number }
   | {
       type: 'CardMoved';
+      /**
+       * It entered the battlefield while a spell or ability resolved and has an "as this enters" choice still to
+       * come (Altered Ego returned from a graveyard): nothing triggers on this until `EnteredWithChoice`.
+       */
+      entryChoicePending?: true;
       /** Private identity when a face-down card moves to another hidden zone. */
       visibleTo?: PlayerId[];
       /** A face-down card moving to the stack or battlefield: the face-down characteristics' id; only its owner learns which card it is. */
@@ -4372,7 +4383,12 @@ export type GameEvent =
       /** It was sacrificed. */
       sacrificed?: boolean;
     }
-  | { type: 'TokenCreated'; card: InstanceId; defId: CardDefId; controller: PlayerId }
+  | { type: 'TokenCreated'; card: InstanceId; defId: CardDefId; controller: PlayerId; /** As for CardMoved: an "as this enters" choice is still to come. */ entryChoicePending?: true }
+  /**
+   * A permanent's "as this enters" choices are made (rule 614.1c): abilities trigger on its entering (`event`, held
+   * back until now) seeing what it entered as, a copy or with its counters. Only trigger detection reads it.
+   */
+  | { type: 'EnteredWithChoice'; event: EnteringEvent }
   | { type: 'Discarded'; player: PlayerId; card: InstanceId }
   | { type: 'CardTapped'; card: InstanceId }
   | { type: 'CardsUntapped'; player: PlayerId; cards: InstanceId[] }

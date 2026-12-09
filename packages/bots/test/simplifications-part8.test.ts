@@ -970,3 +970,50 @@ describe('rules simplifications, part 24: how a permanent entered', () => {
     expect([s.pending.kind, s.cards[sin]!.zone, s.cards[sin]!.counters ?? 0]).toEqual(['priority', 'battlefield', 0]);
   });
 });
+
+describe('rules simplifications, part 25: "as this enters" choices however it enters', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const reanimate = (s: GameState, target: string) => {
+    const spell = put(s, 'P1', 'reanimate', 'hand');
+    mana(s, 'P1', { B: 1 });
+    return cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(target)] }).state;
+  };
+
+  it('Altered Ego returned by Reanimate enters as a copy; the copy’s "when this enters" and Bogwater Lumaret trigger once it’s chosen', () => {
+    let s = newGame();
+    const ego = put(s, 'P1', 'altered-ego', 'graveyard');
+    const orysa = put(s, 'P2', 'orysa-tide-choreographer');
+    put(s, 'P1', 'bogwater-lumaret');
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'plains', 'library');
+    const hand = s.players.P1!.hand.length;
+    s = reanimate(s, ego);
+    // It's on the battlefield (a 0/0 that hasn't died), waiting for the choice; nothing has triggered yet.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'copyOnEntry', enteringCard: { card: ego } });
+    expect([s.cards[ego]!.zone, s.resolving?.item.kind, s.players.P1!.life]).toEqual(['battlefield', 'spell', 20]);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [orysa] })).state;
+    expect(currentDefinition(s, s.cards[ego]!).name).toBe('Orysa, Tide Choreographer');
+    // Orysa's copy draws two; Bogwater Lumaret gains 1; Reanimate loses 4 (Altered Ego's mana value in the graveyard).
+    expect([s.cards[ego]!.zone, s.players.P1!.hand.length, s.players.P1!.life]).toEqual(['battlefield', hand + 2, 20 - 4 + 1]);
+  });
+
+  it('Phyrexian Metamorph returned by Reanimate may copy an artifact', () => {
+    let s = newGame();
+    const metamorph = put(s, 'P1', 'phyrexian-metamorph', 'graveyard');
+    const hammer = put(s, 'P2', 'colossus-hammer');
+    s = reanimate(s, metamorph);
+    expect(s.pending.kind === 'chooseCards' && s.pending.cards).toContain(hammer);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [hammer] })).state;
+    const d = currentDefinition(s, s.cards[metamorph]!);
+    expect([s.cards[metamorph]!.zone, d.name, d.types.includes('artifact')]).toEqual(['battlefield', 'Colossus Hammer', true]);
+  });
+
+  it('Mycoloth returned by Reanimate devours: two creatures sacrificed, four +1/+1 counters', () => {
+    let s = newGame();
+    const mycoloth = put(s, 'P1', 'mycoloth', 'graveyard');
+    const food = [put(s, 'P1', 'spirit-token-sos', 'battlefield', { isToken: true }), put(s, 'P1', 'spirit-token-sos', 'battlefield', { isToken: true })];
+    s = reanimate(s, mycoloth);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'devourOnEntry', counterCount: 2 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: food })).state;
+    expect([s.cards[mycoloth]!.counters, food.map((id) => s.cards[id]!.zone)]).toEqual([4, ['void', 'void']]);
+  });
+});

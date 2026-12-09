@@ -18,6 +18,36 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 25: "as this enters" however it enters (2026-12-09)
+
+- Devour (Mycoloth, Ribtruss Roaster, Famished Worldsire) and "you may have
+  it enter as a copy" (Altered Ego, Cursed Mirror, Phyrexian Metamorph) used
+  to apply only when the card was cast. Now they also apply when the card is
+  put onto the battlefield while a spell or ability resolves (Reanimate, a
+  token copy), through the same step Sin uses (part 24): the choice comes
+  before the rest of that spell or ability.
+- Nothing sees such a permanent enter until its choice is made. Its
+  `CardMoved` or `TokenCreated` event is marked `entryChoicePending` (skipped
+  by trigger detection), and the last queued choice holds a copy of the event
+  (`heldEntry`); once answered, an `EnteredWithChoice` event releases it. So a
+  reanimated Altered Ego that copies Orysa draws two cards with Orysa's "when
+  this enters", Bogwater Lumaret gains its 1 life afterwards, and Sin enters
+  with its counters already on it.
+- State-based actions leave a permanent alone while its "as this enters"
+  choice is open, so a 0/0 Altered Ego or Phyrexian Metamorph isn't put into
+  the graveyard before it copies anything.
+- Reanimate's "lose life equal to that card's mana value" uses the card as it
+  was in the graveyard (rule 608.2h): 4 for an Altered Ego copying a
+  five-mana creature.
+- Still approximate (docs/decisions.md): a copy of a creature with devour or
+  Sin's ability doesn't then devour, cast or not; and a held permanent that
+  entered together with others counts as a separate event for "one or more"
+  abilities.
+- Tests (simplifications-part8, part 25): Altered Ego returned by Reanimate
+  copies Orysa (survives as a 0/0 until then; the triggers come after the
+  choice; Reanimate loses 4); Phyrexian Metamorph returned copies Colossus
+  Hammer; Mycoloth returned devours two tokens for four counters.
+
 ### Rules simplifications, part 24: how a permanent entered (2026-12-09)
 
 - Flayer of the Hatebound's "enters from your graveyard" used to count

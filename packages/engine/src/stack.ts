@@ -33,6 +33,7 @@ import {
   newId,
   newTimestamp,
   addTemporaryEffect,
+  releaseEntry,
   phaseOut,
   player,
   reject,
@@ -2855,7 +2856,13 @@ function subjectManaValue(s: GameState, item: StackItem): number {
 function previousManaValue(s: GameState, r: Resolving): number {
   const t = r.previousTarget;
   const c = t?.kind === 'card' ? s.cards[t.card] : undefined;
-  return c ? manaValue(parseManaCost(defOf(s, c).manaCost)) : 0;
+  if (!c) return 0;
+  // Reanimate: "that card's mana value" is the card's as it last was in the graveyard (rule 608.2h), so an Altered Ego
+  // that has entered as a copy of something still costs its own mana value.
+  const at = r.item.targets.findIndex((x) => x.kind === 'card' && x.card === c.id);
+  const object = at >= 0 ? r.item.targetObjects?.[at] : undefined;
+  const returned = c.zone === 'battlefield' && object != null && (c.zoneChanges ?? 0) !== object;
+  return manaValue(parseManaCost((returned ? s.cardDefs[c.defId]! : defOf(s, c)).manaCost));
 }
 
 /** Current counter kinds, or the source object's last known count after it leaves. */
@@ -6028,12 +6035,30 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   if (problem) reject(problem);
   const r = s.resolving;
   r.choiceQueue = (r.choiceQueue ?? []).slice(1);
-  // Sin put onto the battlefield while this resolves: "As Sin enters, remove all counters from any number of artifacts,
-  // creatures, and enchantments. Sin enters with X +1/+1 counters on it, where X is twice the number removed" (rule 614.1c).
-  if (pending.purpose === 'removeCountersOnEntry' && pending.enteringCard) {
-    const removed = removeAllCounters(ctx, cards);
-    const sin = s.cards[pending.enteringCard.card];
-    if (removed > 0 && sin?.zone === 'battlefield' && (sin.zoneChanges ?? 0) === pending.enteringCard.object) addCounters(ctx, sin.id, removed * 2, pending.player);
+  // A permanent put onto the battlefield while this resolves makes its "as this enters" choice (rule 614.1c).
+  if (pending.enteringCard && (pending.purpose === 'copyOnEntry' || pending.purpose === 'devourOnEntry' || pending.purpose === 'removeCountersOnEntry')) {
+    const entering = s.cards[pending.enteringCard.card];
+    const same = entering?.zone === 'battlefield' && (entering.zoneChanges ?? 0) === pending.enteringCard.object;
+    if (pending.purpose === 'copyOnEntry') {
+      // "You may have it enter as a copy of any creature on the battlefield" (Altered Ego; rule 707.5).
+      const chosen = cards[0] ? s.cards[cards[0]] : undefined;
+      if (chosen && same) enterAsCopy(ctx, entering, { card: chosen.id, object: chosen.zoneChanges ?? 0 });
+    } else if (pending.purpose === 'devourOnEntry') {
+      // Devour (rule 702.82a): "you may sacrifice any number of creatures. It enters with N +1/+1 counters for each".
+      let eaten = 0;
+      for (const id of cards) {
+        if (s.cards[id]?.zone !== 'battlefield') continue;
+        sacrifice(ctx, id);
+        eaten++;
+      }
+      if (eaten > 0 && same) addCounters(ctx, entering.id, eaten * (pending.counterCount ?? 1), pending.player);
+    } else {
+      // Sin: "remove all counters from any number of artifacts, creatures, and enchantments. Sin enters with X +1/+1
+      // counters on it, where X is twice the number of counters removed this way".
+      const removed = removeAllCounters(ctx, cards);
+      if (removed > 0 && same) addCounters(ctx, entering.id, removed * 2, pending.player);
+    }
+    releaseEntry(ctx, pending);
     continueResolving(ctx);
     return;
   }

@@ -14,6 +14,7 @@ import {
   type CardDefinition,
   type CardInstance,
   type CardType,
+  type EnteringEvent,
   type GameEvent,
   type DamageSourceSnapshot,
   type GameState,
@@ -488,15 +489,49 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
 
 /**
  * "As this enters" choices (rule 614.1c) for a permanent put onto the battlefield while a spell or ability resolves
- * (returned from a graveyard, a token copy): Sin's "remove all counters from any number of artifacts, creatures, and
- * enchantments". They're asked before that spell or ability goes on. A Sin spell asks as it resolves instead.
+ * (returned from a graveyard, a token copy): Altered Ego's "you may have it enter as a copy of a creature", devour,
+ * and Sin's "remove all counters from any number of artifacts, creatures, and enchantments". They're asked before that
+ * spell or ability goes on, and its entering triggers abilities only once they're made (EnteredWithChoice), so those
+ * see what it entered as. Cast, it chooses as the spell resolves instead.
  */
 function queueEntryChoices(ctx: Ctx, id: InstanceId): void {
   const s = ctx.s, r = s.resolving, c = s.cards[id];
-  if (!r || !c || c.zone !== 'battlefield' || !defOf(s, c).entersRemovingCounters) return;
-  const withCounters = battlefield(s).filter((x) => x.id !== id && !x.phasedOut && totalCounters(x) > 0 && (['artifact', 'creature', 'enchantment'] as const).some((t) => hasType(s, x, t))).map((x) => x.id);
-  if (withCounters.length === 0) return;
-  r.choiceQueue = [{ player: c.controller, purpose: 'removeCountersOnEntry', cards: withCounters, min: 0, max: withCounters.length, enteringCard: { card: id, object: c.zoneChanges ?? 0 } }, ...(r.choiceQueue ?? [])];
+  if (!r || !c || c.zone !== 'battlefield') return;
+  const d = defOf(s, c);
+  if (!d.entersAsCopy && !d.devour && !d.devourLand && !d.entersRemovingCounters) return;
+  const others = battlefield(s).filter((x) => x.id !== id && !x.phasedOut);
+  const enteringCard = { card: id, object: c.zoneChanges ?? 0 };
+  const choices: NonNullable<typeof r.choiceQueue> = [];
+  if (d.entersAsCopy) {
+    // Phyrexian Metamorph: "an artifact or creature".
+    const options = others.filter((x) => isCreatureOnBattlefield(s, x) || (!!d.entersAsCopyOfArtifact && hasType(s, x, 'artifact'))).map((x) => x.id);
+    if (options.length) choices.push({ player: c.controller, purpose: 'copyOnEntry', cards: options, min: 0, max: 1, enteringCard });
+  }
+  if (d.devour || d.devourLand) {
+    // Devour: your creatures. Devour land: your lands.
+    const kind = d.devourLand ? 'land' : 'creature';
+    const options = others.filter((x) => x.controller === c.controller && hasType(s, x, kind)).map((x) => x.id);
+    if (options.length) choices.push({ player: c.controller, purpose: 'devourOnEntry', cards: options, min: 0, max: options.length, counterCount: d.devourLand ?? d.devour ?? 1, enteringCard });
+  }
+  if (d.entersRemovingCounters) {
+    const options = others.filter((x) => totalCounters(x) > 0 && (['artifact', 'creature', 'enchantment'] as const).some((t) => hasType(s, x, t))).map((x) => x.id);
+    if (options.length) choices.push({ player: c.controller, purpose: 'removeCountersOnEntry', cards: options, min: 0, max: options.length, enteringCard });
+  }
+  if (choices.length === 0) return;
+  // Hold back its entering until the last choice is made.
+  const event = ctx.ev.findLast((e): e is EnteringEvent => (e.type === 'CardMoved' && e.card === id && e.to === 'battlefield') || (e.type === 'TokenCreated' && e.card === id));
+  if (event) {
+    choices[choices.length - 1]!.heldEntry = structuredClone(event);
+    event.entryChoicePending = true;
+  }
+  r.choiceQueue = [...choices, ...(r.choiceQueue ?? [])];
+}
+
+/** An entering held for its "as this enters" choices (queueEntryChoices) can trigger abilities now. */
+export function releaseEntry(ctx: Ctx, choice: { heldEntry?: EnteringEvent }): void {
+  if (!choice.heldEntry) return;
+  newEvent(ctx);
+  ctx.ev.push({ type: 'EnteredWithChoice', event: choice.heldEntry });
 }
 
 /**
