@@ -6028,6 +6028,15 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   if (problem) reject(problem);
   const r = s.resolving;
   r.choiceQueue = (r.choiceQueue ?? []).slice(1);
+  // Sin put onto the battlefield while this resolves: "As Sin enters, remove all counters from any number of artifacts,
+  // creatures, and enchantments. Sin enters with X +1/+1 counters on it, where X is twice the number removed" (rule 614.1c).
+  if (pending.purpose === 'removeCountersOnEntry' && pending.enteringCard) {
+    const removed = removeAllCounters(ctx, cards);
+    const sin = s.cards[pending.enteringCard.card];
+    if (removed > 0 && sin?.zone === 'battlefield' && (sin.zoneChanges ?? 0) === pending.enteringCard.object) addCounters(ctx, sin.id, removed * 2, pending.player);
+    continueResolving(ctx);
+    return;
+  }
   for (const id of cards) {
     // Divided damage may go to a player.
     if (!s.cards[id]) continue;
@@ -6831,6 +6840,17 @@ export function chooseDevour(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]):
   resolveTop(ctx);
 }
 
+/** Removes every counter from each of these permanents; returns how many were removed. */
+function removeAllCounters(ctx: Ctx, cards: readonly InstanceId[]): number {
+  let removed = 0;
+  for (const id of cards) {
+    const c = ctx.s.cards[id];
+    if (c?.zone !== 'battlefield') continue;
+    for (const [kind, n] of allCounters(c)) removed += removeCounters(ctx, id, kind, n);
+  }
+  return removed;
+}
+
 /** The ChooseCards answer for Sin: remove every counter from the chosen permanents; it enters with twice that many +1/+1 counters. */
 export function chooseEntryCounters(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): void {
   const s = ctx.s, p = s.pending, item = s.stack.at(-1);
@@ -6838,13 +6858,7 @@ export function chooseEntryCounters(ctx: Ctx, playerId: PlayerId, cards: Instanc
   if (item?.kind !== 'spell' || item.id !== p.item) throw new Error('The entering spell is not on top of the stack.');
   const problem = choiceProblem(s, p, cards);
   if (problem) reject(problem);
-  let removed = 0;
-  for (const id of cards) {
-    const c = s.cards[id]!;
-    if (c.zone !== 'battlefield') continue;
-    for (const [kind, n] of allCounters(c)) removed += removeCounters(ctx, id, kind, n);
-  }
-  item.entryCounters = removed * 2;
+  item.entryCounters = removeAllCounters(ctx, cards) * 2;
   s.pending = { kind: 'priority', player: playerId, passes: 0 };
   resolveTop(ctx);
 }

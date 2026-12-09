@@ -2008,6 +2008,8 @@ export interface TriggerSpec {
   turn?: 'Yours' | 'Each' | 'Opponents';
   /** EntersBattlefield: only for permanents that came from a graveyard or were cast from one (Celes). */
   fromGraveyard?: boolean;
+  /** EntersBattlefield: only for permanents put onto the battlefield from your graveyard, not cast from it (Flayer of the Hatebound's "enters from your graveyard"). */
+  fromYourGraveyard?: boolean;
   /** CountersAdded: only counters put there by a spell or ability you control. */
   byYou?: boolean;
   /** Attacks: only creatures attacking you ("whenever an opponent attacks you"). */
@@ -3981,6 +3983,11 @@ export interface CardChoice {
   onePerType?: CardType[];
   /** copyOnEntry: the permanent spell waiting on the stack for the choice. */
   item?: string;
+  /**
+   * removeCountersOnEntry for a permanent put onto the battlefield while a spell or ability resolves (Sin returned
+   * from a graveyard), not cast: the permanent that gets the +1/+1 counters ("as Sin enters", rule 614.1c).
+   */
+  enteringCard?: { card: InstanceId; object: number };
   /** digLands: every card looked at; those still in the library afterwards go to the graveyard. */
   looked?: InstanceId[];
   /** search: where the found cards go (hand, or the battlefield, tapped or not); the library is shuffled afterwards. */

@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 24: how a permanent entered (2026-12-09)
+
+- Flayer of the Hatebound's "enters from your graveyard" used to count
+  creatures cast from a graveyard too. Now it counts only creatures put onto
+  the battlefield from your own graveyard. A creature cast with warp from
+  the graveyard (Timeline Culler) doesn't count, and neither does one taken
+  from an opponent's graveyard (Reanimate). Celes's "entered from a
+  graveyard or was cast from a graveyard" is unchanged.
+- Sin, Unending Cataclysm's "as Sin enters, remove all counters from any
+  number of artifacts, creatures, and enchantments" used to work only when
+  Sin was cast. Now it also works when Sin is put onto the battlefield while
+  a spell or ability resolves (Reanimate, a token copy). Its controller
+  chooses before that spell or ability goes on (Reanimate's life loss comes
+  after), and Sin gets twice that many +1/+1 counters. With no counters on
+  anything, nothing is asked.
+- Engine: a new trigger condition `fromYourGraveyard` (Flayer's data uses
+  it; validate.ts checks it's on EntersBattlefield). `queueEntryChoices` in
+  state.ts puts the `removeCountersOnEntry` choice, with the new
+  `enteringCard`, first in the resolving spell or ability's choice queue
+  when such a permanent enters or is created. The cast path is unchanged.
+- Still approximate (decisions.md): in that case Sin is on the battlefield a
+  moment before its counters. Devour (Mycoloth, Ribtruss Roaster, Famished
+  Worldsire) and "enter as a copy" (Cursed Mirror, Altered Ego, Phyrexian
+  Metamorph) still work only when the card is cast; that is now its own row.
+
+Tests: part 24 in `simplifications-part8.test.ts` (Flayer with warp,
+Reanimate on an opponent's creature and on your own; Sin returned by
+Reanimate with counters to remove, and with none).
+
 ### Rules simplifications, part 23: abilities are gained and lost in timestamp order (2026-12-09)
 
 - Layer 6 (rule 613.1f) now applies in timestamp order (rule 613.7). Before,

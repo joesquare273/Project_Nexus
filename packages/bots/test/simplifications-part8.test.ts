@@ -914,3 +914,59 @@ describe('rules simplifications, part 23: abilities are gained and lost in times
     expect(has(s, spirit, 'Flying')).toBe(true);
   });
 });
+
+describe('rules simplifications, part 24: how a permanent entered', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const RAT = 'undercity-dire-rat';
+
+  it('Flayer of the Hatebound: a creature returned from your graveyard triggers it; one cast from your graveyard (warp) or taken from an opponent’s graveyard doesn’t', () => {
+    let s = newGame();
+    put(s, 'P1', 'flayer-of-the-hatebound');
+    const culler = put(s, 'P1', 'timeline-culler', 'graveyard');
+    const mine = put(s, 'P1', RAT, 'graveyard');
+    const theirs = put(s, 'P2', RAT, 'graveyard');
+    let asked = 0;
+    const count = { targets: (o: { kind: string; player?: string }[][]) => { asked++; return (o.find((t) => t[0]?.kind === 'player' && t[0].player === 'P2') ?? o[0]!) as never; } };
+    // Cast from the graveyard with warp: it didn't enter from the graveyard.
+    mana(s, 'P1', { B: 1 });
+    const warp = getLegalActions(s).find((a) => a.type === 'CastSpell' && a.card === culler)!;
+    s = cast(s, warp, count).state;
+    expect([s.cards[culler]!.zone, asked]).toEqual(['battlefield', 0]);
+    // Reanimate on an opponent's creature card: not from your graveyard.
+    const first = put(s, 'P1', 'reanimate', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: first, targets: [card(theirs)] }, count).state;
+    expect([s.cards[theirs]!.zone, s.cards[theirs]!.controller, asked]).toEqual(['battlefield', 'P1', 0]);
+    // From your own graveyard: it deals damage equal to its power.
+    const second = put(s, 'P1', 'reanimate', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second, targets: [card(mine)] }, count).state;
+    expect([s.cards[mine]!.zone, asked, s.players.P2!.life]).toEqual(['battlefield', 1, 20 - s.cardDefs[RAT]!.power!]);
+  });
+
+  it('Sin, Unending Cataclysm returned by Reanimate still removes counters as it enters, and gets twice that many', () => {
+    let s = newGame();
+    const sin = put(s, 'P1', 'sin-unending-cataclysm', 'graveyard');
+    const a = put(s, 'P2', RAT, 'battlefield', { counters: 2 });
+    const b = put(s, 'P1', RAT, 'battlefield', { namedCounters: { shield: 1 } });
+    put(s, 'P1', RAT);
+    const reanimate = put(s, 'P1', 'reanimate', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: reanimate, targets: [card(sin)] }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'removeCountersOnEntry', enteringCard: { card: sin } });
+    expect(s.pending.kind === 'chooseCards' && [...s.pending.cards].sort()).toEqual([a, b].sort());
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [a, b] })).state;
+    expect([s.cards[sin]!.zone, s.cards[sin]!.counters, s.cards[a]!.counters ?? 0, s.cards[b]!.namedCounters]).toEqual(['battlefield', 6, 0, undefined]);
+    // The rest of Reanimate still happens: lose life equal to Sin's mana value.
+    expect(s.players.P1!.life).toBe(20 - 7);
+  });
+
+  it('Sin returned with no counters anywhere: no question, and it enters with none', () => {
+    let s = newGame();
+    const sin = put(s, 'P1', 'sin-unending-cataclysm', 'graveyard');
+    const reanimate = put(s, 'P1', 'reanimate', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: reanimate, targets: [card(sin)] }).state;
+    expect([s.pending.kind, s.cards[sin]!.zone, s.cards[sin]!.counters ?? 0]).toEqual(['priority', 'battlefield', 0]);
+  });
+});

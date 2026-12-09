@@ -4,7 +4,7 @@ import type { ManaRestriction } from './types.ts';
 // clones the input first, so callers never see partial mutations.
 
 import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, faceDownCharacteristics, lostAllAbilitiesAt } from './cardface.ts';
-import { allCounters, characteristics, countOf, countersOf, hasFlag, hasKeyword, isModified, KEYWORD_COUNTERS, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf } from './characteristics.ts';
+import { allCounters, characteristics, countOf, countersOf, hasFlag, hasKeyword, isModified, KEYWORD_COUNTERS, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
 import { entersTapped, objectManaValue } from './typerules.ts';
 import {
@@ -482,7 +482,21 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
     }
     if (d.types.includes('land')) landEntered(s, c.controller);
     if (d.types.includes('artifact') && s.players[c.controller]) s.players[c.controller]!.artifactEnteredTurn = s.turnNumber;
+    queueEntryChoices(ctx, id);
   }
+}
+
+/**
+ * "As this enters" choices (rule 614.1c) for a permanent put onto the battlefield while a spell or ability resolves
+ * (returned from a graveyard, a token copy): Sin's "remove all counters from any number of artifacts, creatures, and
+ * enchantments". They're asked before that spell or ability goes on. A Sin spell asks as it resolves instead.
+ */
+function queueEntryChoices(ctx: Ctx, id: InstanceId): void {
+  const s = ctx.s, r = s.resolving, c = s.cards[id];
+  if (!r || !c || c.zone !== 'battlefield' || !defOf(s, c).entersRemovingCounters) return;
+  const withCounters = battlefield(s).filter((x) => x.id !== id && !x.phasedOut && totalCounters(x) > 0 && (['artifact', 'creature', 'enchantment'] as const).some((t) => hasType(s, x, t))).map((x) => x.id);
+  if (withCounters.length === 0) return;
+  r.choiceQueue = [{ player: c.controller, purpose: 'removeCountersOnEntry', cards: withCounters, min: 0, max: withCounters.length, enteringCard: { card: id, object: c.zoneChanges ?? 0 } }, ...(r.choiceQueue ?? [])];
 }
 
 /**
@@ -965,6 +979,7 @@ export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, co
   ctx.ev.push({ type: 'TokenCreated', card: id, defId, controller });
   // A Saga token's first lore counter comes after it exists, so its own chapter I sees it (rule 714.3a; Esper Terra's copies).
   if(d.saga) addCounters(ctx,id,1,controller,'lore');
+  queueEntryChoices(ctx, id);
   return id;
 }
 

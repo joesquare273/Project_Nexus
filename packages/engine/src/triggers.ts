@@ -446,6 +446,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   }
   // "Entered from a graveyard or was cast from a graveyard".
   if (spec.fromGraveyard && o.subject && o.from !== 'graveyard' && !s.cards[o.subject]!.castFromGraveyard) return false;
+  // "Enters from your graveyard": moved straight from it (a card goes to its owner's graveyard), not cast from it.
+  if (spec.fromYourGraveyard && (!o.subject || o.from !== 'graveyard' || s.cards[o.subject]!.owner !== controller)) return false;
   if (spec.byYou && o.by !== controller) return false;
   if (spec.attacksYou && o.defender !== controller) return false;
   if (spec.toOpponent && (o.defender === undefined || o.defender === controller)) return false;

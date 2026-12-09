@@ -436,6 +436,7 @@ function validateTrigger(t: TriggerSpec, err: Err): void {
   }
   if (t.fromZone !== undefined && (!['hand', 'library', 'graveyard', 'exile', 'command', 'battlefield', 'stack', 'void'].includes(t.fromZone) || !['SpellCast', 'LandPlayed'].includes(t.when))) e('fromZone requires a valid zone and a SpellCast or LandPlayed trigger.');
   if (t.fromGraveyard && t.when !== 'EntersBattlefield') e('"fromGraveyard" is only for EntersBattlefield.');
+  if (t.fromYourGraveyard && t.when !== 'EntersBattlefield') e('"fromYourGraveyard" is only for EntersBattlefield.');
   if (t.zone !== undefined && t.zone !== 'battlefield' && t.zone !== 'graveyard' && t.zone !== 'stack') e(`unknown zone "${t.zone}".`);
   if (t.zone === 'stack' && t.when !== 'SpellCast') e('only "when you cast this spell" triggers work from the stack.');
   if (t.ifManaSpentAtLeast !== undefined && t.when !== 'SpellCast') e('ifManaSpentAtLeast is only for SpellCast.');
