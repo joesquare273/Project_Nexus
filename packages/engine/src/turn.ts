@@ -114,7 +114,6 @@ export function enterStep(ctx: Ctx, step: Step): void {
       if (dealCombatDamage(ctx)) givePriority(ctx, s.activePlayer);
       return;
     case 'endCombat':
-      for (const c of battlefield(s)) if (c.sacrificeAtEndOfCombat) sacrifice(ctx, c.id);
       givePriority(ctx, s.activePlayer);
       return;
     case 'main2':

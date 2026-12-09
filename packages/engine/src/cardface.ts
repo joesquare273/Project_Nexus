@@ -123,6 +123,12 @@ const CASCADE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: {
 /** Myriad (rule 702.116a): the triggered ability the keyword stands for (the Myriad effect asks about each opponent). */
 const MYRIAD_TRIGGER: TriggerSpec = { when: 'Attacks', what: { self: true }, effects: [{ effect: 'Myriad', target: 'This' }] };
 
+/**
+ * Decayed (rule 702.147a): "When this creature attacks, sacrifice it at end of combat": the attack trigger creates a
+ * delayed trigger that sacrifices it (if it's still the same object) as the end of combat step begins.
+ */
+const DECAYED_TRIGGER: TriggerSpec = { when: 'Attacks', what: { self: true }, effects: [{ effect: 'CreateDelayedTrigger', target: 'You', next: true, trigger: { when: 'EndCombat', turn: 'Each', effects: [{ effect: 'EndStepLeave', target: 'You', endStepAction: 'sacrifice' }] } }] };
+
 /** Suspend (rule 702.62a): a time counter comes off at its owner's upkeep; with the last, they may cast it free. */
 const SUSPEND_TRIGGERS: TriggerSpec[] = [
   { when: 'Upkeep', zone: 'exile', effects: [{ effect: 'RemoveTimeCounter', target: 'You' }] },
@@ -199,6 +205,7 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
   if (c.suspended && c.zone === 'exile') out = { ...out, triggers: [...(out.triggers ?? []), ...SUSPEND_TRIGGERS] };
   const increment = out.keywords?.filter((k) => k === 'Increment').length ?? 0;
   if (increment) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(increment).fill(INCREMENT_TRIGGER)] };
+  if (out.keywords?.includes('Decayed')) out = { ...out, triggers: [...(out.triggers ?? []), DECAYED_TRIGGER] };
   // Myriad: each instance triggers separately (rule 702.116b).
   const myriad = out.keywords?.filter((k) => k === 'Myriad').length ?? 0;
   if (myriad) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(myriad).fill(MYRIAD_TRIGGER)] };

@@ -412,7 +412,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   else if (from === 'battlefield') delete c.echoDue;
   if (from === 'battlefield') delete c.classLevel;
   if (from === 'battlefield') { delete c.sacrificeAtEndStep; delete c.sacrificeAtEndStepOf; delete c.sacrificeAfterTurn; delete c.destroyAtEndStepIfAttacked; }
-  if (from === 'battlefield') { delete c.sacrificeAtEndOfCombat; delete c.removeCountersAtEndStep; }
+  if (from === 'battlefield') { delete c.removeCountersAtEndStep; }
   if (from === 'battlefield') { c.lastPower = lastPower; c.lastToughness = lastToughness; }
   else { delete c.lastPower; delete c.lastToughness; }
   // What it was like as it left, for abilities that look back (rule 608.2h). Kept until it enters again.

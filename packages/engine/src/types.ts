@@ -73,7 +73,7 @@ export const KEYWORDS = [
   'Menace',
   /** Shadow (rule 702.28): it can block or be blocked by only creatures with shadow. */
   'Shadow',
-  /** Decayed (rule 702.147): it can't block, and when it attacks it's sacrificed at end of combat. */
+  /** Decayed (rule 702.147): it can't block, and "when this creature attacks, sacrifice it at end of combat" (added to its triggers by currentDefinition). */
   'Decayed',
   /** Prowess (rule 702.108): "Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn" (added to its triggers by currentDefinition). */
   'Prowess',
@@ -1617,7 +1617,7 @@ export interface EffectSpec {
   copyLegendary?: boolean;
   /** Counter: you draw a card if less mana was spent on the countered spell than its mana value (Unravel). */
   drawIfUnderpaid?: boolean;
-  /** CreateToken: the tokens are sacrificed at end of combat (Kavaron Harrier). */
+  /** CreateToken: "sacrifice that token at end of combat" (Kavaron Harrier): a delayed trigger that sacrifices them. */
   sacrificeAtEndOfCombat?: boolean;
   /** DealDamage: twice the damage if the previous target matches this (Cut Propulsion: a creature with flying). */
   doubleIfPreviousTargetIs?: ObjectFilter;
@@ -3367,8 +3367,6 @@ export interface CardInstance {
   lostAbilities?: boolean;
   /** Counters removed at the beginning of the next end step (Systems Override's charge counters). */
   removeCountersAtEndStep?: { counter: AnyCounter; amount: number };
-  /** Sacrificed at end of combat (Kavaron Harrier's Robot). */
-  sacrificeAtEndOfCombat?: boolean;
   /** Rebound: exiled by its own rebound, waiting for its owner's next upkeep. */
   rebounding?: boolean;
   /** Suspended (rule 702.62): exiled with time counters; one comes off each upkeep, and with the last you may cast it free. */
@@ -4115,12 +4113,18 @@ export type Pending =
    */
   | { kind: 'commanderZone'; player: PlayerId; card: InstanceId; zone: ZoneName; resume: Pending }
   /**
-   * Before the first turn (rule 103.5): keep this opening hand or mulligan.
-   * `taken` mulligans so far; `queue` players still to decide, in turn order.
+   * Before the first turn (rule 103.5): declare whether you keep this opening hand or take a mulligan.
+   * `taken` mulligans so far; `queue` players still to declare this round, in turn order. Once everyone
+   * has declared, the players in `mulliganing` (who declared a mulligan this round) all take it at once.
+   * `takenBy`: every player's mulligans so far (public).
    */
-  | { kind: 'mulligan'; player: PlayerId; taken: number; queue: PlayerId[] }
-  /** London mulligan: put `count` cards from your kept hand on the bottom of your library. */
-  | { kind: 'bottomCards'; player: PlayerId; count: number; queue: PlayerId[] }
+  | { kind: 'mulligan'; player: PlayerId; taken: number; queue: PlayerId[]; takenBy?: Record<PlayerId, number>; mulliganing?: PlayerId[] }
+  /**
+   * London mulligan: after drawing a new hand, put `count` cards (one for each mulligan taken, the first free in
+   * multiplayer) on the bottom of your library. `queue`: the other players who mulliganed this round and still have to;
+   * `nextRound`: everyone who mulliganed this round, who declare again afterwards.
+   */
+  | { kind: 'bottomCards'; player: PlayerId; count: number; queue: PlayerId[]; takenBy?: Record<PlayerId, number>; nextRound?: PlayerId[] }
   /** Choose cards during resolution, or discard to maximum hand size during cleanup. */
   | ({ kind: 'chooseCards' } & CardChoice)
   | { kind: 'gameOver' };
@@ -4459,8 +4463,10 @@ export type GameEvent =
   | { type: 'CommanderZoneChosen'; player: PlayerId; card: InstanceId; from: ZoneName; toCommand: boolean }
   /** A player shuffled their hand away and drew a new one; `taken` mulligans so far. */
   | { type: 'Mulliganed'; player: PlayerId; taken: number }
-  /** A player kept their hand after `taken` mulligans and will bottom `bottom` cards. */
-  | { type: 'HandKept'; player: PlayerId; taken: number; bottom: number }
+  /** A player kept their hand after `taken` mulligans (the cards for them are already on the bottom). */
+  | { type: 'HandKept'; player: PlayerId; taken: number }
+  /** A player declared a mulligan; the mulligans happen once everyone has declared (rule 103.5). */
+  | { type: 'MulliganDeclared'; player: PlayerId }
   /** Cards went from hand to the bottom of the library. Which cards stays hidden. */
   | { type: 'CardsBottomed'; player: PlayerId; count: number }
   /** A card was revealed from a library (Chaos Warp). */

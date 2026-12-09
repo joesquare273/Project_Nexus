@@ -1330,3 +1330,40 @@ describe('rules simplifications, part 30: myriad (rule 702.116)', () => {
     expect(choice).toEqual({ type: 'ChooseOption', player: 'P1', option: 'Attack the player' });
   });
 });
+
+describe('rules simplifications, part 31: decayed uses the stack (rule 702.147a); mulligans are in mulligan.test.ts', () => {
+  const toEndCombat = (s: GameState) => {
+    while (s.step !== 'endCombat') {
+      if (s.pending.kind === 'declareBlockers') s = act(s, { type: 'DeclareBlockers', player: s.pending.player, blocks: [] });
+      else if (s.pending.kind === 'priority') s = act(s, { type: 'PassPriority', player: s.pending.player });
+      else s = act(s, getLegalActions(s)[0]!);
+    }
+    return s;
+  };
+
+  it('"When this creature attacks, sacrifice it at end of combat": a trigger, then a delayed trigger on the stack', () => {
+    let s = newGame();
+    const zombie = put(s, 'P1', 'zombie-decayed-token-soc', 'battlefield', { isToken: true });
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: zombie, defender: 'P2' }] });
+    // The attack trigger is on the stack.
+    expect(s.stack.map((i) => i.kind === 'ability' && i.source)).toEqual([zombie]);
+    s = settle(s).state;
+    s = toEndCombat(s);
+    // At end of combat, the delayed trigger waits on the stack: players can respond before it's sacrificed.
+    expect([s.stack.length, s.cards[zombie]!.zone]).toEqual([1, 'battlefield']);
+    s = settle(s).state;
+    expect(s.cards[zombie]!.zone).not.toBe('battlefield');
+  });
+
+  it('a decayed creature that left combat and returned as a new object is not sacrificed', () => {
+    let s = newGame();
+    const zombie = put(s, 'P1', 'zombie-decayed-token-soc', 'battlefield', { isToken: true });
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: zombie, defender: 'P2' }] })).state;
+    // The zombie's delayed trigger only sacrifices that same object.
+    s.cards[zombie]!.zoneChanges = (s.cards[zombie]!.zoneChanges ?? 0) + 1;
+    s = settle(toEndCombat(s)).state;
+    expect(s.cards[zombie]!.zone).toBe('battlefield');
+  });
+});

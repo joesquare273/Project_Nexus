@@ -18,6 +18,38 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 31: mulligans in rounds, and decayed on the stack (2026-12-09)
+
+- Mulligans follow rule 103.5 now. Players used to decide one at a time, each
+  finishing (with every mulligan and the bottoming) before the next. Now it
+  goes in rounds: the starting player declares keep or mulligan, then each
+  other player still deciding, in turn order, seeing the earlier
+  declarations. Once everyone has declared, everyone who chose to mulligan
+  does it at once: all their hands are shuffled away, then all draw new
+  sevens. Right after that draw, each puts one card on the bottom for each
+  mulligan they've taken (the first is still free with three or more
+  players); then those players declare again. Keeping no longer asks for
+  bottom cards, since they went on the bottom with each new hand.
+- How: `mulligan.ts` was rewritten. The `mulligan` pending carries
+  `takenBy` (every player's mulligans so far) and `mulliganing` (who declared
+  a mulligan this round); `bottomCards` carries `takenBy` and `nextRound`.
+  New event `MulliganDeclared`; `HandKept` lost its `bottom` field. A player
+  who concedes while declaring or bottoming is skipped. The browser shows
+  who else will mulligan, and its bottoming prompt now says it's for the new
+  hand; the computer judges a hand at the size it already is.
+- Decayed (rule 702.147a): "When this creature attacks, sacrifice it at end
+  of combat" is a triggered ability on the stack, and the sacrifice is a
+  delayed trigger that also uses the stack, acting only on the same object.
+  Kavaron Harrier's "Sacrifice that token at end of combat" is a delayed
+  trigger too (`EndStepLeave` with `leaveCards` now sacrifices or exiles).
+  Both used to happen as the end of combat step began. The
+  `sacrificeAtEndOfCombat` card flag is gone.
+- Tests: mulligan.test.ts (rewritten for the rounds: declarations first,
+  two players mulliganing together, bottoming right after the draw,
+  conceding while bottoming); simplifications-part8.test.ts, part 31
+  (decayed's two triggers, the same-object check). The Kavaron Harrier test
+  now expects the sacrifice trigger on the stack before the Robot goes.
+
 ### Rules simplifications, part 30: myriad (2026-12-09)
 
 - Myriad is now a keyword (rule 702.116a) with the triggered ability it

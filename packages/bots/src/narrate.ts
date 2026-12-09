@@ -971,8 +971,10 @@ export function describe(s: GameState, e: GameEvent, viewer?: string): string | 
     case 'HandKept': {
       const kept = e.player === viewer ? 'kept' : 'keeps';
       if (e.taken === 0) return `${who(e.player)} ${kept} the opening hand.`;
-      return `${who(e.player)} ${kept} after ${e.taken} mulligan${e.taken === 1 ? '' : 's'}${e.bottom > 0 ? '' : ' (the first one is free)'}.`;
+      return `${who(e.player)} ${kept} after ${e.taken} mulligan${e.taken === 1 ? '' : 's'}.`;
     }
+    case 'MulliganDeclared':
+      return `${who(e.player)} will take a mulligan (once everyone has decided).`;
     case 'CardsBottomed':
       return `  ${who(e.player)} put ${e.count === 1 ? 'a card' : `${e.count} cards`} on the bottom of the library.`;
     case 'TokenCreated':

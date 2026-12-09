@@ -1,11 +1,11 @@
-// Mulligans (rule 103.5), London style: shuffle your hand away and draw a
-// fresh seven, then once you keep, put one card on the bottom of your
-// library for each mulligan you took. In a multiplayer game the first
-// mulligan is free (rule 103.5c).
-//
-// Players decide one at a time in turn order, starting with the player who
-// goes first. (The rules have everyone decide, then all mulligans happen at
-// once, repeating; deciding one player at a time gives the same choices.)
+// Mulligans (rule 103.5), London style. In rounds: the starting player
+// declares whether they'll take a mulligan, then each other player still
+// deciding in turn order. Once everyone has declared, all players who chose
+// to mulligan do so at the same time: each shuffles their hand away, draws a
+// new seven, then puts one card on the bottom of their library for each
+// mulligan they've taken. Players who keep are done; the others declare again,
+// round after round, until no one takes a mulligan. In a multiplayer game the
+// first mulligan is free (rule 103.5c).
 
 import { shuffleInPlace } from './rng.ts';
 import { aliveFromActive, drawCards, moveCard, nextAlive, reject, type Ctx } from './state.ts';
@@ -17,42 +17,77 @@ export function freeMulligans(s: GameState): number {
   return s.turnOrder.length > 2 ? 1 : 0;
 }
 
-/** Cards to put on the bottom after keeping a hand following `taken` mulligans. */
+/** Cards to put on the bottom after a player's `taken`th mulligan (counting every mulligan so far). */
 export function cardsToBottom(s: GameState, taken: number): number {
   return Math.max(0, taken - freeMulligans(s));
 }
 
-/** Asks the first player, in turn order from the starting player, to keep or mulligan. */
+/** The first round: the starting player declares first, then the others in turn order. */
 export function startMulligans(ctx: Ctx): void {
   const [first, ...rest] = aliveFromActive(ctx.s);
-  ctx.s.pending = { kind: 'mulligan', player: first!, taken: 0, queue: rest };
+  ctx.s.pending = { kind: 'mulligan', player: first!, taken: 0, queue: rest, takenBy: {}, mulliganing: [] };
 }
 
-/** The Mulligan action. */
+/** The Mulligan action: declare keep or mulligan for this round. */
 export function mulligan(ctx: Ctx, playerId: PlayerId, keep: boolean): void {
   const s = ctx.s;
   const pending = s.pending;
   if (pending.kind !== 'mulligan' || pending.player !== playerId) reject('You are not deciding on your opening hand.');
-  const p = s.players[playerId]!;
+  const takenBy = { ...pending.takenBy, [playerId]: pending.taken };
+  const mulliganing = [...(pending.mulliganing ?? [])];
+  if (keep) ctx.ev.push({ type: 'HandKept', player: playerId, taken: pending.taken });
+  else {
+    // A player can mulligan until their opening hand would be zero cards (rule 103.5).
+    if (cardsToBottom(s, pending.taken + 1) > s.format.startingHandSize) reject('You can’t mulligan any further; keep this hand.');
+    mulliganing.push(playerId);
+    ctx.ev.push({ type: 'MulliganDeclared', player: playerId });
+  }
+  nextDeclaration(ctx, pending.queue, takenBy, mulliganing);
+}
 
-  if (keep) {
-    const bottom = Math.min(p.hand.length, cardsToBottom(s, pending.taken));
-    ctx.ev.push({ type: 'HandKept', player: playerId, taken: pending.taken, bottom });
-    if (bottom > 0) s.pending = { kind: 'bottomCards', player: playerId, count: bottom, queue: pending.queue };
-    else nextPlayer(ctx, pending.queue);
+/** The next player still to declare this round; once all have, the mulligans happen together. */
+function nextDeclaration(ctx: Ctx, queue: PlayerId[], takenBy: Record<PlayerId, number>, mulliganing: PlayerId[]): void {
+  const s = ctx.s;
+  const [next, ...rest] = queue.filter((id) => !s.players[id]!.eliminated);
+  if (next) {
+    s.pending = { kind: 'mulligan', player: next, taken: takenBy[next] ?? 0, queue: rest, takenBy, mulliganing };
     return;
   }
-
-  // Once you'd have to bottom your whole hand, another mulligan changes nothing.
-  if (cardsToBottom(s, pending.taken + 1) > s.format.startingHandSize) {
-    reject('You can’t mulligan any further; keep this hand.');
+  const taking = mulliganing.filter((id) => !s.players[id]!.eliminated);
+  if (taking.length === 0) {
+    beginFirstTurn(ctx);
+    return;
   }
-  for (const id of [...p.hand]) moveCard(ctx, id, 'library');
-  shuffleInPlace(s, p.library);
-  ctx.ev.push({ type: 'LibraryShuffled', player: playerId });
-  ctx.ev.push({ type: 'Mulliganed', player: playerId, taken: pending.taken + 1 });
-  drawCards(ctx, playerId, s.format.startingHandSize);
-  s.pending = { kind: 'mulligan', player: playerId, taken: pending.taken + 1, queue: pending.queue };
+  // All at once: everyone shuffles their hand away, then everyone draws a new hand.
+  for (const pid of taking) {
+    const p = s.players[pid]!;
+    for (const id of [...p.hand]) moveCard(ctx, id, 'library');
+    shuffleInPlace(s, p.library);
+    ctx.ev.push({ type: 'LibraryShuffled', player: pid });
+  }
+  const after = { ...takenBy };
+  for (const pid of taking) {
+    after[pid] = (after[pid] ?? 0) + 1;
+    ctx.ev.push({ type: 'Mulliganed', player: pid, taken: after[pid]! });
+    drawCards(ctx, pid, s.format.startingHandSize);
+  }
+  nextBottoming(ctx, taking, after, taking);
+}
+
+/** Each player who just mulliganed puts cards on the bottom; then those players declare again. */
+function nextBottoming(ctx: Ctx, queue: PlayerId[], takenBy: Record<PlayerId, number>, nextRound: PlayerId[]): void {
+  const s = ctx.s;
+  for (let i = 0; i < queue.length; i++) {
+    const pid = queue[i]!;
+    if (s.players[pid]!.eliminated) continue;
+    const count = Math.min(s.players[pid]!.hand.length, cardsToBottom(s, takenBy[pid] ?? 0));
+    if (count === 0) continue;
+    s.pending = { kind: 'bottomCards', player: pid, count, queue: queue.slice(i + 1), takenBy, nextRound };
+    return;
+  }
+  // The players who mulliganed decide again, the first in turn order from the starting player first.
+  const order = aliveFromActive(s).filter((id) => nextRound.includes(id));
+  nextDeclaration(ctx, order, takenBy, []);
 }
 
 /** The BottomCards action: these cards go to the bottom, in the order given. */
@@ -67,18 +102,7 @@ export function bottomCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   if (cards.length !== pending.count) reject(`Put exactly ${pending.count} card(s) on the bottom.`);
   for (const id of cards) moveCard(ctx, id, 'library');
   ctx.ev.push({ type: 'CardsBottomed', player: playerId, count: cards.length });
-  nextPlayer(ctx, pending.queue);
-}
-
-/** Moves on to the next player still deciding, or starts the first turn. */
-function nextPlayer(ctx: Ctx, queue: PlayerId[]): void {
-  const s = ctx.s;
-  const [next, ...rest] = queue.filter((id) => !s.players[id]!.eliminated);
-  if (next) {
-    s.pending = { kind: 'mulligan', player: next, taken: 0, queue: rest };
-    return;
-  }
-  beginFirstTurn(ctx);
+  nextBottoming(ctx, pending.queue, pending.takenBy ?? { [playerId]: 0 }, pending.nextRound ?? []);
 }
 
 /** Starts turn 1. Called once every opening hand is settled. */
@@ -106,5 +130,7 @@ export function repairMulligans(ctx: Ctx): void {
   const pending = s.pending;
   if (pending.kind !== 'mulligan' && pending.kind !== 'bottomCards') return;
   if (s.players[s.activePlayer]!.eliminated) s.activePlayer = nextAlive(s, s.activePlayer);
-  if (s.players[pending.player]!.eliminated) nextPlayer(ctx, pending.queue);
+  if (!s.players[pending.player]!.eliminated) return;
+  if (pending.kind === 'mulligan') nextDeclaration(ctx, pending.queue, pending.takenBy ?? {}, pending.mulliganing ?? []);
+  else nextBottoming(ctx, pending.queue, pending.takenBy ?? {}, pending.nextRound ?? []);
 }

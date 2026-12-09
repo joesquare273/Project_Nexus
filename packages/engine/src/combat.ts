@@ -236,8 +236,6 @@ export function declareAttackers(ctx: Ctx, playerId: PlayerId, attacks: Attack[]
     const c = s.cards[a.attacker]!;
     if (!hasKeyword(s, c, 'Vigilance')) tap(ctx, c);
     c.attackedTurn = s.turnNumber;
-    // Decayed: "When it attacks, sacrifice it at end of combat."
-    if (hasKeyword(s, c, 'Decayed')) c.sacrificeAtEndOfCombat = true;
     if (subtypesOf(s, c).includes('Spacecraft')) s.players[playerId]!.spacecraftAttackedTurn = s.turnNumber;
     c.attacksThisTurn = { turn: s.turnNumber, n: (c.attacksThisTurn?.turn === s.turnNumber ? c.attacksThisTurn.n : 0) + 1 };
     ctx.ev.push({ type: 'AttackDeclared', attacker: a.attacker, defendingPlayer: a.defender });

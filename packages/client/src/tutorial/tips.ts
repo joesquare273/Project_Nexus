@@ -25,7 +25,7 @@ export function currentTip(s: GameState, dismissed: ReadonlySet<string>, canPlay
       title: 'Keep or mulligan?',
       text:
         'Before the game starts you can mulligan: shuffle this hand away and draw a new 7. A good hand usually has ' +
-        '2 to 4 lands. Each mulligan costs a card (you put one on the bottom after keeping), so keep any hand you can play.',
+        '2 to 4 lands. Each mulligan costs a card (with each new hand you put one more on the bottom), so keep any hand you can play.',
     });
   }
   if (p.kind === 'bottomCards' && p.player === YOU) {
@@ -33,7 +33,7 @@ export function currentTip(s: GameState, dismissed: ReadonlySet<string>, canPlay
       id: 'bottom',
       title: 'Choose cards to put back',
       text:
-        'Because you took a mulligan, click cards in your hand to put on the bottom of your library. ' +
+        'Because you took a mulligan, click cards in your new hand to put on the bottom of your library. ' +
         'Put back what you need least: an extra land if you have plenty, or your most expensive spell.',
     });
   }

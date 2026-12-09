@@ -3566,11 +3566,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'EndStepLeave': {
-      // Myriad's "exile the tokens at end of combat": each token that's still the same object.
+      // Myriad's "exile the tokens at end of combat", Kavaron Harrier's "sacrifice that token": each that's still the same object.
       if (effect.leaveCards) {
         for (const { card, object } of effect.leaveCards) {
           const c = s.cards[card];
-          if (c?.zone === 'battlefield' && (c.zoneChanges ?? 0) === object) moveCard(ctx, card, 'exile');
+          if (c?.zone !== 'battlefield' || (c.zoneChanges ?? 0) !== object) continue;
+          if (effect.endStepAction === 'sacrifice') sacrifice(ctx, card);
+          else moveCard(ctx, card, 'exile');
         }
         return;
       }
@@ -4307,12 +4309,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         return;
       }
       const size = effect.tokenSizeFromCount ? countOf(s, effect.tokenSizeFromCount, item.controller, source) : effect.tokenSizeFromAmount !== undefined ? resolvedAmount(s, { ...effect, amount: effect.tokenSizeFromAmount }, r) : undefined;
+      const createdBefore = r.createdTokens.length;
       for (const pid of players.length > 0 ? players : [item.controller]) {
         for (let i = 0; i < amount; i++) {
           const id = createToken(ctx, effect.token!, pid);
           if (size !== undefined) s.cards[id]!.tokenSize = size;
           if (effect.entersTapped) s.cards[id]!.tapped = true;
-          if (effect.sacrificeAtEndOfCombat) s.cards[id]!.sacrificeAtEndOfCombat = true;
           // Kav Landseeker: "At the beginning of the end step on your next turn, sacrifice that token."
           // Manaform Hellkite: "Exile that token at the beginning of the next end step."
           if (effect.exileAtEndStep) s.cards[id]!.exileAtEndStep = true;
@@ -4334,6 +4336,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         }
         // Quina, Qu Gourmet: "those tokens plus a 1/1 green Frog" (one Frog per Quina, per creation).
         if (amount > 0) quinaFrogs(ctx, pid, r);
+      }
+      // Kavaron Harrier: "Sacrifice that token at end of combat": a delayed triggered ability (rule 603.7).
+      const made = r.createdTokens.slice(createdBefore).filter((id) => s.cards[id]?.zone === 'battlefield' && s.cards[id]!.defId === effect.token);
+      if (effect.sacrificeAtEndOfCombat && made.length > 0) {
+        const object = item.kind === 'ability' ? (item.sourceObject ?? 0) : (s.cards[source]?.zoneChanges ?? 0);
+        const leaveCards = made.map((id) => ({ card: id, object: s.cards[id]!.zoneChanges ?? 0 }));
+        s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: item.controller, turn: s.turnNumber, next: true, spec: { when: 'EndCombat', turn: 'Each', effects: [{ effect: 'EndStepLeave', target: 'You', endStepAction: 'sacrifice', leaveCards }] } }];
       }
       return;
     }

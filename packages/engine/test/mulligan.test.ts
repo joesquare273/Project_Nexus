@@ -29,10 +29,16 @@ function decisionOrder(s: GameState): string[] {
   return [...s.turnOrder.slice(i), ...s.turnOrder.slice(0, i)];
 }
 
+/** Everyone after the deciding player keeps, finishing the round. */
+function othersKeep(s: GameState, me: string): GameState {
+  while (s.pending.kind === 'mulligan' && s.pending.player !== me) s = act(s, { type: 'Mulligan', player: s.pending.player, keep: true }).state;
+  return s;
+}
+
 describe.each([2, 3, 4])('mulligans with %i players', (n) => {
   it('waits for opening hands before turn 1', () => {
     const { state, events } = mulliganGame(n);
-    expect(state.pending).toEqual({ kind: 'mulligan', player: state.activePlayer, taken: 0, queue: decisionOrder(state).slice(1) });
+    expect(state.pending).toEqual({ kind: 'mulligan', player: state.activePlayer, taken: 0, queue: decisionOrder(state).slice(1), takenBy: {}, mulliganing: [] });
     expect(state.step).toBe('untap');
     expect(eventsOf(events, 'TurnChanged')).toHaveLength(0);
     for (const pid of state.turnOrder) expect(state.players[pid]!.hand).toHaveLength(7);
@@ -54,50 +60,107 @@ describe.each([2, 3, 4])('mulligans with %i players', (n) => {
     expect(s.step).toBe('upkeep');
   });
 
-  it('a mulligan shuffles the hand away and draws a new seven', () => {
+  it('a mulligan waits until everyone has declared, then shuffles the hand away and draws a new seven (rule 103.5)', () => {
     const s = mulliganGame(n).state;
     const me = s.activePlayer;
     const before = totalCards(s, me);
+    const hand = [...s.players[me]!.hand];
     const r = act(s, { type: 'Mulligan', player: me, keep: false });
-    expect(r.state.players[me]!.hand).toHaveLength(7);
-    expect(totalCards(r.state, me)).toBe(before);
-    expect(r.state.pending).toMatchObject({ kind: 'mulligan', player: me, taken: 1 });
-    expect(eventsOf(r.events, 'Mulliganed')).toEqual([{ type: 'Mulliganed', player: me, taken: 1 }]);
+    // Declared, not taken yet: the next player decides, and my hand is still the same.
+    expect(r.state.players[me]!.hand).toEqual(hand);
+    expect(r.state.pending).toMatchObject({ kind: 'mulligan', player: decisionOrder(s)[1], mulliganing: [me] });
+    expect(eventsOf(r.events, 'MulliganDeclared')).toEqual([{ type: 'MulliganDeclared', player: me }]);
+    expect(eventsOf(r.events, 'Mulliganed')).toEqual([]);
+    let after = r.state;
+    const events: GameEvent[] = [];
+    while (after.pending.kind === 'mulligan' && after.pending.player !== me) {
+      const step = act(after, { type: 'Mulligan', player: after.pending.player, keep: true });
+      events.push(...step.events);
+      after = step.state;
+    }
+    expect(eventsOf(events, 'Mulliganed')).toEqual([{ type: 'Mulliganed', player: me, taken: 1 }]);
+    expect(after.players[me]!.hand).toHaveLength(7);
+    expect(totalCards(after, me)).toBe(before);
   });
 
-  it(n === 2 ? 'every mulligan costs a card in a duel' : 'the first mulligan is free in multiplayer', () => {
+  it(n === 2 ? 'every mulligan costs a card in a duel: right after the new draw' : 'the first mulligan is free in multiplayer', () => {
     let s = mulliganGame(n).state;
     const me = s.activePlayer;
-    s = act(s, { type: 'Mulligan', player: me, keep: false }).state;
+    s = othersKeep(act(s, { type: 'Mulligan', player: me, keep: false }).state, me);
+    if (n === 2) {
+      expect(s.pending).toMatchObject({ kind: 'bottomCards', player: me, count: 1 });
+      s = act(s, { type: 'BottomCards', player: me, cards: [s.players[me]!.hand[0]!] }).state;
+    }
+    // Then I decide again, alone: the others have kept.
+    expect(s.pending).toMatchObject({ kind: 'mulligan', player: me, taken: 1, queue: [] });
+    expect(s.players[me]!.hand).toHaveLength(n === 2 ? 6 : 7);
     const r = act(s, { type: 'Mulligan', player: me, keep: true });
-    const bottom = n === 2 ? 1 : 0;
-    expect(eventsOf(r.events, 'HandKept')).toEqual([{ type: 'HandKept', player: me, taken: 1, bottom }]);
-    if (n === 2) expect(r.state.pending).toMatchObject({ kind: 'bottomCards', player: me, count: 1 });
-    else expect(r.state.pending).toMatchObject({ kind: 'mulligan', player: decisionOrder(s)[1], taken: 0 });
+    expect(eventsOf(r.events, 'HandKept')).toEqual([{ type: 'HandKept', player: me, taken: 1 }]);
+    expect(r.state.pending).toMatchObject({ kind: 'priority' });
+  });
+});
+
+describe('everyone declares, then all mulligans happen at once (rule 103.5)', () => {
+  it('two players who declare a mulligan take it together, then declare again in turn order', () => {
+    let s = mulliganGame(3).state;
+    const [first, second, third] = decisionOrder(s);
+    s = act(s, { type: 'Mulligan', player: first!, keep: false }).state;
+    s = act(s, { type: 'Mulligan', player: second!, keep: false }).state;
+    expect(s.pending).toMatchObject({ kind: 'mulligan', player: third, mulliganing: [first, second] });
+    const r = act(s, { type: 'Mulligan', player: third!, keep: true });
+    expect(eventsOf(r.events, 'Mulliganed')).toEqual([
+      { type: 'Mulliganed', player: first, taken: 1 },
+      { type: 'Mulliganed', player: second, taken: 1 },
+    ]);
+    // Both new hands are drawn after both old ones are shuffled away.
+    const moves = r.events.filter((e) => e.type === 'LibraryShuffled' || e.type === 'Mulliganed').map((e) => e.type);
+    expect(moves).toEqual(['LibraryShuffled', 'LibraryShuffled', 'Mulliganed', 'Mulliganed']);
+    // The first is free with three players, so no bottoming: the next round asks the first, then the second.
+    s = r.state;
+    expect(s.pending).toMatchObject({ kind: 'mulligan', player: first, taken: 1, queue: [second], mulliganing: [] });
+    s = act(s, { type: 'Mulligan', player: first!, keep: true }).state;
+    s = act(s, { type: 'Mulligan', player: second!, keep: false }).state;
+    // The second mulligan costs a card: put on the bottom at once, then decide again.
+    expect(s.pending).toMatchObject({ kind: 'bottomCards', player: second, count: 1 });
+    s = act(s, { type: 'BottomCards', player: second!, cards: [s.players[second!]!.hand[0]!] }).state;
+    expect(s.pending).toMatchObject({ kind: 'mulligan', player: second, taken: 2 });
+    s = act(s, { type: 'Mulligan', player: second!, keep: true }).state;
+    expect(s.players[second!]!.hand).toHaveLength(6);
+    expect(s.pending.kind).toBe('priority');
+  });
+
+  it('a player who concedes while putting cards on the bottom is skipped', () => {
+    let s = mulliganGame(3).state;
+    const [first, second, third] = decisionOrder(s);
+    for (const p of [first, second]) s = act(s, { type: 'Mulligan', player: p!, keep: false }).state;
+    s = act(s, { type: 'Mulligan', player: third!, keep: true }).state;
+    for (const p of [first, second]) s = act(s, { type: 'Mulligan', player: p!, keep: false }).state;
+    expect(s.pending).toMatchObject({ kind: 'bottomCards', player: first, queue: [second] });
+    s = act(s, { type: 'Concede', player: first! }).state;
+    expect(s.pending).toMatchObject({ kind: 'bottomCards', player: second, count: 1 });
   });
 });
 
 describe('putting cards on the bottom', () => {
-  /** P-active took two mulligans in a duel and kept: two cards to bottom. */
+  /** P-active took two mulligans in a duel: one card on the bottom after the first, then two after the second. */
   function bottoming() {
     let s = mulliganGame(2).state;
     const me = s.activePlayer;
+    s = othersKeep(act(s, { type: 'Mulligan', player: me, keep: false }).state, me);
+    s = act(s, { type: 'BottomCards', player: me, cards: [s.players[me]!.hand[0]!] }).state;
     s = act(s, { type: 'Mulligan', player: me, keep: false }).state;
-    s = act(s, { type: 'Mulligan', player: me, keep: false }).state;
-    s = act(s, { type: 'Mulligan', player: me, keep: true }).state;
     expect(s.pending).toMatchObject({ kind: 'bottomCards', player: me, count: 2 });
     return { s, me };
   }
 
-  it('puts the chosen cards on the bottom, in order, and moves on', () => {
+  it('puts the chosen cards on the bottom, in order, then the player decides again', () => {
     const { s, me } = bottoming();
     const [a, b] = s.players[me]!.hand;
     const r = act(s, { type: 'BottomCards', player: me, cards: [a!, b!] });
     const p = r.state.players[me]!;
     expect(p.hand).toHaveLength(5);
     expect(p.library.slice(-2)).toEqual([a, b]);
-    expect(r.state.pending).toMatchObject({ kind: 'mulligan', taken: 0 });
-    expect(r.state.pending.kind === 'mulligan' && r.state.pending.player).not.toBe(me);
+    expect(r.state.pending).toMatchObject({ kind: 'mulligan', player: me, taken: 2 });
   });
 
   it('rejects the wrong number of cards, repeats, and cards not in hand', () => {
@@ -122,12 +185,16 @@ describe('mulligan limits and edge cases', () => {
   it('stops offering mulligans once the whole hand would go to the bottom', () => {
     let s = mulliganGame(2).state;
     const me = s.activePlayer;
-    for (let i = 0; i < 7; i++) s = act(s, { type: 'Mulligan', player: me, keep: false }).state;
+    for (let i = 0; i < 7; i++) {
+      s = othersKeep(act(s, { type: 'Mulligan', player: me, keep: false }).state, me);
+      expect(s.pending).toMatchObject({ kind: 'bottomCards', count: i + 1 });
+      s = act(s, { type: 'BottomCards', player: me, cards: s.players[me]!.hand.slice(0, i + 1) }).state;
+    }
+    expect(s.players[me]!.hand).toHaveLength(0);
     expect(getLegalActions(s)).toEqual([{ type: 'Mulligan', player: me, keep: true }]);
     expect(rejected(s, { type: 'Mulligan', player: me, keep: false })).toMatch(/keep this hand/);
     s = act(s, { type: 'Mulligan', player: me, keep: true }).state;
-    s = act(s, { type: 'BottomCards', player: me, cards: [...s.players[me]!.hand] }).state;
-    expect(s.players[me]!.hand).toHaveLength(0);
+    expect(s.pending.kind).toBe('priority');
   });
 
   it('only the deciding player can answer', () => {
@@ -160,10 +227,12 @@ describe('mulligan limits and edge cases', () => {
     const events: GameEvent[] = [];
     let r = act(s, { type: 'Mulligan', player: me, keep: false });
     events.push(...r.events);
-    r = act(r.state, { type: 'Mulligan', player: me, keep: true });
+    r = act(r.state, { type: 'Mulligan', player: other, keep: true });
     events.push(...r.events);
     const bottomed = r.state.players[me]!.hand[0]!;
     r = act(r.state, { type: 'BottomCards', player: me, cards: [bottomed] });
+    events.push(...r.events);
+    r = act(r.state, { type: 'Mulligan', player: me, keep: true });
     events.push(...r.events);
     s = r.state;
     const seen = JSON.stringify(filterEventsFor(events, other));

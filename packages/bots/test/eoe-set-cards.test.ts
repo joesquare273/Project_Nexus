@@ -1554,7 +1554,10 @@ describe('M11: cost reductions, combat Robots and spells', () => {
     expect(s.combat?.attacks.some((a) => a.attacker === robot && a.defender === 'P2')).toBe(true);
     const life = s.players.P2!.life;
     s = passTo(s, 'endCombat');
-    expect([s.players.P2!.life, zone(s, robot!)]).toEqual([life - 4, 'void']);
+    // "Sacrifice that token at end of combat" is a delayed trigger (rule 603.7): it waits on the stack first.
+    expect([s.players.P2!.life, zone(s, robot!), s.stack.length]).toEqual([life - 4, 'battlefield', 1]);
+    s = settle(s).state;
+    expect(zone(s, robot!)).toBe('void');
   });
 
   it('Cut Propulsion: a creature deals damage to itself equal to its power, twice that with flying', () => {

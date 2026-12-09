@@ -68,11 +68,16 @@ function bestKeep(s:GameState,me:string,bottom:number) {
   }
   return best;
 }
-/** London bottoming preserves the same mana plan used to decide whether to keep. */
+/**
+ * London bottoming keeps the best hand of the size it leaves. Each mulligan's cards go on the bottom right after
+ * its draw (rule 103.5), so a hand being decided on is normally already that size; a larger one is judged by its
+ * best cards of that size.
+ */
 export function openingAction(s:GameState,legal:Action[]):Action|null {
   const p=s.pending;
   if(p.kind!=='mulligan'&&p.kind!=='bottomCards')return null;
-  const bottom=p.kind==='bottomCards'?p.count:Math.min(s.players[p.player]!.hand.length,cardsToBottom(s,p.taken));
+  const hand=s.players[p.player]!.hand.length;
+  const bottom=p.kind==='bottomCards'?p.count:Math.max(0,hand-Math.max(0,s.format.startingHandSize-cardsToBottom(s,p.taken)));
   const best=bestKeep(s,p.player,bottom);
   if(p.kind==='bottomCards')return {type:'BottomCards',player:p.player,cards:s.players[p.player]!.hand.filter(id=>!best.cards.includes(id))};
   const size=best.cards.length,a=best.assessment;

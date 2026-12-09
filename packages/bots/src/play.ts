@@ -478,7 +478,7 @@ async function decideMulligan(s: GameState, taken: number): Promise<Action[]> {
 async function decideBottom(s: GameState, count: number): Promise<Action[]> {
   const hand = s.players[YOU]!.hand;
   console.log(`
-  You kept. Choose ${count} card${count === 1 ? '' : 's'} to put on the bottom of your library:`);
+  Your new hand. Choose ${count} card${count === 1 ? '' : 's'} to put on the bottom of your library:`);
   showHand(s);
   for (;;) {
     const picks = parseNumbers(await ask(`  Card number${count === 1 ? '' : 's'} (e.g. "${count === 1 ? '3' : '3 5'}"): `), hand.length);

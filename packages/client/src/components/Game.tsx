@@ -10,6 +10,7 @@ import {
   playableZone,
   choiceProblem,
   cardsToBottom,
+  freeMulligans,
   formatManaCost,
   getLegalActions,
   completeRequiredAttacks,
@@ -1650,9 +1651,12 @@ function PromptBar(p: PromptProps) {
     const bottom = cardsToBottom(s, pending.taken + 1);
     const canMulligan = bottom <= s.format.startingHandSize;
     const after = pending.taken > 0 ? ` after ${pending.taken} mulligan${pending.taken === 1 ? '' : 's'}` : '';
+    // Rule 103.5: everyone declares in turn order, then all the mulligans happen at once.
+    const others = (pending.mulliganing ?? []).filter((id) => id !== ME);
+    const declared = others.length > 0 ? ` ${others.join(' and ')} will mulligan.` : '';
     text = `Your opening hand${after}: ${lands} land${lands === 1 ? '' : 's'}. Keep it, or mulligan for a new seven${
       canMulligan ? (bottom === 0 ? ' (your first mulligan is free)' : ` (then put ${bottom} on the bottom)`) : ''
-    }?`;
+    }?${declared} Mulligans happen once everyone has decided.`;
     buttons = [
       ...(canMulligan ? [{ label: 'Mulligan', onClick: () => p.submit([{ type: 'Mulligan', player: ME, keep: false }]) }] : []),
       { label: 'Keep', onClick: () => p.submit([{ type: 'Mulligan', player: ME, keep: true }]), primary: true },
@@ -1931,7 +1935,7 @@ function PromptBar(p: PromptProps) {
       : []);
   } else if (pending.kind === 'bottomCards') {
     const n = pending.count;
-    text = `You kept. Click ${n} card${n === 1 ? '' : 's'} in your hand to put on the bottom of your library (${p.bottomPicks.length}/${n} chosen).`;
+    text = `Your new hand: click ${n} card${n === 1 ? '' : 's'} to put on the bottom of your library, one for each mulligan you've taken${freeMulligans(s) > 0 ? ' after the free one' : ''} (${p.bottomPicks.length}/${n} chosen). Then you decide again whether to keep.`;
     buttons = [
       ...(p.bottomPicks.length > 0 ? [{ label: 'Clear', onClick: () => p.setBottomPicks([]) }] : []),
       ...(p.bottomPicks.length === n
