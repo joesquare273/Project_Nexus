@@ -207,7 +207,9 @@ export function nextAlive(s: GameState, from: PlayerId): PlayerId {
 /** Living players in turn order, starting with the active player. */
 export function aliveFromActive(s: GameState): PlayerId[] {
   const order = alivePlayers(s);
-  const i = order.indexOf(s.activePlayer);
+  // A turn whose active player left goes on (rule 800.4): the next player in turn order comes first.
+  const first = s.players[s.activePlayer]?.eliminated ? nextAlive(s, s.activePlayer) : s.activePlayer;
+  const i = order.indexOf(first);
   return i < 0 ? order : [...order.slice(i), ...order.slice(0, i)];
 }
 

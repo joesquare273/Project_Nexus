@@ -102,8 +102,10 @@ export function checkInvariants(s: GameState): string[] {
   if (s.pending.kind !== 'gameOver' && s.players[s.pending.player]!.eliminated) {
     problems.push(`waiting on eliminated player ${s.pending.player}`);
   }
+  // An active player who left the game: their turn goes on without them (rule 800.4), but nothing of theirs stays.
   if (s.pending.kind !== 'gameOver' && s.players[s.activePlayer]!.eliminated) {
-    problems.push(`active player ${s.activePlayer} is eliminated`);
+    if (s.step === 'untap') problems.push(`turn of eliminated player ${s.activePlayer} began`);
+    for (const c of Object.values(s.cards)) if (c.zone === 'battlefield' && (c.controller === s.activePlayer || c.owner === s.activePlayer)) problems.push(`${c.id} of eliminated active player ${s.activePlayer} is on the battlefield`);
   }
   return problems;
 }

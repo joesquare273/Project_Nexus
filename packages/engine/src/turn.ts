@@ -30,7 +30,20 @@ import { STEPS, type GameState, type InstanceId, type PlayerId, type Step } from
 
 export function givePriority(ctx: Ctx, playerId: PlayerId): void {
   if (ctx.s.pending.kind === 'gameOver') return;
-  ctx.s.pending = { kind: 'priority', player: playerId, passes: 0 };
+  // A player who left the game doesn't get priority: the next player in turn order does (rule 800.4a). That covers
+  // a turn going on after its active player left (rule 800.4): the active player's priority goes to the next player.
+  const to = ctx.s.players[playerId]?.eliminated ? nextAlive(ctx.s, playerId) : playerId;
+  ctx.s.pending = { kind: 'priority', player: to, passes: 0 };
+}
+
+/** Rule 800.4: the active player left the game during their turn, which goes on to its end without them. */
+export function activePlayerLeft(s: GameState): boolean {
+  return !!s.players[s.activePlayer]?.eliminated;
+}
+
+/** "Completes the cleanup step" for a turn whose active player left during it (no discarding). */
+export function cleanupWithoutActivePlayer(ctx: Ctx): void {
+  completeCleanup(ctx);
 }
 
 /** Enters a step and performs its turn-based actions. */
@@ -69,7 +82,8 @@ export function enterStep(ctx: Ctx, step: Step): void {
     }
     case 'draw': {
       // In a two-player game the player who goes first skips their first draw (rule 103.8a).
-      const skip = s.turnNumber === 1 && s.turnOrder.length === 2;
+      // With no active player (they left the game), nobody draws.
+      const skip = (s.turnNumber === 1 && s.turnOrder.length === 2) || activePlayerLeft(s);
       if (skip) {
         givePriority(ctx, s.activePlayer);
         return;
@@ -85,7 +99,7 @@ export function enterStep(ctx: Ctx, step: Step): void {
       return;
     }
     case 'declareAttackers':
-      if (canAnyAttack(s, s.activePlayer)) {
+      if (!activePlayerLeft(s) && canAnyAttack(s, s.activePlayer)) {
         s.combat = { attacks: [], blocks: [], blockersPending: [] };
         s.pending = { kind: 'declareAttackers', player: s.activePlayer };
       } else {
@@ -112,7 +126,7 @@ export function enterStep(ctx: Ctx, step: Step): void {
     case 'cleanup': {
       const p = player(s, s.activePlayer);
       const limit = maximumHandSize(s, s.activePlayer);
-      const excess = limit === null ? 0 : Math.max(0, p.hand.length - limit);
+      const excess = limit === null || activePlayerLeft(s) ? 0 : Math.max(0, p.hand.length - limit);
       if (excess > 0) s.pending = { kind: 'chooseCards', purpose: 'handSize', player: s.activePlayer, cards: [...p.hand], min: excess, max: excess };
       else completeCleanup(ctx);
       return;
@@ -127,7 +141,7 @@ export function enterStep(ctx: Ctx, step: Step): void {
         if (c.controller === s.activePlayer && currentDefinition(s, c).saga) addCounters(ctx, c.id, 1, s.activePlayer, 'lore');
       }
       // Paradigm: a copy of each paradigm card in exile may be cast free this turn (simplified from "at the beginning of your first main phase").
-      for (const id of s.players[s.activePlayer]!.paradigms ?? []) {
+      for (const id of activePlayerLeft(s) ? [] : s.players[s.activePlayer]!.paradigms ?? []) {
         const c = s.cards[id];
         if (c?.zone === 'exile') c.castPermission = { player: s.activePlayer, turn: s.turnNumber, free: true, exileAfter: true, asCopy: true };
       }
@@ -138,7 +152,7 @@ export function enterStep(ctx: Ctx, step: Step): void {
       for (const c of battlefield(s)) if (c.sacrificeAtNextUpkeep) sacrifice(ctx, c.id);
       // Rebound: "At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost":
       // a trigger; the card can be cast only as it resolves.
-      for (const id of s.players[s.activePlayer]!.exile) {
+      for (const id of activePlayerLeft(s) ? [] : s.players[s.activePlayer]!.exile) {
         const c = s.cards[id]!;
         if (!c.rebounding) continue;
         delete c.rebounding;

@@ -5,7 +5,7 @@ import type { InstanceId } from './types.ts';
 import { isMulliganing, repairMulligans } from './mulligan.ts';
 import { nextBlockerDecision, resumeCombatDamage } from './combat.ts';
 import { detectTriggers, placeTriggers } from './triggers.ts';
-import { cleanupDamage, givePriority, startNextTurn } from './turn.ts';
+import { cleanupWithoutActivePlayer, enterStep, givePriority, startNextTurn } from './turn.ts';
 import { toughnessOf } from './characteristics.ts';
 import {
   aliveFromActive,
@@ -260,32 +260,32 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
 }
 
 /**
- * If the active player leaves, the rest of their turn is skipped (rule
- * 800.4i is more nuanced; this is a deliberate simplification): remaining
- * spells go to their owners' graveyards and the next living player starts.
+ * After eliminations, makes sure the game waits on a decision that still exists. `left`: the players who just left.
+ * The turn goes on even if its active player left (rule 800.4): decisions only they made are skipped.
  */
-function abandonTurn(ctx: Ctx): void {
-  const s = ctx.s;
-  const resolving = s.resolving?.item;
-  s.resolving = null;
-  if (resolving?.kind === 'spell' && s.cards[resolving.card]!.zone === 'stack') moveCard(ctx, resolving.card, 'graveyard');
-  while (s.stack.length > 0) {
-    const item = s.stack.pop()!;
-    if (item.kind === 'spell') moveCard(ctx, item.card, 'graveyard');
-  }
-  s.triggerQueue = [];
-  cleanupDamage(ctx);
-  startNextTurn(ctx);
-}
-
-/** After eliminations, makes sure the game waits on a decision that still exists. */
-function repairPending(ctx: Ctx): void {
+function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
   const s = ctx.s;
   const pending = s.pending;
   switch (pending.kind) {
-    case 'priority':
-      // Restart the priority round so everyone left gets a chance to act.
-      givePriority(ctx, s.activePlayer);
+    case 'priority': {
+      // Rule 800.4a: if the player who left had priority, it passes to the next player in turn order. Passes made by
+      // players still in the game still count (rule 117.4), so a round isn't started over.
+      const before = s.turnOrder.filter((id) => !s.players[id]!.eliminated || left.has(id));
+      const at = before.indexOf(pending.player);
+      let passes = 0;
+      for (let k = 1; k <= Math.min(pending.passes, before.length - 1); k++) {
+        if (!s.players[before[(at - k + before.length) % before.length]!]!.eliminated) passes++;
+      }
+      const holder = s.players[pending.player]!.eliminated ? nextAlive(s, pending.player) : pending.player;
+      s.pending = { kind: 'priority', player: holder, passes };
+      break;
+    }
+    case 'declareAttackers':
+      // The active player left before declaring attackers: nobody attacks.
+      if (s.players[pending.player]!.eliminated) {
+        s.combat = null;
+        enterStep(ctx, 'endCombat');
+      }
       break;
     case 'declareBlockers':
       nextBlockerDecision(ctx);
@@ -327,7 +327,11 @@ function repairPending(ctx: Ctx): void {
       break;
     case 'chooseCards':
       // A player who left doesn't choose; the spell or ability carries on without them.
-      if (pending.purpose === 'handSize') break;
+      // The active player left while discarding to hand size: the cleanup step goes on without them.
+      if (pending.purpose === 'handSize') {
+        if (s.players[pending.player]!.eliminated) cleanupWithoutActivePlayer(ctx);
+        break;
+      }
       // The entering spell left the stack, or its controller left the game.
       if ((pending.purpose === 'copyOnEntry' || pending.purpose === 'removeCountersOnEntry' || pending.purpose === 'devourOnEntry') && pending.item !== undefined) {
         if (s.stack.at(-1)?.id !== pending.item || s.players[pending.player]!.eliminated) givePriority(ctx, s.activePlayer);
@@ -348,7 +352,7 @@ function repairPending(ctx: Ctx): void {
       if (pending.firstTokens) {
         s.pending = pending.resume;
         delete s.replayAfterChoice;
-        repairPending(ctx);
+        repairPending(ctx, left);
       }
       break;
   }
@@ -530,13 +534,8 @@ export function stabilize(ctx: Ctx, opts: { holdTriggers?: boolean } = {}): void
       scanned = ctx.ev.length;
       continue;
     }
-    if (s.players[s.activePlayer]!.eliminated) {
-      // Nothing from the abandoned turn triggers; the next turn's events still can.
-      scanned = ctx.ev.length;
-      abandonTurn(ctx);
-      continue;
-    }
-    if (eliminated) repairPending(ctx);
+    // A player who left: the game goes on, their turn too if it's theirs (rule 800.4).
+    if (eliminated) repairPending(ctx, new Set(ctx.ev.slice(beforeSba).flatMap((e) => (e.type === 'PlayerEliminated' ? [e.player] : []))));
     detectTriggers(ctx, ctx.ev.slice(scanned), scanned);
     scanned = ctx.ev.length;
     // These need a choice; triggers go on the stack after it's made.

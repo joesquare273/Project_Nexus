@@ -1067,3 +1067,56 @@ describe('rules simplifications, part 26: a copy’s own "as this enters" abilit
     expect([s.cards[ego]!.zone, currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.counters, powerOf(s, s.cards[ego]!)]).toEqual(['battlefield', 'Rampant Rejuvenator', 2, 2]);
   });
 });
+
+describe('rules simplifications, part 27: a turn whose player left goes on', () => {
+  it('the others’ "at the beginning of each end step" abilities still trigger (Archfiend of Despair)', () => {
+    let s = newGame(3);
+    put(s, 'P2', 'archfiend-of-despair');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [{ kind: 'player', player: 'P3' }] }).state;
+    expect(s.players.P3!.life).toBe(17);
+    s = act(s, { type: 'Concede', player: 'P1' });
+    expect([s.activePlayer, s.pending.kind === 'priority' && s.pending.player]).toEqual(['P1', 'P2']);
+    for (let guard = 0; guard < 40 && !(s.step === 'end' && s.stack.length > 0); guard++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    s = settle(s).state;
+    // P3 lost 3 this turn, so loses 3 more.
+    expect([s.activePlayer, s.players.P3!.life]).toEqual(['P1', 14]);
+  });
+});
+
+describe('rules simplifications, part 27: copy tokens copy what a permanent is copying, and face-down status (verified)', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const rite = (s: GameState, target: string) => {
+    const spell = put(s, 'P1', 'rite-of-replication', 'hand');
+    mana(s, 'P1', { C: 2, U: 2 });
+    return settle(cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(target)] }).state).state;
+  };
+
+  it('a token copy of an Altered Ego that copied Solemn Simulacrum is a Solemn Simulacrum, without the counters, and its "when this enters" triggers', () => {
+    let s = newGame();
+    const ego = put(s, 'P1', 'altered-ego', 'hand');
+    const solemn = put(s, 'P2', 'solemn-simulacrum');
+    mana(s, 'P1', { C: 3, G: 1, U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ego, targets: [], x: 1 }).state;
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [solemn] })).state;
+    expect([currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.counters]).toEqual(['Solemn Simulacrum', 1]);
+    const spell = put(s, 'P1', 'rite-of-replication', 'hand');
+    mana(s, 'P1', { C: 2, U: 2 });
+    const played = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(ego)] });
+    s = played.state;
+    const token = Object.values(s.cards).find((c) => c.isToken && c.zone === 'battlefield')!;
+    // The copy effect is copied (rule 707.3), the counter isn't; the token's own "when this enters" triggers.
+    expect([currentDefinition(s, token).name, token.counters ?? 0]).toEqual(['Solemn Simulacrum', 0]);
+    expect(played.events.some((e) => e.type === 'AbilityTriggered' && e.card === token.id)).toBe(true);
+  });
+
+  it('a token copy of a face-down creature is a nameless 2/2 with no abilities (rule 707.2)', () => {
+    let s = newGame();
+    const hidden = put(s, 'P1', 'orysa-tide-choreographer', 'battlefield', { faceDown: true });
+    s = rite(s, hidden);
+    const token = Object.values(s.cards).find((c) => c.isToken && c.zone === 'battlefield')!;
+    const d = currentDefinition(s, token);
+    expect([d.name, d.power, d.toughness, d.triggers?.length ?? 0, token.faceDown ?? false]).toEqual([currentDefinition(s, s.cards[hidden]!).name, 2, 2, 0, false]);
+  });
+});

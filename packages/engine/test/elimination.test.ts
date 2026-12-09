@@ -62,10 +62,13 @@ describe('elimination in a pod', () => {
     const r = passAll(s);
     expect(eventsOf(r.events, 'PlayerEliminated')).toEqual([{ type: 'PlayerEliminated', player: 'P1', reason: 'emptyLibrary' }]);
     s = r.state;
-    // P1 left during their own turn, so P2's turn begins and P2 draws normally.
-    expect(s.activePlayer).toBe('P2');
-    expect(s.step).toBe('upkeep');
+    // P1 left during their own turn: it goes on without them (rule 800.4), with P2 getting P1's priority.
+    expect([s.activePlayer, s.step, s.pending]).toEqual(['P1', 'draw', { kind: 'priority', player: 'P2', passes: 0 }]);
     expect(s.winner).toBeUndefined();
+    // Then P2's turn begins, and P2 draws normally.
+    const hand = s.players.P2!.hand.length;
+    s = passUntil(passUntil(s, 'upkeep'), 'main1');
+    expect([s.activePlayer, s.players.P2!.hand.length]).toEqual(['P2', hand + 1]);
   });
 
   it('players can concede at any time, even without priority', () => {
@@ -75,16 +78,71 @@ describe('elimination in a pod', () => {
     expect(r.state.pending).toEqual({ kind: 'priority', player: 'P1', passes: 0 });
   });
 
-  it('if the active player leaves, the next player’s turn starts', () => {
+  it('if the active player leaves, their turn goes on without them; their spells leave, the others’ still resolve', () => {
     let s = newGame(3);
     const shock = put(s, 'P1', 'shock', 'hand');
     addMana(s, 'P1', { R: 1 });
     s = act(s, { type: 'CastSpell', player: 'P1', card: shock, targets: [{ kind: 'player', player: 'P3' }] }).state;
-    const r = act(s, { type: 'Concede', player: 'P1' });
-    expect(r.state.activePlayer).toBe('P2');
-    expect(r.state.stack).toEqual([]);
-    expect(r.state.players.P3!.life).toBe(20);
-    expect(zoneOf(r.state, shock)).toBe('exile');
+    s = act(s, { type: 'PassPriority', player: 'P1' }).state;
+    const second = put(s, 'P2', 'shock', 'hand');
+    addMana(s, 'P2', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: second, targets: [{ kind: 'player', player: 'P3' }] }).state;
+    s = act(s, { type: 'Concede', player: 'P1' }).state;
+    // Still P1's turn (rule 800.4); P1's Shock left the game with them, P2's stays on the stack.
+    expect([s.activePlayer, s.stack.length, zoneOf(s, shock), s.pending]).toEqual(['P1', 1, 'exile', { kind: 'priority', player: 'P2', passes: 0 }]);
+    s = passAll(s).state;
+    expect(s.players.P3!.life).toBe(18);
+    // The rest of P1's turn happens without an active player, then P2's turn begins.
+    s = passUntil(s, 'end');
+    expect([s.activePlayer, s.step, s.pending.kind === 'priority' && s.pending.player]).toEqual(['P1', 'end', 'P2']);
+    s = passUntil(s, 'upkeep');
+    expect(s.activePlayer).toBe('P2');
+  });
+
+  it('a player who leaves mid-round: the passes others made still count (rule 117.4)', () => {
+    let s = newGame(4);
+    const shock = put(s, 'P1', 'shock', 'hand');
+    addMana(s, 'P1', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: shock, targets: [{ kind: 'player', player: 'P4' }] }).state;
+    s = act(s, { type: 'PassPriority', player: 'P1' }).state;
+    s = act(s, { type: 'PassPriority', player: 'P2' }).state;
+    // P2 had passed; leaving, their pass no longer counts, but P1's does.
+    s = act(s, { type: 'Concede', player: 'P2' }).state;
+    expect(s.pending).toEqual({ kind: 'priority', player: 'P3', passes: 1 });
+    s = act(s, { type: 'PassPriority', player: 'P3' }).state;
+    expect([s.stack.length, s.pending]).toEqual([1, { kind: 'priority', player: 'P4', passes: 2 }]);
+    s = act(s, { type: 'PassPriority', player: 'P4' }).state;
+    expect([s.stack.length, s.players.P4!.life]).toEqual([0, 18]);
+  });
+
+  it('a player who leaves while they have priority: it passes to the next player in turn order (rule 800.4a)', () => {
+    let s = newGame(3);
+    const shock = put(s, 'P1', 'shock', 'hand');
+    addMana(s, 'P1', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: shock, targets: [{ kind: 'player', player: 'P3' }] }).state;
+    s = act(s, { type: 'PassPriority', player: 'P1' }).state;
+    s = act(s, { type: 'Concede', player: 'P2' }).state;
+    expect(s.pending).toEqual({ kind: 'priority', player: 'P3', passes: 1 });
+    s = act(s, { type: 'PassPriority', player: 'P3' }).state;
+    expect([s.stack.length, s.players.P3!.life]).toEqual([0, 18]);
+  });
+
+  it('the active player leaves while declaring attackers: nobody attacks, and the turn goes on', () => {
+    let s = newGame(3);
+    put(s, 'P1', 'bear');
+    s = passUntil(s, 'declareAttackers');
+    expect(s.pending).toEqual({ kind: 'declareAttackers', player: 'P1' });
+    s = act(s, { type: 'Concede', player: 'P1' }).state;
+    expect([s.activePlayer, s.step, s.combat, s.pending]).toEqual(['P1', 'endCombat', null, { kind: 'priority', player: 'P2', passes: 0 }]);
+  });
+
+  it('the active player leaves while discarding to hand size: the cleanup step ends and the next turn begins', () => {
+    let s = setTurn(newGame(3), 'P1', 'end');
+    while (s.players.P1!.hand.length < 9) put(s, 'P1', 'bear', 'hand');
+    s = passAll(s).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'handSize', player: 'P1' });
+    s = act(s, { type: 'Concede', player: 'P1' }).state;
+    expect([s.activePlayer, s.step]).toEqual(['P2', 'upkeep']);
   });
 
   it('removes attacks against a player who leaves mid-combat', () => {

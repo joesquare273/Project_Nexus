@@ -1438,7 +1438,8 @@ function Settings({ session, onChange, onQuit }: { session: GameSession; onChang
 function PhaseTrack({ view, session, onChange }: { view: GameView; session: GameSession; onChange: () => void }) {
   return (
     <div className="phases" role="group" aria-label="Turn steps and priority stops">
-      <span className="phase-owner">{view.activePlayer === YOU ? 'Your turn' : `${view.activePlayer}'s turn`}</span>
+      {/* A turn whose player left the game goes on to its end without them (rule 800.4). */}
+      <span className="phase-owner">{view.activePlayer === YOU ? 'Your turn' : `${view.activePlayer}'s turn`}{view.players[view.activePlayer]?.eliminated ? ' (left the game)' : ''}</span>
       {(session.state.turnControl ?? []).filter((t) => t.turn === session.state.turnNumber).map((t) => (
         <span key={t.player} className="turn-control" title="The Dominion Bracelet: this player makes every decision for the other this turn">
           {t.by === YOU ? 'You' : t.by} {t.by === YOU ? 'control' : 'controls'} {t.player === YOU ? 'you' : t.player} this turn
@@ -2065,6 +2066,8 @@ function PromptBar(p: PromptProps) {
         ? `Playing ${ME}'s turn — ${stepName(s.step).toLowerCase()}: play a land, cast a spell, or use an ability from their hand and board. Glowing cards are playable.`
         : yours && main
         ? `${stepName(s.step)}: play a land, cast a spell, or use an ability. Glowing cards are playable.`
+        : s.players[s.activePlayer]?.eliminated
+        ? `${s.activePlayer} left the game; their turn goes on without them. ${stepName(s.step)}: cast a legal instant or use an ability.`
         : `${yours ? 'Your' : `${s.activePlayer}'s`} ${stepName(s.step).toLowerCase()}: cast a legal instant or use an ability.`;
       buttons = [...(canHold ? [holdButton] : []), { label: 'Pass priority', onClick: () => p.submit([{ type: 'PassPriority', player: ME }]), primary: true }];
     }

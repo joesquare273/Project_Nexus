@@ -136,7 +136,9 @@ function render(s: GameState): void {
   const view = viewFor(s, YOU);
   const out: string[] = [];
   const whose = s.activePlayer === YOU ? 'Your' : `${s.activePlayer}'s`;
-  out.push('', `---------- Turn ${s.turnNumber} | ${whose} turn | ${stepName(s.step)} ----------`);
+  // A turn whose player left goes on without them (rule 800.4).
+  const left = s.players[s.activePlayer]!.eliminated ? ' (left the game)' : '';
+  out.push('', `---------- Turn ${s.turnNumber} | ${whose} turn${left} | ${stepName(s.step)} ----------`);
   const seats = [...view.turnOrder.filter((p) => p !== YOU), YOU];
   for (const pid of seats) {
     const p = view.players[pid]!;

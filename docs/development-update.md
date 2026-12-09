@@ -18,6 +18,41 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 27: when a player leaves the game (2026-12-09)
+
+- When the active player left the game (conceded, or lost on their own
+  turn), the rest of their turn used to be skipped, and every spell on the
+  stack went to its owner's graveyard, other players' spells too. Now the
+  turn goes on to its end without them (rule 800.4). Their permanents, spells
+  and abilities leave with them; everyone else's stay on the stack and
+  resolve. Whenever the active player would get priority, the next player in
+  turn order does (`givePriority` passes over a player who left). Nobody
+  draws, attacks or discards to hand size for them, and the others' "at the
+  beginning of the end step" abilities still trigger. Then the next player's
+  turn begins. `abandonTurn` is gone.
+- When a player left while others were passing, the priority round used to
+  start over with the active player. Now priority continues from where it
+  was: if the player who left had priority, the next player in turn order
+  gets it (rule 800.4a), and passes already made by players still in the game
+  still count (rule 117.4). `repairPending` is told who just left.
+- Decisions only the active player makes are skipped once they've left:
+  declaring attackers (nobody attacks) and discarding to hand size (the
+  cleanup step ends). Trigger order starts with the next player
+  (`aliveFromActive`).
+- The browser and the terminal client say "(left the game)" next to the
+  turn's owner; the invariant check now allows a turn whose player left (and
+  checks nothing of theirs stays on the battlefield).
+- Copy tokens: the "copy the printed card" row was out of date. Token copies
+  already take the copiable values (copy effects and face-down status
+  included); now verified by tests.
+- Tests: elimination.test.ts (the empty-library and "active player leaves"
+  tests now expect the turn to go on; new: passes still count, the player
+  with priority leaves, leaving while declaring attackers, leaving while
+  discarding to hand size); simplifications-part8 part 27 (Archfiend of
+  Despair still triggers at the end step of a turn whose player conceded;
+  token copies of an Altered Ego copying Solemn Simulacrum, and of a
+  face-down creature).
+
 ### Rules simplifications, part 26: a copy's own "as this enters" abilities (2026-12-09)
 
 - A permanent that enters as a copy (Altered Ego, Cursed Mirror, Phyrexian
