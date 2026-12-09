@@ -261,7 +261,6 @@ const CARD_FIELDS = {
   destroyAtEndStepIfAttacked: 'copy',
   drawnTurn: 'copy',
   unearthed: 'copy',
-  exileAtEndOfCombat: 'copy',
   sacrificeAtEndOfCombat: 'copy',
   removeCountersAtEndStep: 'copy',
   lostAbilities: 'copy',

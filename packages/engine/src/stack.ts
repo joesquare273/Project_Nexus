@@ -3566,6 +3566,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'EndStepLeave': {
+      // Myriad's "exile the tokens at end of combat": each token that's still the same object.
+      if (effect.leaveCards) {
+        for (const { card, object } of effect.leaveCards) {
+          const c = s.cards[card];
+          if (c?.zone === 'battlefield' && (c.zoneChanges ?? 0) === object) moveCard(ctx, card, 'exile');
+        }
+        return;
+      }
       // The delayed trigger of warp, unearth, blitz and the like: only if it's still the same object on the battlefield.
       const c = item.kind === 'ability' ? s.cards[item.source] : undefined;
       if (!c || item.kind !== 'ability' || c.zone !== 'battlefield' || (c.zoneChanges ?? 0) !== (item.sourceObject ?? 0)) return;
@@ -4685,20 +4693,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       if (onBattlefield.length) quinaFrogs(ctx, item.controller, r);
       return;
     case 'Myriad': {
+      // Rule 702.116a: "for each opponent other than defending player, you may create a token ... tapped and attacking
+      // that player or a planeswalker they control". Each opponent is asked about in turn order; the tokens come after.
       const defender = item.kind === 'ability' ? item.defender : undefined;
-      if (!s.combat) return;
-      for (const id of onBattlefield) {
-        for (const opponent of alivePlayers(s).filter((p) => p !== item.controller && p !== defender)) {
-          const token = createTokenCopy(ctx, id, item.controller);
-          const c = s.cards[token]!;
-          c.tapped = true;
-          c.exileAtEndOfCombat = true;
-          s.combat.attacks.push({ attacker: token, defender: opponent });
-          ctx.ev.push({ type: 'CreatureEnteredAttacking', card: token, defender: opponent });
-          r.createdTokens.push(token);
-        }
-      }
-      if (r.createdTokens.length) quinaFrogs(ctx, item.controller, r);
+      const id = onBattlefield[0];
+      if (!s.combat || !id) return;
+      const at = s.turnOrder.indexOf(item.controller);
+      const opponents = [...s.turnOrder.slice(at + 1), ...s.turnOrder.slice(0, at)].filter((p) => p !== defender && !s.players[p]!.eliminated);
+      if (opponents.length === 0) return;
+      r.myriad = { creature: id, object: s.cards[id]!.zoneChanges ?? 0, opponents, chosen: [] };
+      askMyriad(ctx, r, item.controller, source);
       return;
     }
     case 'GrantTrigger':
@@ -7071,6 +7075,42 @@ function createTokenCopy(ctx: Ctx, original: InstanceId, controller: PlayerId, e
   return createToken(ctx, look.defId, controller, { definition, artDefId: look.artDefId, copiedName: definition.name, ...(look.printing ? { printing: look.printing } : {}) });
 }
 
+/**
+ * Myriad: asks about the next opponent ("No token", "Attack the player", or one of their planeswalkers), or, with
+ * everyone asked, creates the chosen tokens together.
+ */
+function askMyriad(ctx: Ctx, r: Resolving, controller: PlayerId, source: InstanceId): void {
+  const s = ctx.s, m = r.myriad!;
+  for (let opponent = m.opponents.shift(); opponent !== undefined; opponent = m.opponents.shift()) {
+    if (s.players[opponent]!.eliminated) continue;
+    const planeswalkers = battlefield(s).filter((c) => c.controller === opponent && !c.phasedOut && defOf(s, c).types.includes('planeswalker'));
+    const names = planeswalkers.map((c) => defOf(s, c).name);
+    const options = ['No token', 'Attack the player', ...names.map((n, i) => `Attack ${n}${names.indexOf(n) === i ? '' : ` (${i + 1})`}`)];
+    s.pending = { kind: 'chooseOption', player: controller, card: source, options, resume: { kind: 'priority', player: controller, passes: 0 }, forResolution: 'myriad', myriad: { opponent, planeswalkers: planeswalkers.map((c) => c.id) } };
+    return;
+  }
+  delete r.myriad;
+  const c = s.cards[m.creature];
+  if (!s.combat || !c || c.zone !== 'battlefield' || (c.zoneChanges ?? 0) !== m.object) return;
+  const made: InstanceId[] = [];
+  for (const { defender, planeswalker } of m.chosen) {
+    if (s.players[defender]!.eliminated) continue;
+    const pw = planeswalker ? s.cards[planeswalker] : undefined;
+    const token = createTokenCopy(ctx, c.id, controller);
+    s.cards[token]!.tapped = true;
+    const attacksWalker = pw?.zone === 'battlefield' && pw.controller === defender && !pw.phasedOut;
+    s.combat.attacks.push({ attacker: token, defender, ...(attacksWalker ? { planeswalker: pw.id } : {}) });
+    ctx.ev.push({ type: 'CreatureEnteredAttacking', card: token, defender });
+    r.createdTokens.push(token);
+    made.push(token);
+  }
+  if (made.length === 0) return;
+  quinaFrogs(ctx, controller, r);
+  // "If one or more tokens are created this way, exile the tokens at end of combat": a delayed triggered ability.
+  const leaveCards = made.map((id) => ({ card: id, object: s.cards[id]!.zoneChanges ?? 0 }));
+  s.delayedTriggers = [...(s.delayedTriggers ?? []), { source: c.id, sourceObject: m.object, controller, turn: s.turnNumber, next: true, spec: { when: 'EndCombat', turn: 'Each', effects: [{ effect: 'EndStepLeave', target: 'You', endStepAction: 'exile', leaveCards }] } }];
+}
+
 /** "This spell can't be countered", or a creature spell of a player with Frenzied Baloth. */
 function cantBeCountered(s: GameState, id: InstanceId): boolean {
   const c = s.cards[id]!;
@@ -7117,6 +7157,17 @@ export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: str
     }
     s.pending = pending.resume;
     continueResolving(ctx);
+    return;
+  }
+  if (pending.forResolution === 'myriad' && pending.myriad && r.myriad) {
+    // Myriad: no token for this opponent, one attacking them, or one attacking a planeswalker they control.
+    const i = pending.options.indexOf(option);
+    const { opponent, planeswalkers } = pending.myriad;
+    if (i >= 1) r.myriad.chosen.push({ defender: opponent, ...(i >= 2 && planeswalkers[i - 2] ? { planeswalker: planeswalkers[i - 2]! } : {}) });
+    ctx.ev.push({ type: 'OptionChosen', player: playerId, card: pending.card, option });
+    s.pending = pending.resume;
+    askMyriad(ctx, r, playerId, pending.card);
+    if (s.pending.kind !== 'chooseOption') continueResolving(ctx);
     return;
   }
   if (pending.forResolution === 'topOrBottom') {

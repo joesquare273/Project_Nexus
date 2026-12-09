@@ -117,6 +117,13 @@ export const KEYWORDS = [
   'ProtectionFromGreen',
   /** Protection from creatures (Spirit Mantle). */
   'ProtectionFromCreatures',
+  /**
+   * Myriad (rule 702.116a): "Whenever this creature attacks, for each opponent other than defending player, you may
+   * create a token that's a copy of this creature that's tapped and attacking that player or a planeswalker they
+   * control. If one or more tokens are created this way, exile the tokens at end of combat" (added to its triggers by
+   * currentDefinition; each instance triggers separately, rule 702.116b).
+   */
+  'Myriad',
 ] as const;
 export type Keyword = (typeof KEYWORDS)[number];
 
@@ -372,9 +379,10 @@ export const EFFECT_KINDS = [
   /** "Exile cards from the top of your library until you exile cards with total mana value `amount` or greater. You may cast any number of spells from among them without paying their mana costs" (Improvisation Capstone): cast right away, before passing priority. */
   'ExileUntilManaValueCastFree',
   /**
-   * Myriad (rule 702.116): for each opponent other than the defending player, a
-   * token copy of the attacking creature enters tapped and attacking that player,
-   * and is exiled at end of combat.
+   * Myriad (rule 702.116a), the keyword's triggered ability: for each opponent other than the defending player, its
+   * controller may create a token copy of the attacking creature, tapped and attacking that player or a planeswalker
+   * they control (a `chooseOption` for each, `forResolution: 'myriad'`). The tokens are created together, and a delayed
+   * trigger exiles them at end of combat.
    */
   'Myriad',
   /** "+X/+Y until end of turn" (negative for -X/-Y). */
@@ -1232,6 +1240,8 @@ export interface EffectSpec {
   ifCountersPut?: boolean;
   /** EndStepLeave: what happens to the source, if it's still the same object. */
   endStepAction?: 'warp' | 'exile' | 'hand' | 'sacrifice';
+  /** EndStepLeave: the cards it acts on instead of its source, each only if it's still the same object (myriad: "exile the tokens at end of combat"). */
+  leaveCards?: { card: InstanceId; object: number }[];
   /** ExileGraveyardsCopyCreature as its reflexive trigger: the creature cards exiled this way. */
   copyFrom?: InstanceId[];
   /** CreateTokenCopy: the permanent to copy is chosen as it resolves, without targeting (Good King Mog XII). */
@@ -3349,8 +3359,6 @@ export interface CardInstance {
   drawnTurn?: number;
   /** Returned with unearth: exiled at the next end step or if it would leave the battlefield. */
   unearthed?: boolean;
-  /** A myriad token: exiled at end of combat. */
-  exileAtEndOfCombat?: boolean;
   /** Terminal Velocity: when it leaves the battlefield, it deals damage equal to its mana value to each creature. */
   leavesDealsManaValueDamage?: boolean;
   /** The last turn one of this planeswalker's loyalty abilities was activated. */
@@ -3769,6 +3777,11 @@ export interface Resolving {
   attackingDefender?: PlayerId;
   /** A GainControl of this ability changed a permanent's controller. */
   controlChanged?: boolean;
+  /**
+   * Myriad (rule 702.116a): the creature the tokens copy (and which object it was), the opponents still to ask about,
+   * and what each token attacks so far. The tokens are created together once every opponent has been asked.
+   */
+  myriad?: { creature: InstanceId; object: number; opponents: PlayerId[]; chosen: { defender: PlayerId; planeswalker?: InstanceId }[] };
   /** PutFromHand with enchantmentsEnterAttacking: the player a chosen enchantment card attacks. */
   putAttackingDefender?: PlayerId;
   /** PutFromHand with alsoFromGraveyard: the chosen cards enter tapped. */
@@ -4095,7 +4108,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind'; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number } }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'myriad'; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number } }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.

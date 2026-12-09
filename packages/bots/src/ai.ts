@@ -1020,6 +1020,13 @@ export function basicAi(seed = 0): Bot {
       }
       // Run Behind: our own creature goes on top to draw it again.
       if (pending.forResolution === 'topOrBottom') return options.find((a) => a.option === 'Top') ?? options[0] ?? legal[0]!;
+      // Myriad: always make the token (it's exiled at end of combat anyway). Like a declared attacker, it goes after
+      // the planeswalker with the least loyalty about 60% of the time.
+      if (pending.forResolution === 'myriad' && pending.myriad) {
+        const walkers = pending.myriad.planeswalkers.map((id, i) => ({ i, loyalty: s.cards[id]?.namedCounters?.loyalty ?? 0 })).sort((a, b) => a.loyalty - b.loyalty);
+        const pick = walkers.length > 0 && roll() < PLANESWALKER_ATTACK_CHANCE ? pending.options[walkers[0]!.i + 2] : 'Attack the player';
+        return options.find((a) => a.option === pick) ?? options[1] ?? legal[0]!;
+      }
       // Dance with Calamity: keep exiling while the total is comfortably under 13.
       // Ad Nauseam: keep revealing while it's safe.
       if (pending.forResolution === 'revealAgain') return options.find((a) => a.option === (s.players[pending.player]!.life > 8 ? 'Reveal another' : 'Stop')) ?? options[0] ?? legal[0]!;

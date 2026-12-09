@@ -1863,6 +1863,8 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: choose a creature type.`
       : pending.forResolution === 'keyword'
       ? `${cardName(s, pending.card)}: choose the ability it gains.`
+      : pending.forResolution === 'myriad' && pending.myriad
+      ? `${cardName(s, pending.card)}'s myriad: you may create a token copy of it, tapped and attacking ${pending.myriad.opponent}${s.players[pending.myriad.opponent]?.eliminated ? ' (left the game)' : ''} or a planeswalker they control. The tokens are exiled at end of combat.`
       : pending.forResolution === 'topOrBottom'
       ? `${cardName(s, pending.card)}: put ${pending.moving ? cardName(s, pending.moving) : 'it'} on the top or the bottom of your library.`
       : pending.forResolution === 'parity'
@@ -1878,7 +1880,8 @@ function PromptBar(p: PromptProps) {
       : pending.options.length > 3
       ? `${cardName(s, pending.card)}: choose one as it enters.`
       : `${cardName(s, pending.card)}: choose ${pending.options.join(' or ')} as it enters.`;
-    buttons = pending.options.map((option) => ({ label: pending.forResolution === 'counterKind' ? `${option} counter` : option, onClick: () => p.submit([{ type: 'ChooseOption', player: ME, option }]) }));
+    const myriadLabel = (option: string) => (pending.myriad && option === 'Attack the player' ? `Attack ${pending.myriad.opponent}` : option);
+    buttons = pending.options.map((option) => ({ label: pending.forResolution === 'counterKind' ? `${option} counter` : myriadLabel(option), onClick: () => p.submit([{ type: 'ChooseOption', player: ME, option }]) }));
   } else if (pending.kind === 'orderTriggers') {
     // Rule 603.3b: click your triggers in the order they should resolve.
     const n = pending.count;

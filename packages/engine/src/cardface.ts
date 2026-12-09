@@ -58,7 +58,7 @@ function grantSources(s: GameState): CardInstance[] {
   const version = s.effectTimestamp ?? 0;
   const cached = grantCache.get(s);
   if (cached?.version === version && cached.defs === s.cardDefs) return cached.sources;
-  const sources = s.turnOrder.flatMap((p) => s.players[p]!.battlefield.map((id) => s.cards[id]!)).filter((c) => copiableDefinition(s, c).statics?.some((st) => st.grantsActivated));
+  const sources = s.turnOrder.flatMap((p) => s.players[p]!.battlefield.map((id) => s.cards[id]!)).filter((c) => copiableDefinition(s, c).statics?.some((st) => st.grantsActivated || (st.affects === 'EquippedCreature' && st.keywords?.includes('Myriad'))));
   grantCache.set(s, { version, defs: s.cardDefs, sources });
   return sources;
 }
@@ -119,6 +119,9 @@ const INCREMENT_TRIGGER: TriggerSpec = { when: 'SpellCast', what: { controller: 
 
 /** Cascade (rule 702.85a): the triggered ability the keyword stands for. */
 const CASCADE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'ExileUntilFound', target: 'You', filter: { nonTypes: ['land'] }, lesserThanSubject: true, restToBottom: true }] };
+
+/** Myriad (rule 702.116a): the triggered ability the keyword stands for (the Myriad effect asks about each opponent). */
+const MYRIAD_TRIGGER: TriggerSpec = { when: 'Attacks', what: { self: true }, effects: [{ effect: 'Myriad', target: 'This' }] };
 
 /** Suspend (rule 702.62a): a time counter comes off at its owner's upkeep; with the last, they may cast it free. */
 const SUSPEND_TRIGGERS: TriggerSpec[] = [
@@ -185,13 +188,20 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
     const attached = granters.filter((src) => src.attachedTo === c.id && src.zone === 'battlefield' && !src.phasedOut);
     // "Loses all abilities" also removes abilities given before it (rule 613.7).
     const lost = attached.length ? lostAllAbilitiesAt(s, c) : -Infinity;
-    const granted = attached.filter((src) => objectTimestamp(src) >= lost).flatMap((src) => (copiableDefinition(s, src).statics ?? []).filter((st) => st.affects === 'EquippedCreature').flatMap((st) => st.grantsActivated ?? []));
+    const grants = attached.filter((src) => objectTimestamp(src) >= lost).flatMap((src) => (copiableDefinition(s, src).statics ?? []).filter((st) => st.affects === 'EquippedCreature'));
+    const granted = grants.flatMap((st) => st.grantsActivated ?? []);
     if (granted.length) out = { ...out, activated: [...(out.activated ?? []), ...granted] };
+    // Blade of Selves: "Equipped creature has myriad": the keyword's trigger, once for each Equipment that grants it.
+    const myriad = grants.filter((st) => st.keywords?.includes('Myriad')).length;
+    if (myriad) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(myriad).fill(MYRIAD_TRIGGER)] };
   }
   // Suspend (rule 702.62a): while it's exiled with time counters, its two triggered abilities.
   if (c.suspended && c.zone === 'exile') out = { ...out, triggers: [...(out.triggers ?? []), ...SUSPEND_TRIGGERS] };
   const increment = out.keywords?.filter((k) => k === 'Increment').length ?? 0;
   if (increment) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(increment).fill(INCREMENT_TRIGGER)] };
+  // Myriad: each instance triggers separately (rule 702.116b).
+  const myriad = out.keywords?.filter((k) => k === 'Myriad').length ?? 0;
+  if (myriad) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(myriad).fill(MYRIAD_TRIGGER)] };
   // "Planeswalkers you control have '[−2]: ...'" (the "Way of the ..." enchantments): after its own abilities.
   if (c.zone === 'battlefield' && out.types.includes('planeswalker')) {
     const lost = lostAllAbilitiesAt(s, c);

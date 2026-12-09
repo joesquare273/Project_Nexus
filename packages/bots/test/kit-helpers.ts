@@ -148,6 +148,9 @@ export function settle(
     } else if (p.kind === 'assignCombatDamage') {
       // Dividing combat damage: the default split (lethal damage to each blocker in turn).
       action = getLegalActions(s)[0]!;
+    } else if (p.kind === 'chooseOption' && p.forResolution === 'myriad') {
+      // Myriad's "you may": a token attacking that player, unless the test declines.
+      action = { type: 'ChooseOption', player: p.player, option: (opts.accept ?? true) ? 'Attack the player' : 'No token' };
     } else if (p.kind === 'chooseOption' && p.firstTokens) {
       // Moonlit Meditation's "you may": copies, unless the test declines.
       action = { type: 'ChooseOption', player: p.player, option: (opts.accept ?? true) ? p.options[0]! : p.options.at(-1)! };

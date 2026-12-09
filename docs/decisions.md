@@ -160,7 +160,8 @@ choices keep opponents' hand identities hidden.
 | "Any number of target" permanents (Clever Concealment) | Fixed 2026-12-07: any number (`anyNumberOfTargets`) | Any number |
 | Phased-out permanents | Can't be seen on the battlefield row (a "Phased out" pile instead); a phased-out attacker or blocker simply stops dealing and taking combat damage | Rule 702.26 |
 | Blitz and unearth "at the beginning of the next end step" | Fixed 2026-12-07: a delayed trigger on the stack (`EndStepLeave`), also for warp and other "exile, return or sacrifice it at the next end step"; it does nothing to a new object | A delayed triggered ability |
-| Myriad (Blade of Selves) | The Equipment's attack trigger makes the copies; one "you may" covers every other opponent; the copies attack players only (no planeswalkers) and are exiled as the end of combat step begins, without using the stack | The equipped creature has myriad; a "you may" for each opponent; "exile the tokens at end of combat" is a delayed triggered ability (rule 702.116) |
+| Myriad (Blade of Selves) | Fixed 2026-12-09: myriad is a keyword. Blade of Selves gives it to the equipped creature, and Muddle's copy has it; each instance triggers separately. For each opponent other than the defending player, in turn order, you choose: no token, a token attacking that player, or one attacking a planeswalker they control. The tokens are created together, and "exile the tokens at end of combat" is a delayed trigger that uses the stack. Still simplified: if the creature has left the battlefield before the trigger resolves, no tokens are made (the rules make them from its last known information, rule 608.2h) | The equipped creature has myriad; a "you may" for each opponent; "exile the tokens at end of combat" is a delayed triggered ability (rule 702.116) |
+| Decayed's "sacrifice it at end of combat" | Done as the end of combat step begins, without using the stack | A delayed triggered ability (rule 702.147a) |
 | Rebound | Fixed 2026-12-07: an upkeep trigger; the card can be cast free only as it resolves (`ReboundCast`) | Only while the upkeep trigger resolves (rule 702.88) |
 | "You may cast target card from your graveyard" (Torrential Gearhulk, Emet-Selch, Seifer) | Fixed 2026-12-07: right away, ignoring timing; the controller gets priority first (even on another player's turn), and doing anything else ends the chance | Cast while the ability resolves, ignoring timing (rule 608.2g) |
 | "You may cast that card without paying its mana cost" from exile (Strago and Relm, Kefka, Fight Rigging, Clive's Hideaway) | Fixed 2026-12-07: right away, ignoring timing, with the controller acting first; a land found by Fight Rigging or Clive's Hideaway may be played outside a main phase if a land play is left | Cast while the ability resolves (rule 608.2g) |
@@ -723,9 +724,10 @@ recorded again.
 
 ## 2026-11-24: Myriad (known simplification)
 
-- Myriad (rule 702.116) makes a token copy attacking each other opponent.
-  What's still simplified is in the Myriad row of the simplifications table
-  (one "you may" for every opponent, players only, no delayed trigger).
+- Myriad (rule 702.116) is a keyword with its own triggered ability (fixed
+  2026-12-09: a "you may" for each opponent, planeswalkers too, and a delayed
+  trigger for the exile). What's still simplified is in the Myriad row of the
+  simplifications table.
 
 ## 2026-11-25: Opal Palace's mana (payment choice)
 

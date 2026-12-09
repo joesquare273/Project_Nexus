@@ -18,6 +18,44 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 30: myriad (2026-12-09)
+
+- Myriad is now a keyword (rule 702.116a) with the triggered ability it
+  stands for, the way prowess is. Blade of Selves gives it to the equipped
+  creature ("Equipped creature has myriad"), so the trigger is the
+  creature's own, and a creature that loses all abilities after being
+  equipped has no myriad. Muddle's copy has the keyword too. Each instance
+  triggers separately (rule 702.116b): two Blades, two triggers.
+- "For each opponent other than defending player, you may create a token
+  ... tapped and attacking that player or a planeswalker they control": as
+  it resolves, you're asked about each of those opponents in turn order
+  ("No token", "Attack the player", or "Attack <planeswalker>"). The tokens
+  are created together after the last answer. It used to be one "you may"
+  for every opponent, with players only.
+- "Exile the tokens at end of combat" is a delayed triggered ability now: it
+  goes on the stack at the beginning of the end of combat step, and players
+  get priority before it resolves. It used to happen as the step began. The
+  `exileAtEndOfCombat` card flag is gone; the trigger's `EndStepLeave` effect
+  lists the tokens (`leaveCards`, each with its zoneChanges).
+- How: the `Myriad` effect keeps `Resolving.myriad` (the creature, the
+  opponents still to ask, the answers so far) and asks with a `chooseOption`
+  (`forResolution: 'myriad'`, `myriad: { opponent, planeswalkers }`). The
+  browser labels it "<creature>'s myriad: you may create a token copy ...";
+  computer players always make the token and send it at a planeswalker about
+  60% of the time, as with declared attackers.
+- Also fixed: a choice made while a spell or ability resolves (`chooseOption`
+  with `forResolution`) no longer waits on a player who has left the game.
+  If the spell or ability left with its controller, the game goes on; if the
+  chooser left, it continues without them (the next voter votes).
+- Still approximate (docs/decisions.md): if the creature has left the
+  battlefield before the trigger resolves, no tokens are made. New row:
+  decayed's "sacrifice it at end of combat" doesn't use the stack yet.
+- Tests: simplifications-part8.test.ts, part 30 (a "you may" per opponent in
+  turn order, attacking a planeswalker, the exile trigger on the stack, two
+  Blades, losing all abilities, conceding mid-choice, the computer's choice);
+  the Blade of Selves tests in fin-set-cards.test.ts still pass, with
+  `settle()` answering the new choice.
+
 ### Rules simplifications, part 29: each creature connives in turn (2026-12-09)
 
 - Lethal Scheme ("each creature that convoked it connives") used to draw

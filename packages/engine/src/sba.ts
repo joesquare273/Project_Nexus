@@ -353,6 +353,20 @@ function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
         s.pending = pending.resume;
         delete s.replayAfterChoice;
         repairPending(ctx, left);
+      } else if (pending.forResolution) {
+        // Chosen as a spell or ability resolves: it left with its controller (rule 800.4a),
+        // or the player choosing left and it goes on without them (the next voter votes).
+        if (!s.resolving) givePriority(ctx, s.activePlayer);
+        else if (s.players[pending.player]!.eliminated) {
+          const r = s.resolving;
+          if (r.voteQueue) r.voteQueue = r.voteQueue.filter((id) => !s.players[id]!.eliminated);
+          const next = pending.forResolution === 'vote' ? r.voteQueue?.shift() : undefined;
+          if (next) s.pending = { ...pending, player: next };
+          else {
+            s.pending = pending.resume;
+            resumeResolving(ctx);
+          }
+        }
       }
       break;
   }

@@ -274,6 +274,7 @@ function effectText(e: EffectSpec): string {
     case 'ReboundCast':
       return 'you may cast this card from exile without paying its mana cost (rebound)';
     case 'EndStepLeave':
+      if (e.leaveCards) return 'exile the myriad tokens';
       return e.endStepAction === 'sacrifice' ? 'sacrifice it' : e.endStepAction === 'hand' ? "return it to its owner's hand" : 'exile it';
     case 'AddCounters':
       if (e.monstrosity) return `monstrosity ${n}`;
@@ -344,7 +345,7 @@ function effectText(e: EffectSpec): string {
     case 'CreateTokenCopy':
       return `create a token that's a copy of ${who}`;
     case 'Myriad':
-      return `create a token copy of ${who} attacking each other opponent`;
+      return `for each opponent other than the defending player, you may create a token copy of ${who}, tapped and attacking that player or a planeswalker they control`;
     case 'SetBasePT':
       if (e.powerFromAmount) return `${who}'s base power becomes ${n} until end of turn`;
       return `set the base power and toughness of ${who}${e.filter?.modified ? ' that are modified' : ''} to ${e.power}/${e.toughness} until end of turn`;

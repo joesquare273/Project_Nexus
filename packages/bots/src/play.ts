@@ -624,7 +624,9 @@ async function playOneGame(gameSeed: number): Promise<void> {
         : fallback];
     } else if (pending.kind === 'chooseOption') {
       // A named choice (Moonlit Meditation: copies of the enchanted permanent, or the tokens as usual).
-      console.log(`\n  ${cardName(s, pending.card)}: choose one`);
+      console.log(pending.myriad
+        ? `\n  ${cardName(s, pending.card)}'s myriad: a token copy attacking ${pending.myriad.opponent} or a planeswalker they control?`
+        : `\n  ${cardName(s, pending.card)}: choose one`);
       pending.options.forEach((o, i) => console.log(`    ${i + 1}) ${o}`));
       const picked = pending.options[Number(await ask('> ')) - 1] ?? pending.options[0]!;
       actions = [{ type: 'ChooseOption', player: YOU, option: picked }];

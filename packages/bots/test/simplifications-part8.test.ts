@@ -1225,3 +1225,108 @@ describe('rules simplifications, part 29: each creature connives in turn (rule 7
     expect(s.cards[walker]!.zone).toBe('graveyard');
   });
 });
+
+describe('rules simplifications, part 30: myriad (rule 702.116)', () => {
+  const tokens = (s: GameState) => s.players.P1!.battlefield.filter((id) => s.cards[id]!.isToken);
+  const equipped = (s: GameState, blades = 1) => {
+    const body = put(s, 'P1', 'hill-gigas');
+    for (let i = 0; i < blades; i++) put(s, 'P1', 'blade-of-selves', 'battlefield', { attachedTo: body });
+    return body;
+  };
+  /** Declares the attack and passes until the next myriad question (or until the stack is empty). */
+  const attack = (s: GameState, attacks: { attacker: string; defender: string }[]) => {
+    s = goTo(s, 'declareAttackers');
+    return untilMyriad(act(s, { type: 'DeclareAttackers', player: 'P1', attacks }));
+  };
+  const untilMyriad = (s: GameState) => {
+    for (let i = 0; i < 50; i++) {
+      if (s.pending.kind === 'chooseOption' && s.pending.forResolution === 'myriad') return s;
+      if (s.pending.kind === 'orderTriggers') { s = act(s, getLegalActions(s)[0]!); continue; }
+      if (s.pending.kind !== 'priority' || s.stack.length === 0) return s;
+      s = act(s, { type: 'PassPriority', player: s.pending.player });
+    }
+    throw new Error('stuck');
+  };
+  const answer = (s: GameState, option: string) => untilMyriad(act(s, { type: 'ChooseOption', player: 'P1', option }));
+
+  it('Blade of Selves gives the equipped creature myriad: a separate "you may" for each other opponent, in turn order', () => {
+    let s = newGame(4);
+    const body = equipped(s);
+    expect(hasKeyword(s, s.cards[body]!, 'Myriad')).toBe(true);
+    s = attack(s, [{ attacker: body, defender: 'P3' }]);
+    // The trigger is the creature's own (its source), and it asks about P2, then P4.
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', card: body, options: ['No token', 'Attack the player'], myriad: { opponent: 'P2' } });
+    s = answer(s, 'No token');
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', myriad: { opponent: 'P4' } });
+    s = answer(s, 'Attack the player');
+    expect(tokens(s)).toHaveLength(1);
+    expect(s.combat!.attacks.filter((a) => a.attacker !== body)).toEqual([{ attacker: tokens(s)[0], defender: 'P4' }]);
+    expect(s.cards[tokens(s)[0]!]!.tapped).toBe(true);
+  });
+
+  it('a token can attack a planeswalker that opponent controls', () => {
+    let s = newGame(3);
+    const body = equipped(s);
+    const walker = put(s, 'P2', 'tezzeret-cruel-captain', 'battlefield', { namedCounters: { loyalty: 9 } });
+    s = attack(s, [{ attacker: body, defender: 'P3' }]);
+    expect(s.pending).toMatchObject({ options: ['No token', 'Attack the player', 'Attack Tezzeret, Cruel Captain'], myriad: { opponent: 'P2', planeswalkers: [walker] } });
+    s = answer(s, 'Attack Tezzeret, Cruel Captain');
+    const [token] = tokens(s);
+    expect(s.combat!.attacks.find((a) => a.attacker === token)).toEqual({ attacker: token, defender: 'P2', planeswalker: walker });
+  });
+
+  it('"exile the tokens at end of combat" is a delayed trigger that uses the stack', () => {
+    let s = newGame(3);
+    const body = equipped(s);
+    s = attack(s, [{ attacker: body, defender: 'P2' }]);
+    s = answer(s, 'Attack the player');
+    const [token] = tokens(s);
+    while (s.step !== 'endCombat') {
+      if (s.pending.kind === 'declareBlockers') s = act(s, { type: 'DeclareBlockers', player: s.pending.player, blocks: [] });
+      else if (s.pending.kind === 'priority') s = act(s, { type: 'PassPriority', player: s.pending.player });
+      else s = act(s, getLegalActions(s)[0]!);
+    }
+    // The trigger waits on the stack: the token is still there, and players get priority first.
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', source: body });
+    expect(s.cards[token!]!.zone).toBe('battlefield');
+    s = settle(s).state;
+    expect(tokens(s)).toEqual([]);
+    expect(s.cards[body]!.zone).toBe('battlefield');
+  });
+
+  it('each instance of myriad triggers separately (two Blades of Selves: two tokens for each other opponent)', () => {
+    let s = newGame(3);
+    const body = equipped(s, 2);
+    s = attack(s, [{ attacker: body, defender: 'P2' }]);
+    s = answer(s, 'Attack the player');
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', myriad: { opponent: 'P3' } });
+    s = answer(s, 'Attack the player');
+    expect(s.combat!.attacks.filter((a) => a.attacker !== body).map((a) => a.defender)).toEqual(['P3', 'P3']);
+  });
+
+  it('a creature that loses all abilities after it was equipped has no myriad', () => {
+    let s = newGame(3);
+    const body = equipped(s);
+    Object.assign(s.cards[body]!, { lostAbilities: true, lostAbilitiesTimestamp: 1e9 });
+    s = attack(s, [{ attacker: body, defender: 'P2' }]);
+    expect([s.pending.kind, tokens(s)]).toEqual(['priority', []]);
+  });
+
+  it('if its controller leaves the game while choosing, the trigger is gone and the game goes on', () => {
+    let s = newGame(3);
+    const body = equipped(s);
+    s = attack(s, [{ attacker: body, defender: 'P2' }]);
+    s = act(s, { type: 'Concede', player: 'P1' });
+    expect([s.resolving, s.pending.kind === 'chooseOption']).toEqual([null, false]);
+    expect(getLegalActions(s).length).toBeGreaterThan(0);
+  });
+
+  it('a computer player always makes the token', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    let s = newGame(3);
+    const body = equipped(s);
+    s = attack(s, [{ attacker: body, defender: 'P2' }]);
+    const choice = basicAi(1)(s, getLegalActions(s));
+    expect(choice).toEqual({ type: 'ChooseOption', player: 'P1', option: 'Attack the player' });
+  });
+});
