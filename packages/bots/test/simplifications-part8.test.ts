@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, type Action, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type GameState } from '@nexus/engine';
 import { act, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -1857,5 +1857,85 @@ describe('rules simplifications, part 36: abilities from becoming a creature, an
     expect(has(s, rat, 'Haste')).toBe(true);
     put(s, 'P2', 'observed-stasis', 'battlefield', { attachedTo: rat, ...stamp(s) });
     expect([has(s, rat, 'Haste'), has(s, other, 'Haste')]).toEqual([false, true]);
+  });
+});
+
+describe('rules simplifications, part 37: "becomes a creature" effects in timestamp order for types, colors and base power and toughness (rule 613.7)', () => {
+  const RAT = 'undercity-dire-rat';
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const stamp = (s: GameState) => ({ enteredTimestamp: (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1) });
+  const characteristicsPT = (s: GameState, id: string) => [powerOf(s, s.cards[id]!), toughnessOf(s, s.cards[id]!)];
+  const look = (s: GameState, id: string) => {
+    const d = currentDefinition(s, s.cards[id]!);
+    return { pt: characteristicsPT(s, id), types: [...d.types].sort(), subtypes: [...(d.subtypes ?? [])].sort(), colors: [...(d.colors ?? [])].sort() };
+  };
+  const resolve = (s: GameState) => {
+    for (let i = 0; i < 20 && s.stack.length > 0 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+  const fractalize = (s: GameState, target: string, x: number) => {
+    const spell = put(s, 'P1', 'fractalize', 'hand');
+    mana(s, 'P1', { U: 1, C: x });
+    return cast(s, { type: 'CastSpell', player: 'P1', card: spell, x, targets: [card(target)] }).state;
+  };
+
+  it('Darksteel Mutation over an older Restless Anchorage animation: a 0/1 Insect artifact creature; an animation that resolves afterward makes it a 2/3 Bird again, still an artifact', () => {
+    let s = newGame();
+    const anchorage = put(s, 'P1', 'restless-anchorage', 'battlefield', stamp(s));
+    mana(s, 'P1', { W: 1, U: 1, C: 1 });
+    s = resolve(act(s, { type: 'ActivateAbility', player: 'P1', card: anchorage, ability: 0 }));
+    mana(s, 'P1', { W: 1, U: 1, C: 1 });
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: anchorage, ability: 0 });
+    put(s, 'P2', 'darksteel-mutation', 'battlefield', { attachedTo: anchorage, ...stamp(s) });
+    expect(look(s, anchorage)).toEqual({ pt: [0, 1], types: ['artifact', 'creature'], subtypes: ['Insect'], colors: ['U', 'W'] });
+    expect([hasKeyword(s, s.cards[anchorage]!, 'Flying'), hasKeyword(s, s.cards[anchorage]!, 'Indestructible')]).toEqual([false, true]);
+    // The second activation resolves (rule 113.7a): it's newer, so it's a 2/3 Bird again, with flying. The land type
+    // Darksteel Mutation removed stays removed ("It's still a land" keeps the types it has then: rule 205.1b).
+    s = resolve(s);
+    expect(look(s, anchorage)).toEqual({ pt: [2, 3], types: ['artifact', 'creature'], subtypes: ['Bird', 'Insect'], colors: ['U', 'W'] });
+    expect([hasKeyword(s, s.cards[anchorage]!, 'Flying'), hasKeyword(s, s.cards[anchorage]!, 'Indestructible')]).toEqual([true, true]);
+  });
+
+  it('Fractalize after Wrecking Ball Arm: X+1/X+1; Wrecking Ball Arm attached after Fractalize: 7/7', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', RAT, 'battlefield', stamp(s));
+    put(s, 'P1', 'wrecking-ball-arm', 'battlefield', { attachedTo: rat, ...stamp(s) });
+    expect(characteristicsPT(s, rat)).toEqual([7, 7]);
+    s = fractalize(s, rat, 2);
+    expect(characteristicsPT(s, rat)).toEqual([3, 3]);
+    let t = newGame();
+    const other = put(t, 'P1', RAT, 'battlefield', stamp(t));
+    t = fractalize(t, other, 2);
+    put(t, 'P1', 'wrecking-ball-arm', 'battlefield', { attachedTo: other, ...stamp(t) });
+    expect(characteristicsPT(t, other)).toEqual([7, 7]);
+  });
+
+  it('Fractalize after Eye of Nidhogg: a green and blue Fractal with flying and deathtouch; Eye of Nidhogg after Fractalize: a black 4/2 Dragon', () => {
+    let s = newGame();
+    const rat = put(s, 'P2', RAT, 'battlefield', stamp(s));
+    put(s, 'P1', 'eye-of-nidhogg', 'battlefield', { attachedTo: rat, ...stamp(s) });
+    expect(look(s, rat)).toMatchObject({ pt: [4, 2], subtypes: ['Dragon'], colors: ['B'] });
+    s = fractalize(s, rat, 3);
+    expect(look(s, rat)).toMatchObject({ pt: [4, 4], subtypes: ['Fractal'], colors: ['G', 'U'] });
+    expect([hasKeyword(s, s.cards[rat]!, 'Flying'), hasKeyword(s, s.cards[rat]!, 'Deathtouch')]).toEqual([true, true]);
+    let t = newGame();
+    const other = put(t, 'P2', RAT, 'battlefield', stamp(t));
+    t = fractalize(t, other, 3);
+    put(t, 'P1', 'eye-of-nidhogg', 'battlefield', { attachedTo: other, ...stamp(t) });
+    expect(look(t, other)).toMatchObject({ pt: [4, 2], subtypes: ['Dragon'], colors: ['B'] });
+  });
+
+  it('Puppet Crafting and Fractalize: whichever is newer sets the base power and toughness and creature types', () => {
+    let s = newGame();
+    const golem = put(s, 'P1', 'golem-3-3-token-eoc', 'battlefield', { isToken: true, ...stamp(s) });
+    put(s, 'P1', 'puppet-crafting', 'battlefield', { attachedTo: golem, ...stamp(s) });
+    expect(look(s, golem)).toMatchObject({ pt: [5, 5], subtypes: ['Construct', 'Golem'] });
+    s = fractalize(s, golem, 1);
+    expect(look(s, golem)).toMatchObject({ pt: [2, 2], subtypes: ['Fractal'] });
+    let t = newGame();
+    const other = put(t, 'P1', 'golem-3-3-token-eoc', 'battlefield', { isToken: true, ...stamp(t) });
+    t = fractalize(t, other, 1);
+    put(t, 'P1', 'puppet-crafting', 'battlefield', { attachedTo: other, ...stamp(t) });
+    expect(look(t, other)).toMatchObject({ pt: [5, 5], subtypes: ['Construct', 'Fractal'] });
   });
 });

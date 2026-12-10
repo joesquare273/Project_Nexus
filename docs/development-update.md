@@ -18,6 +18,40 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 37: "becomes a creature" in timestamp order for types, colors and base power and toughness (2026-12-10)
+
+- "Becomes a creature" effects now apply in timestamp order (rule 613.7)
+  with the static effects that set the same things. Before, the animation
+  always came first for types and colors and always lost for base power and
+  toughness. The newer effect wins in each layer:
+  - layer 4, types and creature types;
+  - layer 5, colors;
+  - layer 7b, base power and toughness.
+- The effects covered are BecomeCreature (Restless lands, Fractalize, Excava,
+  Dance of the Manse) and Puppet Crafting. The statics they're ordered
+  against are Darksteel Mutation, Eye of Nidhogg, Wrecking Ball Arm and
+  Aettir and Priwen.
+  - Darksteel Mutation over an older Restless Anchorage animation: a 0/1
+    Insect artifact creature. An activation that resolves afterward makes it
+    a 2/3 Bird with flying. It stays an artifact and not a land, because
+    "It's still a land" keeps only the types it has at that point.
+  - Fractalize after Wrecking Ball Arm or Eye of Nidhogg: an X+1/X+1 green
+    and blue Fractal. Eye of Nidhogg's flying and deathtouch stay. Either
+    one attached after Fractalize wins instead.
+  - Puppet Crafting and Fractalize: whichever is newer sets the base power
+    and toughness and the creature types.
+- In cardface.ts, `becomesCreatureEffects` gives each effect its timestamp:
+  the animation's own (`Animation.timestamp`) or the Aura's. These join the
+  timestamp-sorted type and color loop. `becomesCreatureTimestamp` dates the
+  definition's base power and toughness for layer 7b in `characteristics()`.
+  It's only looked up when something else sets base power and toughness.
+- Still simplified (docs/decisions.md, Layers):
+  - dependency order (rule 613.8);
+  - a crewed Vehicle's "becomes an artifact creature", and subtypes added
+    "in addition to its other types" (Jenova's Mutants, Phantom Train),
+    apply before other type effects whatever their timestamps.
+- Tests: part 37 in `simplifications-part8.test.ts` (4 tests).
+
 ### Rules simplifications, part 36: layer 6 timestamps for becoming a creature and for zone changes (2026-12-10)
 
 - Abilities a permanent gets from becoming a creature now have that effect's

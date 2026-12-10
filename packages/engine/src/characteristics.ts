@@ -7,7 +7,7 @@
 // or remove keywords; base power/toughness setters use timestamps, then additive
 // modifiers and counters apply in their own layers.
 
-import { currentDefinition, lostAllAbilitiesAt, objectTimestamp, staticTimestamp } from './cardface.ts';
+import { becomesCreatureTimestamp, currentDefinition, lostAllAbilitiesAt, objectTimestamp, staticTimestamp } from './cardface.ts';
 import { matchesObject } from './filters.ts';
 import { colorsOf, isPermanentCard } from './typerules.ts';
 import { objectManaValue } from './typerules.ts';
@@ -433,20 +433,23 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
   const layer6: Layer6Effect[] = [];
   const lost = lostAllAbilitiesAt(s, c);
   if (lost > -Infinity) layer6.push({ timestamp: lost, step: 0, clear: true });
-  // Base-setting effects share layer 7b; later timestamps win before additions/counters.
-  let baseTimestamp = -1;
+  // Base-setting effects share layer 7b; later timestamps win before additions/counters. The definition's base power
+  // and toughness may come from a "becomes a creature" effect (Fractalize, Puppet Crafting) with its own timestamp.
+  // Only looked up once something else sets base power and toughness (usually nothing does).
+  let baseTimestamp: number | undefined;
+  const baseAt = () => (baseTimestamp ??= becomesCreatureTimestamp(s, c));
   for (const source of staticSources(s)) {
     for (const spec of def(s, source).statics ?? []) {
       if (!(spec.basePowerToughness || spec.basePTFromLife) || (spec.zone ?? 'battlefield') !== source.zone || !staticAffects(s, source, spec, c)) continue;
       const timestamp = objectTimestamp(source);
       // "Base power and toughness X/X, where X is your life total" (Aettir and Priwen).
       const base: [number, number] = spec.basePTFromLife ? [s.players[source.controller]!.life, s.players[source.controller]!.life] : spec.basePowerToughness!;
-      if (timestamp >= baseTimestamp) { [out.power, out.toughness] = base; baseTimestamp = timestamp; }
+      if (timestamp >= baseAt()) { [out.power, out.toughness] = base; baseTimestamp = timestamp; }
     }
   }
   for (const effect of s.temporaryEffects) {
     if (effect.affected !== c.id || !effect.basePowerToughness || !effectLasts(s, effect)) continue;
-    if ((effect.timestamp ?? 0) >= baseTimestamp) {
+    if ((effect.timestamp ?? 0) >= baseAt()) {
       [out.power, out.toughness] = effect.basePowerToughness;
       baseTimestamp = effect.timestamp ?? 0;
     }

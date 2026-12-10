@@ -1,7 +1,7 @@
 // Adventurer cards use their normal characteristics everywhere except while
 // being cast as an Adventure and on the stack (rule 715).
 import { CREATURE_SUBTYPES } from './subtypes.ts';
-import type { Animation, CardDefId, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
+import type { Animation, CardDefId, Color, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
 
 export function spellDefinition(def: CardDefinition, adventure = false): CardDefinition {
   if (!adventure || !def.adventure) return def;
@@ -283,29 +283,14 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
   }
   // Impending: not a creature while it has a time counter (rule 702.176).
   if (def.alternativeCost?.impending && (c.namedCounters?.time ?? 0) > 0) { change(); out.types = out.types.filter((t) => t !== 'creature'); }
-  // Puppet Crafting: "Enchanted permanent is a Construct creature with base power and toughness 5/5 in addition to its other types."
-  for (const aura of continuousSources(s)) {
-    if (aura.attachedTo !== c.id || aura.phasedOut) continue;
-    for (const st of copiableDefinition(s, aura).statics ?? []) {
-      if (!st.enchantedBecomesCreature) continue;
-      change();
-      out.types = [...new Set([...out.types, 'creature' as const])];
-      out.subtypes = [...new Set([...(out.subtypes ?? []), ...(st.enchantedBecomesCreature.subtypes ?? [])])];
-      out.power = st.enchantedBecomesCreature.power;
-      out.toughness = st.enchantedBecomesCreature.toughness;
-    }
-  }
-  // "Becomes a 7/7 Beast creature in addition to its other types" (Ride the Shoopuf).
-  // The abilities it gives ("a 2/3 Bird creature with flying") have the effect's timestamp (rule 613.7a): an older
-  // "loses all abilities" doesn't remove them, so they're added after that loss (layer 6 in timestamp order).
+  // "Becomes a 7/7 Beast creature in addition to its other types" (Ride the Shoopuf), Puppet Crafting: their types,
+  // colors and base power and toughness apply below with the other type and color effects, in timestamp order.
+  const becomes = becomesCreatureEffects(s, c);
+  // The abilities an animation gives ("a 2/3 Bird creature with flying") have the effect's timestamp (rule 613.7a): an
+  // older "loses all abilities" doesn't remove them, so they're added after that loss (layer 6 in timestamp order).
   let animationAbilities: Animation | undefined;
   if (c.animated) {
     change();
-    out.types = [...new Set([...out.types, 'creature' as const])];
-    out.subtypes = [...new Set([...(c.animated.replaceCreatureTypes ? (out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)) : (out.subtypes ?? [])), ...(c.animated.subtypes ?? [])])];
-    out.power = c.animated.power;
-    out.toughness = c.animated.toughness;
-    if (c.animated.colors) out.colors = [...c.animated.colors];
     const gives = c.animated.keywords || c.animated.statics || c.animated.triggers;
     const lost = gives && c.animated.timestamp !== undefined ? lostAllAbilitiesAt(s, c) : -Infinity;
     if (lost > -Infinity && c.animated.timestamp! > lost) animationAbilities = c.animated;
@@ -348,8 +333,23 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     out.subtypes = [...new Set([...(out.subtypes ?? []), 'Food'])];
     out.activated = [...(out.activated ?? []), { cost: { mana: '{2}', tap: true, sacrificeThis: true }, effects: [{ effect: 'GainLife', amount: 3, target: 'You' }] }];
   }
-  const layers = typeLayerStatics(s, c, def);
-  for (const {source,spec} of layers) {
+  // Layers 4, 5 and 7b in timestamp order (rule 613.7): type and color statics, and "becomes a creature" effects.
+  const layers: { source?: CardInstance; spec?: StaticSpec; becomes?: BecomesCreature; timestamp: number }[] = typeLayerStatics(s, c, def);
+  if (becomes.length) {
+    layers.push(...becomes.map((b) => ({ becomes: b, timestamp: b.timestamp })));
+    layers.sort((a, b) => a.timestamp - b.timestamp);
+  }
+  for (const { source, spec, becomes: b } of layers) {
+    if (b) {
+      change();
+      out.types = [...new Set([...out.types, 'creature' as const])];
+      out.subtypes = [...new Set([...(b.replaceCreatureTypes ? (out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)) : (out.subtypes ?? [])), ...(b.subtypes ?? [])])];
+      out.power = b.power;
+      out.toughness = b.toughness;
+      if (b.colors) out.colors = [...b.colors];
+      continue;
+    }
+    if (!source || !spec) continue;
     if (spec.noncreatureIfGraveyardBelow !== undefined && s.players[source.controller]!.graveyard.length < spec.noncreatureIfGraveyardBelow) {
       change(); out.types = out.types.filter(t => t !== 'creature'); out.subtypes = (out.subtypes ?? []).filter(t => !CREATURE_SUBTYPES.has(t));
     }
@@ -370,6 +370,40 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
   }
   if (animationAbilities) { change(); addAnimationAbilities(out, animationAbilities); }
   return out;
+}
+
+/** A "becomes a creature" effect on a permanent: an animation (BecomeCreature) or Puppet Crafting's Aura. */
+interface BecomesCreature {
+  timestamp: number;
+  power: number;
+  toughness: number;
+  subtypes?: string[];
+  colors?: Color[];
+  replaceCreatureTypes?: boolean;
+}
+
+/**
+ * The "becomes a creature" effects on this permanent, each with its timestamp: the animation's own (rule 613.7a) and
+ * an Aura's (Puppet Crafting: "Enchanted permanent is a Construct creature with base power and toughness 5/5").
+ */
+function becomesCreatureEffects(s: GameState, c: CardInstance): BecomesCreature[] {
+  const out: BecomesCreature[] = [];
+  for (const aura of continuousSources(s)) {
+    if (aura.attachedTo !== c.id || aura.phasedOut) continue;
+    for (const st of copiableDefinition(s, aura).statics ?? []) if (st.enchantedBecomesCreature) out.push({ timestamp: objectTimestamp(aura), ...st.enchantedBecomesCreature });
+  }
+  const a = c.animated;
+  if (a) out.push({ timestamp: a.timestamp ?? objectTimestamp(c), power: a.power, toughness: a.toughness, ...(a.subtypes ? { subtypes: a.subtypes } : {}), ...(a.colors ? { colors: a.colors } : {}), ...(a.replaceCreatureTypes ? { replaceCreatureTypes: true } : {}) });
+  return out;
+}
+
+/**
+ * Layer 7b: the timestamp of the "becomes a creature" effect whose base power and toughness the permanent's definition
+ * has (the latest one), or -1. A static or other effect that sets base power and toughness wins only if it's newer.
+ */
+export function becomesCreatureTimestamp(s: GameState, c: CardInstance): number {
+  if (c.zone !== 'battlefield') return -1;
+  return becomesCreatureEffects(s, c).reduce((at, b) => Math.max(at, b.timestamp), -1);
 }
 
 /** The keywords, static and triggered abilities a "becomes a creature" effect gives (`out` is already a copy). */
