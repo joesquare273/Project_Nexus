@@ -137,10 +137,11 @@ export function enterStep(ctx: Ctx, step: Step): void {
       for (const c of battlefield(s)) {
         if (c.controller === s.activePlayer && currentDefinition(s, c).saga) addCounters(ctx, c.id, 1, s.activePlayer, 'lore');
       }
-      // Paradigm: a copy of each paradigm card in exile may be cast free this turn (simplified from "at the beginning of your first main phase").
+      // Paradigm: "you may cast a copy of it from exile without paying its mana cost at the beginning of each of your
+      // first main phases": a trigger for each paradigm card; the copy can be cast only as it resolves.
       for (const id of activePlayerLeft(s) ? [] : s.players[s.activePlayer]!.paradigms ?? []) {
         const c = s.cards[id];
-        if (c?.zone === 'exile') c.castPermission = { player: s.activePlayer, turn: s.turnNumber, free: true, exileAfter: true, asCopy: true };
+        if (c?.zone === 'exile') s.triggerQueue.push({ source: id, ability: -1, controller: s.activePlayer, sourceZone: 'exile', sourceObject: c.zoneChanges ?? 0, spec: { when: 'Reflexive', effects: [{ effect: 'ParadigmCast', target: 'You' }] } });
       }
       givePriority(ctx, s.activePlayer);
       return;

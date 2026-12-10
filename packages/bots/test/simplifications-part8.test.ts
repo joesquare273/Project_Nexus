@@ -2000,3 +2000,88 @@ describe('rules simplifications, part 38: dependency order (rule 613.8); crewing
     expect([powerOf(s, s.cards[train]!), toughnessOf(s, s.cards[train]!)]).toEqual([6, 4]);
   });
 });
+
+describe('rules simplifications, part 39: "cast it right away" (cascade, Jodah, Herald of Amity, Paradigm)', () => {
+  const RAT = 'rank-rat';
+  /** Passes priority while an ability is on top of the stack. */
+  const resolveAbilities = (s: GameState) => {
+    for (let i = 0; i < 8 && s.stack.at(-1)?.kind === 'ability' && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+  const canCast = (s: GameState, id: string) => getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === id);
+
+  it('cascade: a found card that isn’t cast goes on the bottom with the rest, in a random order (rule 702.85a)', () => {
+    let s = newGame();
+    s.players.P1!.library = [];
+    const bottom = put(s, 'P1', 'island', 'library');
+    const rat = put(s, 'P1', RAT, 'library');
+    const big = put(s, 'P1', 'hungry-graffalon', 'library');
+    const land = put(s, 'P1', 'mountain', 'library');
+    const throes = put(s, 'P1', 'throes-of-chaos', 'hand');
+    mana(s, 'P1', { R: 1, C: 3 });
+    s = resolveAbilities(act(s, { type: 'CastSpell', player: 'P1', card: throes }));
+    expect(s.cards[rat]!.castPermission).toMatchObject({ free: true, immediate: true, orBottom: 2 });
+    // P1 passes instead of casting it.
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.cards[rat]!.zone).toBe('library');
+    const library = s.players.P1!.library;
+    expect(library[0]).toBe(bottom);
+    expect(library.slice(-3).sort()).toEqual([big, land, rat].sort());
+  });
+
+  it('Jodah: the legendary card not cast goes on the bottom with the others', () => {
+    let s = newGame();
+    put(s, 'P1', 'jodah-the-unifier');
+    s.players.P1!.library = [];
+    const island = put(s, 'P1', 'island', 'library');
+    const ragavan = put(s, 'P1', 'ragavan-nimble-pilferer', 'library');
+    const garnet = put(s, 'P1', 'garnet-princess-of-alexandria', 'hand');
+    mana(s, 'P1', { G: 1, W: 1 });
+    s = resolveAbilities(act(s, { type: 'CastSpell', player: 'P1', card: garnet }));
+    expect(s.cards[ragavan]!.castPermission).toMatchObject({ immediate: true, orBottom: 0 });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.players.P1!.library).toEqual([island, ragavan]);
+  });
+
+  it('Herald of Amity: an Aura chosen but not cast goes on the bottom with the other seven', () => {
+    let s = newGame();
+    s.players.P1!.library = [];
+    for (let i = 0; i < 7; i++) put(s, 'P1', 'island', 'library');
+    const mantle = put(s, 'P1', 'spirit-mantle', 'library');
+    const herald = put(s, 'P1', 'herald-of-amity', 'hand');
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: herald });
+    for (let i = 0; i < 10 && !(s.pending.kind === 'chooseCards' && s.pending.purpose === 'castFree'); i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [mantle] });
+    expect(s.cards[mantle]!.castPermission).toMatchObject({ free: true, immediate: true, orBottom: 7 });
+    expect(s.players.P1!.library).toHaveLength(7);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect([s.cards[mantle]!.zone, s.players.P1!.library.length, s.players.P1!.library.includes(mantle)]).toEqual(['library', 8, true]);
+  });
+
+  it('Paradigm: a trigger at the beginning of your first main phase; the copy can be cast only as it resolves', () => {
+    let s = newGame();
+    put(s, 'P1', RAT);
+    const lesson = put(s, 'P1', 'germination-practicum', 'hand');
+    mana(s, 'P1', { G: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lesson }).state;
+    s = goTo(goTo(goTo(s, 'end'), 'main1'), 'end');
+    s = goTo(s, 'draw');
+    expect(s.activePlayer).toBe('P1');
+    for (let i = 0; i < 6 && s.step !== 'main1'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    // The trigger is on the stack: the copy can't be cast yet, and an opponent could respond.
+    expect(s.stack).toHaveLength(1);
+    expect(s.stack[0]).toMatchObject({ kind: 'ability', source: lesson });
+    expect(canCast(s, lesson)).toBe(false);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    expect(s.stack).toHaveLength(0);
+    expect(canCast(s, lesson)).toBe(true);
+    // Passing instead ends the chance for this turn.
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(canCast(s, lesson)).toBe(false);
+    s = goTo(s, 'main2');
+    expect(canCast(s, lesson)).toBe(false);
+    expect(s.cards[lesson]!.zone).toBe('exile');
+  });
+});

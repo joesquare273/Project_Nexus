@@ -8,6 +8,7 @@ import { chooseTriggerModes, chooseTriggerTargets, orderTriggers, placeTriggers 
 import { chooseDredge, discardToHandSize, passPriority } from './turn.ts';
 import { bottomCards, mulligan } from './mulligan.ts';
 import { changeLife, cloneState, dealDamage, FirstTokensQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
+import { randomInt } from './rng.ts';
 import type { Action, ActionResult, GameState } from './types.ts';
 
 function requirePriority(s: GameState, playerId: string): void {
@@ -39,15 +40,28 @@ function dropImmediatePermissions(ctx: Ctx, action: Action): void {
     if (c.castPermission?.immediate && c.castPermission.player === who) {
       // Discover: a card not cast goes to its owner's hand.
       const toHand = c.castPermission.orHand && c.zone === 'exile';
+      // Cascade, Jodah, Herald of Amity: on the bottom with the rest, in a random order.
+      const toBottom = c.zone === 'exile' ? c.castPermission.orBottom : undefined;
       const orDamage = c.castPermission.orDamage;
       delete c.castPermission;
       if (toHand) moveCard(ctx, c.id, 'hand');
+      if (toBottom !== undefined) putOnBottomAmong(ctx, c.id, toBottom);
       // Chandra, Torch of Defiance: "If you don't [cast it], Chandra deals 2 damage to each opponent."
       if (orDamage) for (const pid of s.turnOrder) if (pid !== who && !s.players[pid]!.eliminated) dealDamage(ctx, orDamage.source, { kind: 'player', player: pid }, orDamage.amount, false);
     }
     if (c.playableFromExile?.immediate && c.playableFromExile.player === who) delete c.playableFromExile;
   }
   if (s.castGroups?.some((g) => g.immediate && g.player === who)) s.castGroups = s.castGroups.filter((g) => !(g.immediate && g.player === who));
+}
+
+/** Puts a card on the bottom of its owner's library, in a random place among the `among` cards just put there. */
+function putOnBottomAmong(ctx: Ctx, id: string, among: number): void {
+  const s = ctx.s;
+  moveCard(ctx, id, 'library');
+  const library = s.players[s.cards[id]!.owner]!.library;
+  if (s.cards[id]!.zone !== 'library' || !library.includes(id)) return;
+  library.splice(library.indexOf(id), 1);
+  library.splice(library.length - randomInt(s, Math.min(among, library.length) + 1), 0, id);
 }
 
 export function applyAction(state: GameState, action: Action): ActionResult {

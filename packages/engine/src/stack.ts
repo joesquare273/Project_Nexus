@@ -3612,6 +3612,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       c.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, immediate: true };
       return;
     }
+    case 'ParadigmCast': {
+      // Paradigm: "you may cast a copy of it from exile without paying its mana cost": as this trigger resolves.
+      const c = item.kind === 'ability' ? s.cards[item.source] : undefined;
+      if (!c || item.kind !== 'ability' || c.zone !== 'exile' || (c.zoneChanges ?? 0) !== (item.sourceObject ?? 0)) return;
+      c.castPermission = { player: item.controller, turn: s.turnNumber, free: true, ignoreTiming: true, immediate: true, exileAfter: true, asCopy: true };
+      return;
+    }
     case 'EndStepLeave': {
       // Myriad's "exile the tokens at end of combat", Kavaron Harrier's "sacrifice that token": each that's still the same object.
       if (effect.leaveCards) {
@@ -5027,6 +5034,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
             ...((effect.lesserThanSubject && !effect.castThisTurn) || effect.discover || effect.castNow ? { ignoreTiming: true, immediate: true } : {}),
             // Discover: or put it into your hand.
             ...(effect.discover ? { orHand: true } : {}),
+            // Cascade, Jodah: or on the bottom with the rest.
+            ...(effect.uncastToBottom && effect.restToBottom ? { orBottom: passed.length } : {}),
           };
           break;
         }
@@ -6487,10 +6496,11 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       quinaFrogs(ctx, pending.player, r);
     }
   } else if (pending.purpose === 'castFree') {
-    for (const id of cards) s.cards[id]!.castPermission = { player: pending.player, turn: s.turnNumber, free: true, ignoreTiming: true, ...(s.cards[id]!.zone === 'hand' ? { fromHand: true } : {}), immediate: true };
-    // Herald of Amity: "Then put the rest on the bottom of your library in a random order."
+    // Herald of Amity: "Then put the rest on the bottom of your library in a random order": the chosen Aura too, if it
+    // isn't cast right away.
+    const rest = (pending.restToBottom ?? []).filter((id) => !cards.includes(id) && s.cards[id]!.zone === 'exile');
+    for (const id of cards) s.cards[id]!.castPermission = { player: pending.player, turn: s.turnNumber, free: true, ignoreTiming: true, ...(s.cards[id]!.zone === 'hand' ? { fromHand: true } : {}), immediate: true, ...(pending.restToBottom && s.cards[id]!.zone === 'exile' ? { orBottom: rest.length } : {}) };
     if (pending.restToBottom) {
-      const rest = pending.restToBottom.filter((id) => !cards.includes(id) && s.cards[id]!.zone === 'exile');
       shuffleInPlace(s, rest);
       for (const id of rest) { moveCard(ctx, id, 'library'); const lib = player(s, s.cards[id]!.owner).library; lib.splice(lib.indexOf(id), 1); lib.push(id); }
     }

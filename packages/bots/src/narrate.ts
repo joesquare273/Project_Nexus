@@ -274,6 +274,8 @@ function effectText(e: EffectSpec): string {
       return `return ${who} to ${e.target === 'This' ? 'your' : "its owner's"} hand`;
     case 'ReboundCast':
       return 'you may cast this card from exile without paying its mana cost (rebound)';
+    case 'ParadigmCast':
+      return 'you may cast a copy of this card from exile without paying its mana cost (paradigm)';
     case 'EndStepLeave':
       if (e.leaveCards) return 'exile the myriad tokens';
       return e.endStepAction === 'sacrifice' ? 'sacrifice it' : e.endStepAction === 'hand' ? "return it to its owner's hand" : 'exile it';

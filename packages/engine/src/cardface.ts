@@ -118,7 +118,7 @@ const PROWESS_TRIGGER: TriggerSpec = { when: 'SpellCast', what: { nonTypes: ['cr
 const INCREMENT_TRIGGER: TriggerSpec = { when: 'SpellCast', what: { controller: 'You' }, ifManaSpentOverPowerOrToughness: true, effects: [{ effect: 'AddCounters', amount: 1, target: 'This', ifSubjectManaSpentOverSourcePowerOrToughness: true }] };
 
 /** Cascade (rule 702.85a): the triggered ability the keyword stands for. */
-const CASCADE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'ExileUntilFound', target: 'You', filter: { nonTypes: ['land'] }, lesserThanSubject: true, restToBottom: true }] };
+const CASCADE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'ExileUntilFound', target: 'You', filter: { nonTypes: ['land'] }, lesserThanSubject: true, restToBottom: true, uncastToBottom: true }] };
 
 /** Myriad (rule 702.116a): the triggered ability the keyword stands for (the Myriad effect asks about each opponent). */
 const MYRIAD_TRIGGER: TriggerSpec = { when: 'Attacks', what: { self: true }, effects: [{ effect: 'Myriad', target: 'This' }] };

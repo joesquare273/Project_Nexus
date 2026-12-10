@@ -18,6 +18,26 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 39: "cast it right away" (cascade, Jodah, Herald of Amity, Paradigm) (2026-12-10)
+
+- A card you may cast right away but don't now goes where the card says:
+  - Cascade and Jodah: a found card that isn't cast goes on the bottom with
+    the rest, in a random place among them (rule 702.85a). New effect field
+    `uncastToBottom`, on the cascade trigger and Jodah's data.
+  - Herald of Amity: an Aura chosen but not cast goes on the bottom with the
+    other seven.
+  - The permission carries `orBottom`, the number of cards put on the bottom
+    with it. Discover already sent its card to your hand (`orHand`).
+  - Before, these cards stayed in exile.
+- Creative Technique's card stays in exile, as its text says ("Exile that
+  card and put the rest on the bottom"). The old note in decisions.md was
+  wrong about it.
+- Paradigm is now a trigger at the beginning of your first main phase (new
+  effect `ParadigmCast`). Players can respond to it, and the copy can be cast
+  only as it resolves, at any timing. Before, the card got a permission that
+  lasted the turn at sorcery timing.
+- Tests: part 39 in `simplifications-part8.test.ts` (4 tests).
+
 ### Rules simplifications, part 38: dependency order, and crewing and added subtypes in timestamp order (2026-12-10)
 
 - Dependency order (rule 613.8), where the cards here have it:

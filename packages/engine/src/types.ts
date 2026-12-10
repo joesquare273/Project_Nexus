@@ -382,6 +382,8 @@ export const EFFECT_KINDS = [
   'EndStepLeave',
   /** Rebound's upkeep trigger: you may cast its source from exile now, without paying its mana cost. */
   'ReboundCast',
+  /** Paradigm's trigger at the beginning of your first main phase: you may cast a copy of its source from exile now, free. */
+  'ParadigmCast',
   'AddCounters',
   /** Create `amount` copies of the token `token`. */
   'CreateToken',
@@ -1346,6 +1348,11 @@ export interface EffectSpec {
   restToBottom?: boolean;
   /** ExileUntilFound with `lesserThanSubject`: castable until end of turn (timing applies), not only right away (Codie). */
   castThisTurn?: boolean;
+  /**
+   * ExileUntilFound with `restToBottom`: a found card that isn't cast right away goes on the bottom with the rest, in a
+   * random order (cascade, rule 702.85a; Jodah: "Put the rest on the bottom"). Without it the card stays in exile.
+   */
+  uncastToBottom?: boolean;
   /** ExileUntilFound: discover (rule 701.57): cast the card free right away, or it goes to your hand. */
   discover?: boolean;
   /** CreateTokenCopy (or CreateToken: Manaform Hellkite): the token is exiled at the beginning of the next end step (Inalla); ReturnToBattlefield: the card is (Vindictive Triumph). */
@@ -3024,7 +3031,8 @@ export interface CardDefinition {
   /**
    * Paradigm (Secrets of Strixhaven): as it resolves, the spell is exiled. After its controller first
    * resolves a spell with this name, they may cast a copy of it from exile without paying its mana
-   * cost at the beginning of each of their first main phases (`PlayerState.paradigms`).
+   * cost at the beginning of each of their first main phases (`PlayerState.paradigms`): a trigger
+   * (`ParadigmCast`), with the copy cast as it resolves.
    */
   paradigm?: boolean;
   /** "This spell can't be copied" (Choreographed Sparks). */
@@ -3349,6 +3357,8 @@ export interface CardInstance {
     onceMark?: string;
     /** Discover: not cast right away, the card goes to its owner's hand. */
     orHand?: boolean;
+    /** Cascade, Jodah, Herald of Amity: not cast right away, it goes on the bottom of its owner's library, in a random order with the N cards put there with it. */
+    orBottom?: number;
     /** Chandra, Torch of Defiance: not cast right away, the source deals this much damage to each opponent. */
     orDamage?: { source: InstanceId; amount: number };
   };

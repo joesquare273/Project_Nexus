@@ -691,24 +691,27 @@ bot gets one of the two Starter Kits at random. The Starter Kit practice game
 and the tutorial keep their fixed decks. Local games choose from the game's
 seed (a separate stream); online tables from crypto.randomBytes.
 
-## 2026-11-23: Paradigm's copy (simplified timing)
+## 2026-11-23: Paradigm's copy
 
 Paradigm says "you may cast a copy of it from exile without paying its mana
 cost at the beginning of each of your first main phases": a trigger, with the
-copy cast as it resolves. Here, as your first main phase begins, the exiled
-card gets a free cast-as-copy permission that lasts the turn at sorcery
-timing (the same simplification as rebound): you can cast it in either main
-phase, once, and the card stays in exile. Copies of a Paradigm spell aren't
-recorded again.
+copy cast as it resolves. Fixed 2026-12-10: that's how it works now (a
+`ParadigmCast` trigger for each paradigm card as your first main phase
+begins; players can respond to it, and the copy can be cast only as it
+resolves, at any timing). Before, the card got a permission that lasted the
+turn at sorcery timing. The card stays in exile. Copies of a Paradigm spell
+aren't recorded again.
 
 ## 2026-11-24: Demonstrate and cascade (simplifications)
 
 - **Demonstrate:** the opponent who also copies the spell is the next one in
   turn order after the caster; the caster doesn't choose among opponents yet
   (in a two-player game it's the same).
-- **Cascade and Creative Technique:** a found card you don't cast stays in
-  exile instead of going to the bottom of your library with the rest (as
-  Jodah's and discover's search already worked).
+- **Cascade:** fixed 2026-12-10: a found card you don't cast goes on the
+  bottom of your library with the rest, in a random order (rule 702.85a), as
+  it does for Jodah. Discover puts it into your hand. Creative Technique's
+  own text exiles the card ("Exile that card and put the rest on the
+  bottom"), so one you don't cast stays in exile, as it should.
 - **Strive (Twinflame):** no longer simplified (user, 2026-11-24: stay true
   to the card text). "Any number of target creatures" takes every count from
   zero up to the creatures you control; see below.
@@ -756,13 +759,13 @@ annihilator would stop and this trigger doesn't. The card is an Aura without
 the Kindred type or the Eldrazi subtype, which only matters for effects that
 look for Eldrazi.
 
-## 2026-11-25: Herald of Amity's free Aura (simplification)
+## 2026-11-25: Herald of Amity's free Aura
 
 Herald of Amity exiles the top eight cards and lets you cast an Aura from
 among them free. The choice gives a "cast it right now" permission, and the
-other seven go on the bottom at once. If you choose an Aura and then don't
-cast it, it stays in exile instead of going to the bottom with the rest
-(like cascade, above).
+other seven go on the bottom at once. Fixed 2026-12-10: if you choose an Aura
+and then don't cast it, it goes on the bottom with the rest too, in a random
+place among them (`orBottom` on the permission).
 
 ## 2026-11-26: Animate Dead's return (simplification)
 
