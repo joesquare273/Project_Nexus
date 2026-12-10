@@ -1450,9 +1450,15 @@ describe('Secret Lair: Forge Anew', () => {
 });
 
 describe('Secret Lair: Temporal Extortion', () => {
-  const answer = (s: GameState, pay: boolean) => {
+  // "Any player may pay": each player is asked in turn order (the caster too) until one pays.
+  const answer = (s: GameState, payer?: string) => {
     if (s.pending.kind !== 'chooseCards' || s.pending.purpose !== 'payHalfLife') throw new Error('expected the pay-half-life choice');
-    return settle(act(s, { type: 'ChooseCards', player: s.pending.player, cards: pay ? [...s.pending.cards] : [] })).state;
+    const asked: string[] = [];
+    while (s.pending.kind === 'chooseCards' && s.pending.purpose === 'payHalfLife') {
+      asked.push(s.pending.player);
+      s = settle(act(s, { type: 'ChooseCards', player: s.pending.player, cards: s.pending.player === payer ? [...s.pending.cards] : [] })).state;
+    }
+    return { s, asked };
   };
 
   it('if nobody pays half their life, you take an extra turn after this one', () => {
@@ -1460,7 +1466,9 @@ describe('Secret Lair: Temporal Extortion', () => {
     const extortion = put(s, 'P1', 'temporal-extortion', 'hand');
     mana(s, 'P1', { B: 4 });
     s = cast(s, { type: 'CastSpell', player: 'P1', card: extortion }).state;
-    s = answer(s, false);
+    const answered = answer(s);
+    s = answered.s;
+    expect(answered.asked).toEqual(['P1', 'P2']);
     expect(s.cards[extortion]!.zone).toBe('graveyard');
     expect(s.extraTurns).toEqual(['P1']);
     const turn = s.turnNumber;
@@ -1476,7 +1484,7 @@ describe('Secret Lair: Temporal Extortion', () => {
     const extortion = put(s, 'P1', 'temporal-extortion', 'hand');
     mana(s, 'P1', { B: 4 });
     s = cast(s, { type: 'CastSpell', player: 'P1', card: extortion }).state;
-    s = answer(s, true);
+    s = answer(s, 'P2').s;
     expect(s.players.P2!.life).toBe(7);
     expect(s.cards[extortion]!.zone).toBe('graveyard');
     expect(s.extraTurns ?? []).toEqual([]);

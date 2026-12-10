@@ -1867,6 +1867,7 @@ function PromptBar(p: PromptProps) {
       : pending.purpose === 'rival' ? 'Shinryu: choose an opponent. When they lose the game, you win.'
       : pending.purpose === 'piles' ? 'Abstract Performance: choose the opponent who picks a pile.'
       : pending.purpose === 'deny' ? 'Plargg and Nassari: choose the opponent who picks the card you can’t cast.'
+      : pending.purpose === 'demonstrate' ? 'Demonstrate: choose the opponent who also copies the spell.'
       : 'Choose the opponent who will decide which exiled card goes on the bottom of your library.';
     buttons = pending.opponents.filter(id => !s.players[id]!.eliminated).map(opponent => ({
       label: opponent, onClick: () => p.submit([{ type: 'ChooseOpponent', player: ME, opponent }]),

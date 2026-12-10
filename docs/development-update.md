@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 40: choices the engine made for the player (Demonstrate, Temporal Extortion, Grief, Sword of Truth and Justice) (2026-12-10)
+
+- Demonstrate (rule 702.144a): after you copy the spell, you choose the
+  opponent who also copies it (`chooseOpponent` with the new purpose
+  `demonstrate`; `Resolving.demonstrate` holds the spell and your copies
+  meanwhile). With one opponent there's nothing to choose. Then each copy's
+  controller may choose new targets. Before, it was always the next opponent
+  in turn order. The computer picks the opponent with the least life. Copy
+  creation is one helper now (`copySpellFor`).
+- Temporal Extortion: "any player may pay half their life" asks the caster
+  too, each player in turn order from the active player until one pays.
+  The computer never pays to counter its own spell. The older Temporal
+  Extortion tests in `fin-set-cards.test.ts` now answer the caster's question
+  first (they expected only opponents to be asked).
+- "Target opponent reveals their hand. You choose a ... card from it": the
+  whole hand, lands included, is revealed to every player (`CardRevealed`
+  events, so the cards stay known while they're in that hand). Before, only
+  the chooser saw the cards they could pick. This covers Grief, Temporal
+  Intervention, Poison the Waters, Solve for Disappointment, Null Summoner,
+  Stinging Vitriol and Render Speechless.
+- Sword of Truth and Justice already chose "a creature you control" on
+  resolution; the note in decisions.md was out of date. A test now covers it.
+- Tests: part 40 in `simplifications-part8.test.ts` (6 tests).
+
 ### Rules simplifications, part 39: "cast it right away" (cascade, Jodah, Herald of Amity, Paradigm) (2026-12-10)
 
 - A card you may cast right away but don't now goes where the card says:

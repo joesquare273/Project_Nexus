@@ -135,7 +135,6 @@ const SUSPEND_TRIGGERS: TriggerSpec[] = [
   { when: 'LastTimeCounterRemoved', zone: 'exile', what: { self: true }, effects: [{ effect: 'CastSuspendedFree', target: 'You' }] },
 ];
 
-/** Demonstrate (rule 702.144a): you may copy the spell; then an opponent copies it too. */
 /** Replicate (rule 702.56a): "When you cast this spell, copy it for each time you paid its replicate cost." */
 const REPLICATE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'CopySpell', target: 'You', amount: { of: 'subjectKicks' } }] };
 
@@ -161,6 +160,7 @@ function grantedSpellKeywords(s: GameState, c: CardInstance, def: CardDefinition
   return out;
 }
 
+/** Demonstrate (rule 702.144a): you may copy the spell; if you do, you choose an opponent who also copies it. */
 const DEMONSTRATE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, optional: true, effects: [{ effect: 'CopySpell', target: 'You', demonstrate: true }] };
 
 export function currentDefinition(s: GameState, c: CardInstance): CardDefinition {

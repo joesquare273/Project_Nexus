@@ -1,8 +1,9 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type GameState } from '@nexus/engine';
-import { act, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
+import { AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleCards, type Action, type GameState } from '@nexus/engine';
+import { basicAi } from '../src/ai.ts';
+import { act, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
   it('Torrential Gearhulk on an opponent’s turn: you may cast the instant right away, and only then', () => {
@@ -2083,5 +2084,112 @@ describe('rules simplifications, part 39: "cast it right away" (cascade, Jodah, 
     s = goTo(s, 'main2');
     expect(canCast(s, lesson)).toBe(false);
     expect(s.cards[lesson]!.zone).toBe('exile');
+  });
+});
+
+describe('rules simplifications, part 40: choices the engine made for the player', () => {
+  const passUntil = (s: GameState, done: (s: GameState) => boolean) => {
+    for (let i = 0; i < 20 && !done(s); i++) {
+      if (s.pending.kind === 'decide') s = act(s, { type: 'Decide', player: s.pending.player, accept: true });
+      else if (s.pending.kind === 'priority') s = act(s, { type: 'PassPriority', player: s.pending.player });
+      else break;
+    }
+    return s;
+  };
+
+  it('Demonstrate with three players: the caster chooses which opponent also copies it', () => {
+    let s = newGame(3);
+    const rat = put(s, 'P1', 'rank-rat');
+    const theirs2 = put(s, 'P2', 'hungry-graffalon');
+    const theirs3 = put(s, 'P3', 'hungry-graffalon');
+    const rep = put(s, 'P1', 'replication-technique', 'hand');
+    mana(s, 'P1', { U: 1, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: rep, targets: [{ kind: 'card', card: rat }] });
+    s = passUntil(s, (x) => x.pending.kind === 'chooseOpponent');
+    expect(s.pending).toMatchObject({ kind: 'chooseOpponent', player: 'P1', purpose: 'demonstrate' });
+    expect((s.pending as { opponents: string[] }).opponents.sort()).toEqual(['P2', 'P3']);
+    // Not the next player in turn order: P3.
+    s = act(s, { type: 'ChooseOpponent', player: 'P1', opponent: 'P3' });
+    s = settle(s, { copyTargets: (options) => options.find((t) => t[0]?.kind === 'card' && s.cards[t[0].card]?.controller === (s.pending as { player: string }).player) ?? options[0]! }).state;
+    const copiesOf = (id: string, who: string) => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.controller === who && c.defId === s.cards[id]!.defId).length;
+    expect(copiesOf(rat, 'P1')).toBe(3);
+    expect(copiesOf(theirs3, 'P3')).toBe(2);
+    expect(copiesOf(theirs2, 'P2')).toBe(1);
+  });
+
+  it('Demonstrate with two players needs no choice; the computer gives the copy to the opponent with the least life', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    put(s, 'P2', 'hungry-graffalon');
+    const rep = put(s, 'P1', 'replication-technique', 'hand');
+    mana(s, 'P1', { U: 1, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: rep, targets: [{ kind: 'card', card: rat }] });
+    s = passUntil(s, (x) => x.pending.kind === 'chooseOpponent' || x.stack.length === 0);
+    expect(s.pending.kind).not.toBe('chooseOpponent');
+    let t = newGame(4);
+    const rat4 = put(t, 'P1', 'rank-rat');
+    const rep4 = put(t, 'P1', 'replication-technique', 'hand');
+    mana(t, 'P1', { U: 1, C: 4 });
+    t.players.P3!.life = 6;
+    t = act(t, { type: 'CastSpell', player: 'P1', card: rep4, targets: [{ kind: 'card', card: rat4 }] });
+    t = passUntil(t, (x) => x.pending.kind === 'chooseOpponent');
+    expect(basicAi(1)(t, getLegalActions(t))).toEqual({ type: 'ChooseOpponent', player: 'P1', opponent: 'P3' });
+  });
+
+  it('Temporal Extortion: the caster may pay half their life to counter their own spell', () => {
+    let s = newGame();
+    s.players.P1!.life = 15;
+    const extortion = put(s, 'P1', 'temporal-extortion', 'hand');
+    mana(s, 'P1', { B: 4 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: extortion })).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'payHalfLife', player: 'P1' });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [extortion] })).state;
+    expect(s.players.P1!.life).toBe(7);
+    expect(s.cards[extortion]!.zone).toBe('graveyard');
+    expect(s.extraTurns ?? []).toEqual([]);
+    // Nobody else is asked once someone pays.
+    expect(s.pending.kind === 'chooseCards' && s.pending.purpose === 'payHalfLife').toBe(false);
+  });
+
+  it('Temporal Extortion: the computer never pays to counter its own spell, even with plenty of life', () => {
+    let s = newGame();
+    const extortion = put(s, 'P1', 'temporal-extortion', 'hand');
+    mana(s, 'P1', { B: 4 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: extortion })).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'payHalfLife', player: 'P1' });
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'ChooseCards', player: 'P1', cards: [] });
+  });
+
+  it('Sword of Truth and Justice: "a creature you control" is chosen on resolution, not targeted', () => {
+    let s = newGame();
+    const bear = put(s, 'P1', 'rank-rat');
+    const other = put(s, 'P1', 'hungry-graffalon');
+    const sword = put(s, 'P1', 'sword-of-truth-and-justice');
+    s.cards[sword]!.attachedTo = bear;
+    s = fight(s, [{ attacker: bear, defender: 'P2' }]).state;
+    expect(s.resolving?.item.targets ?? []).toEqual([]);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1' });
+    expect((s.pending as { cards: string[] }).cards.sort()).toEqual([bear, other].sort());
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [other] })).state;
+    expect(s.cards[other]!.counters).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Grief with three players: the opponent reveals their whole hand, lands too, to every player', () => {
+    let s = newGame(3);
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    const island = put(s, 'P2', 'island', 'hand');
+    const grief = put(s, 'P1', 'grief', 'hand');
+    mana(s, 'P1', { B: 2, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: grief });
+    s = settle(s, { targets: (options) => options.find((t) => t[0]?.kind === 'player' && t[0].player === 'P2')! }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'discard', player: 'P1', cards: [bolt] });
+    // P3 isn't choosing, but sees the whole hand while P1 chooses.
+    const seen = visibleCards(s, 'P3');
+    expect([seen.has(bolt), seen.has(island)]).toEqual([true, true]);
+    const update = playerUpdate(s, 'P3', new AliasBook((() => { let n = 0; return () => `a${n++}`; })()));
+    const handDefs = update.state.players.P2!.hand.map((id) => update.state.cards[id]?.defId);
+    expect(handDefs.sort()).toEqual(['island', 'lightning-bolt']);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [bolt] })).state;
+    expect(s.cards[bolt]!.zone).toBe('graveyard');
   });
 });

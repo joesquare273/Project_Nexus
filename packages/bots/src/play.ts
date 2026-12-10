@@ -577,7 +577,7 @@ async function playOneGame(gameSeed: number): Promise<void> {
       const accept = /^y/i.test(await ask('  Become a copy? [y/N] '));
       actions = [{type:'CopyCreature',player:YOU,accept}];
     } else if (pending.kind === 'chooseOpponent') {
-      console.log(pending.purpose === 'memories' ? '  Choose the opponent who takes turns choosing with you:' : pending.purpose === 'rival' ? '  Choose Shinryu’s rival (when they lose, you win):' : '  Choose the opponent who chooses the card for the bottom of your library:');
+      console.log(pending.purpose === 'memories' ? '  Choose the opponent who takes turns choosing with you:' : pending.purpose === 'rival' ? '  Choose Shinryu’s rival (when they lose, you win):' : pending.purpose === 'demonstrate' ? '  Demonstrate: choose the opponent who also copies the spell:' : '  Choose the opponent who chooses the card for the bottom of your library:');
       pending.opponents.forEach((id, i) => console.log('    ' + (i + 1) + ') ' + id));
       const opponent = pending.opponents[Number(await ask('  Opponent: ')) - 1];
       if (!opponent) continue;

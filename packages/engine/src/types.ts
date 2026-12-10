@@ -1374,7 +1374,7 @@ export interface EffectSpec {
   castOnly?: boolean;
   /** CopySpell: a copy of this spell itself (Sevinne's Reclamation); a copy doesn't copy itself again. */
   copySelf?: boolean;
-  /** CopySpell: demonstrate; an opponent also copies the spell (the next opponent in turn order). */
+  /** CopySpell: demonstrate (rule 702.144a); "you may copy it. If you do, choose an opponent to also copy it." */
   demonstrate?: boolean;
   /** ExileUntilFound: the found card may be cast free right away, as this resolves (Creative Technique). */
   castNow?: boolean;
@@ -3810,6 +3810,8 @@ export interface Resolving {
   phasedOut?: InstanceId[];
   /** Copies (stack item ids) still to be asked about new targets. */
   copyTargetQueue?: string[];
+  /** Demonstrate, while its controller chooses the opponent who also copies: the spell (its stack item) and your copies. */
+  demonstrate?: { original: string; copies: string[]; copyHasteSacrifice?: boolean };
   /** Memories Returning: the revealed cards still to place, and how many have been placed. */
   memories?: { pool: InstanceId[]; step: number; opponent: PlayerId };
   /** Objects returned earlier during this resolution, for linked attachments. */
@@ -4111,7 +4113,7 @@ export type Pending =
   | { kind: 'copyCreature'; player: PlayerId; source: InstanceId; target: InstanceId; sourceObject: number; targetObject: number; effect: EffectSpec }
   | { kind: 'chooseMana'; player: PlayerId; recipient: PlayerId; amount: number; options?: Color[]; /** Opal Palace's mana: tracked for the commander bonus. */ opal?: boolean; /** Each mana is chosen separately (`amount` left). */ each?: boolean }
   /** `purpose`: who decides the Fate card (default), who picks with you for Memories Returning, or Shinryu's rival. */
-  | { kind: 'chooseOpponent'; player: PlayerId; opponents: PlayerId[]; purpose?: 'fate' | 'memories' | 'rival' | 'piles' | 'deny' }
+  | { kind: 'chooseOpponent'; player: PlayerId; opponents: PlayerId[]; purpose?: 'fate' | 'memories' | 'rival' | 'piles' | 'deny' | 'demonstrate' }
   /** `entered`: the creature is already on the battlefield (Winota's Human); choosing only adds it to combat. */
   | { kind: 'chooseDefender'; player: PlayerId; card: InstanceId; defenders: PlayerId[]; entered?: boolean }
   | { kind: 'chooseModes'; player: PlayerId; then: PlayerId }

@@ -354,6 +354,19 @@ export function changedTargetsOnly(current: Target[] | undefined, combos: Target
   return different.length ? different : combos.filter(same);
 }
 
+/** A copy of a spell on the stack, controlled by `copier` (rule 707.10); its stack id. */
+function copySpellFor(ctx: Ctx, original: SpellItem, copier: PlayerId, copyHasteSacrifice?: boolean): string {
+  const s = ctx.s;
+  const from = s.cards[original.card]!;
+  const id = `${original.card}c${(s.nextCopyId = (s.nextCopyId ?? 0) + 1)}`;
+  s.cards[id] = { ...structuredClone(from), id, owner: copier, controller: copier, spellCopy: true, zone: 'stack', zoneChanges: 0, ...(copyHasteSacrifice ? { copyHasteSacrifice: true } : {}) };
+  const copy = { ...structuredClone(original), id: `${original.id}c${s.nextCopyId}`, card: id, controller: copier, manaSpent: 0 };
+  delete copy.flashback;
+  s.stack.push(copy);
+  ctx.ev.push({ type: 'SpellCopied', card: id, original: original.card, player: copier, defId: from.defId });
+  return copy.id;
+}
+
 /** Copies of the targeted abilities on the stack, `amount` of each, controlled by `controller` (rule 707.10); their stack ids. */
 function copyAbilities(s: GameState, targets: Target[], amount: number, controller: PlayerId): string[] {
   const copies: string[] = [];
@@ -3290,8 +3303,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'PayHalfLifeToCounter': {
       const spell = item.kind === 'ability' ? item.subject : undefined;
       if (!spell || !s.stack.some((i) => i.kind === 'spell' && i.card === spell)) return;
-      const order = aliveFromActive(s).filter((pid) => pid !== item.controller);
-      r.choiceQueue = order.map((pid) => ({ player: pid, purpose: 'payHalfLife', cards: [spell], min: 0, max: 1 }));
+      // "Any player may pay half their life": the caster too, each in turn order from the active player (rule 101.4).
+      r.choiceQueue = aliveFromActive(s).map((pid) => ({ player: pid, purpose: 'payHalfLife', cards: [spell], min: 0, max: 1 }));
       return;
     }
     case 'SearchLibraryToExileFaceDown':
@@ -3390,6 +3403,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           for (let i = 0; i < amount && hand.length; i++) discard(ctx, hand.splice(randomInt(s, hand.length), 1)[0]!);
         }
         return;
+      }
+      // "Target opponent reveals their hand. You choose a nonland card from it" (Grief): every player sees the
+      // whole hand, lands included, and it stays known while those cards are there (see revealedInHand).
+      if (effect.chooser === 'You') {
+        for (const pid of targetPlayers(targets)) for (const id of s.players[pid]!.hand) ctx.ev.push({ type: 'CardRevealed', player: pid, card: id, defId: s.cards[id]!.defId });
       }
       queueChoices(s, effect, r, targetPlayers(targets), amount);
       return;
@@ -3843,19 +3861,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const from = s.cards[original.card]!;
       // "This spell can't be copied" (Choreographed Sparks).
       if (defOf(s, from).cantBeCopied) return;
-      const copies: string[] = [];
-      // Demonstrate: you copy it, then an opponent does (the next one in turn order).
-      const order = aliveFromActive(s);
-      const opponent = effect.demonstrate ? [...order.slice(order.indexOf(item.controller) + 1), ...order.slice(0, order.indexOf(item.controller))].find((p) => p !== item.controller) : undefined;
-      const copiers = [...Array<PlayerId>(effect.amount === undefined ? 1 : amount).fill(item.controller), ...(opponent ? [opponent] : [])];
-      for (const copier of copiers) {
-        const id = `${original.card}c${(s.nextCopyId = (s.nextCopyId ?? 0) + 1)}`;
-        s.cards[id] = { ...structuredClone(from), id, owner: copier, controller: copier, spellCopy: true, zone: 'stack', zoneChanges: 0, ...(effect.copyHasteSacrifice ? { copyHasteSacrifice: true } : {}) };
-        const copy = { ...structuredClone(original), id: `${original.id}c${s.nextCopyId}`, card: id, controller: copier, manaSpent: 0 };
-        delete copy.flashback;
-        s.stack.push(copy);
-        copies.push(copy.id);
-        ctx.ev.push({ type: 'SpellCopied', card: id, original: original.card, player: copier, defId: from.defId });
+      const copies = Array.from({ length: effect.amount === undefined ? 1 : amount }, () => copySpellFor(ctx, original, item.controller, effect.copyHasteSacrifice));
+      // Demonstrate (rule 702.144a): "If you do, choose an opponent to also copy it." Then each chooses new targets.
+      if (effect.demonstrate) {
+        const opponents = alivePlayers(s).filter((p) => p !== item.controller);
+        if (opponents.length > 1) {
+          r.demonstrate = { original: original.id, copies, ...(effect.copyHasteSacrifice ? { copyHasteSacrifice: true } : {}) };
+          s.pending = { kind: 'chooseOpponent', player: item.controller, opponents, purpose: 'demonstrate' };
+          return;
+        }
+        if (opponents[0]) copies.push(copySpellFor(ctx, original, opponents[0], effect.copyHasteSacrifice));
       }
       // "You may choose new targets for the copy."
       askCopyTargets(s, r, copies);
@@ -6118,6 +6133,17 @@ export function chooseOpponent(ctx: Ctx, playerId: PlayerId, opponent: PlayerId)
   } else if (pending.purpose === 'deny') {
     s.pending = { kind: 'priority', player: playerId, passes: 0 };
     askDeny(s, r, opponent, playerId, ctx);
+    continueResolving(ctx);
+    return;
+  } else if (pending.purpose === 'demonstrate') {
+    // Demonstrate: the chosen opponent also copies the spell (if it's still on the stack), then the copies' new targets.
+    const chosen = r.demonstrate;
+    delete r.demonstrate;
+    s.pending = { kind: 'priority', player: playerId, passes: 0 };
+    const original = chosen && s.stack.find((x): x is SpellItem => x.kind === 'spell' && x.id === chosen.original);
+    const copies = [...(chosen?.copies ?? []), ...(original ? [copySpellFor(ctx, original, opponent, chosen?.copyHasteSacrifice)] : [])];
+    askCopyTargets(s, r, copies);
+    if ((s.pending as GameState['pending']).kind === 'chooseCopyTargets') return;
     continueResolving(ctx);
     return;
   } else queueFateChoice(s, r, opponent);

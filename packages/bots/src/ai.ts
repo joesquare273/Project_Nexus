@@ -705,7 +705,11 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     return pick(take.length ? [take[0]!] : []);
   }
   // Temporal Extortion: pay half our life to stop an extra turn only while plenty of life remains.
-  if (p.purpose === 'payHalfLife') return pick(s.players[me]!.life >= 16 ? [...p.cards] : []);
+  // Never our own spell: "any player may pay" asks the caster too.
+  if (p.purpose === 'payHalfLife') {
+    const spell = s.stack.find((i) => i.kind === 'spell' && i.card === p.cards[0]);
+    return pick(spell?.controller !== me && s.players[me]!.life >= 16 ? [...p.cards] : []);
+  }
   // Syncopate: pay to keep our spell if we can (tapping mana first), else let it go.
   // The computer attacks players, not planeswalkers: no need to pay Jace's tax.
   if (p.purpose === 'payToAvoidCounter' && p.protectSubtype) return pick([]);
@@ -1151,6 +1155,11 @@ export function basicAi(seed = 0): Bot {
     if (pending.kind === 'chooseDefender') {
       const choices = legal.filter((a): a is Extract<Action, { type: 'ChooseDefender' }> => a.type === 'ChooseDefender');
       return choices.sort((a, b) => s.players[a.defender]!.life - s.players[b.defender]!.life)[0]!;
+    }
+    // Demonstrate: the copy goes to the opponent least able to use it, the one with the least life.
+    if (pending.kind === 'chooseOpponent' && pending.purpose === 'demonstrate') {
+      const choices = legal.filter((a): a is Extract<Action, { type: 'ChooseOpponent' }> => a.type === 'ChooseOpponent');
+      return [...choices].sort((a, b) => s.players[a.opponent]!.life - s.players[b.opponent]!.life)[0] ?? legal[0]!;
     }
     if (pending.kind === 'copyCreature') {
       const source=s.cards[pending.source]!, target=s.cards[pending.target]!, d=copiableDefinition(s,target), own=copiableDefinition(s,source);

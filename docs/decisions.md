@@ -597,19 +597,26 @@ connection was lost).
   graveyard from the battlefield (rule 122.1h).
 - **Umezawa's Jitte's "choose one"** is three activated abilities, each
   costing a charge counter, which plays the same way.
-- **Sword of Truth and Justice** targets the creature that gets the +1/+1
-  counter (the card says "a creature you control", chosen on resolution).
+- **Sword of Truth and Justice:** fixed 2026-12-10 (checked; it already
+  worked this way): "a creature you control" is chosen as the trigger
+  resolves, not targeted, so hexproof or protection doesn't stop it.
 - **Fury's divided damage** is assigned one point at a time as the trigger
   resolves (not announced with the targets), among creatures Fury could
   target; once the first point is assigned, all 4 must be.
-- **Grief** shows the opponent's nonland cards only to its controller (the
-  card reveals the whole hand to everyone).
+- **Grief:** fixed 2026-12-10: the opponent reveals their whole hand, lands
+  included, to every player, and those cards stay known while they're in that
+  hand (the engine's rule for revealed cards in a hand). The same goes for
+  every "reveals their hand. You choose a ... card from it" card: Temporal
+  Intervention, Poison the Waters, Solve for Disappointment, Null Summoner,
+  Stinging Vitriol and Render Speechless.
 - **Subtlety** can choose a creature spell or a planeswalker spell (fixed
   2026-12-08; it used to take creature spells only).
 - **Converge** counts the mana the engine's payment actually used; with a
   floating pool it spends new colors on generic mana first.
-- **Temporal Extortion** asks only the caster's opponents (the caster
-  could pay too, but never would).
+- **Temporal Extortion:** fixed 2026-12-10: any player may pay half their
+  life, the caster included; each is asked in turn order from the active
+  player (rule 101.4) until one pays. The computer never pays to counter its
+  own spell.
 - **Protection from a color** (rule 702.16) covers damage, blocking,
   targeting, and Auras and Equipment of that color. Protection from creatures
   (Spirit Mantle), from multicolored, from creature types and from a chosen
@@ -704,9 +711,10 @@ aren't recorded again.
 
 ## 2026-11-24: Demonstrate and cascade (simplifications)
 
-- **Demonstrate:** the opponent who also copies the spell is the next one in
-  turn order after the caster; the caster doesn't choose among opponents yet
-  (in a two-player game it's the same).
+- **Demonstrate:** fixed 2026-12-10: after you copy the spell, you choose the
+  opponent who also copies it (in a two-player game there's only one), then
+  each copy's controller may choose new targets. The computer gives the copy
+  to the opponent with the least life.
 - **Cascade:** fixed 2026-12-10: a found card you don't cast goes on the
   bottom of your library with the rest, in a random order (rule 702.85a), as
   it does for Jodah. Discover puts it into your hand. Creative Technique's
