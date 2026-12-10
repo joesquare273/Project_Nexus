@@ -474,7 +474,9 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (to === 'battlefield' && opts.transformed && s.cardDefs[c.defId]!.backFace) c.transformed = true;
   // "Enters with N +1/+1 counters on it" (rule 614.1c).
   const d = c.faceDown && to === 'battlefield' ? faceDownCharacteristics(c) : c.transformed ? backFaceDefinition(s.cardDefs[c.defId]!) : s.cardDefs[c.defId]!;
-  if (to === 'battlefield') { c.enteredTurn = s.turnNumber; c.enteredTimestamp = newTimestamp(s); }
+  // A new timestamp in its new zone (rule 613.7d): Anger's "as long as this card is in your graveyard" dates from then.
+  c.enteredTimestamp = newTimestamp(s);
+  if (to === 'battlefield') c.enteredTurn = s.turnNumber;
   // "This creature enters prepared."
   if (to === 'battlefield' && !c.faceDown && d.entersPrepared) becomePrepared(ctx, id);
   if (to === 'battlefield' && d.entersWithCounters) addCounters(ctx, id, d.entersWithCounters, undefined, d.entersWithCounterKind);

@@ -1,7 +1,7 @@
 // Adventurer cards use their normal characteristics everywhere except while
 // being cast as an Adventure and on the stack (rule 715).
 import { CREATURE_SUBTYPES } from './subtypes.ts';
-import type { CardDefId, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
+import type { Animation, CardDefId, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
 
 export function spellDefinition(def: CardDefinition, adventure = false): CardDefinition {
   if (!adventure || !def.adventure) return def;
@@ -296,6 +296,9 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     }
   }
   // "Becomes a 7/7 Beast creature in addition to its other types" (Ride the Shoopuf).
+  // The abilities it gives ("a 2/3 Bird creature with flying") have the effect's timestamp (rule 613.7a): an older
+  // "loses all abilities" doesn't remove them, so they're added after that loss (layer 6 in timestamp order).
+  let animationAbilities: Animation | undefined;
   if (c.animated) {
     change();
     out.types = [...new Set([...out.types, 'creature' as const])];
@@ -303,9 +306,10 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     out.power = c.animated.power;
     out.toughness = c.animated.toughness;
     if (c.animated.colors) out.colors = [...c.animated.colors];
-    if (c.animated.keywords) out.keywords = [...new Set([...(out.keywords ?? []), ...c.animated.keywords])];
-    if (c.animated.statics) out.statics = [...(out.statics ?? []), ...c.animated.statics];
-    if (c.animated.triggers) out.triggers = [...(out.triggers ?? []), ...c.animated.triggers];
+    const gives = c.animated.keywords || c.animated.statics || c.animated.triggers;
+    const lost = gives && c.animated.timestamp !== undefined ? lostAllAbilitiesAt(s, c) : -Infinity;
+    if (lost > -Infinity && c.animated.timestamp! > lost) animationAbilities = c.animated;
+    else addAnimationAbilities(out, c.animated);
   }
   // Station (rule 702.184): an artifact creature at its threshold, and abilities that only work with enough charge counters.
   if (def.station) {
@@ -364,7 +368,24 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
       out = kept;
     }
   }
+  if (animationAbilities) { change(); addAnimationAbilities(out, animationAbilities); }
   return out;
+}
+
+/** The keywords, static and triggered abilities a "becomes a creature" effect gives (`out` is already a copy). */
+function addAnimationAbilities(out: CardDefinition, a: Animation): void {
+  if (a.keywords) out.keywords = [...new Set([...(out.keywords ?? []), ...a.keywords])];
+  if (a.statics) out.statics = [...(out.statics ?? []), ...a.statics];
+  if (a.triggers) out.triggers = [...(out.triggers ?? []), ...a.triggers];
+}
+
+/**
+ * The timestamp of the effect a static ability makes (rule 613.7a): its object's timestamp, or that of the effect that
+ * gave the object the ability if later (Restless Spire's "during your turn, this creature has first strike").
+ */
+export function staticTimestamp(source: CardInstance, spec: StaticSpec): number {
+  const at = objectTimestamp(source);
+  return source.animated?.timestamp !== undefined && source.animated.statics?.includes(spec) ? Math.max(at, source.animated.timestamp) : at;
 }
 
 /** Tannuk, Steadfast Second: "Artifact cards and red creature cards in your hand have warp {2}{R}" (kept while the spell is on the stack). */

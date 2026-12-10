@@ -18,6 +18,31 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 36: layer 6 timestamps for becoming a creature and for zone changes (2026-12-10)
+
+- Abilities a permanent gets from becoming a creature now have that effect's
+  timestamp (rule 613.7a), so layer 6 orders them against "loses all
+  abilities" and "loses flying" (rules 613.1f, 613.7). Before, they were
+  always lost. New `Animation.timestamp`, set by the engine when
+  `BecomeCreature` (and Dance of the Manse's return) applies.
+  - Restless Anchorage: an activation that resolves after Observed Stasis
+    enchants it makes a Bird with flying; one that resolved before doesn't.
+    Colossus Hammer's "loses flying" works the same way.
+  - Restless Spire's "during your turn, this creature has first strike" and
+    Great Hall of the Biblioplex's "whenever you cast an instant or sorcery
+    spell" trigger work under an older "loses all abilities". The static
+    uses the later of the land's and the effect's timestamps
+    (`staticTimestamp` in cardface.ts).
+  - Its own printed abilities stay lost.
+- A card gets a new timestamp in every zone it enters (rule 613.7d), not only
+  the battlefield. Anger's "creatures you control have haste" from the
+  graveyard dates from when Anger got there, so a creature that lost all
+  abilities before then has haste.
+- Still simplified (docs/decisions.md, Layers): dependency order (rule
+  613.8), and a "becomes a creature" effect's types and base power and
+  toughness against static effects that set them (Darksteel Mutation).
+- Tests: part 36 in `simplifications-part8.test.ts` (6 tests).
+
 ### Rules simplifications, part 35: phasing (2026-12-10)
 
 - Rule 702.26 (read from the November 2026 Comprehensive Rules), for Guardian

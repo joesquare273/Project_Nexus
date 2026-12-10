@@ -1747,3 +1747,115 @@ describe('rules simplifications, part 35: phasing (rule 702.26)', () => {
     expect([s.cards[taken]!.controller, hasKeyword(s, s.cards[yuffie]!, 'Indestructible')]).toEqual(['P2', false]);
   });
 });
+
+describe('rules simplifications, part 36: abilities from becoming a creature, and a new timestamp in each zone (rule 613.7)', () => {
+  const RAT = 'undercity-dire-rat';
+  const stamp = (s: GameState) => ({ enteredTimestamp: (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1) });
+  const has = (s: GameState, id: string, k: Parameters<typeof hasKeyword>[2]) => hasKeyword(s, s.cards[id]!, k);
+  const resolve = (s: GameState) => {
+    for (let i = 0; i < 20 && s.stack.length > 0 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+  /** Animates the land once, then activates it again and leaves that activation on the stack. */
+  const animateTwice = (s: GameState, land: string, cost: Parameters<typeof mana>[2]) => {
+    mana(s, 'P1', cost);
+    s = resolve(act(s, { type: 'ActivateAbility', player: 'P1', card: land, ability: 0 }));
+    mana(s, 'P1', cost);
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: land, ability: 0 });
+    expect(s.stack).toHaveLength(1);
+    return s;
+  };
+
+  it('Restless Anchorage: Observed Stasis removes the flying of an older animation; an animation that resolves afterward has flying (layer 6 in timestamp order)', () => {
+    let s = newGame();
+    const anchorage = put(s, 'P1', 'restless-anchorage', 'battlefield', stamp(s));
+    s = animateTwice(s, anchorage, { W: 1, U: 1, C: 1 });
+    expect(has(s, anchorage, 'Flying')).toBe(true);
+    // In response, Observed Stasis enchants it: it loses all abilities, flying from the first animation included.
+    put(s, 'P2', 'observed-stasis', 'battlefield', { attachedTo: anchorage, ...stamp(s) });
+    expect(has(s, anchorage, 'Flying')).toBe(false);
+    expect(currentDefinition(s, s.cards[anchorage]!).activated ?? []).toHaveLength(0);
+    // The second activation resolves anyway (rule 113.7a): it's newer than the Aura, so the Bird has flying.
+    s = resolve(s);
+    expect(has(s, anchorage, 'Flying')).toBe(true);
+    // Its own printed abilities stay lost.
+    expect(currentDefinition(s, s.cards[anchorage]!).activated ?? []).toHaveLength(0);
+    expect(currentDefinition(s, s.cards[anchorage]!).triggers ?? []).toHaveLength(0);
+  });
+
+  it('Colossus Hammer’s "loses flying" removes an older animation’s flying, not a newer one’s', () => {
+    let s = newGame();
+    const anchorage = put(s, 'P1', 'restless-anchorage', 'battlefield', stamp(s));
+    s = animateTwice(s, anchorage, { W: 1, U: 1, C: 1 });
+    put(s, 'P1', 'colossus-hammer', 'battlefield', { attachedTo: anchorage, ...stamp(s) });
+    expect(has(s, anchorage, 'Flying')).toBe(false);
+    s = resolve(s);
+    expect(has(s, anchorage, 'Flying')).toBe(true);
+  });
+
+  it('Restless Spire: "during your turn, this creature has first strike" from a newer animation still works under Observed Stasis (rule 613.7a)', () => {
+    let s = newGame();
+    const spire = put(s, 'P1', 'restless-spire', 'battlefield', stamp(s));
+    s = animateTwice(s, spire, { U: 1, R: 1 });
+    put(s, 'P2', 'observed-stasis', 'battlefield', { attachedTo: spire, ...stamp(s) });
+    expect(has(s, spire, 'FirstStrike')).toBe(false);
+    s = resolve(s);
+    expect(has(s, spire, 'FirstStrike')).toBe(true);
+    // Still only during its controller's turn.
+    const theirs = { ...s, activePlayer: 'P2' };
+    expect(hasKeyword(theirs, theirs.cards[spire]!, 'FirstStrike')).toBe(false);
+  });
+
+  it('Great Hall of the Biblioplex: a triggered ability it gets from becoming a creature after losing all abilities triggers', () => {
+    let s = newGame();
+    const hall = put(s, 'P1', 'great-hall-of-the-biblioplex', 'battlefield', stamp(s));
+    mana(s, 'P1', { C: 5 });
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: hall, ability: 0 });
+    // It loses all abilities until end of turn while the activation waits (as Flourishing Grapple does to a creature).
+    const c = s.cards[hall]!;
+    c.lostAbilitiesTurn = s.turnNumber;
+    c.lostAbilitiesTimestamp = (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1);
+    s = resolve(s);
+    expect(currentDefinition(s, s.cards[hall]!).triggers).toHaveLength(1);
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    expect(powerOf(s, s.cards[hall]!)).toBe(3);
+    // An animation older than the loss gives nothing.
+    let t = newGame();
+    const old = put(t, 'P1', 'great-hall-of-the-biblioplex', 'battlefield', stamp(t));
+    mana(t, 'P1', { C: 5 });
+    t = resolve(act(t, { type: 'ActivateAbility', player: 'P1', card: old, ability: 0 }));
+    t.cards[old]!.lostAbilitiesTurn = t.turnNumber;
+    t.cards[old]!.lostAbilitiesTimestamp = (t.effectTimestamp = (t.effectTimestamp ?? 0) + 1);
+    expect(currentDefinition(t, t.cards[old]!).triggers ?? []).toHaveLength(0);
+  });
+
+  it('Anger gets a new timestamp as it goes to the graveyard (rule 613.7d): a creature that lost all abilities before then has haste', () => {
+    let s = newGame();
+    put(s, 'P1', 'mountain', 'battlefield', stamp(s));
+    const anger = put(s, 'P1', 'anger', 'battlefield', stamp(s));
+    const rat = put(s, 'P1', RAT, 'battlefield', { summoningSick: true, ...stamp(s) });
+    put(s, 'P2', 'observed-stasis', 'battlefield', { attachedTo: rat, ...stamp(s) });
+    expect(has(s, rat, 'Haste')).toBe(false);
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [{ kind: 'card', card: anger }] }).state;
+    expect(s.cards[anger]!.zone).toBe('graveyard');
+    expect(has(s, rat, 'Haste')).toBe(true);
+  });
+
+  it('Anger already in the graveyard: Observed Stasis attached afterward removes its haste', () => {
+    let s = newGame();
+    put(s, 'P1', 'mountain', 'battlefield', stamp(s));
+    const anger = put(s, 'P1', 'anger', 'battlefield', stamp(s));
+    const rat = put(s, 'P1', RAT, 'battlefield', { summoningSick: true, ...stamp(s) });
+    const other = put(s, 'P1', RAT, 'battlefield', { summoningSick: true, ...stamp(s) });
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [{ kind: 'card', card: anger }] }).state;
+    expect(has(s, rat, 'Haste')).toBe(true);
+    put(s, 'P2', 'observed-stasis', 'battlefield', { attachedTo: rat, ...stamp(s) });
+    expect([has(s, rat, 'Haste'), has(s, other, 'Haste')]).toEqual([false, true]);
+  });
+});

@@ -7,7 +7,7 @@
 // or remove keywords; base power/toughness setters use timestamps, then additive
 // modifiers and counters apply in their own layers.
 
-import { currentDefinition, lostAllAbilitiesAt, objectTimestamp } from './cardface.ts';
+import { currentDefinition, lostAllAbilitiesAt, objectTimestamp, staticTimestamp } from './cardface.ts';
 import { matchesObject } from './filters.ts';
 import { colorsOf, isPermanentCard } from './typerules.ts';
 import { objectManaValue } from './typerules.ts';
@@ -458,7 +458,7 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
       out.toughness += amountOf(s, spec.toughness, source.controller, source.id);
       // Moraug: "+1/+0 for each time it has attacked this turn".
       if (spec.powerPerAttackThisTurn && c.attacksThisTurn?.turn === s.turnNumber) out.power += spec.powerPerAttackThisTurn * c.attacksThisTurn.n;
-      const timestamp = objectTimestamp(source);
+      const timestamp = staticTimestamp(source, spec);
       const add = spec.protectionFromChosenColor && source.chosenColor ? [...(spec.keywords ?? []), PROTECTION[source.chosenColor]] : spec.keywords;
       if (add?.length || spec.ward) layer6.push({ timestamp, step: 2, add, ...(spec.ward ? { ward: spec.ward } : {}) });
       // Colossus Hammer: "loses flying".
@@ -478,6 +478,8 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
     out.toughness += e.toughness ?? 0;
     if (e.keywords?.length) layer6.push({ timestamp: e.timestamp ?? 0, step: 2, add: e.keywords });
   }
+  // "Becomes a 2/3 Bird creature with flying": those keywords have that effect's timestamp (rule 613.7a).
+  if (c.animated?.keywords?.length && c.animated.timestamp !== undefined) layer6.push({ timestamp: c.animated.timestamp, step: 2, add: c.animated.keywords });
   // Keyword counters (rule 122.1b), each kind with the timestamp it was last put on with (rule 613.7c).
   for (const kind of Object.keys(KEYWORD_COUNTERS) as AnyCounter[]) {
     if (countersOf(c, kind) > 0) layer6.push({ timestamp: c.keywordCounterTimestamps?.[kind] ?? objectTimestamp(c), step: 2, add: [KEYWORD_COUNTERS[kind]!] });

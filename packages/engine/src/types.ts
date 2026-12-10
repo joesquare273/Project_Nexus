@@ -40,6 +40,11 @@ export interface Animation {
   untilEndOfTurn?: boolean;
   /** It loses its other creature types (Fractalize: "It loses all other colors and creature types"). */
   replaceCreatureTypes?: boolean;
+  /**
+   * Set by the engine as the effect applies, never in card data: the abilities it gives ("becomes a 2/3 Bird with
+   * flying") have this timestamp (rule 613.7a), so a "loses all abilities" effect removes them only if it's newer.
+   */
+  timestamp?: number;
 }
 
 /** What a creature tapped for convoke pays for: one mana of one of its colors, or one generic mana. */
@@ -3126,7 +3131,7 @@ export interface CardInstance {
   exiledWith?: { source: InstanceId; sourceObject: number };
   /** A melded permanent: the other card it's made of (kept out of every zone until the permanent leaves). */
   meldedWith?: InstanceId;
-  /** Its timestamp (rule 613.7): set as it enters the battlefield, turns face up or down, or transforms. */
+  /** Its timestamp (rule 613.7): set as it enters any zone (rule 613.7d), turns face up or down, or transforms. */
   enteredTimestamp?: number;
   /** An Aura or Equipment's new timestamp as it becomes attached (rule 613.7e). */
   attachedTimestamp?: number;

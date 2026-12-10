@@ -4195,7 +4195,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'BecomeCreature':
       for (const id of onBattlefield) {
         if (effect.becomes!.onlyIfNotCreature && hasType(s, s.cards[id]!, 'creature')) continue;
-        s.cards[id]!.animated = structuredClone(effect.becomes!);
+        s.cards[id]!.animated = { ...structuredClone(effect.becomes!), timestamp: newTimestamp(s) };
         if (effect.becomesPTFromAmount) { s.cards[id]!.animated!.power = amount; s.cards[id]!.animated!.toughness = amount; }
         if (effect.sacrificeAtEndStep) s.cards[id]!.sacrificeAtEndStep = true;
       }
@@ -5376,7 +5376,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         }
         if (effect.exileAtEndStep && (c.zone as string) === 'battlefield') c.exileAtEndStep = true;
         // Dance of the Manse: "if X is 6 or more, those permanents are 4/4 creatures in addition to their other types".
-        if (effect.becomes && effect.becomesIfXAtLeast !== undefined && (item.x ?? 0) >= effect.becomesIfXAtLeast) c.animated = structuredClone(effect.becomes);
+        if (effect.becomes && effect.becomesIfXAtLeast !== undefined && (item.x ?? 0) >= effect.becomesIfXAtLeast) c.animated = { ...structuredClone(effect.becomes), timestamp: newTimestamp(s) };
         if (effect.addSubtypes && effect.effect === 'ReturnToBattlefield') c.addedSubtypes = [...new Set([...(c.addedSubtypes ?? []), ...effect.addSubtypes])];
         // Chorale of the Void: tapped and attacking the player the triggering creature attacked.
         const like = effect.attackingLikeSubject && item.kind === 'ability' ? item.defender : undefined;
