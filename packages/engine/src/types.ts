@@ -3125,6 +3125,8 @@ export interface CardInstance {
   finish?: CardFinish;
   /** Crew animation lasts until cleanup, and ends when this object changes zones. */
   crewed?: boolean;
+  /** When it last became an artifact creature by crewing (or Phantom Train): that effect's timestamp (rule 613.7a). */
+  crewedTimestamp?: number;
   /** A double-faced permanent with its back face up (rule 712); cleared when it leaves the battlefield. */
   transformed?: boolean;
   /** In exile, linked to the permanent that exiled it, face up (The Darkness Crystal). */
@@ -3232,6 +3234,8 @@ export interface CardInstance {
   turnSubtypes?: string[];
   /** Subtypes it has gained "in addition to its other types" for as long as it stays on the battlefield (Jenova's Mutants). */
   addedSubtypes?: string[];
+  /** The timestamp of the effect that last gave it each of `addedSubtypes` and `turnSubtypes` (rule 613.7a). */
+  subtypeTimestamps?: Record<string, number>;
   /** With `sacrificeAtEndStep`: only at this player's end step ("your next end step"). */
   sacrificeAtEndStepOf?: PlayerId;
   /** With `sacrificeAtEndStep`: not before a turn after this one ("the end step on your next turn": Kav Landseeker). */

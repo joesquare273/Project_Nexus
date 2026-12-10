@@ -1939,3 +1939,64 @@ describe('rules simplifications, part 37: "becomes a creature" effects in timest
     expect(look(t, other)).toMatchObject({ pt: [5, 5], subtypes: ['Construct', 'Fractal'] });
   });
 });
+
+describe('rules simplifications, part 38: dependency order (rule 613.8); crewing and added subtypes in timestamp order', () => {
+  const RAT = 'undercity-dire-rat';
+  const stamp = (s: GameState) => ({ enteredTimestamp: (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1) });
+  const subtypes = (s: GameState, id: string) => [...(currentDefinition(s, s.cards[id]!).subtypes ?? [])].sort();
+  const FOOD_ABILITY = (s: GameState, id: string) => (currentDefinition(s, s.cards[id]!).activated ?? []).some((a) => a.cost.sacrificeThis);
+
+  it('Ragost and Darksteel Mutation: the creature it makes an artifact is a Food whatever the order; an older Ragost’s ability is lost, a newer one’s isn’t', () => {
+    let s = newGame();
+    const ragost = put(s, 'P1', 'ragost-deft-gastronaut', 'battlefield', stamp(s));
+    const rat = put(s, 'P1', RAT, 'battlefield', stamp(s));
+    put(s, 'P2', 'darksteel-mutation', 'battlefield', { attachedTo: rat, ...stamp(s) });
+    expect(currentDefinition(s, s.cards[rat]!).types.sort()).toEqual(['artifact', 'creature']);
+    expect(subtypes(s, rat)).toEqual(['Food', 'Insect']);
+    // Darksteel Mutation's "loses all other abilities" is newer than Ragost: no "{2}, {T}, Sacrifice this artifact".
+    expect(FOOD_ABILITY(s, rat)).toBe(false);
+    // It's a Food, so Ragost can sacrifice it.
+    mana(s, 'P1', { C: 1 });
+    const foe = s.players.P2!.life;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: ragost, ability: 0, costCards: [rat] }).state;
+    expect([s.cards[rat]!.zone, s.players.P2!.life]).toEqual(['graveyard', foe - 3]);
+
+    // Ragost enters after the Aura: the Food ability is newer than "loses all abilities".
+    let t = newGame();
+    const other = put(t, 'P1', RAT, 'battlefield', stamp(t));
+    put(t, 'P2', 'darksteel-mutation', 'battlefield', { attachedTo: other, ...stamp(t) });
+    put(t, 'P1', 'ragost-deft-gastronaut', 'battlefield', stamp(t));
+    expect(subtypes(t, other)).toEqual(['Food', 'Insect']);
+    expect(FOOD_ABILITY(t, other)).toBe(true);
+    mana(t, 'P1', { C: 2 });
+    const life = t.players.P1!.life;
+    const ability = (currentDefinition(t, t.cards[other]!).activated ?? []).findIndex((a) => a.cost.sacrificeThis);
+    t = cast(t, { type: 'ActivateAbility', player: 'P1', card: other, ability }).state;
+    expect([t.cards[other]!.zone, t.players.P1!.life]).toEqual(['graveyard', life + 3]);
+  });
+
+  it('Darksteel Mutation on a crewed Phantom Train: an Insect artifact creature that’s still a Vehicle (rule 205.3d)', () => {
+    let s = newGame();
+    const train = put(s, 'P1', 'phantom-train', 'battlefield', stamp(s));
+    const fodder = put(s, 'P1', RAT, 'battlefield', stamp(s));
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: train, ability: 0, costCards: [fodder] }).state;
+    expect(subtypes(s, train)).toEqual(['Spirit', 'Vehicle']);
+    put(s, 'P2', 'darksteel-mutation', 'battlefield', { attachedTo: train, ...stamp(s) });
+    expect(subtypes(s, train)).toEqual(['Insect', 'Vehicle']);
+    expect([powerOf(s, s.cards[train]!), toughnessOf(s, s.cards[train]!)]).toEqual([1, 2]);
+  });
+
+  it('Phantom Train under Eye of Nidhogg: an older Spirit is replaced by Dragon; it becomes a Spirit again when its ability resolves afterward', () => {
+    let s = newGame();
+    const train = put(s, 'P1', 'phantom-train', 'battlefield', stamp(s));
+    const fodder = put(s, 'P1', RAT, 'battlefield', stamp(s));
+    const more = put(s, 'P1', RAT, 'battlefield', stamp(s));
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: train, ability: 0, costCards: [fodder] }).state;
+    put(s, 'P2', 'eye-of-nidhogg', 'battlefield', { attachedTo: train, ...stamp(s) });
+    expect(subtypes(s, train)).toEqual(['Dragon', 'Vehicle']);
+    expect([powerOf(s, s.cards[train]!), toughnessOf(s, s.cards[train]!)]).toEqual([5, 3]);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: train, ability: 0, costCards: [more] }).state;
+    expect(subtypes(s, train)).toEqual(['Dragon', 'Spirit', 'Vehicle']);
+    expect([powerOf(s, s.cards[train]!), toughnessOf(s, s.cards[train]!)]).toEqual([6, 4]);
+  });
+});

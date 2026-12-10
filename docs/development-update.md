@@ -18,6 +18,37 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 38: dependency order, and crewing and added subtypes in timestamp order (2026-12-10)
+
+- Dependency order (rule 613.8), where the cards here have it:
+  - Layer 4 applies card types before subtypes. Whether a permanent is a
+    creature changes what "is a black Dragon" does to it. So Eye of Nidhogg
+    makes Phantom Train a Dragon even when the Train became a creature again
+    after the Aura (a newer crew effect).
+  - Ragost's "Artifacts you control are Foods" applies after the effects that
+    make something an artifact. So a creature under Darksteel Mutation is an
+    Insect artifact creature Food whatever the order, and Ragost can
+    sacrifice it. Before, it wasn't a Food.
+  - Ragost's "{2}, {T}, Sacrifice this artifact: You gain 3 life" is in
+    layer 6 in timestamp order. An older Ragost's ability is lost to Darksteel
+    Mutation's "loses all other abilities"; a newer one's isn't. Before, it
+    was always lost.
+- Crewing ("becomes an artifact creature") and subtypes added "in addition
+  to its other types" now have their effect's timestamp. That covers Phantom
+  Train's Spirit, Jenova's Mutant, Xu-Ifit's Skeleton and amass. New fields:
+  `crewedTimestamp` and `subtypeTimestamps` on the card.
+  - Phantom Train under Eye of Nidhogg is a Dragon; when its ability resolves
+    again, it's a Dragon Spirit.
+- An object keeps only the subtypes of the card types it still has (rule
+  205.3d). Darksteel Mutation on a crewed Phantom Train leaves an Insect
+  artifact creature that's still a Vehicle; before, it lost Vehicle.
+  - Ultima's blight counter removes only land types, as its text says.
+  - The full artifact, enchantment and land subtype lists from
+    `data/types.json` are in `subtypes.ts`.
+- Still simplified (docs/decisions.md, Layers): there's no general
+  dependency check, only these cases.
+- Tests: part 38 in `simplifications-part8.test.ts` (3 tests).
+
 ### Rules simplifications, part 37: "becomes a creature" in timestamp order for types, colors and base power and toughness (2026-12-10)
 
 - "Becomes a creature" effects now apply in timestamp order (rule 613.7)

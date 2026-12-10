@@ -379,9 +379,11 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   delete c.linkedExile;
   delete c.exiledWith;
   delete c.crewed;
+  delete c.crewedTimestamp;
   // A new object (rule 400.7): "becomes a creature" doesn't follow it.
   delete c.animated;
   delete c.addedSubtypes;
+  delete c.subtypeTimestamps;
   delete c.goadedForever;
   delete c.goadedUntil;
   delete c.animatedBy;

@@ -325,6 +325,7 @@ export function cleanupDamage(ctx: Ctx): void {
       ctx.ev.push({type:'CopyEnded',card:c.id});
     }
     delete c.crewed;
+    delete c.crewedTimestamp;
     delete c.turnSubtypes;
     if (c.animated?.untilEndOfTurn) delete c.animated;
     // Ancient Adamantoise: "Damage isn't removed from this creature during cleanup steps."

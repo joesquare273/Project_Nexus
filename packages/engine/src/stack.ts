@@ -1,4 +1,4 @@
-import { CREATURE_SUBTYPES } from './subtypes.ts';
+import { ARTIFACT_SUBTYPES, CREATURE_SUBTYPES } from './subtypes.ts';
 import type { ManaRestriction } from './types.ts';
 // Casting spells, playing lands, activating abilities, and resolving the
 // stack (PRD 7.2).
@@ -87,8 +87,6 @@ import {
   type TriggerSpec,
 } from './types.ts';
 
-/** Artifact types' subtypes, kept when a copy becomes only an artifact. */
-const ARTIFACT_SUBTYPES = new Set(['Equipment', 'Vehicle', 'Treasure', 'Food', 'Clue', 'Gold', 'Blood', 'Map', 'Powerstone', 'Junk']);
 
 /** Sorcery timing: your own main phase with an empty stack. */
 export function canActAtSorcerySpeed(s: GameState, playerId: PlayerId): boolean {
@@ -4185,13 +4183,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       r.choiceQueue = [...(r.choiceQueue ?? []), { player: chooser, purpose: effect.choiceThen ?? 'bounce', cards, min: effect.exactly ? effect.exactly : effect.optional || effect.anyNumber ? 0 : 1, max: effect.exactly ?? (effect.anyNumber ? cards.length : 1) }];
       return;
     }
-    case 'AddSubtypes':
-      if (effect.untilEndOfTurn) {
-        for (const id of onBattlefield) s.cards[id]!.turnSubtypes = [...new Set([...(s.cards[id]!.turnSubtypes ?? []), ...(effect.addSubtypes ?? [])])];
-        return;
-      }
-      for (const id of onBattlefield) s.cards[id]!.addedSubtypes = [...new Set([...(s.cards[id]!.addedSubtypes ?? []), ...(effect.addSubtypes ?? [])])];
+    case 'AddSubtypes': {
+      const at = newTimestamp(s);
+      for (const id of onBattlefield) addSubtypes(s.cards[id]!, effect.addSubtypes ?? [], at, !!effect.untilEndOfTurn);
       return;
+    }
     case 'BecomeCreature':
       for (const id of onBattlefield) {
         if (effect.becomes!.onlyIfNotCreature && hasType(s, s.cards[id]!, 'creature')) continue;
@@ -4614,9 +4610,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (effect.counters) addCounters(ctx, id, effect.counters, item.controller, effect.counter);
       }
       return;
-    case 'AnimateVehicle':
-      for(const id of onBattlefield) if(!s.cards[id]!.phasedOut) s.cards[id]!.crewed=true;
+    case 'AnimateVehicle': {
+      // "Becomes an artifact creature until end of turn", with this effect's timestamp (rule 613.7a).
+      const at = newTimestamp(s);
+      for (const id of onBattlefield) if (!s.cards[id]!.phasedOut) { s.cards[id]!.crewed = true; s.cards[id]!.crewedTimestamp = at; }
       return;
+    }
     case 'FlipCoin':
       for (const who of targetPlayers(targets)) {
         // Edgar's Two-Headed Coin: the first flip each turn comes up heads.
@@ -5377,7 +5376,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (effect.exileAtEndStep && (c.zone as string) === 'battlefield') c.exileAtEndStep = true;
         // Dance of the Manse: "if X is 6 or more, those permanents are 4/4 creatures in addition to their other types".
         if (effect.becomes && effect.becomesIfXAtLeast !== undefined && (item.x ?? 0) >= effect.becomesIfXAtLeast) c.animated = { ...structuredClone(effect.becomes), timestamp: newTimestamp(s) };
-        if (effect.addSubtypes && effect.effect === 'ReturnToBattlefield') c.addedSubtypes = [...new Set([...(c.addedSubtypes ?? []), ...effect.addSubtypes])];
+        if (effect.addSubtypes && effect.effect === 'ReturnToBattlefield') addSubtypes(c, effect.addSubtypes, newTimestamp(s));
         // Chorale of the Void: tapped and attacking the player the triggering creature attacked.
         const like = effect.attackingLikeSubject && item.kind === 'ability' ? item.defender : undefined;
         if (like && s.combat && !s.players[like]!.eliminated && isCreatureOnBattlefield(s, c)) {
@@ -7198,7 +7197,18 @@ function amassOnto(ctx: Ctx, army: InstanceId, controller: PlayerId, n: number, 
   const c = ctx.s.cards[army];
   if (!c || c.zone !== 'battlefield') return;
   if (n > 0) addCounters(ctx, army, n, controller);
-  if (type && !(c.addedSubtypes ?? []).includes(type)) c.addedSubtypes = [...(c.addedSubtypes ?? []), type];
+  if (type && !(c.addedSubtypes ?? []).includes(type)) addSubtypes(c, [type], newTimestamp(ctx.s));
+}
+
+/**
+ * "It becomes a Spirit ... in addition to its other types" (Phantom Train until end of turn, Jenova for good): each
+ * subtype with this effect's timestamp (rule 613.7a), so it's ordered with other type-changing effects (layer 4).
+ */
+function addSubtypes(c: CardInstance, subtypes: string[], at: number, untilEndOfTurn = false): void {
+  if (!subtypes.length) return;
+  if (untilEndOfTurn) c.turnSubtypes = [...new Set([...(c.turnSubtypes ?? []), ...subtypes])];
+  else c.addedSubtypes = [...new Set([...(c.addedSubtypes ?? []), ...subtypes])];
+  c.subtypeTimestamps = { ...c.subtypeTimestamps, ...Object.fromEntries(subtypes.map((t) => [t, at])) };
 }
 
 /** A player gains control of a permanent (for good). */

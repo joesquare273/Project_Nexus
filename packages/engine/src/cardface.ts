@@ -1,7 +1,7 @@
 // Adventurer cards use their normal characteristics everywhere except while
 // being cast as an Adventure and on the stack (rule 715).
-import { CREATURE_SUBTYPES } from './subtypes.ts';
-import type { Animation, CardDefId, Color, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
+import { ARTIFACT_SUBTYPES, CREATURE_SUBTYPES, ENCHANTMENT_SUBTYPES, LAND_SUBTYPES } from './subtypes.ts';
+import type { Animation, CardDefId, CardType, Color, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
 
 export function spellDefinition(def: CardDefinition, adventure = false): CardDefinition {
   if (!adventure || !def.adventure) return def;
@@ -273,7 +273,6 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
   if (c.zone !== 'battlefield') return withGrantedWarp(s, c, spellDefinition(def, c.zone === 'stack' && !!c.adventureSpell));
   let out = def;
   const change = () => { if (out === def) out = { ...def }; };
-  if (c.crewed) { change(); out.types = [...new Set([...out.types, 'artifact' as const, 'creature' as const])]; }
   // Purphoros: "as long as your devotion to red is less than five, Purphoros isn't a creature" (printed mana costs, rule 700.5).
   if (def.creatureOnlyWithDevotion) {
     const { color, atLeast } = def.creatureOnlyWithDevotion;
@@ -318,45 +317,55 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     }
     out = kept;
   }
-  if (c.addedSubtypes) { change(); out.subtypes = [...new Set([...(out.subtypes ?? []), ...c.addedSubtypes])]; }
-  if (c.turnSubtypes) { change(); out.subtypes = [...new Set([...(out.subtypes ?? []), ...c.turnSubtypes])]; }
   // Ultima, Origin of Oblivion: "For as long as that land has a blight counter on it, it loses all land types and abilities and has '{T}: Add {C}.'"
   if ((c.namedCounters?.blight ?? 0) > 0 && out.types.includes('land')) {
     change();
-    out.subtypes = (out.subtypes ?? []).filter((t) => CREATURE_SUBTYPES.has(t));
+    out.subtypes = (out.subtypes ?? []).filter((t) => !LAND_SUBTYPES.has(t));
     for (const key of ['triggers', 'activated', 'statics', 'keywords', 'manaAbility', 'entersTapped', 'entersTappedUnless', 'landcycling', 'cycling', 'adventure'] as const) delete (out as Partial<CardDefinition>)[key];
     out.produces = ['C'];
   }
-  // Ragost: "Artifacts you control are Foods in addition to their other types and have '{2}, {T}, Sacrifice this artifact: You gain 3 life.'"
-  if (out.types.includes('artifact') && continuousSources(s).some((src) => src.controller === c.controller && !src.phasedOut && copiableDefinition(s, src).statics?.some((st) => st.artifactsAreFoods))) {
-    change();
-    out.subtypes = [...new Set([...(out.subtypes ?? []), 'Food'])];
-    out.activated = [...(out.activated ?? []), { cost: { mana: '{2}', tap: true, sacrificeThis: true }, effects: [{ effect: 'GainLife', amount: 3, target: 'You' }] }];
-  }
-  // Layers 4, 5 and 7b in timestamp order (rule 613.7): type and color statics, and "becomes a creature" effects.
-  const layers: { source?: CardInstance; spec?: StaticSpec; becomes?: BecomesCreature; timestamp: number }[] = typeLayerStatics(s, c, def);
-  if (becomes.length) {
-    layers.push(...becomes.map((b) => ({ becomes: b, timestamp: b.timestamp })));
+  // Layers 4, 5 and 7b in timestamp order (rule 613.7): type and color statics, "becomes a creature" effects, crewing,
+  // and subtypes it gained "in addition to its other types", each with its own effect's timestamp.
+  const layers: TypeEffect[] = typeLayerStatics(s, c, def);
+  const own: TypeEffect[] = becomes.map((b) => ({ becomes: b, timestamp: b.timestamp }));
+  if (c.crewed) own.push({ addTypes: ['artifact', 'creature'], timestamp: c.crewedTimestamp ?? objectTimestamp(c) });
+  for (const t of new Set([...(c.addedSubtypes ?? []), ...(c.turnSubtypes ?? [])])) own.push({ addSubtypes: [t], timestamp: c.subtypeTimestamps?.[t] ?? objectTimestamp(c) });
+  if (own.length) {
+    layers.push(...own);
     layers.sort((a, b) => a.timestamp - b.timestamp);
   }
-  for (const { source, spec, becomes: b } of layers) {
+  // Layer 4, card types first: whether it's a creature changes what "is a Dragon" does to it, so creature-type effects
+  // depend on type-changing ones and apply after them whatever the timestamps (dependency, rule 613.8a).
+  let typesSet = false;
+  for (const { source, spec, becomes: b, addTypes } of layers) {
+    if (addTypes || b) { change(); out.types = [...new Set([...out.types, ...(addTypes ?? ['creature' as const])])]; continue; }
+    if (!source || !spec) continue;
+    if (spec.noncreatureIfGraveyardBelow !== undefined && s.players[source.controller]!.graveyard.length < spec.noncreatureIfGraveyardBelow) {
+      change(); out.types = out.types.filter((t) => t !== 'creature'); typesSet = true;
+    }
+    // Darksteel Mutation: "is an Insect artifact creature ... and it loses all other card types and creature types".
+    if (spec.setCardTypes) { change(); out.types = [...spec.setCardTypes]; typesSet = true; }
+  }
+  // Then subtypes, in timestamp order.
+  for (const { spec, becomes: b, addSubtypes } of layers) {
+    if (addSubtypes) { change(); out.subtypes = [...new Set([...(out.subtypes ?? []), ...addSubtypes])]; continue; }
+    if (b) { change(); out.subtypes = [...new Set([...(b.replaceCreatureTypes ? (out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)) : (out.subtypes ?? [])), ...(b.subtypes ?? [])])]; continue; }
+    if (!spec) continue;
+    if (spec.setCreatureTypes && out.types.includes('creature')) { change(); out.subtypes = [...(out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)), ...spec.setCreatureTypes]; }
+    if (spec.addSubtypes) { change(); out.subtypes = [...new Set([...(out.subtypes ?? []), ...spec.addSubtypes])]; }
+  }
+  // An object keeps only the subtypes of the card types it still has (rule 205.3d): a Vehicle stays a Vehicle.
+  if (typesSet) out.subtypes = (out.subtypes ?? []).filter((t) => subtypeFits(t, out.types));
+  // Colors (layer 5), base power and toughness (layer 7b) and losing all abilities (layer 6), in timestamp order.
+  for (const { spec, becomes: b } of layers) {
     if (b) {
       change();
-      out.types = [...new Set([...out.types, 'creature' as const])];
-      out.subtypes = [...new Set([...(b.replaceCreatureTypes ? (out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)) : (out.subtypes ?? [])), ...(b.subtypes ?? [])])];
       out.power = b.power;
       out.toughness = b.toughness;
       if (b.colors) out.colors = [...b.colors];
       continue;
     }
-    if (!source || !spec) continue;
-    if (spec.noncreatureIfGraveyardBelow !== undefined && s.players[source.controller]!.graveyard.length < spec.noncreatureIfGraveyardBelow) {
-      change(); out.types = out.types.filter(t => t !== 'creature'); out.subtypes = (out.subtypes ?? []).filter(t => !CREATURE_SUBTYPES.has(t));
-    }
-    // Darksteel Mutation: "is an Insect artifact creature ... and it loses all other card types and creature types".
-    if (spec.setCardTypes) { change(); out.types = [...spec.setCardTypes]; out.subtypes = (out.subtypes ?? []).filter((t) => CREATURE_SUBTYPES.has(t)); }
-    if (spec.setCreatureTypes && out.types.includes('creature')) { change(); out.subtypes = [...(out.subtypes ?? []).filter(t=>!CREATURE_SUBTYPES.has(t)), ...spec.setCreatureTypes]; }
-    if (spec.addSubtypes) { change(); out.subtypes = [...new Set([...(out.subtypes ?? []), ...spec.addSubtypes])]; }
+    if (!spec) continue;
     if (spec.setColors) { change(); out.colors = [...spec.setColors]; }
     // Layer 6 (rule 613.1f): only its name, types, mana cost, colors and power/toughness remain.
     if (spec.losesAllAbilities) {
@@ -369,7 +378,32 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     }
   }
   if (animationAbilities) { change(); addAnimationAbilities(out, animationAbilities); }
+  // Ragost: "Artifacts you control are Foods in addition to their other types and have '{2}, {T}, Sacrifice this
+  // artifact: You gain 3 life.'" Which permanents are artifacts depends on the type effects above (Darksteel Mutation
+  // makes a creature one), so this applies after them whatever the timestamps (dependency, rule 613.8). The ability
+  // it gives is in layer 6, in timestamp order: an older Ragost's is lost to "loses all abilities" (rule 613.7).
+  if (out.types.includes('artifact')) {
+    const ragost = continuousSources(s).filter((src) => src.controller === c.controller && !src.phasedOut && copiableDefinition(s, src).statics?.some((st) => st.artifactsAreFoods));
+    if (ragost.length) {
+      change();
+      out.subtypes = [...new Set([...(out.subtypes ?? []), 'Food'])];
+      const lost = lostAllAbilitiesAt(s, c);
+      if (ragost.some((src) => objectTimestamp(src) >= lost)) out.activated = [...(out.activated ?? []), { cost: { mana: '{2}', tap: true, sacrificeThis: true }, effects: [{ effect: 'GainLife', amount: 3, target: 'You' }] }];
+    }
+  }
   return out;
+}
+
+/** One type, color or base power and toughness effect on a permanent (layers 4, 5 and 7b), with its timestamp. */
+type TypeEffect = { timestamp: number; source?: CardInstance; spec?: StaticSpec; becomes?: BecomesCreature; addTypes?: CardType[]; addSubtypes?: string[] };
+
+/** Whether a subtype belongs to one of these card types (rule 205.3d: an object can't have a subtype of a type it doesn't have). */
+function subtypeFits(subtype: string, types: readonly CardType[]): boolean {
+  if (CREATURE_SUBTYPES.has(subtype)) return types.includes('creature');
+  if (ARTIFACT_SUBTYPES.has(subtype)) return types.includes('artifact');
+  if (ENCHANTMENT_SUBTYPES.has(subtype)) return types.includes('enchantment');
+  if (LAND_SUBTYPES.has(subtype)) return types.includes('land');
+  return true;
 }
 
 /** A "becomes a creature" effect on a permanent: an animation (BecomeCreature) or Puppet Crafting's Aura. */
