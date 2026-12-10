@@ -248,6 +248,12 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   const c = card(s, id);
   const from = c.zone;
   const lastDefinition = from === 'battlefield' && (c.copy || c.transformed || c.addedSubtypes) ? defOf(s,c) : undefined;
+  // Myriad: the tokens copy the creature as it last existed on the battlefield (rule 608.2h), so its copiable values
+  // are kept for its triggers waiting to resolve.
+  const object = c.zoneChanges ?? 0;
+  const lastCopy = from === 'battlefield' && [...s.stack, ...s.triggerQueue, ...(s.resolving ? [s.resolving.item] : [])].some((i) => 'source' in i && i.source === id && (i.sourceObject ?? 0) === object && !!i.spec?.effects.some((e) => e.effect === 'Myriad'))
+    ? { definition: structuredClone(copiableDefinition(s, c)), ...copyLook(s, c) }
+    : undefined;
   const lastTypes = from === 'battlefield' ? [...defOf(s, c).types] : undefined;
   const lastPower = from === 'battlefield' && lastTypes?.includes('creature') ? powerOf(s, c) : undefined;
   const lastToughness = from === 'battlefield' && lastTypes?.includes('creature') ? toughnessOf(s, c) : undefined;
@@ -322,7 +328,10 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (from === 'battlefield') {
     for (const item of [...s.stack, ...s.triggerQueue, ...(s.resolving ? [s.resolving.item] : [])]) {
       if ('rule' in item && item.rule === 'monarch' && item.subject === id && item.subjectObject === c.zoneChanges! - 1) item.subjectController = controller;
-      if ('source' in item && item.source === id && (item.sourceObject ?? 0) === c.zoneChanges! - 1) item.lastSourceCounterKinds = allCounters(c).length;
+      if ('source' in item && item.source === id && (item.sourceObject ?? 0) === c.zoneChanges! - 1) {
+        item.lastSourceCounterKinds = allCounters(c).length;
+        if (lastCopy && item.spec?.effects.some((e) => e.effect === 'Myriad')) item.lastSourceCopy = lastCopy;
+      }
     }
   }
   const lastKeywords = from === 'battlefield' ? [...characteristics(s, c).keywords] : undefined;

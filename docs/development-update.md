@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 33: myriad from last known information; Espers to Magicite targets in exile (2026-12-10)
+
+- Myriad (rule 608.2h): when the creature leaves the battlefield before its
+  myriad trigger resolves (killed in response), the tokens are still made,
+  copying the creature as it last existed on the battlefield (including what
+  it was copying). As the creature leaves, `moveCard` keeps its copiable
+  values and look on its waiting myriad triggers (`lastSourceCopy` on
+  `AbilityItem` and `QueuedTrigger`, a `SourceCopy`). A creature still on the
+  battlefield is copied as it is now, as before. The end-of-combat exile
+  still happens.
+- Espers to Magicite (rule 603.12): "When you do, choose up to one target
+  creature card exiled this way" now targets as the reflexive trigger is put
+  on the stack, instead of a choice on resolution. New target kind
+  `TargetCardExiledThisWay`, with the effect's `exiledThisWay` list (each card
+  and the object it became in exile; it replaces `copyFrom`). A creature card
+  that was already in exile isn't a choice. If the target has left exile when
+  the trigger resolves, there's no token. The `artifactCopy` card choice is
+  gone; the browser lists the exiled cards as targets, as for other off-board
+  targets. Computer players target the best creature card.
+- Tests: the part 33 block in `simplifications-part8.test.ts` (6 tests,
+  including an online alias check). The Espers tests in
+  `precon-copies.test.ts` and `simplifications-part7.test.ts` expected the
+  old choice on resolution; they now choose the trigger's target.
+
 ### Rules simplifications, part 32: what each convoking creature pays for (2026-12-10)
 
 - Convoke (rule 702.51a): "for each colored mana in this spell's total cost,

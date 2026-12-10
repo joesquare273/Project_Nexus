@@ -10,6 +10,12 @@ import { act, goTo, mana, newGame, put, settle } from './kit-helpers.ts';
 const RAT = 'undercity-dire-rat';
 const castable = (s: GameState, card: string) => getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === card);
 const tokens = (s: GameState, p = 'P1') => s.players[p]!.battlefield.filter((id) => s.cards[id]!.isToken);
+/** Passes priority until a trigger's targets are asked for. */
+const untilTargets = (s: GameState) => {
+  for (let i = 0; i < 10 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+  return s;
+};
+const targetChoices = (s: GameState) => getLegalActions(s).flatMap((a) => (a.type === 'ChooseTargets' ? [a.targets] : []));
 
 describe.each([2, 3, 4])('%i players', (n) => {
   it("Espers to Magicite: exiles each opponent's graveyard and makes an artifact copy of a chosen creature card", () => {
@@ -19,10 +25,12 @@ describe.each([2, 3, 4])('%i players', (n) => {
     const spell = put(s, 'P2', 'harmonize', 'graveyard');
     const espers = put(s, 'P1', 'espers-to-magicite', 'hand');
     mana(s, 'P1', { B: 1, C: 3 });
-    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: espers, targets: [] })).state;
+    s = untilTargets(act(s, { type: 'CastSpell', player: 'P1', card: espers, targets: [] }));
     expect([s.cards[creature]!.zone, s.cards[spell]!.zone, s.cards[mine]!.zone]).toEqual(['exile', 'exile', 'graveyard']);
-    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'artifactCopy', cards: [creature] });
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [creature] })).state;
+    // The reflexive trigger targets up to one creature card exiled this way (rule 603.12).
+    expect(s.pending).toMatchObject({ kind: 'chooseTargets', player: 'P1' });
+    expect(targetChoices(s)).toEqual([[{ kind: 'card', card: creature }], [{ kind: 'none' }]]);
+    s = settle(act(s, { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'card', card: creature }] })).state;
     const [token] = tokens(s);
     const def = currentDefinition(s, s.cards[token!]!);
     expect(def.name).toBe('Kefka, Dancing Mad');
@@ -38,8 +46,8 @@ describe.each([2, 3, 4])('%i players', (n) => {
     put(s, 'P2', RAT, 'graveyard');
     const espers = put(s, 'P1', 'espers-to-magicite', 'hand');
     mana(s, 'P1', { B: 1, C: 3 });
-    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: espers, targets: [] })).state;
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    s = untilTargets(act(s, { type: 'CastSpell', player: 'P1', card: espers, targets: [] }));
+    s = settle(act(s, { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'none' }] })).state;
     expect(tokens(s)).toEqual([]);
   });
 

@@ -594,6 +594,8 @@ export function isLegalTarget(
     if (spell && effect.filter?.singleTarget && !hasSingleTarget(spell)) return false;
     return !!spell && c.id !== source && matchesObject(s, effect.filter, c, viewpoint, spell.controller);
   }
+  // Espers to Magicite: "target creature card exiled this way", still the same object in exile.
+  if (kind === 'TargetCardExiledThisWay') return c.zone === 'exile' && !!effect.exiledThisWay?.some((x) => x.card === c.id && x.object === (c.zoneChanges ?? 0)) && matchesObject(s, effect.filter, c, viewpoint);
   if (kind === 'TargetExiledCardWithWarp') return c.zone === 'exile' && !!defOf(s, c).alternativeCost?.warp && c.foretoldTurn === undefined && !c.linkedExile;
   if (kind === 'TargetCardExiledWithSource') {
     const src = source ? s.cards[source] : undefined;
@@ -662,6 +664,7 @@ export function targetOptions(
   if (effect.target === 'TargetCardExiledWithSource' || effect.target === 'TargetExiledCardWithWarp') {
     for (const pid of s.turnOrder) for (const id of s.players[pid]!.exile) all.push({ kind: 'card', card: id });
   }
+  if (effect.target === 'TargetCardExiledThisWay') for (const { card } of effect.exiledThisWay ?? []) all.push({ kind: 'card', card });
   if (effect.target === 'TargetCardInGraveyard' && effect.alsoExiledFlashback) {
     for (const id of s.players[controller]!.exile) all.push({ kind: 'card', card: id });
   }
@@ -4748,13 +4751,15 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'Myriad': {
       // Rule 702.116a: "for each opponent other than defending player, you may create a token ... tapped and attacking
       // that player or a planeswalker they control". Each opponent is asked about in turn order; the tokens come after.
-      const defender = item.kind === 'ability' ? item.defender : undefined;
-      const id = onBattlefield[0];
-      if (!s.combat || !id) return;
+      // If the creature has left the battlefield, the tokens copy it as it last existed there (rule 608.2h).
+      if (item.kind !== 'ability' || !s.combat) return;
+      const defender = item.defender;
+      const object = item.sourceObject ?? 0;
+      if (!onBattlefield.includes(source) && !item.lastSourceCopy) return;
       const at = s.turnOrder.indexOf(item.controller);
       const opponents = [...s.turnOrder.slice(at + 1), ...s.turnOrder.slice(0, at)].filter((p) => p !== defender && !s.players[p]!.eliminated);
       if (opponents.length === 0) return;
-      r.myriad = { creature: id, object: s.cards[id]!.zoneChanges ?? 0, opponents, chosen: [] };
+      r.myriad = { creature: source, object, opponents, chosen: [] };
       askMyriad(ctx, r, item.controller, source);
       return;
     }
@@ -4949,10 +4954,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'ExileGraveyardsCopyCreature': {
-      // The reflexive trigger resolving: choose up to one of those creature cards still in exile.
-      if (effect.copyFrom) {
-        const still = effect.copyFrom.filter((id) => s.cards[id]?.zone === 'exile');
-        if (still.length > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'artifactCopy', cards: still, min: 0, max: 1 }];
+      // The reflexive trigger resolving: a copy of its target, if it's still legal (an artifact, losing its other card types).
+      if (effect.target === 'TargetCardExiledThisWay') {
+        for (const id of cards) {
+          createArtifactCopy(ctx, id, item.controller);
+          quinaFrogs(ctx, item.controller, r);
+        }
         return;
       }
       const creatures: InstanceId[] = [];
@@ -4963,10 +4970,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           if (defOf(s, s.cards[id]!).types.includes('creature')) creatures.push(id);
         }
       }
-      // "When you do, choose up to one target creature card exiled this way": a reflexive trigger (it uses the stack).
+      // "When you do, choose up to one target creature card exiled this way": a reflexive trigger, its target chosen
+      // as it's put on the stack (rule 603.12).
       if (creatures.length > 0) {
         const c = s.cards[source]!;
-        s.triggerQueue.push({ source, ability: -1, controller: item.controller, sourceZone: item.kind === 'ability' ? item.sourceZone : 'stack', sourceObject: item.kind === 'ability' ? item.sourceObject : c.zoneChanges, spec: { when: 'Reflexive', effects: [{ effect: 'ExileGraveyardsCopyCreature', target: 'You', copyFrom: creatures }] } });
+        const exiledThisWay = creatures.map((id) => ({ card: id, object: s.cards[id]!.zoneChanges ?? 0 }));
+        s.triggerQueue.push({ source, ability: -1, controller: item.controller, sourceZone: item.kind === 'ability' ? item.sourceZone : 'stack', sourceObject: item.kind === 'ability' ? item.sourceObject : c.zoneChanges, spec: { when: 'Reflexive', effects: [{ effect: 'ExileGraveyardsCopyCreature', target: 'TargetCardExiledThisWay', upTo: true, filter: { types: ['creature'] }, exiledThisWay }] } });
       }
       return;
     }
@@ -6298,22 +6307,6 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     const source = sourceOf(r.item);
     const host = s.cards[source]!;
     if (host.zone === 'battlefield' && isCreatureOnBattlefield(s, host)) for (const id of cards) attach(ctx, id, source);
-  } else if (pending.purpose === 'artifactCopy') {
-    for (const id of cards) {
-      const original = s.cards[id]!;
-      const def = s.cardDefs[original.defId]!;
-      // "Except it's an artifact and it loses all other card types" (and the subtypes that go with them).
-      const definition = structuredClone(def);
-      definition.types = ['artifact'];
-      const artifactSubtypes = (def.subtypes ?? []).filter((t) => ARTIFACT_SUBTYPES.has(t));
-      if (artifactSubtypes.length) definition.subtypes = artifactSubtypes;
-      else delete definition.subtypes;
-      delete definition.power;
-      delete definition.toughness;
-      const printing = original.printing ?? def.printing;
-      createToken(ctx, original.defId, pending.player, { definition, artDefId: original.defId, copiedName: def.name, ...(printing ? { printing } : {}) });
-      quinaFrogs(ctx, pending.player, r);
-    }
   } else if (pending.purpose === 'search' && pending.searchTo === 'exileFaceDown') {
     const source = sourceOf(r.item);
     const sourceObject = r.item.kind === 'spell' ? (s.cards[source]?.zoneChanges ?? 0) : (r.item.sourceObject ?? 0);
@@ -7128,6 +7121,21 @@ function createTokenCopy(ctx: Ctx, original: InstanceId, controller: PlayerId, e
   return createToken(ctx, look.defId, controller, { definition, artDefId: look.artDefId, copiedName: definition.name, ...(look.printing ? { printing: look.printing } : {}) });
 }
 
+/** Espers to Magicite: a token copy of a card, "except it's an artifact and it loses all other card types" (and the subtypes that go with them). */
+function createArtifactCopy(ctx: Ctx, id: InstanceId, controller: PlayerId): void {
+  const original = ctx.s.cards[id]!;
+  const def = ctx.s.cardDefs[original.defId]!;
+  const definition = structuredClone(def);
+  definition.types = ['artifact'];
+  const artifactSubtypes = (def.subtypes ?? []).filter((t) => ARTIFACT_SUBTYPES.has(t));
+  if (artifactSubtypes.length) definition.subtypes = artifactSubtypes;
+  else delete definition.subtypes;
+  delete definition.power;
+  delete definition.toughness;
+  const printing = original.printing ?? def.printing;
+  createToken(ctx, original.defId, controller, { definition, artDefId: original.defId, copiedName: def.name, ...(printing ? { printing } : {}) });
+}
+
 /**
  * Myriad: asks about the next opponent ("No token", "Attack the player", or one of their planeswalkers), or, with
  * everyone asked, creates the chosen tokens together.
@@ -7144,12 +7152,15 @@ function askMyriad(ctx: Ctx, r: Resolving, controller: PlayerId, source: Instanc
   }
   delete r.myriad;
   const c = s.cards[m.creature];
-  if (!s.combat || !c || c.zone !== 'battlefield' || (c.zoneChanges ?? 0) !== m.object) return;
+  // Still on the battlefield: its current copiable values. Gone: its last known ones (rule 608.2h).
+  const here = !!c && c.zone === 'battlefield' && (c.zoneChanges ?? 0) === m.object;
+  const last = r.item.kind === 'ability' ? r.item.lastSourceCopy : undefined;
+  if (!s.combat || (!here && !last)) return;
   const made: InstanceId[] = [];
   for (const { defender, planeswalker } of m.chosen) {
     if (s.players[defender]!.eliminated) continue;
     const pw = planeswalker ? s.cards[planeswalker] : undefined;
-    const token = createTokenCopy(ctx, c.id, controller);
+    const token = here ? createTokenCopy(ctx, m.creature, controller) : createToken(ctx, last!.defId, controller, { definition: structuredClone(last!.definition), artDefId: last!.artDefId, copiedName: last!.definition.name, ...(last!.printing ? { printing: last!.printing } : {}) });
     s.cards[token]!.tapped = true;
     const attacksWalker = pw?.zone === 'battlefield' && pw.controller === defender && !pw.phasedOut;
     s.combat.attacks.push({ attacker: token, defender, ...(attacksWalker ? { planeswalker: pw.id } : {}) });
@@ -7161,7 +7172,7 @@ function askMyriad(ctx: Ctx, r: Resolving, controller: PlayerId, source: Instanc
   quinaFrogs(ctx, controller, r);
   // "If one or more tokens are created this way, exile the tokens at end of combat": a delayed triggered ability.
   const leaveCards = made.map((id) => ({ card: id, object: s.cards[id]!.zoneChanges ?? 0 }));
-  s.delayedTriggers = [...(s.delayedTriggers ?? []), { source: c.id, sourceObject: m.object, controller, turn: s.turnNumber, next: true, spec: { when: 'EndCombat', turn: 'Each', effects: [{ effect: 'EndStepLeave', target: 'You', endStepAction: 'exile', leaveCards }] } }];
+  s.delayedTriggers = [...(s.delayedTriggers ?? []), { source: m.creature, sourceObject: m.object, controller, turn: s.turnNumber, next: true, spec: { when: 'EndCombat', turn: 'Each', effects: [{ effect: 'EndStepLeave', target: 'You', endStepAction: 'exile', leaveCards }] } }];
 }
 
 /** "This spell can't be countered", or a creature spell of a player with Frenzied Baloth. */

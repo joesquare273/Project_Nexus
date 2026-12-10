@@ -232,7 +232,8 @@ function scoreTarget(s: GameState, me: PlayerId, effect: EffectSpec, target: Tar
   }
   const mine = (c.zone === 'battlefield' ? c.controller : c.owner) === me;
   if (effect.effect === 'CopyCreature') { const d=copiableDefinition(s,c); return (d.power??0)+(d.toughness??0)+(d.keywords?.length??0)*2; }
-  if (effect.effect === 'CreateTokenCopy') return value(s, c);
+  // Espers to Magicite: an artifact copy of the best creature card exiled this way.
+  if (effect.effect === 'CreateTokenCopy' || effect.effect === 'ExileGraveyardsCopyCreature') return value(s, c);
   if (effect.effect === 'ReturnToBattlefield') return mine ? value(s, c) : -5;
   if (!harmful) return mine ? value(s, c) : -value(s, c);
   if (mine) return -2 * value(s, c);
@@ -907,8 +908,6 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   // Manifest dread: manifest a creature card (it can be turned face up), the other goes to the graveyard.
   if (p.purpose === 'manifestDread') return pick([p.cards.find((id) => s.cardDefs[s.cards[id]!.defId]?.types.includes('creature')) ?? byValue.at(-1)!]);
   if (p.purpose === 'hideaway') return pick([byValue.findLast((id) => !isLandCard(s, id)) ?? byValue.at(-1)!]);
-  // Espers to Magicite: an artifact copy of the best creature card.
-  if (p.purpose === 'artifactCopy') return pick(byValue.slice(-1));
   if (p.purpose === 'copyToken') return pick(byValue.slice(-1));
   if (p.purpose === 'proliferate') return pick(proliferatePicks(s, me, p.cards));
   // Yuffie: attach the best Equipment.

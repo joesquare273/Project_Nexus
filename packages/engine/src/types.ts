@@ -224,6 +224,8 @@ export const TARGET_KINDS = [
   'TargetCardExiledWithSource',
   /** A face-up exiled card with warp (Blade of the Swarm). */
   'TargetExiledCardWithWarp',
+  /** A card still in exile from those listed in `exiledThisWay` ("target creature card exiled this way": Espers to Magicite's reflexive trigger), matching `filter`. */
+  'TargetCardExiledThisWay',
 ] as const;
 export type TargetKind = (typeof TARGET_KINDS)[number];
 
@@ -242,6 +244,7 @@ export const CHOSEN_TARGET_KINDS: readonly TargetKind[] = [
   'TargetSpellPermanentOrGraveyardCard',
   'TargetCardExiledWithSource',
   'TargetExiledCardWithWarp',
+  'TargetCardExiledThisWay',
 ];
 
 export const EFFECT_KINDS = [
@@ -1245,8 +1248,8 @@ export interface EffectSpec {
   endStepAction?: 'warp' | 'exile' | 'hand' | 'sacrifice';
   /** EndStepLeave: the cards it acts on instead of its source, each only if it's still the same object (myriad: "exile the tokens at end of combat"). */
   leaveCards?: { card: InstanceId; object: number }[];
-  /** ExileGraveyardsCopyCreature as its reflexive trigger: the creature cards exiled this way. */
-  copyFrom?: InstanceId[];
+  /** TargetCardExiledThisWay: the cards exiled earlier in the resolution, each as the object it became in exile (Espers to Magicite: "target creature card exiled this way"). */
+  exiledThisWay?: { card: InstanceId; object: number }[];
   /** CreateTokenCopy: the permanent to copy is chosen as it resolves, without targeting (Good King Mog XII). */
   chooseOnResolution?: boolean;
   /** PutFromHand: from your graveyard too, and the cards enter tapped (Worldsoul's Rage). */
@@ -3669,6 +3672,8 @@ export interface AbilityItem {
   spec?: TriggerSpec;
   /** Last known counter kinds when this ability's source object left. */
   lastSourceCounterKinds?: number;
+  /** Myriad: the source's copiable values as it last existed on the battlefield (rule 608.2h), for the token copies if it has left. */
+  lastSourceCopy?: SourceCopy;
   sourceObject?: number;
   subjectController?: PlayerId;
   modes?: number[];
@@ -3715,6 +3720,14 @@ export interface WardCost {
   discardRandom?: boolean;
 }
 
+/** A permanent's copiable values and look, kept as it left the battlefield (last known information, rule 608.2h). */
+export interface SourceCopy {
+  definition: CardDefinition;
+  defId: CardDefId;
+  artDefId: CardDefId;
+  printing?: CardDefinition['printing'];
+}
+
 export interface QueuedTrigger {
   /** From an emblem (a permanent delayed trigger). */
   emblem?: boolean;
@@ -3725,6 +3738,8 @@ export interface QueuedTrigger {
   spec?: TriggerSpec;
   /** Last known counter kinds when this ability's source object left. */
   lastSourceCounterKinds?: number;
+  /** Myriad: the source's copiable values as it last existed on the battlefield (rule 608.2h), for the token copies if it has left. */
+  lastSourceCopy?: SourceCopy;
   sourceObject?: number;
   subjectController?: PlayerId;
   modes?: number[];
@@ -3916,7 +3931,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'artifactCopy' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;

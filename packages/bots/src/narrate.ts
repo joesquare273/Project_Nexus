@@ -48,6 +48,7 @@ const TARGET_TEXT: Record<EffectSpec['target'], string> = {
   TargetSpellOrAbility: 'target activated ability, triggered ability, or spell',
   TargetCardExiledWithSource: 'target card exiled with this',
   TargetExiledCardWithWarp: 'target exiled card with warp',
+  TargetCardExiledThisWay: 'target card exiled this way',
   TargetSpell: 'target spell',
   EquippedCreature: 'equipped creature',
   SubjectController: 'that player',
@@ -398,7 +399,9 @@ function effectText(e: EffectSpec): string {
     case 'ShuffleThisIntoLibrary':
       return "shuffle this card into its owner's library";
     case 'ExileGraveyardsCopyCreature':
-      return "exile each opponent's graveyard; you may create a token that's a copy of a creature card exiled this way, except it's an artifact";
+      // Its reflexive trigger: "choose up to one target creature card exiled this way".
+      if (e.target === 'TargetCardExiledThisWay') return "create a token that's a copy of the target creature card exiled this way, except it's an artifact and it loses all other card types";
+      return "exile each opponent's graveyard; when you do, choose up to one target creature card exiled this way and create a token that's a copy of it, except it's an artifact";
     case 'CreateDelayedTrigger':
       return 'until end of turn, a delayed triggered ability';
     case 'ExileAndCopyToCast':

@@ -1830,7 +1830,6 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'attachToSource' ? 'to attach to the creature (an Equipment you control); choose none to skip'
                   : c.purpose === 'devourOnEntry' ? `to sacrifice (devour); the entering creature gets ${c.counterCount ?? 1} +1/+1 counter${(c.counterCount ?? 1) === 1 ? '' : 's'} for each`
                   : c.purpose === 'removeCountersOnEntry' ? 'to remove all counters from; the entering creature gets twice that many +1/+1 counters'
-                  : c.purpose === 'artifactCopy' ? 'to create an artifact token copy of; choose none for no token'
                   : c.purpose === 'copyToken' ? 'to create a token that’s a copy of it'
                   : c.purpose === 'proliferate' ? `to proliferate: each one you choose gets another counter of each kind it has${(c.proliferateRounds ?? 1) > 1 ? ` (${c.proliferateRounds} times in all)` : ''}; choose none to skip`
                   : c.purpose === 'giveToOpponent' ? `for ${c.recipient} to gain control of`

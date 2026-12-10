@@ -1433,3 +1433,120 @@ describe('rules simplifications, part 32: the player says what each convoking cr
     if (r.ok) expect([r.state.players.P1!.manaPool.B, r.state.players.P1!.manaPool.C]).toEqual([0, 1]);
   });
 });
+
+describe('rules simplifications, part 33: myriad from last known information (608.2h); Espers to Magicite targets in exile (603.12)', () => {
+  const RAT = 'undercity-dire-rat';
+  const tokens = (s: GameState, p = 'P1') => s.players[p]!.battlefield.filter((id) => s.cards[id]!.isToken);
+  const passUntil = (s: GameState, done: (s: GameState) => boolean) => {
+    for (let i = 0; i < 50 && !done(s); i++) {
+      if (s.pending.kind === 'priority') s = act(s, { type: 'PassPriority', player: s.pending.player });
+      else if (s.pending.kind === 'declareBlockers') s = act(s, { type: 'DeclareBlockers', player: s.pending.player, blocks: [] });
+      else s = act(s, getLegalActions(s)[0]!);
+    }
+    return s;
+  };
+  const myriadAsked = (s: GameState) => s.pending.kind === 'chooseOption' && s.pending.forResolution === 'myriad';
+
+  it('myriad: a creature killed in response still makes its tokens, copying it as it last existed (a copy of a Rat)', () => {
+    let s = newGame(3);
+    // Hill Gigas copying Undercity Dire Rat, with Blade of Selves (myriad).
+    const body = put(s, 'P1', 'hill-gigas', 'battlefield', { copy: { definition: s.cardDefs[RAT]!, artDefId: RAT, copiedName: 'Undercity Dire Rat' } });
+    put(s, 'P1', 'blade-of-selves', 'battlefield', { attachedTo: body });
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: body, defender: 'P2' }] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', source: body });
+    // P2 answers the trigger with Lightning Bolt on the attacking Rat.
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    mana(s, 'P2', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [{ kind: 'card', card: body }] });
+    s = passUntil(s, myriadAsked);
+    expect(s.cards[body]!.zone).toBe('graveyard');
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', myriad: { opponent: 'P3' } });
+    s = act(s, { type: 'ChooseOption', player: 'P1', option: 'Attack the player' });
+    // (The Rat's own dies trigger made a Treasure too.)
+    const token = s.combat!.attacks.find((a) => a.attacker !== body)?.attacker;
+    expect(currentDefinition(s, s.cards[token!]!).name).toBe('Undercity Dire Rat');
+    // Myriad came from the Blade, so the copy doesn't have it.
+    expect(hasKeyword(s, s.cards[token!]!, 'Myriad')).toBe(false);
+    expect(s.combat!.attacks.find((a) => a.attacker === token)).toEqual({ attacker: token, defender: 'P3' });
+    // "Exile the tokens at end of combat" still happens.
+    s = passUntil(s, (x) => x.step === 'endCombat' && x.stack.length === 0);
+    expect(s.cards[token!]!.zone).not.toBe('battlefield');
+  });
+
+  it('myriad: a creature still on the battlefield is copied as it is now', () => {
+    let s = newGame(3);
+    const body = put(s, 'P1', 'hill-gigas');
+    put(s, 'P1', 'blade-of-selves', 'battlefield', { attachedTo: body });
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: body, defender: 'P2' }] });
+    s = passUntil(s, myriadAsked);
+    expect(s.stack.find((i) => i.kind === 'ability' && 'lastSourceCopy' in i)).toBeUndefined();
+    s = act(s, { type: 'ChooseOption', player: 'P1', option: 'Attack the player' });
+    expect(tokens(s).map((id) => currentDefinition(s, s.cards[id]!).name)).toEqual(['Hill Gigas']);
+  });
+
+  /** Espers to Magicite cast and resolved, up to its reflexive trigger's targets. */
+  const espersCast = (s: GameState) => {
+    const espers = put(s, 'P1', 'espers-to-magicite', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: espers, targets: [] });
+    return passUntil(s, (x) => x.pending.kind !== 'priority' || x.stack.length === 0);
+  };
+  const targetChoices = (s: GameState) => getLegalActions(s).flatMap((a) => (a.type === 'ChooseTargets' ? [a.targets] : []));
+
+  it('Espers to Magicite: the reflexive trigger targets a creature card exiled this way as it goes on the stack', () => {
+    let s = goTo(newGame(3), 'main1');
+    const rat = put(s, 'P2', RAT, 'graveyard');
+    const gigas = put(s, 'P3', 'hill-gigas', 'graveyard');
+    put(s, 'P2', 'lightning-bolt', 'graveyard');
+    // A creature card that was already in exile wasn't exiled this way.
+    put(s, 'P2', 'kefka-dancing-mad', 'exile');
+    s = espersCast(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseTargets', player: 'P1' });
+    expect(targetChoices(s)).toEqual([[{ kind: 'card', card: rat }], [{ kind: 'card', card: gigas }], [{ kind: 'none' }]]);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'card', card: gigas }] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', targets: [{ kind: 'card', card: gigas }] });
+    s = settle(s).state;
+    const [token] = tokens(s);
+    expect(currentDefinition(s, s.cards[token!]!)).toMatchObject({ name: 'Hill Gigas', types: ['artifact'] });
+  });
+
+  it('Espers to Magicite: if the target leaves exile before the trigger resolves, there is no token', () => {
+    let s = goTo(newGame(), 'main1');
+    const rat = put(s, 'P2', RAT, 'graveyard');
+    s = espersCast(s);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'card', card: rat }] });
+    // The Rat goes back to the graveyard: a new object, no longer the target.
+    const c = s.cards[rat]!;
+    s.players.P2!.exile = s.players.P2!.exile.filter((id) => id !== rat);
+    s.players.P2!.graveyard.push(rat);
+    Object.assign(c, { zone: 'graveyard', zoneChanges: (c.zoneChanges ?? 0) + 1 });
+    s = settle(s).state;
+    expect(tokens(s)).toEqual([]);
+  });
+
+  it('Espers to Magicite: a computer player targets the best creature card', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    let s = goTo(newGame(), 'main1');
+    put(s, 'P2', RAT, 'graveyard');
+    const gigas = put(s, 'P2', 'hill-gigas', 'graveyard');
+    s = espersCast(s);
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'card', card: gigas }] });
+  });
+
+  it('Espers to Magicite online: the exiled target reaches the engine through the player\'s aliases', () => {
+    let s = goTo(newGame(), 'main1');
+    const rat = put(s, 'P2', RAT, 'graveyard');
+    s = espersCast(s);
+    let n = 0;
+    const book = new AliasBook(() => `z${++n}x${n * 7}`);
+    playerUpdate(s, 'P1', book);
+    const aliased: Action = { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'card', card: book.alias(rat) }] };
+    expect(book.alias(rat)).not.toBe(rat);
+    const r = applyAction(s, resolveAction(aliased, book));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.state.stack.at(-1)).toMatchObject({ kind: 'ability', targets: [{ kind: 'card', card: rat }] });
+  });
+});

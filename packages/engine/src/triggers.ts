@@ -821,6 +821,7 @@ function pushAbility(ctx: Ctx, t: QueuedTrigger, targets: Target[]): void {
     ...(t.rule ? { rule: t.rule, subjectObject: t.subjectObject } : {}),
     ...(t.spec ? { spec: t.spec } : {}),
     ...(t.lastSourceCounterKinds !== undefined ? { lastSourceCounterKinds: t.lastSourceCounterKinds } : {}),
+    ...(t.lastSourceCopy ? { lastSourceCopy: t.lastSourceCopy } : {}),
     ability: t.ability,
     sourceZone: t.sourceZone,
     // A permanent cast with {X} keeps it for its abilities ("mana value X or less": Kinetic Ooze).

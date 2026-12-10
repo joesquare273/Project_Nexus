@@ -29,12 +29,13 @@ describe('rules simplifications, part 7', () => {
     s = act(s, { type: 'CastSpell', player: 'P1', card: espers, targets: [] });
     for (let i = 0; i < 4 && s.cards[espers]!.zone === 'stack'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
     expect(s.cards[creature]!.zone).toBe('exile');
-    // The spell has resolved; the trigger waits on the stack, and players may respond.
+    // The spell has resolved; the trigger's target is chosen as it goes on the stack (part 33), then players may respond.
+    expect(s.pending).toMatchObject({ kind: 'chooseTargets', player: 'P1' });
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'card', card: creature }] });
     expect(s.stack).toHaveLength(1);
     expect(s.stack[0]!.kind).toBe('ability');
+    expect(s.stack[0]!.targets).toEqual([{ kind: 'card', card: creature }]);
     s = settle(s).state;
-    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'artifactCopy', cards: [creature] });
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [creature] })).state;
     expect(tokens(s)).toHaveLength(1);
   });
 
