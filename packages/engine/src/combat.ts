@@ -410,7 +410,7 @@ function damagePass(ctx: Ctx, pass: DamagePass): boolean {
     const defenderAlive = !s.players[attack.defender]!.eliminated;
     // A creature attacking a planeswalker deals its unblocked damage to it; if it's gone, to nothing (rule 506.4c).
     const pw = attack.planeswalker ? s.cards[attack.planeswalker] : undefined;
-    const pwThere = !!pw && pw.zone === 'battlefield' && !pw.phasedOut && pw.controller === attack.defender && currentDefinition(s, pw).types.includes('planeswalker');
+    const pwThere = !!pw && pw.zone === 'battlefield' && !pw.phasedOut && pw.controller === attack.defender && currentDefinition(s, pw).types.includes('planeswalker') && !combat.planeswalkersRemoved?.includes(pw.id);
     const toDefender: Target = attack.planeswalker ? { kind: 'card', card: attack.planeswalker } : { kind: 'player', player: attack.defender };
     const defenderThere = defenderAlive && (!attack.planeswalker || pwThere);
 

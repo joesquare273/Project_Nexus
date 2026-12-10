@@ -1644,3 +1644,106 @@ describe('rules simplifications, part 34: The Dominion Bracelet gives the creatu
     expect(basicAi(1)(s, getLegalActions(s))).toMatchObject({ type: 'PlayLand', player: 'P2' });
   });
 });
+
+describe('rules simplifications, part 35: phasing (rule 702.26)', () => {
+  const RAT = 'undercity-dire-rat';
+  const GEAR = 'blade-of-selves';
+  /** Casts Clever Concealment for `player`: "Any number of target nonland permanents you control phase out." */
+  const conceal = (s: GameState, player: string, targets: string[]) => {
+    const spell = put(s, player, 'clever-concealment', 'hand');
+    mana(s, player, { W: 2, C: 2 });
+    return act(s, { type: 'CastSpell', player, card: spell, targets: targets.map((card) => ({ kind: 'card', card })) });
+  };
+  /** Passes priority until the stack is empty. */
+  const resolve = (s: GameState) => {
+    for (let i = 0; i < 20 && s.stack.length > 0 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+
+  it('a blocker that phases out leaves combat; the creature it blocked stays blocked and deals no damage', () => {
+    let s = newGame();
+    const attacker = put(s, 'P1', RAT);
+    const blocker = put(s, 'P2', RAT);
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+    for (let i = 0; i < 10 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker, attacker }] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = resolve(conceal(s, 'P2', [blocker]));
+    expect(s.cards[blocker]!.phasedOut).toBe(true);
+    expect(s.combat!.blocks).toEqual([]);
+    expect(s.combat!.attacks.map((a) => a.attacker)).toEqual([attacker]);
+    expect(s.combat!.blockedAttackers).toContain(attacker);
+    s = goTo(s, 'endCombat');
+    expect(s.players.P2!.life).toBe(20);
+  });
+
+  it('an attacked planeswalker that phases out is no longer attacked: its attacker still attacks, but deals no damage', () => {
+    let s = newGame();
+    const attacker = put(s, 'P1', RAT);
+    const walker = put(s, 'P2', 'tezzeret-cruel-captain', 'battlefield', { namedCounters: { loyalty: 9 } });
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2', planeswalker: walker }] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = resolve(conceal(s, 'P2', [walker]));
+    expect(s.combat!.planeswalkersRemoved).toEqual([walker]);
+    expect(s.combat!.attacks.map((a) => a.attacker)).toEqual([attacker]);
+    s = goTo(s, 'endCombat');
+    expect([s.players.P2!.life, s.cards[walker]!.namedCounters?.loyalty]).toEqual([20, 9]);
+  });
+
+  it('Equipment phases out with the creature it’s attached to and phases in only with it, whoever controls it (702.26g)', () => {
+    let s = goTo(newGame(), 'main1');
+    // P1's Equipment on P2's creature.
+    const creature = put(s, 'P2', RAT);
+    const gear = put(s, 'P1', GEAR, 'battlefield', { attachedTo: creature });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = resolve(conceal(s, 'P2', [creature]));
+    expect([s.cards[creature]!.phasedOut, s.cards[gear]!.phasedOut, s.cards[gear]!.phasedOutWith]).toEqual([true, true, creature]);
+    // P2's untap step: the creature phases in, and the Equipment with it, still attached.
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect(s.activePlayer).toBe('P2');
+    expect([s.cards[creature]!.phasedOut, s.cards[gear]!.phasedOut, s.cards[gear]!.attachedTo]).toEqual([undefined, undefined, creature]);
+  });
+
+  it('Equipment chosen along with its creature phases out indirectly, with it (702.26h)', () => {
+    let s = goTo(newGame(), 'main1');
+    const creature = put(s, 'P1', RAT);
+    const gear = put(s, 'P1', GEAR, 'battlefield', { attachedTo: creature });
+    s = resolve(conceal(s, 'P1', [gear, creature]));
+    expect([s.cards[creature]!.phasedOutWith, s.cards[gear]!.phasedOutWith]).toEqual([undefined, creature]);
+    s = goTo(goTo(goTo(goTo(s, 'end'), 'main1'), 'end'), 'main1');
+    expect(s.activePlayer).toBe('P1');
+    expect([s.cards[creature]!.phasedOut, s.cards[gear]!.phasedOut, s.cards[gear]!.attachedTo]).toEqual([undefined, undefined, creature]);
+  });
+
+  it('Teferi’s Reproach phases out the nonland permanents the player controls, including one they don’t own', () => {
+    let s = goTo(newGame(), 'main1');
+    const borrowed = put(s, 'P1', RAT, 'battlefield', { controller: 'P2' });
+    const own = put(s, 'P2', RAT);
+    const land = put(s, 'P2', 'forest');
+    const mine = put(s, 'P1', RAT);
+    const spell = put(s, 'P1', 'teferis-reproach', 'hand');
+    mana(s, 'P1', { W: 1, C: 2 });
+    s = resolve(act(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [{ kind: 'player', player: 'P2' }] }));
+    expect([borrowed, own, land, mine].map((id) => !!s.cards[id]!.phasedOut)).toEqual([true, true, false, false]);
+  });
+
+  it('"for as long as you control" effects end when their source phases out, and stay ended (702.26f)', () => {
+    let s = goTo(newGame(), 'main1');
+    // Yuffie took P2's artifact; Thancred Waters gave Yuffie indestructible.
+    const yuffie = put(s, 'P1', 'yuffie-materia-hunter');
+    const thancred = put(s, 'P1', 'thancred-waters');
+    const taken = put(s, 'P2', GEAR, 'battlefield', { controller: 'P1', controlWhile: { source: yuffie, sourceObject: 0, controller: 'P1', previous: 'P2' } });
+    s.temporaryEffects.push({ source: thancred, affected: yuffie, keywords: ['Indestructible'], whileControlledBy: 'P1' });
+    expect([s.cards[taken]!.controller, hasKeyword(s, s.cards[yuffie]!, 'Indestructible')]).toEqual(['P1', true]);
+    s = resolve(conceal(s, 'P1', [thancred]));
+    expect(hasKeyword(s, s.cards[yuffie]!, 'Indestructible')).toBe(false);
+    s = resolve(conceal(s, 'P1', [yuffie]));
+    expect(s.cards[taken]!.controller).toBe('P2');
+    // Back on P1's next turn, both have phased in; the effects don't come back.
+    s = goTo(goTo(goTo(goTo(s, 'end'), 'main1'), 'end'), 'main1');
+    expect([s.cards[yuffie]!.phasedOut, s.cards[thancred]!.phasedOut]).toEqual([undefined, undefined]);
+    expect([s.cards[taken]!.controller, hasKeyword(s, s.cards[yuffie]!, 'Indestructible')]).toEqual(['P2', false]);
+  });
+});

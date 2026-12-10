@@ -569,37 +569,66 @@ export function releaseEntry(ctx: Ctx, choice: { heldEntry?: EnteringEvent }): v
 
 /**
  * Phases a permanent out (rule 702.26): it leaves its owner's battlefield
- * list but keeps its state, and so does everything attached to it.
+ * list but keeps its state, and so does everything attached to it. `host`:
+ * it phases out indirectly, with the permanent it's attached to.
  */
-export function phaseOut(ctx: Ctx, id: InstanceId): void {
+export function phaseOut(ctx: Ctx, id: InstanceId, host?: InstanceId): void {
   const s = ctx.s;
   const c = card(s, id);
   if (c.zone !== 'battlefield' || c.phasedOut) return;
+  // It's treated as though it doesn't exist: it's removed from combat (rules 702.26b, 506.4).
+  removeFromCombat(s, id);
   const p = player(s, c.owner);
   p.battlefield.splice(p.battlefield.indexOf(id), 1);
   p.phasedOut = [...(p.phasedOut ?? []), id];
   c.phasedOut = true;
+  if (host) c.phasedOutWith = host;
+  else delete c.phasedOutWith;
+  // "For as long as you control [it]" effects can no longer see it, so they end (rule 702.26f).
+  if (s.temporaryEffects.some((e) => e.source === id && e.whileControlledBy)) s.temporaryEffects = s.temporaryEffects.filter((e) => !(e.source === id && e.whileControlledBy));
   ctx.ev.push({ type: 'PhasedOut', card: id });
-  // "Indirectly": Equipment attached to it phases out with it (rule 702.26g).
-  for (const other of battlefield(s)) if (other.attachedTo === id) phaseOut(ctx, other.id);
+  // "Indirectly": Auras, Equipment and Fortifications attached to it phase out with it (rule 702.26g).
+  for (const other of battlefield(s)) if (other.attachedTo === id) phaseOut(ctx, other.id, id);
 }
 
-/** Phases a permanent back in, as it was. `silent` when it's about to move anyway. */
+/**
+ * Several permanents phasing out at once (Clever Concealment, Teferi's Reproach). One attached to another of them
+ * would phase out directly and indirectly at once, so it phases out indirectly, with its host (rule 702.26h).
+ */
+export function phaseOutAll(ctx: Ctx, ids: readonly InstanceId[]): void {
+  const set = new Set(ids);
+  const onAnother = (id: InstanceId) => set.has(ctx.s.cards[id]?.attachedTo ?? '');
+  for (const id of [...ids.filter((id) => !onAnother(id)), ...ids.filter(onAnother)]) phaseOut(ctx, id);
+}
+
+/**
+ * Phases a permanent back in, as it was, and with it what phased out indirectly with it (rule 702.26g). `silent`
+ * when it's about to move anyway.
+ */
 export function phaseIn(ctx: Ctx, c: CardInstance, silent = false): void {
+  if (!c.phasedOut) return;
   const p = player(ctx.s, c.owner);
   p.phasedOut = (p.phasedOut ?? []).filter((x) => x !== c.id);
   if (p.phasedOut.length === 0) delete p.phasedOut;
   delete c.phasedOut;
+  delete c.phasedOutWith;
   p.battlefield.push(c.id);
   if (!silent) ctx.ev.push({ type: 'PhasedIn', card: c.id });
+  for (const pid of ctx.s.turnOrder) {
+    for (const id of [...(ctx.s.players[pid]!.phasedOut ?? [])]) if (ctx.s.cards[id]!.phasedOutWith === c.id) phaseIn(ctx, ctx.s.cards[id]!, silent);
+  }
 }
 
-/** The untap step: permanents the active player controls phase in (rule 502.1). */
+/**
+ * The untap step: permanents that phased out under the active player's control phase in (rules 502.1, 702.26a).
+ * Those that phased out indirectly come back only with the permanent they're attached to.
+ */
 export function phaseInFor(ctx: Ctx, controller: PlayerId): void {
   for (const pid of ctx.s.turnOrder) {
     for (const id of [...(ctx.s.players[pid]!.phasedOut ?? [])]) {
       const c = ctx.s.cards[id]!;
-      if (c.controller === controller) phaseIn(ctx, c);
+      const host = c.phasedOutWith ? ctx.s.cards[c.phasedOutWith] : undefined;
+      if (c.controller === controller && !host?.phasedOut) phaseIn(ctx, c);
     }
   }
 }
@@ -1153,6 +1182,8 @@ export function discard(ctx: Ctx, id: InstanceId): void {
 export function removeFromCombat(s: GameState, id: InstanceId): void {
   const combat = s.combat;
   if (!combat) return;
+  // An attacked planeswalker stops being attacked; its attackers still attack, but nothing (rule 506.4c).
+  if (combat.attacks.some((a) => a.planeswalker === id) && !combat.planeswalkersRemoved?.includes(id)) combat.planeswalkersRemoved = [...(combat.planeswalkersRemoved ?? []), id];
   combat.blockedAttackers = [...new Set([...(combat.blockedAttackers ?? []), ...combat.blocks.map(b=>b.attacker)])];
   combat.attacks = combat.attacks.filter(a=>a.attacker!==id);
   combat.blocks = combat.blocks.filter(b=>b.attacker!==id && b.blocker!==id);

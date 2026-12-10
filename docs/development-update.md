@@ -18,6 +18,28 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 35: phasing (2026-12-10)
+
+- Rule 702.26 (read from the November 2026 Comprehensive Rules), for Guardian
+  of Faith, Clever Concealment, Teferi's Reproach and Ripples of Potential:
+  - A permanent that phases out is removed from combat at once (702.26b,
+    506.4); before, that waited for the next state-based check. An attacked
+    planeswalker that phases out (or leaves) is no longer attacked: its
+    attackers still attack, but nothing, and deal no unblocked damage
+    (506.4c). New `CombatState.planeswalkersRemoved`.
+  - Auras and Equipment attached to it phase out indirectly (`phasedOutWith`
+    on the card) and phase in only with it, even when another player controls
+    them (702.26g). Before, they phased in on their own controller's untap
+    step. One that would phase out directly and indirectly at once (Clever
+    Concealment choosing a creature and its Equipment) phases out indirectly
+    (702.26h, `phaseOutAll`, `Resolving.phasedOut`).
+  - "For as long as you control [it]" effects end when it phases out and stay
+    ended (702.26f): Yuffie's gained control and Thancred Waters'
+    indestructible.
+  - Teferi's Reproach phases out the nonland permanents the player controls,
+    including any they don't own.
+- Tests: the part 35 block in `simplifications-part8.test.ts` (6 tests).
+
 ### Rules simplifications, part 34: The Dominion Bracelet; a computer controller decides in its own interest (2026-12-10)
 
 - The Dominion Bracelet: "Equipped creature ... has '{15}, Exile The Dominion

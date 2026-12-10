@@ -109,7 +109,8 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
       const w = c.controlWhile;
       if (!w) continue;
       const source = s.cards[w.source];
-      if (source?.zone === 'battlefield' && (source.zoneChanges ?? 0) === w.sourceObject && source.controller === w.controller && c.controller === w.controller) continue;
+      // A phased-out source is treated as though it doesn't exist: the effect can't see it and ends (rule 702.26f).
+      if (source?.zone === 'battlefield' && !source.phasedOut && (source.zoneChanges ?? 0) === w.sourceObject && source.controller === w.controller && c.controller === w.controller) continue;
       delete c.controlWhile;
       if (c.controller !== w.controller) continue;
       const back = s.players[w.previous]?.eliminated ? c.owner : w.previous;

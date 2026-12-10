@@ -3345,6 +3345,8 @@ export interface CardInstance {
   };
   /** Phased out (rule 702.26): off the battlefield list until its controller's next untap step, keeping its state. */
   phasedOut?: boolean;
+  /** Phased out indirectly with the permanent it's attached to: it phases in only with that one (rule 702.26g). */
+  phasedOutWith?: InstanceId;
   /** Cast for its blitz cost. Kept as it dies (for "when this creature dies, draw a card") until it enters again. */
   blitzed?: boolean;
   /** Cast for its evoke cost; cleared when it next enters. */
@@ -3785,6 +3787,8 @@ export interface TemporaryEffect {
 
 /** A spell or ability partway through resolving, waiting on a choice (surveil). */
 export interface Resolving {
+  /** The permanents this resolution has phased out ("any number of target permanents phase out" resolves target by target). */
+  phasedOut?: InstanceId[];
   /** Copies (stack item ids) still to be asked about new targets. */
   copyTargetQueue?: string[];
   /** Memories Returning: the revealed cards still to place, and how many have been placed. */
@@ -4064,6 +4068,8 @@ export interface Block {
 export interface CombatState {
   /** Being blocked persists even after every blocker leaves combat. */
   blockedAttackers?: InstanceId[];
+  /** Attacked planeswalkers removed from combat (phased out, left): creatures attacking them attack nothing (rule 506.4c). */
+  planeswalkersRemoved?: InstanceId[];
   /** Declared defenders remain counted after attackers leave or opponents concede. */
   declaredOpponents?: Record<PlayerId, PlayerId[]>;
   damageStep?: 'first' | 'regular';

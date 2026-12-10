@@ -255,6 +255,7 @@ const CARD_FIELDS = {
   commanderStays: 'copy',
   castPermission: 'copy',
   phasedOut: 'copy',
+  phasedOutWith: 'refs',
   blitzed: 'copy',
   evoked: 'copy',
   sacrificeAtEndStep: 'copy',

@@ -35,7 +35,7 @@ import {
   addTemporaryEffect,
   queueCopiedEntryChoices,
   releaseEntry,
-  phaseOut,
+  phaseOutAll,
   player,
   reject,
   removeCounters,
@@ -4418,18 +4418,22 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         moveCard(ctx, id, flashback || countered.exileAfter ? 'exile' : 'graveyard');
       }
       return;
-    case 'PhaseOut':
-      for (const id of onBattlefield) phaseOut(ctx, id);
+    case 'PhaseOut': {
+      phaseOutAll(ctx, onBattlefield);
+      // They all phase out at once: one attached to another of them phases out indirectly, with it (rule 702.26h).
+      const all = (r.phasedOut = [...(r.phasedOut ?? []), ...onBattlefield]);
+      for (const id of all) {
+        const c = s.cards[id]!;
+        if (c.phasedOut && !c.phasedOutWith && c.attachedTo && all.includes(c.attachedTo) && s.cards[c.attachedTo]!.phasedOut) c.phasedOutWith = c.attachedTo;
+      }
       return;
+    }
     case 'ShieldPlayerUntilNextTurn':
       for (const pid of targetPlayers(targets)) {
         const p = player(s, pid);
         if (p.eliminated) continue;
         p.shielded = true;
-        for (const id of [...p.battlefield]) {
-          const c = s.cards[id]!;
-          if (c.controller === pid && !c.phasedOut && !hasType(s, c, 'land')) phaseOut(ctx, id);
-        }
+        phaseOutAll(ctx, battlefield(s).filter((c) => c.controller === pid && !hasType(s, c, 'land')).map((c) => c.id));
       }
       return;
     case 'RevealCreaturesToBattlefield': {
