@@ -2681,7 +2681,7 @@ describe('The Dominion Bracelet', () => {
     return s;
   };
 
-  it('costs {15} minus the equipped creature’s power, exiles itself, and gives you their next turn', () => {
+  it('the equipped creature’s ability costs {15} minus its power, exiles the Bracelet, and gives you their next turn', () => {
     let s = newGame();
     const bracelet = put(s, 'P1', 'the-dominion-bracelet');
     const big = put(s, 'P1', 'icecave-crasher');
@@ -2689,10 +2689,11 @@ describe('The Dominion Bracelet', () => {
     s = goTo(s, 'main1');
     expect(powerOf(s, s.cards[big]!)).toBe(5);
     mana(s, 'P1', { C: 9 });
-    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: bracelet, ability: 0, targets: [{ kind: 'player', player: 'P2' }] })).toBeTruthy();
+    // The creature has the ability (the part 34 fix: it was on the Bracelet before).
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: big, ability: 0, targets: [{ kind: 'player', player: 'P2' }] })).toBeTruthy();
     mana(s, 'P1', { C: 1 });
-    s = drain(cast(s, { type: 'ActivateAbility', player: 'P1', card: bracelet, ability: 0, targets: [{ kind: 'player', player: 'P2' }] }).state);
-    expect([zone(s, bracelet), decisionMaker(s, 'P2')]).toEqual(['exile', 'P2']);
+    s = drain(cast(s, { type: 'ActivateAbility', player: 'P1', card: big, ability: 0, targets: [{ kind: 'player', player: 'P2' }] }).state);
+    expect([zone(s, bracelet), zone(s, big), decisionMaker(s, 'P2')]).toEqual(['exile', 'battlefield', 'P2']);
     // P2's turn: P1 makes every decision for P2, and sees P2's hand.
     s = goTo(goTo(s, 'end'), 'main1');
     expect([s.activePlayer, decisionMaker(s, 'P2'), decisionMaker(s, 'P1')]).toEqual(['P2', 'P1', 'P1']);
@@ -2705,11 +2706,11 @@ describe('The Dominion Bracelet', () => {
     expect([s.activePlayer, decisionMaker(s, 'P2'), viewFor(s, 'P1').cards[secret] !== undefined && zone(s, secret) === 'hand']).toEqual(['P1', 'P2', false]);
   });
 
-  it('only works while attached', () => {
+  it('the Bracelet itself has no such ability, attached or not', () => {
     let s = newGame();
     const bracelet = put(s, 'P1', 'the-dominion-bracelet');
     s = goTo(s, 'main1');
     mana(s, 'P1', { C: 15 });
-    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: bracelet, ability: 0, targets: [{ kind: 'player', player: 'P2' }] })).toMatch(/attached/);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: bracelet, ability: 0, targets: [{ kind: 'player', player: 'P2' }] })).toBeTruthy();
   });
 });

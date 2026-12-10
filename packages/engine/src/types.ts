@@ -962,8 +962,8 @@ export const COUNT_KINDS = [
   'GreatestPowerAmongYourCreatures',
   /** The greatest toughness among creatures you control (Ghalta, the Immovable). */
   'GreatestToughnessAmongYourCreatures',
-  /** The power of the creature this Equipment is attached to (The Dominion Bracelet). */
-  'EquippedCreaturePower',
+  /** The power of the permanent whose ability this is ("this creature's power": the ability The Dominion Bracelet gives). */
+  'SourcePower',
   /** The total mana value of the other permanents you control (Summon: Bahamut's Mega Flare). */
   'TotalManaValueOfYourOtherPermanents',
   /** Opponents dealt combat damage this turn (Tymna the Weaver). */
@@ -2233,6 +2233,8 @@ export interface ActivatedSpec {
     discardThis?: boolean;
     /** Exile this permanent (Phoenix Down). */
     exileThis?: boolean;
+    /** Exile the permanent that gives this ability, `grantedBy` ("Exile The Dominion Bracelet", an ability the Bracelet gives the equipped creature). */
+    exileGranter?: boolean;
     /** "Return this to its owner's hand" (Rootha). */
     returnThisToHand?: boolean;
     /** Sacrifice this permanent. */
@@ -2294,8 +2296,8 @@ export interface ActivatedSpec {
   ifCardsInHandExactly?: number;
   /** "Activate only if there are N or more loyalty counters among [subtype] planeswalkers you control" (Jace, Reality Sculptor). */
   ifLoyaltyAmongAtLeast?: { subtype: string; atLeast: number };
-  /** Only while this Equipment is attached to a creature (The Dominion Bracelet). */
-  ifAttached?: boolean;
+  /** Set on an ability another permanent gives, when its cost exiles that permanent (`exileGranter`): that permanent. */
+  grantedBy?: InstanceId;
   /** An equip ability: its cost can be reduced by the target (`equipDiscount`), and restricted mana can pay for it. */
   equip?: boolean;
   /** "This ability costs {1} less to activate for each Town you control". */

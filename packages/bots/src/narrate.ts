@@ -680,6 +680,9 @@ export function activatedText(a: ActivatedSpec): string {
     a.cost.sacrificeThis && 'sacrifice this',
     a.cost.sacrifice && `sacrifice ${a.cost.sacrifice.types?.includes('land') ? 'a land' : 'a permanent'}`,
     a.cost.discardThis && 'discard this card',
+    a.cost.exileThis && 'exile this',
+    // The Dominion Bracelet's ability on the equipped creature.
+    a.cost.exileGranter && 'exile the Equipment that gives this ability',
   ].filter(Boolean).join(', ');
   const body = (a.stationLevel ? `(${a.stationLevel}+ charge) ` : '') + (a.equip ? 'Equip' : a.effects.map(effectText).join(' and '));
   return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}`;

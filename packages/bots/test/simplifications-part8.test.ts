@@ -1550,3 +1550,97 @@ describe('rules simplifications, part 33: myriad from last known information (60
     if (r.ok) expect(r.state.stack.at(-1)).toMatchObject({ kind: 'ability', targets: [{ kind: 'card', card: rat }] });
   });
 });
+
+describe('rules simplifications, part 34: The Dominion Bracelet gives the creature its ability; a computer controller decides in its own interest (rule 722)', () => {
+  const BRACELET = 'the-dominion-bracelet';
+  /** P2's first main phase (P1 went first). */
+  const p2Main = (n = 2) => goTo(goTo(goTo(newGame(n), 'main1'), 'end'), 'main1');
+  /** P1 controls P2's turn, as after The Dominion Bracelet. */
+  const p1Controls = (s: GameState) => {
+    s.turnControl = [{ player: 'P2', by: 'P1', turn: s.turnNumber }];
+    return s;
+  };
+
+  it('the equipped creature’s controller activates it, and its cost exiles the Bracelet, even someone else’s', () => {
+    let s = p2Main();
+    expect(s.activePlayer).toBe('P2');
+    // P2 controls the creature; P1's Bracelet is attached to it.
+    const crasher = put(s, 'P2', 'icecave-crasher');
+    const bracelet = put(s, 'P1', BRACELET, 'battlefield', { attachedTo: crasher });
+    expect(currentDefinition(s, s.cards[crasher]!).activated?.[0]).toMatchObject({ cost: { mana: '{15}', exileGranter: true }, grantedBy: bracelet, sorcerySpeed: true });
+    // {15} less 5 (the Crasher's power with the Bracelet's +1/+1).
+    mana(s, 'P2', { C: 10 });
+    const activate: Action = { type: 'ActivateAbility', player: 'P2', card: crasher, ability: 0, targets: [{ kind: 'player', player: 'P1' }] };
+    expect(getLegalActions(s).some((a) => a.type === 'ActivateAbility' && a.card === crasher)).toBe(true);
+    s = act(s, activate);
+    expect([s.cards[bracelet]!.zone, s.cards[crasher]!.zone]).toEqual(['exile', 'battlefield']);
+    s = settle(s).state;
+    expect(s.turnControl).toEqual([{ player: 'P1', by: 'P2' }]);
+  });
+
+  it('online: the ability on the stack doesn’t show the Bracelet’s real id to other players', () => {
+    let s = goTo(newGame(), 'main1');
+    const crasher = put(s, 'P1', 'icecave-crasher');
+    const bracelet = put(s, 'P1', BRACELET, 'battlefield', { attachedTo: crasher });
+    mana(s, 'P1', { C: 10 });
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: crasher, ability: 0, targets: [{ kind: 'player', player: 'P2' }] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', activatedSpec: { grantedBy: bracelet } });
+    let n = 0;
+    const update = playerUpdate(s, 'P2', new AliasBook(() => `z${++n}x${n * 7}`));
+    expect(JSON.stringify(update)).not.toContain(`"${bracelet}"`);
+  });
+
+  it('a computer controlling your turn uses your removal on your own creature, not on its own', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    const s = p1Controls(p2Main());
+    const theirs = put(s, 'P2', 'undercity-dire-rat');
+    put(s, 'P1', 'undercity-dire-rat');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    mana(s, 'P2', { R: 1 });
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'CastSpell', player: 'P2', card: bolt, targets: [{ kind: 'card', card: theirs }] });
+  });
+
+  it('a computer controlling your turn plays no land and casts no creature for you', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    const s = p1Controls(p2Main());
+    put(s, 'P2', 'forest', 'hand');
+    put(s, 'P2', 'hill-gigas', 'hand');
+    mana(s, 'P2', { R: 2, C: 4 });
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand')).toBe(true);
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'PassPriority', player: 'P2' });
+  });
+
+  it('a computer controlling your turn attacks its other opponents with everything, never itself', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    for (const n of [2, 3]) {
+      let s = p2Main(n);
+      const a = put(s, 'P2', 'undercity-dire-rat');
+      const b = put(s, 'P2', 'hill-gigas');
+      s = p1Controls(goTo(s, 'declareAttackers'));
+      expect(s.pending).toMatchObject({ kind: 'declareAttackers', player: 'P2' });
+      const attacks = n === 2 ? [] : [{ attacker: a, defender: 'P3' }, { attacker: b, defender: 'P3' }];
+      expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'DeclareAttackers', player: 'P2', attacks });
+    }
+  });
+
+  it('a computer controlling your turn discards your best card to hand size', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    let s = p1Controls(p2Main());
+    s.players.P2!.hand = [];
+    const gigas = put(s, 'P2', 'hill-gigas', 'hand');
+    for (let i = 0; i < 7; i++) put(s, 'P2', 'island', 'hand');
+    for (let i = 0; i < 50 && s.pending.kind !== 'chooseCards'; i++) {
+      if (s.pending.kind === 'declareAttackers') s = act(s, { type: 'DeclareAttackers', player: 'P2', attacks: [] });
+      else s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    }
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'handSize' });
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'ChooseCards', player: 'P2', cards: [gigas] });
+  });
+
+  it('a computer that controls nobody plays its own turn as before', async () => {
+    const { basicAi } = await import('../src/ai.ts');
+    const s = p2Main();
+    put(s, 'P2', 'forest', 'hand');
+    expect(basicAi(1)(s, getLegalActions(s))).toMatchObject({ type: 'PlayLand', player: 'P2' });
+  });
+});

@@ -18,6 +18,37 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 34: The Dominion Bracelet; a computer controller decides in its own interest (2026-12-10)
+
+- The Dominion Bracelet: "Equipped creature ... has '{15}, Exile The Dominion
+  Bracelet: You control target opponent during their next turn. This ability
+  costs {X} less to activate, where X is this creature's power.'" The ability
+  is now the creature's (the Bracelet gives it, like Fallen Ideal's), so the
+  creature's controller activates it, and a creature that loses its abilities
+  loses it. New cost `exileGranter` exiles the permanent that gives the
+  ability (`grantedBy`, set on the granted ability). The count
+  `EquippedCreaturePower` became `SourcePower` ("this creature's power");
+  `ifAttached` is gone.
+- Rule 722: a computer player that controls another player's turn now
+  decides in its own interest, not as that player would (`asController` in
+  `bots/src/ai.ts`). It plays no land and casts no permanent spell for them;
+  it uses their spells and abilities only where that helps it, scoring
+  targets from its own side (`scoreForController`), so their removal goes on
+  their own creatures; it attacks its other opponents with all their
+  creatures and never itself (in a two-player game, nobody); it declines
+  their "you may" abilities and aims their triggers its own way; and when
+  they choose cards, they lose their best and get their worst
+  (`controlledCardPick`). The less common choices are still made as the
+  controlled player would.
+- The game loop (`playGame`, used by the fuzz runs) and the terminal client
+  now ask the controlling player's bot, as the browser and the server
+  already did.
+- Tests: the part 34 block in `simplifications-part8.test.ts` (7 tests,
+  including the online check that the ability on the stack doesn't show the
+  Bracelet's real id). The Bracelet tests in `eoe-set-cards.test.ts`
+  activated the ability on the Bracelet; they now activate it on the
+  creature.
+
 ### Rules simplifications, part 33: myriad from last known information; Espers to Magicite targets in exile (2026-12-10)
 
 - Myriad (rule 608.2h): when the creature leaves the battlefield before its

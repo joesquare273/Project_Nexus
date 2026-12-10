@@ -194,8 +194,10 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
     const attached = granters.filter((src) => src.attachedTo === c.id && src.zone === 'battlefield' && !src.phasedOut);
     // "Loses all abilities" also removes abilities given before it (rule 613.7).
     const lost = attached.length ? lostAllAbilitiesAt(s, c) : -Infinity;
-    const grants = attached.filter((src) => objectTimestamp(src) >= lost).flatMap((src) => (copiableDefinition(s, src).statics ?? []).filter((st) => st.affects === 'EquippedCreature'));
-    const granted = grants.flatMap((st) => st.grantsActivated ?? []);
+    const giving = attached.filter((src) => objectTimestamp(src) >= lost).map((src) => ({ src, statics: (copiableDefinition(s, src).statics ?? []).filter((st) => st.affects === 'EquippedCreature') }));
+    const grants = giving.flatMap((g) => g.statics);
+    // The Dominion Bracelet: "{15}, Exile The Dominion Bracelet: ..." names the Equipment that gives it.
+    const granted = giving.flatMap(({ src, statics }) => statics.flatMap((st) => (st.grantsActivated ?? []).map((a) => (a.cost.exileGranter ? { ...a, grantedBy: src.id } : a))));
     if (granted.length) out = { ...out, activated: [...(out.activated ?? []), ...granted] };
     // Blade of Selves: "Equipped creature has myriad": the keyword's trigger, once for each Equipment that grants it.
     const myriad = grants.filter((st) => st.keywords?.includes('Myriad')).length;

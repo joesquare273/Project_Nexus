@@ -22,7 +22,7 @@
 - Determined Iteration (soc) — asks 1, text says "target" 0x
 - Nils, Discipline Enforcer (soc) — asks 4, text says "target" 1x
 
-## missingTargets (105)
+## missingTargets (106)
 - Cloud, Planet's Champion (fin) — text says "target" 1x, asks 0
 - Fate of the Sun-Cryst (fin) — text says "target" 2x, asks 1
 - Armory Automaton (fic) — text says "target" 1x, asks 0
@@ -58,6 +58,7 @@
 - Blade of the Swarm (eoe) — text says "target" 1x, asks 0
 - Dark Endurance (eoe) — text says "target" 2x, asks 1
 - Weapons Manufacturing (eoe) — text says "target" 1x, asks 0
+- The Dominion Bracelet (eoe) — text says "target" 1x, asks 0
 - Venser, Fervent Forger (frc) — text says "target" 3x, asks 0
 - Blossom-Blessed Angel // Seed Suture (fra) — text says "target" 1x, asks 0
 - Fateshaper Aspirant (fra) — text says "target" 2x, asks 0
@@ -344,6 +345,7 @@
 - **static:doubleTokens** (2): Adrix and Nev, Twincasters (spg), Exalted Sunborn (eoe)
 - **static:entersWithExtraCountersFromCount** (2): Bioengineered Future (eoe), Gorma, the Gullet (soc)
 - **static:toughnessForDamageAndStation** (2): Ghalta the Immovable (fra), Tapestry Warden (eoe)
+- **static:grantsActivated** (2): Fallen Ideal (soc), The Dominion Bracelet (eoe)
 - **CreateEmblem** (2): Ajani Resolute (fra), Elspeth, Sun's Champion (frc)
 - **trigger:DrawStep** (2): Sylvan Library (spg), The Theorist, Jace Beleren (fra)
 - **trigger:OpponentDealtNoncombatDamage** (2): Massacre Girl, Most Wanted (fra), Master of Barbs (fra)
@@ -479,7 +481,6 @@
 - **static:doubleAnyCounters** (1): Loading Zone (eoe)
 - **static:cantBeBlockedByMoreThanOne** (1): Meltstrider's Resolve (eoe)
 - **static:artifactsAreFoods** (1): Ragost, Deft Gastronaut (eoe)
-- **ControlPlayerNextTurn** (1): The Dominion Bracelet (eoe)
 - **SetLifeHalfStarting** (1): The Endstone (eoe)
 - **ProtectSubtypeUnlessPays** (1): Jace, Multiverse Architect (frc)
 - **static:unspentManaBecomesColorless** (1): Omnath, Locus of the Void (frc)
@@ -591,7 +592,6 @@
 - **KeenDuel** (1): Keen Duelist (soc)
 - **PreventCombatDamageToYouMakeTokens** (1): Inkshield (soc)
 - **static:protectionFromChosenColor** (1): Flickering Ward (soc)
-- **static:grantsActivated** (1): Fallen Ideal (soc)
 - **static:setCardTypes** (1): Darksteel Mutation (soc)
 - **SacrificeAnimatedCreature** (1): Animate Dead (soc)
 - **OpponentsCreaturesLoseHexproof** (1): Arcane Lighthouse (soc)

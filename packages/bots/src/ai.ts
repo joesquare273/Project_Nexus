@@ -22,6 +22,8 @@ import {
   amountOf,
   blockProblem,
   damageAssignmentProblem,
+  decisionMaker,
+  PERMANENT_TYPES,
   canBlock as engineCanBlock,
   hasKeyword,
   isEquipment,
@@ -399,11 +401,11 @@ function escalateTaps(s: GameState, me: PlayerId, pool: readonly InstanceId[], n
   return [...pool].sort((a, b) => rank(a) - rank(b)).slice(0, n);
 }
 
-function bestPlay(s: GameState, me: PlayerId, legal: Action[]): Action | null {
+function bestPlay(s: GameState, me: PlayerId, legal: Action[], scorer?: (o: CostedOption) => number): Action | null {
   const plan = optionTapPlanner(s, me);
   const targetScores = new Map<EffectSpec, Map<string, number>>();
   const options = [...spellOptions(s, me), ...abilityOptions(s, me)]
-    .map((o) => ({ o, score: scoreOption(s, me, o, targetScores) }))
+    .map((o) => ({ o, score: scorer ? scorer(o) : scoreOption(s, me, o, targetScores) }))
     .filter(({ score }) => score > 0)
     // A free cast (Zaffai and the Tempests) beats paying for the same spell.
     .sort((a, b) => b.score - a.score || Number(isFreeCast(b.o)) - Number(isFreeCast(a.o)) || manaValue(b.o.cost) - manaValue(a.o.cost));
@@ -936,6 +938,92 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   return pick(kept);
 }
 
+// ---------------------------------------------------------------------------
+// Controlling another player's turn (The Dominion Bracelet, rule 722)
+// ---------------------------------------------------------------------------
+
+/**
+ * How good a spell or ability of `actor`'s is for `boss`, who controls `actor`'s turn and decides in their own
+ * interest: removal aimed at `actor`'s own permanents (or at `boss`'s other opponents) is good; permanent spells,
+ * mana and anything else that only helps `actor` are not.
+ */
+function scoreForController(s: GameState, boss: PlayerId, o: CostedOption): number {
+  const a = o.action;
+  const card = s.cards[a.card]!;
+  const d = spellDefinition(def(s, card), a.type === 'CastSpell' && a.adventure);
+  if (a.type === 'CastSpell' && d.types.some((t) => (PERMANENT_TYPES as readonly string[]).includes(t))) return -1;
+  const effects = a.type === 'CastSpell' ? spellEffects(d, a) : activatedAbilities(d)[a.ability]?.effects ?? [];
+  if (effects.length === 0 || effects.some((e) => e.effect === 'AddMana' || e.effect === 'ControlPlayerNextTurn' || e.effect === 'Attach' || e.effect === 'AnimateVehicle')) return -1;
+  const targets = a.targets ?? [];
+  let score = 0;
+  let i = 0;
+  for (const e of effects) {
+    if (CHOSEN_TARGET_KINDS.includes(e.target)) score += scoreTarget(s, boss, e, targets[i++]!);
+    else if (e.target === 'AllPermanents') score += massEffectScore(s, boss, e, card.id);
+    // Drawing, gaining life, making tokens...: taken to help the player whose spell it is.
+    else score -= 1;
+  }
+  // What they give up to pay for it (sacrifices, discards) is a gain too.
+  return score + (a.costCards?.length ?? 0) * 0.5;
+}
+
+/** Choices where the chosen cards are lost to their owner or controller; for the purposes not listed, see below. */
+const LOSING_PURPOSES = new Set(['discard', 'handSize', 'sacrifice', 'destroy', 'bounce', 'discardOrSacrifice', 'wardDiscard', 'wardSacrifice']);
+/** Choices where the chosen cards (or payments) go to the player choosing: the hand, the battlefield, a free cast. */
+const GAINING_PURPOSES = new Set(['hand', 'battlefield', 'search', 'keep', 'reanimate', 'lookTop', 'castFree', 'castOneFree', 'hideaway', 'mayDraw', 'battlefieldElseHand', 'digLands', 'counterUpTo', 'dredge', 'payToAvoidCounter', 'payHalfLife', 'payLifeToKeep']);
+
+/**
+ * Cards `boss` chooses for `actor`: what `actor` loses, the best of theirs (never `boss`'s own); what `actor` gains,
+ * as little and as poor as allowed. Null for the other kinds of choice.
+ */
+function controlledCardPick(s: GameState, boss: PlayerId, legal: Action[]): Action | null {
+  const p = s.pending;
+  if (p.kind !== 'chooseCards') return null;
+  const losing = LOSING_PURPOSES.has(p.purpose);
+  if (!losing && !GAINING_PURPOSES.has(p.purpose)) return null;
+  if (p.cards.some((id) => !s.cards[id])) return null;
+  const side = (id: InstanceId) => (s.cards[id]!.zone === 'battlefield' ? s.cards[id]!.controller : s.cards[id]!.owner);
+  // How much `boss` wants each card chosen.
+  const want = (id: InstanceId) => (side(id) === boss ? 1 : -1) * (losing ? -1 : 1) * value(s, s.cards[id]!);
+  const chosen: InstanceId[] = [];
+  for (const id of [...p.cards].sort((a, b) => want(b) - want(a))) {
+    if (chosen.length >= p.max || (chosen.length >= p.min && want(id) <= 0)) break;
+    if (!choiceProblem(s, p, [...chosen, id])) chosen.push(id);
+  }
+  if (chosen.length < p.min || choiceProblem(s, p, chosen)) return null;
+  const action: Action = { type: 'ChooseCards', player: p.player, cards: chosen };
+  return legal.some((a) => a.type === 'ChooseCards') ? action : null;
+}
+
+/**
+ * Rule 722: `boss` makes every decision for `actor` during `actor`'s turn, in `boss`'s own interest. It plays no
+ * land and casts no permanent spell for them, uses their spells and abilities only where that helps `boss`
+ * (removal on their own creatures), attacks `boss`'s other opponents with everything (never `boss`), declines
+ * their "you may" abilities, and makes them lose their best cards and gain their worst. Null for the less common
+ * choices, which it makes as `actor` would.
+ */
+function asController(s: GameState, actor: PlayerId, boss: PlayerId, legal: Action[]): Action | null {
+  const pending = s.pending;
+  if (pending.kind === 'priority') return bestPlay(s, actor, legal, (o) => scoreForController(s, boss, o)) ?? { type: 'PassPriority', player: actor };
+  if (pending.kind === 'declareAttackers') {
+    const others = opponents(s, actor).filter((p) => p !== boss).sort((a, b) => s.players[a]!.life - s.players[b]!.life);
+    const attacks: Attack[] = [];
+    for (const c of creatures(s, actor).filter((c) => canAttack(s, c, actor))) {
+      const defender = others.find((o) => canAttackPlayer(s, c, o) && attackTaxFor(s, o, c) === 0);
+      if (defender) attacks.push({ attacker: c.id, defender });
+    }
+    return { type: 'DeclareAttackers', player: actor, attacks: completeRequiredAttacks(s, actor, attacks) };
+  }
+  if (pending.kind === 'chooseTargets') return chooseTriggerTargets(s, boss, legal);
+  if (pending.kind === 'decide') return legal.find((a) => a.type === 'Decide' && !a.accept) ?? null;
+  if (pending.kind === 'chooseDefender') {
+    const choices = legal.filter((a): a is Extract<Action, { type: 'ChooseDefender' }> => a.type === 'ChooseDefender');
+    return choices.filter((a) => a.defender !== boss).sort((a, b) => s.players[a.defender]!.life - s.players[b.defender]!.life)[0] ?? null;
+  }
+  if (pending.kind === 'chooseCards') return controlledCardPick(s, boss, legal);
+  return null;
+}
+
 /** The basic AI. `seed` is accepted for symmetry with other bots; this one is deterministic. */
 export function basicAi(seed = 0): Bot {
   const memory: Memory = { grudge: {} };
@@ -950,6 +1038,11 @@ export function basicAi(seed = 0): Bot {
       if (pending.kind === 'gameOver' || !attacker || remembered.has(key) || a.defender !== pending.player) continue;
       remembered.add(key);
       memory.grudge[attacker.controller] = (memory.grudge[attacker.controller] ?? 0) + hitFor(s, attacker);
+    }
+    // Controlling another player's turn (The Dominion Bracelet): their decisions, in our own interest (rule 722).
+    if ('player' in pending && decisionMaker(s, pending.player) !== pending.player) {
+      const action = asController(s, pending.player, decisionMaker(s, pending.player), legal);
+      if (action) return action;
     }
     if (pending.kind === 'declareAttackers') {
       const me = pending.player;

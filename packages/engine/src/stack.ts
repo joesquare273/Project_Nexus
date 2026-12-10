@@ -2118,7 +2118,7 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (spec.sorcerySpeed && !canActAtSorcerySpeed(s, playerId) && !(spec.equip && equipAnyTime(s, playerId))) {
     return 'That can only be activated in your main phase with an empty stack.';
   }
-  if (spec.ifAttached && !c.attachedTo) return 'That only works while it’s attached to a creature.';
+  if (spec.cost.exileGranter && s.cards[spec.grantedBy ?? '']?.zone !== 'battlefield') return 'The permanent that gives this ability is gone.';
   if (!spec.turnFaceUp && combatLocked(s)) return "Players can't activate abilities during combat.";
   if (spec.ifOpponentDealtNoncombatDamageThisTurn && !s.turnOrder.some((pid) => pid !== playerId && s.players[pid]!.noncombatDamageTurn === s.turnNumber)) return 'That can be activated only if an opponent has been dealt noncombat damage this turn.';
   if (spec.ifScriedOrSurveiledThisTurn && s.players[playerId]!.scriedOrSurveiledTurn !== s.turnNumber) return "That can be activated only if you've scried or surveilled this turn.";
@@ -2480,6 +2480,8 @@ export function activateAbility(
   if (spec.cost.sacrificeThis) sacrifice(ctx, id);
   if (spec.cost.discardThis) moveCard(ctx, id, 'graveyard');
   if (spec.cost.exileThis) moveCard(ctx, id, 'exile');
+  // "Exile The Dominion Bracelet": the Equipment that gives the creature this ability.
+  if (spec.cost.exileGranter && spec.grantedBy) moveCard(ctx, spec.grantedBy, 'exile');
   if (spec.cost.returnThisToHand) moveCard(ctx, id, 'hand');
   // Morph: turning it face up is a special action; it doesn't use the stack (rule 702.37e).
   if (spec.turnFaceUp) {

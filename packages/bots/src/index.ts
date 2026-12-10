@@ -5,6 +5,7 @@ import { openingAction } from './opening.ts';
 import {
   applyAction,
   createGame,
+  decisionMaker,
   getLegalActions,
   nextRandom,
   seedToState,
@@ -83,7 +84,8 @@ export function playGame(
   const actions: Action[] = [];
   while (state.pending.kind !== 'gameOver' && actions.length < maxActions) {
     const legal = getLegalActions(state);
-    const bot = bots[state.pending.player];
+    // A player whose turn another controls (The Dominion Bracelet): the controller's bot decides (rule 722).
+    const bot = bots[decisionMaker(state, state.pending.player)] ?? bots[state.pending.player];
     if (!bot) throw new Error(`No bot for seat ${state.pending.player}`);
     const action = bot(state, legal);
     const result = applyAction(state, action);

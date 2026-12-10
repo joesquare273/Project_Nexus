@@ -9,6 +9,7 @@
 
 import {
   currentDefinition,
+  decisionMaker,
   queuedTriggerSpec,
   choiceProblem,
   FREE_FOR_ALL,
@@ -557,8 +558,10 @@ async function playOneGame(gameSeed: number): Promise<void> {
   while (s.pending.kind !== 'gameOver') {
     const pending = s.pending;
     let actions: Action[];
-    if (pending.player !== YOU) {
-      actions = [bots[pending.player]!(s, getLegalActions(s))];
+    // A computer player that controls your turn (The Dominion Bracelet) makes your decisions (rule 722).
+    const decider = decisionMaker(s, pending.player);
+    if (pending.player !== YOU || decider !== YOU) {
+      actions = [(bots[decider] ?? bots[pending.player])!(s, getLegalActions(s))];
     } else if (pending.kind === 'declareAttackers') {
       actions = await decideAttacks(s);
     } else if (pending.kind === 'declareBlockers') {
