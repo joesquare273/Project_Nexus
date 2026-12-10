@@ -118,6 +118,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
           ...(action.faceDown ? { faceDown: true } : {}),
           ...(action.x !== undefined ? { x: action.x } : {}),
           ...(action.convoke ? { convoke: action.convoke } : {}),
+          ...(action.convokePays ? { convokePays: action.convokePays } : {}),
           ...(action.improvise ? { improvise: action.improvise } : {}),
           ...(action.delve ? { delve: action.delve } : {}),
           ...(action.graveyardSource ? { graveyardSource: action.graveyardSource } : {}),

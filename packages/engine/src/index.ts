@@ -16,6 +16,7 @@ export {
   canPayFromPool,
   choiceProblem,
   convokeCost,
+  convokeAssignments,
   effectsOf,
   playableZone,
   castGroupsFor,

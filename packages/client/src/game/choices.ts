@@ -40,6 +40,27 @@ export function withChosenCreatures<C extends { taps: readonly { type: string; c
   return clean.length > 0 ? clean : allowed.map((c) => ({ ...c, taps: [] }));
 }
 
+/**
+ * Convoke (rule 702.51a): the plays that convoke with exactly `convoke`, with what each creature pays for
+ * (`convokePays`). The planned mana taps were for the engine's own assignment; with `newPlan` (another way to
+ * pay) they're dropped, for the player to pay by hand.
+ */
+export function withConvokePays<C extends { taps: readonly unknown[]; action: { type: string } }>(
+  choices: readonly C[], convoke: readonly string[], pays: readonly string[], newPlan: boolean,
+): C[] {
+  const key = JSON.stringify(convoke);
+  return choices.map((c) => {
+    const a = c.action as { type: string; convoke?: string[] };
+    if (a.type !== 'CastSpell' || JSON.stringify(a.convoke ?? []) !== key) return c;
+    return { ...c, ...(newPlan ? { taps: [] } : {}), action: { ...c.action, convokePays: [...pays] } };
+  });
+}
+
+/** A way to pay with convoke, for the menu: "Rat pays {B}, Rat pays {1}; you pay {2}{B}". */
+export function convokeWayLabel(names: readonly string[], pays: readonly string[], rest: string): string {
+  return `${pays.map((pay, i) => `${names[i]} pays ${pay === 'generic' ? '{1}' : `{${pay}}`}`).join(', ')}; you pay ${rest || 'nothing'}`;
+}
+
 /** Escalate: `withChosenCreatures` for `tapCreatures`. */
 export function withEscalateTaps<C extends { taps: readonly { type: string; card?: string; tapCreature?: string; sacrifice?: string }[]; action: { type: string } }>(choices: readonly C[], chosen: readonly string[]): C[] {
   return withChosenCreatures(choices, chosen, 'tapCreatures');

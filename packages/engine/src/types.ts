@@ -42,6 +42,9 @@ export interface Animation {
   replaceCreatureTypes?: boolean;
 }
 
+/** What a creature tapped for convoke pays for: one mana of one of its colors, or one generic mana. */
+export type ConvokePayment = 'W' | 'U' | 'B' | 'R' | 'G' | 'generic';
+
 export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the {B} may be paid with 2 life each instead. */ phyrexianB?: number; /** {W/P}, {U/P}, {R/P}, {G/P}: how many of that color may be paid with 2 life each (only when the mana isn't there). */ phyrexian?: Partial<Record<'W' | 'U' | 'R' | 'G', number>>; /** Hybrid symbols ({U/R}): each is paid with either color (rule 107.4e). */ hybrid?: [ManaType, ManaType][]; /** Monocolored hybrid ({2/W}): each is paid with that color or with two generic mana (rule 107.4e); mana value 2. */ monoHybrid?: ManaType[] } & Partial<Record<ManaType, number>>;
 
 /** What some mana can only be spent on: artifact spells (Steelswarm Operator), abilities of artifact sources, or spells cast from anywhere other than your hand (Mmmenon). */
@@ -4293,6 +4296,11 @@ export type Action =
       convoke?: InstanceId[];
       /** Only in legal actions: every untapped creature you control that could convoke instead (any set the engine accepts may be submitted in `convoke`). */
       convokePool?: InstanceId[];
+      /**
+       * Convoke (rule 702.51a): what each creature in `convoke` pays for, in the same order: one mana of one of its
+       * colors, or {1}. Unset: the engine assigns them (paying colored symbols first, in a way the pool can finish).
+       */
+      convokePays?: ConvokePayment[];
       improvise?: InstanceId[];
       /** Delve: cards in your graveyard to exile as part of the payment. */
       delve?: InstanceId[];

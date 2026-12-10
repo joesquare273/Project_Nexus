@@ -40,6 +40,22 @@ describe('withChosenCreatures for convoke', () => {
   });
 });
 
+describe('what convoking creatures pay for (rule 702.51a)', () => {
+  it('sets convokePays on the plays with that convoke set, dropping planned taps for another way', async () => {
+    const { withConvokePays } = await import('../src/game/choices.ts');
+    const c = { taps: [{ type: 'ActivateManaAbility', card: 'swamp' }], targets: [], action: { type: 'CastSpell', card: 'scheme', convoke: ['rat'] } };
+    const other = { ...c, action: { ...c.action, convoke: ['bat'] } };
+    const [mine, theirs] = withConvokePays([c, other], ['rat'], ['generic'], true);
+    expect([mine!.action, mine!.taps, theirs]).toEqual([{ type: 'CastSpell', card: 'scheme', convoke: ['rat'], convokePays: ['generic'] }, [], other]);
+    expect(withConvokePays([c], ['rat'], ['B'], false)[0]!.taps).toEqual(c.taps);
+  });
+
+  it('labels each way', async () => {
+    const { convokeWayLabel } = await import('../src/game/choices.ts');
+    expect(convokeWayLabel(['Rat', 'Bat'], ['B', 'generic'], '{1}{B}')).toBe('Rat pays {B}, Bat pays {1}; you pay {1}{B}');
+  });
+});
+
 describe('playWithX', () => {
   it('sets X on every choice, drops xMax and the planned taps, and relabels', async () => {
     const { playWithX } = await import('../src/game/choices.ts');

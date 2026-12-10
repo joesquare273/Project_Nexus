@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 32: what each convoking creature pays for (2026-12-10)
+
+- Convoke (rule 702.51a): "for each colored mana in this spell's total cost,
+  you may tap an untapped creature of that color ... for each generic mana,
+  ... an untapped creature." The player already chose the creatures; now they
+  also choose what each pays for. In the browser, after the creatures are
+  chosen (or when there's only one set), if there's more than one way it
+  asks "what do the convoking creatures pay for?", listing each way as "Rat
+  pays {B}; you pay {2}{B}". It matters for what mana you pay and what's
+  left floating (a black creature paying {1} instead of {B} leaves a
+  different color in the pool).
+- How: `CastSpell` takes `convokePays` (one `ConvokePayment` per creature
+  in `convoke`: 'W', 'U', 'B', 'R', 'G' or 'generic'). The engine checks that
+  each creature is that color and that the symbol is still unpaid. Without
+  it, the engine assigns them as before. `convokeAssignments` lists the
+  different ways (by what's left to pay); the browser uses it, with
+  `withConvokePays` and `convokeWayLabel` in `game/choices.ts`. Choosing
+  another way than the first drops the planned mana taps, so the player pays
+  by hand.
+- Computer players and the terminal client still let the engine assign.
+- Tests: simplifications-part8.test.ts, part 32 (both ways and the mana left
+  over, wrong colors and counts refused, the list of ways, no assignment,
+  online through aliases); escalate-choice.test.ts (the client helpers).
+
 ### Rules simplifications, part 31: mulligans in rounds, and decayed on the stack (2026-12-09)
 
 - Mulligans follow rule 103.5 now. Players used to decide one at a time, each

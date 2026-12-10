@@ -72,6 +72,7 @@ import {
   type EffectSpec,
   type GameState,
   type InstanceId,
+  type ConvokePayment,
   type ManaCost,
   type ManaPool,
   type ManaType,
@@ -277,6 +278,8 @@ export interface SpellChoice {
   convoke?: InstanceId[];
   /** Only in legal actions: every creature that could convoke instead (ignored when cast). */
   convokePool?: InstanceId[];
+  /** Convoke: what each creature in `convoke` pays for (unset: the engine assigns them). */
+  convokePays?: ConvokePayment[];
   /** Delve: graveyard cards exiled to help pay. */
   delve?: InstanceId[];
   /** Times kicker or multikicker is paid. */
@@ -1265,6 +1268,46 @@ export function convokeCost(s: GameState, cost: ManaCost, creatures: readonly Ca
   return found ?? first;
 }
 
+/** Convoke as the player assigned it: each creature pays for one mana of one of its colors, or for {1}. */
+function assignedConvokeCost(s: GameState, cost: ManaCost, creatures: readonly CardInstance[], pays: readonly ConvokePayment[]): ManaCost {
+  if (pays.length !== creatures.length) reject('Say what each convoking creature pays for.');
+  const rest = { ...cost };
+  creatures.forEach((c, i) => {
+    const pay = pays[i]!;
+    if (pay === 'generic') {
+      if (rest.generic <= 0) reject(`There's no generic mana left for ${defOf(s, c).name} to pay for.`);
+      rest.generic -= 1;
+      return;
+    }
+    if (!colorsOf(defOf(s, c)).includes(pay)) reject(`${defOf(s, c).name} isn't ${pay === 'W' ? 'white' : pay === 'U' ? 'blue' : pay === 'B' ? 'black' : pay === 'R' ? 'red' : 'green'}, so it can't pay for {${pay}}.`);
+    if ((rest[pay] ?? 0) <= 0) reject(`There's no {${pay}} left for ${defOf(s, c).name} to pay for.`);
+    rest[pay] = rest[pay]! - 1;
+  });
+  return rest;
+}
+
+/**
+ * Convoke (rule 702.51a): the different ways the creatures can pay, by what's left to pay: each with one assignment
+ * (what each creature pays for, in order). For the player's choice; ways that leave the same cost are the same.
+ */
+export function convokeAssignments(s: GameState, cost: ManaCost, creatures: readonly CardInstance[]): { pays: ConvokePayment[]; rest: ManaCost }[] {
+  const options = creatures.map((c) => [...new Set(colorsOf(defOf(s, c)).map((k) => COLOR_MANA[k]!))]);
+  const out = new Map<string, { pays: ConvokePayment[]; rest: ManaCost }>();
+  let tries = 0;
+  const walk = (i: number, rest: ManaCost, pays: ConvokePayment[]): void => {
+    if (++tries > 5000) return;
+    if (i === creatures.length) {
+      const key = JSON.stringify(rest);
+      if (!out.has(key)) out.set(key, { pays, rest });
+      return;
+    }
+    for (const t of options[i]!) if ((rest[t] ?? 0) > 0) walk(i + 1, { ...rest, [t]: rest[t]! - 1 }, [...pays, t as ConvokePayment]);
+    if (rest.generic > 0) walk(i + 1, { ...rest, generic: rest.generic - 1 }, [...pays, 'generic']);
+  };
+  walk(0, { ...cost }, []);
+  return [...out.values()];
+}
+
 /** Untapped creatures a player could tap for convoke, in battlefield order. */
 export function convokeCandidates(s: GameState, playerId: PlayerId): CardInstance[] {
   return s.players[playerId]!.battlefield.map((id) => s.cards[id]!).filter((c) => c.controller === playerId && !c.tapped && isCreatureOnBattlefield(s, c));
@@ -1670,9 +1713,10 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (new Set(convoked).size !== convoked.length || convoked.some((k) => !able.includes(k) || escalated.includes(k))) {
       reject('Convoke with different untapped creatures you control (not ones tapped for escalate).');
     }
-    // The player assigns each creature; the engine picks an assignment the mana in the pool can pay.
+    // The player assigns each creature (rule 702.51a); without an assignment, the engine picks one the mana in the pool can pay.
     const helpedGeneric = (choice.improvise?.length ?? 0) + (choice.delve?.length ?? 0);
-    cost = convokeCost(s, cost, convoked, (rest) => canPayFromPool(s, playerId, { ...rest, generic: Math.max(0, rest.generic - helpedGeneric) }, { lifeForB: choice.lifeForB })) ?? reject('That is more creatures than the spell needs.');
+    if (choice.convokePays) cost = assignedConvokeCost(s, cost, convoked, choice.convokePays);
+    else cost = convokeCost(s, cost, convoked, (rest) => canPayFromPool(s, playerId, { ...rest, generic: Math.max(0, rest.generic - helpedGeneric) }, { lifeForB: choice.lifeForB })) ?? reject('That is more creatures than the spell needs.');
   }
   const delved = choice.delve ?? [];
   const improvised = (choice.improvise ?? []).map((id) => card(s, id));

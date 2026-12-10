@@ -19,6 +19,7 @@ import {
   manaAbilityAmount,
   paidManaTimes,
   convokeCost,
+  convokeAssignments,
   type CardDefinition,
   type CardInstance,
   spellOptions,
@@ -30,6 +31,7 @@ import {
   type Action,
   type EffectSpec,
   type GameState,
+  type ManaCost,
   type GameView,
   type InstanceId,
   abilitySpec,
@@ -43,7 +45,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { addDamagePick, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withChosenCreatures } from '../game/choices.ts';
+import { addDamagePick, convokeWayLabel, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withChosenCreatures, withConvokePays } from '../game/choices.ts';
 import { CenterHub } from './LifeTotals.tsx';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
@@ -131,11 +133,25 @@ function costText(s: GameState, action: Extract<Action, { type: 'CastSpell' | 'A
   const options = action.type === 'CastSpell' ? spellOptions(s, action.player) : abilityOptions(s, action.player);
   const option = options.find((o) => JSON.stringify(o.action) === key);
   if (option) return formatManaCost(option.cost);
-  // The player chose other creatures for convoke or escalate than the listed ones: the same option
-  // without convoke, with the chosen creatures' convoke applied.
-  // An X past the listed ones (up to `xMax`): each X adds the same as from the second-largest listed X to the largest.
+  const base = costBeforeConvoke(s, action);
+  if (base) {
+    const helped = action.type !== 'CastSpell' || !action.convoke?.length ? base
+      : action.convokePays ? convokeAssignments(s, base, action.convoke.map((id) => s.cards[id]!)).find((w) => JSON.stringify(w.pays) === JSON.stringify(action.convokePays))?.rest ?? null
+      : convokeCost(s, base, action.convoke.map((id) => s.cards[id]!));
+    if (helped) return formatManaCost(helped);
+  }
+  return defOf(s.cards[action.card]!.defId).manaCost ?? '';
+}
+
+/**
+ * The cost of the same play without convoke, from the engine's list: when the player chose other creatures for
+ * convoke or escalate than the listed ones (or what they pay for), or an X past the listed ones (up to `xMax`):
+ * each X adds the same as from the second-largest listed X to the largest.
+ */
+function costBeforeConvoke(s: GameState, action: Extract<Action, { type: 'CastSpell' | 'ActivateAbility' }>): ManaCost | undefined {
+  const options = action.type === 'CastSpell' ? spellOptions(s, action.player) : abilityOptions(s, action.player);
   const strip = (a: Action) => {
-    const { convoke: _c, convokePool: _cp, tapCreatures: _t, tapCreaturesPool: _tp, x: _x, xMax: _xm, ...rest } = a as Extract<Action, { type: 'CastSpell' }> & { xMax?: number };
+    const { convoke: _c, convokePool: _cp, convokePays: _cpay, tapCreatures: _t, tapCreaturesPool: _tp, x: _x, xMax: _xm, ...rest } = a as Extract<Action, { type: 'CastSpell' }> & { xMax?: number };
     return JSON.stringify(rest);
   };
   const same = strip(action);
@@ -148,11 +164,7 @@ function costText(s: GameState, action: Extract<Action, { type: 'CastSpell' | 'A
     if (top && below) base = { ...top.cost, generic: top.cost.generic + (top.cost.generic - below.cost.generic) * (action.x - xOf(top)) };
   }
   if (!base && action.x === undefined) base = peers[0]?.cost;
-  if (base) {
-    const helped = action.type === 'CastSpell' && action.convoke?.length ? convokeCost(s, base, action.convoke.map((id) => s.cards[id]!)) : base;
-    if (helped) return formatManaCost(helped);
-  }
-  return defOf(s.cards[action.card]!.defId).manaCost ?? '';
+  return base;
 }
 
 /**
@@ -604,6 +616,22 @@ export function Game({
         });
       };
       pickNext([]);
+      return;
+    }
+    // Convoke (rule 702.51a): the player says what each creature pays for, when there's more than one way.
+    const assigning = casts.find((a) => !!a.convoke?.length && !a.convokePool && !a.convokePays);
+    const base = assigning && costBeforeConvoke(s, assigning);
+    const ways = assigning && base ? convokeAssignments(s, base, assigning.convoke!.map((id) => s.cards[id]!)) : [];
+    if (assigning && ways.length > 1) {
+      const chosen = assigning.convoke!;
+      setMenu({
+        title: `${def.name}: what do the convoking creatures pay for?`,
+        options: ways.map((w, i) => ({
+          label: convokeWayLabel(chosen.map((id) => cardName(s, id)), w.pays, formatManaCost(w.rest)),
+          // The planned mana taps were for the first way (colored symbols first); another way leaves other mana to pay.
+          pick: () => startPlay({ ...play, choices: withConvokePays(play.choices, chosen, w.pays, i > 0) }, modeKey, costKey, countKey),
+        })),
+      });
       return;
     }
     // A discard or sacrifice cost: choose which card pays it.

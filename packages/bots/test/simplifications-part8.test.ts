@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, type Action, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, type Action, type GameState } from '@nexus/engine';
 import { act, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -1365,5 +1365,71 @@ describe('rules simplifications, part 31: decayed uses the stack (rule 702.147a)
     s.cards[zombie]!.zoneChanges = (s.cards[zombie]!.zoneChanges ?? 0) + 1;
     s = settle(toEndCombat(s)).state;
     expect(s.cards[zombie]!.zone).toBe('battlefield');
+  });
+});
+
+describe('rules simplifications, part 32: the player says what each convoking creature pays for (rule 702.51a)', () => {
+  const RAT = 'undercity-dire-rat';
+  const scheme = (s: GameState, convoke: string[], convokePays?: ('B' | 'generic' | 'R')[]): Action => {
+    const spell = put(s, 'P1', 'lethal-scheme', 'hand');
+    const victim = put(s, 'P2', RAT);
+    return { type: 'CastSpell', player: 'P1', card: spell, targets: [{ kind: 'card', card: victim }], convoke, ...(convokePays ? { convokePays } : {}) };
+  };
+
+  it('a black creature can pay for {B} or for {1}; the choice decides what mana is left over', () => {
+    // Lethal Scheme costs {2}{B}{B}; with {B}{B}{C}{C} in the pool, the rat paying {B} leaves {B} floating, paying {1} leaves {C}.
+    for (const [pay, left] of [['B', { B: 1, C: 0 }], ['generic', { B: 0, C: 1 }]] as const) {
+      let s = newGame();
+      s = goTo(s, 'main1');
+      const rat = put(s, 'P1', RAT);
+      const action = scheme(s, [rat], [pay]);
+      mana(s, 'P1', { B: 2, C: 2 });
+      s = act(s, action);
+      expect([s.cards[rat]!.tapped, s.players.P1!.manaPool.B, s.players.P1!.manaPool.C]).toEqual([true, left.B, left.C]);
+    }
+  });
+
+  it('the assignment must fit: a creature pays only for its own color or {1}, one each', () => {
+    const s = goTo(newGame(), 'main1');
+    const [a, b] = [put(s, 'P1', RAT), put(s, 'P1', RAT)];
+    const red = scheme(s, [a], ['R']);
+    mana(s, 'P1', { B: 2, C: 2 });
+    expect(rejected(s, red)).toMatch(/isn't red/);
+    expect(rejected(s, { ...red, convokePays: ['B', 'B'] } as Action)).toMatch(/each convoking creature/);
+    // {2}{B}{B} has only two generic mana: a third creature can't pay {1}.
+    const c = put(s, 'P1', RAT);
+    expect(rejected(s, { ...red, convoke: [a, b, c], convokePays: ['generic', 'generic', 'generic'] } as Action)).toMatch(/no generic mana left/);
+  });
+
+  it('the ways to pay: one rat for {2}{B}{B} has two, two rats have three', () => {
+    const s = newGame();
+    const [a, b] = [put(s, 'P1', RAT), put(s, 'P1', RAT)];
+    const cost = parseManaCost('{2}{B}{B}');
+    expect(convokeAssignments(s, cost, [s.cards[a]!]).map((w) => w.pays)).toEqual([['B'], ['generic']]);
+    expect(convokeAssignments(s, cost, [s.cards[a]!, s.cards[b]!]).map((w) => w.pays)).toEqual([['B', 'B'], ['B', 'generic'], ['generic', 'generic']]);
+  });
+
+  it('without an assignment the engine still picks one the pool can pay', () => {
+    let s = goTo(newGame(), 'main1');
+    const rat = put(s, 'P1', RAT);
+    const action = scheme(s, [rat]);
+    mana(s, 'P1', { B: 2, C: 1 });
+    s = act(s, action);
+    expect(s.stack).toHaveLength(1);
+  });
+
+  it('online: the assignment reaches the engine through the player\'s aliases', () => {
+    let s = goTo(newGame(), 'main1');
+    const rat = put(s, 'P1', RAT);
+    const action = scheme(s, [rat], ['generic']);
+    mana(s, 'P1', { B: 2, C: 2 });
+    let n = 0;
+    const book = new AliasBook(() => `z${++n}x${n * 7}`);
+    playerUpdate(s, 'P1', book);
+    const { card, targets, convoke } = action as Extract<Action, { type: 'CastSpell' }>;
+    const aliased = { ...action, card: book.alias(card), targets: (targets ?? []).map((t) => (t.kind === 'card' ? { ...t, card: book.alias(t.card) } : t)), convoke: convoke!.map((id) => book.alias(id)) } as Action;
+    const r = applyAction(s, resolveAction(aliased, book));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect([r.state.players.P1!.manaPool.B, r.state.players.P1!.manaPool.C]).toEqual([0, 1]);
   });
 });
