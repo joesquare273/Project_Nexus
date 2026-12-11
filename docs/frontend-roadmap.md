@@ -114,3 +114,18 @@ each with its seats, turn or round and when it last changed, and a Rejoin
 button that takes you back to your seat. It works after a long break and
 after a server restart (`GET /api/live`; docs/decisions.md, "Running games
 survive restarts").
+
+## 2026-12-11: whose move, where the turn is, whose turn starts
+
+- A gold "YOUR MOVE" chip leads the prompt whenever the game waits on you;
+  otherwise "Bot1's move" with thinking dots. The tab title says "● Your
+  move" too.
+- The phase bar groups the steps into the five phases, fades the steps done
+  this turn and makes the current one glow; the active player has a seat
+  color dot. Narrow two- and three-player tables drop the priority label
+  (the chip says it) and then the turn number, so every step stays visible.
+- A banner names whose turn starts, in their seat color, for 1.6 seconds.
+- Next for the board: smoother motion as the computer's turns play out
+  (attacks and blocks moving into place, damage landing), and a clearer
+  combat view.
+

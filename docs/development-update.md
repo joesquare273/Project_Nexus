@@ -18,6 +18,36 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### The board: whose move, where the turn is, whose turn starts (2026-12-11)
+
+- **Your move:** the prompt bar starts with a gold **YOUR MOVE** chip
+  whenever the game waits on you, with a warmer gold bar ("Your move for
+  Bot1" while you control that player's turn, The Dominion Bracelet). While
+  someone else decides, a quiet "Bot1's move" chip with thinking dots shows
+  instead. The browser tab's title says "● Your move" too, for when another
+  tab or window is in front.
+- **The phase bar:** the steps sit in Magic's five phases (beginning, first
+  main, combat, second main, ending; untap and cleanup have no priority),
+  each phase a pill; the current phase is outlined in gold and the current
+  step glows. Steps already done this turn fade. The active player's name
+  has their seat's color dot (the same colors as the life totals). Steps
+  are still the priority-stop buttons. Where the bar shares its row with the
+  life totals (two and three players): below 1900px wide it leaves out "You
+  have priority" (the prompt's chip says it), and below 1440px it shows only
+  the player's name and leaves out the turn number (in the name's tooltip
+  and the turn banner), so every step fits from 1280px up.
+- **Turn banner:** as each turn starts, "Your turn" (gold) or "Bot2's turn"
+  (in that seat's color) crosses the middle of the table for 1.6 seconds,
+  with the turn number and who controls it if someone else does. It never
+  takes clicks; with reduced motion it just appears and fades.
+- Code: `game/turnSteps.ts` (`PHASE_GROUPS`, `stepState`, `moveChip`,
+  `turnBanner`), `PhaseTrack` and `PromptBar` in `Game.tsx`, `seatColor`
+  exported from `LifeTotals.tsx`, styles at the end of `styles.css`.
+- Tests: `client/test/turn-steps.test.ts` (the five phases hold every step
+  with priority in order; past, current and next steps; the chip's labels;
+  the banner's labels). Checked in the board preview at 1280, 1366, 1440,
+  1536, 1700, 1920 and 2560px with two, three and four players.
+
 ### "Your games" on the Home page (2026-12-11)
 
 - The Home page lists your Commander and 60-card tables and your draft

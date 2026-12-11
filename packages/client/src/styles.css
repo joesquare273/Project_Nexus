@@ -4508,3 +4508,176 @@ button.danger { background: #8e2b2b; border-color: #b84040; color: #fff; }
 
 /* Long choice lists (many simultaneous triggers) scroll inside the prompt instead of pushing the hand off the screen. */
 .prompt.modal-choice .prompt-buttons { max-height: 38vh; overflow-y: auto; }
+
+/* ==========================================================================
+   Board clarity (2026-12-11): whose move it is, where the turn is, and whose
+   turn starts, readable at a glance.
+   ========================================================================== */
+
+/* The phase bar: the steps in Magic's five phases; done steps fade, the current one stands out. */
+.game .phases { gap: 6px; }
+.phase-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.035);
+  flex: none;
+}
+.phase-group.current {
+  background: rgba(242, 201, 76, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(242, 201, 76, 0.28);
+}
+.game button.phase {
+  font-size: 11.5px;
+  min-height: 24px;
+  color: #b8c4cc;
+  transition: background-color 0.25s ease, color 0.25s ease, opacity 0.25s ease;
+}
+.game button.phase.past { opacity: 0.45; }
+.game button.phase.current {
+  background: var(--gold);
+  color: #1b1405;
+  font-weight: 700;
+  box-shadow: 0 0 12px rgba(242, 201, 76, 0.45);
+}
+.game .phase-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #eef2f4;
+  flex: none;
+}
+.game .phase-owner::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--seat, var(--muted));
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+.game .phase-owner.yours { color: #f1dfae; }
+.game .turn-no { font-size: 12px; flex: none; }
+.game .priority-owner { font-size: 12px; flex: none; }
+.game .priority-owner.yours {
+  color: #1b1405;
+  background: rgba(242, 201, 76, 0.9);
+  border-radius: 99px;
+  font-weight: 700;
+}
+/* Two and three players share the phase bar with the life totals and the controls: where it's
+   narrow, the prompt's chip says who has priority, so the bar leaves it out. */
+.owner-short { display: none; }
+@media (max-width: 1900px) {
+  .game:not(.four-players) .priority-owner { display: none; }
+}
+@media (max-width: 1700px) {
+  .game:not(.four-players) .phases { gap: 4px; }
+  .game:not(.four-players) .phase-group { padding: 1px; }
+  .game:not(.four-players) button.phase { padding: 3px 4px; font-size: 11px; }
+  .game:not(.four-players) .phase-owner { font-size: 12px; gap: 5px; }
+}
+@media (max-width: 1440px) {
+  .game:not(.four-players) .phases { gap: 2px; }
+  .game:not(.four-players) .turn-no { display: none; }
+  .game:not(.four-players) .owner-long { display: none; }
+  .game:not(.four-players) .owner-short { display: inline; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* The prompt: a chip says whose move it is. Yours is gold; while someone else decides, dots show they're thinking. */
+.prompt-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.prompt-chip.yours {
+  color: #1b1405;
+  background: linear-gradient(#f7d874, #d9a92e);
+  box-shadow: 0 0 14px rgba(242, 201, 76, 0.4);
+}
+.prompt-chip.waiting {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-transform: none;
+  letter-spacing: 0.3px;
+  font-weight: 600;
+}
+.game .prompt.yours {
+  border-color: rgba(242, 201, 76, 0.6);
+  background: linear-gradient(90deg, rgba(242, 201, 76, 0.1), rgba(8, 14, 24, 0.85) 40%);
+}
+.game .prompt:not(.yours) .prompt-text { color: #b9c3c9; }
+.thinking-dots { display: inline-flex; gap: 3px; }
+.thinking-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: thinking 1.2s ease-in-out infinite;
+}
+.thinking-dots i:nth-child(2) { animation-delay: 0.2s; }
+.thinking-dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes thinking {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+
+/* The banner as a turn starts: a ribbon across the middle of the table, in the player's seat color, for a moment. */
+.turn-banner {
+  position: fixed;
+  left: 50%;
+  top: 52%;
+  z-index: 55;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  min-width: min(520px, 86vw);
+  padding: 14px 48px 12px;
+  text-align: center;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--seat, #2f5f8c) 70%, #0b1220) 18%, color-mix(in srgb, var(--seat, #2f5f8c) 70%, #0b1220) 82%, transparent);
+  animation: turn-banner 1.6s ease-in-out both;
+}
+/* Four players: the life totals are in the middle, so the banner crosses the top seats. */
+.four-players .turn-banner { top: 27%; }
+.turn-banner.yours {
+  background: linear-gradient(90deg, transparent, rgba(120, 88, 20, 0.92) 18%, rgba(120, 88, 20, 0.92) 82%, transparent);
+}
+.turn-banner-title {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3.2vw, 40px);
+  letter-spacing: 3px;
+  color: #fff4ce;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+.turn-banner-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255, 244, 206, 0.75);
+}
+@keyframes turn-banner {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.6); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  78% { opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-banner { animation: turn-banner-still 1.6s linear both; }
+  .thinking-dots i { animation: none; opacity: 0.7; }
+  .game button.phase { transition: none; }
+}
+@keyframes turn-banner-still {
+  0%, 90% { opacity: 1; }
+  100% { opacity: 0; }
+}

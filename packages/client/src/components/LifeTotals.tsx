@@ -35,7 +35,7 @@ const worstCommanderDamage = (view: GameView, pid: PlayerId) => Math.max(0, ...O
 
 /** Each seat's panel color, by turn order (as a life-counter app colors its players). */
 const SEAT_COLORS = ['#8c2f39', '#2f5f8c', '#3f7a3a', '#8a6a24'];
-const seatColor = (view: GameView, pid: PlayerId) => SEAT_COLORS[Math.max(0, view.turnOrder.indexOf(pid)) % SEAT_COLORS.length]!;
+export const seatColor = (view: GameView, pid: PlayerId) => SEAT_COLORS[Math.max(0, view.turnOrder.indexOf(pid)) % SEAT_COLORS.length]!;
 
 /** Commander damage one player has taken from another player's commanders. */
 const damageFrom = (view: GameView, target: PlayerId, source: PlayerId) =>

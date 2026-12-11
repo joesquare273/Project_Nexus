@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   COLORS,
   abilityOptions,
@@ -36,9 +36,9 @@ import {
   type GameView,
   type InstanceId,
   abilitySpec,
+  decisionMaker,
   type ManaType,
   type PlayerId,
-  type Step,
   type Target,
   type CounterRemoval,
 } from '@nexus/engine';
@@ -48,7 +48,8 @@ import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
 import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withChosenCreatures, withConvokePays, withCounterRemovals } from '../game/choices.ts';
-import { CenterHub } from './LifeTotals.tsx';
+import { CenterHub, seatColor } from './LifeTotals.tsx';
+import { PHASE_GROUPS, moveChip, stepState, turnBanner } from '../game/turnSteps.ts';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
 import { Coach } from './Coach.tsx';
@@ -64,21 +65,10 @@ import { CardList, ExileList, Hand, OpponentZone, PlayerHeader, YourZone, type M
 const SPOTLIGHT_MS = 2000;
 /** How long a cast spell stays on screen before it has faded (user, 2026-11-10). */
 const CAST_SHOW_MS = 4000;
+/** How long the banner as a turn starts stays on screen. */
+const TURN_BANNER_MS = 1600;
 
 const sameTarget = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
-
-const STEP_SHORT: [Step, string][] = [
-  ['upkeep', 'Upkeep'],
-  ['draw', 'Draw'],
-  ['main1', 'Main 1'],
-  ['beginCombat', 'Combat'],
-  ['declareAttackers', 'Attack'],
-  ['declareBlockers', 'Block'],
-  ['combatDamage', 'Damage'],
-  ['endCombat', 'End combat'],
-  ['main2', 'Main 2'],
-  ['end', 'End'],
-];
 
 /** Choosing targets one at a time from a list of complete target lists. */
 interface Targeting {
@@ -212,6 +202,9 @@ export function Game({
   /** The spell just cast, shown for 4 seconds, then it fades (a newer cast replaces it). */
   const [castShown, setCastShown] = useState<GameSession['casts'][number] | null>(null);
   const castsSeen = useRef(session.casts.length);
+  /** The banner as a turn starts ("Your turn", "Bot2's turn"), for a moment. */
+  const [banner, setBanner] = useState<{ key: number; title: string; sub: string; yours: boolean; color: string } | null>(null);
+  const turnSeen = useRef(session.state.turnNumber);
   const spotlighted = useRef(0);
   const [zoneView, setZoneView] = useState<{ player: PlayerId; zone: 'graveyard' | 'exile' } | null>(null);
   const [attackers, setAttackers] = useState<Map<InstanceId, PlayerId>>(new Map());
@@ -306,6 +299,27 @@ export function Game({
     const t = window.setTimeout(() => setCastShown(null), CAST_SHOW_MS);
     return () => window.clearTimeout(t);
   }, [castShown]);
+  // A new turn: its banner, for a moment (not for the turn the board opened on).
+  useEffect(() => {
+    if (s.turnNumber === turnSeen.current) return;
+    turnSeen.current = s.turnNumber;
+    if (s.pending.kind === 'gameOver') return;
+    const controlledBy = (s.turnControl ?? []).find((t) => t.turn === s.turnNumber && t.player === s.activePlayer)?.by ?? null;
+    setBanner({ key: s.turnNumber, ...turnBanner({ active: s.activePlayer, you: YOU, turn: s.turnNumber, controlledBy }), yours: s.activePlayer === YOU, color: seatColor(view, s.activePlayer) });
+  });
+  useEffect(() => {
+    if (!banner) return;
+    const t = window.setTimeout(() => setBanner(null), TURN_BANNER_MS);
+    return () => window.clearTimeout(t);
+  }, [banner]);
+  // Your move: the browser tab says so too (another tab or window may be in front).
+  useEffect(() => {
+    const base = 'Project Nexus';
+    document.title = yourMove ? `● Your move · ${base}` : base;
+    return () => {
+      document.title = base;
+    };
+  }, [yourMove]);
 
   // Any change of decision clears half-made selections.
   // Two card choices in a row (Expressive Iteration: one for your hand, then one for the bottom) are different decisions too.
@@ -1295,6 +1309,12 @@ export function Game({
             </div>
           </div>
         )}
+        {banner && (
+          <div key={banner.key} className={`turn-banner ${banner.yours ? 'yours' : ''}`} style={{ '--seat': banner.color } as CSSProperties} role="status">
+            <div className="turn-banner-title">{banner.title}</div>
+            <div className="turn-banner-sub">{banner.sub}</div>
+          </div>
+        )}
         {spotlight && view.cards[spotlight.card] && (
           <div key={spotlight.key} className="spotlight" aria-live="polite">
             <div className="spotlight-label">{cardName(s, spotlight.card)} triggers</div>
@@ -1529,16 +1549,27 @@ function PhaseTrack({ view, session, onChange }: { view: GameView; session: Game
   return (
     <div className="phases" role="group" aria-label="Turn steps and priority stops">
       {/* A turn whose player left the game goes on to its end without them (rule 800.4). */}
-      <span className="phase-owner">{view.activePlayer === YOU ? 'Your turn' : `${view.activePlayer}'s turn`}{view.players[view.activePlayer]?.eliminated ? ' (left the game)' : ''}</span>
+      {/* Where the bar is narrow, only the name shows (the turn number is in its tooltip and the turn banner). */}
+      <span
+        className={`phase-owner ${view.activePlayer === YOU ? 'yours' : ''}`}
+        style={{ '--seat': seatColor(view, view.activePlayer) } as CSSProperties}
+        title={`Turn ${view.turnNumber}: ${view.activePlayer === YOU ? 'your turn' : `${view.activePlayer}'s turn`}`}
+      >
+        <span className="owner-long">{view.activePlayer === YOU ? 'Your turn' : `${view.activePlayer}'s turn`}</span>
+        <span className="owner-short" aria-hidden="true">{view.activePlayer === YOU ? 'You' : view.activePlayer}</span>
+        {view.players[view.activePlayer]?.eliminated ? ' (left the game)' : ''}
+      </span>
       {(session.state.turnControl ?? []).filter((t) => t.turn === session.state.turnNumber).map((t) => (
         <span key={t.player} className="turn-control" title="The Dominion Bracelet: this player makes every decision for the other this turn">
           {t.by === YOU ? 'You' : t.by} {t.by === YOU ? 'control' : 'controls'} {t.player === YOU ? 'you' : t.player} this turn
         </span>
       ))}
-      {STEP_SHORT.map(([step, label]) => (
+      {PHASE_GROUPS.map((group) => (
+        <span key={group.phase} className={`phase-group ${group.steps.some(([step]) => step === view.step) ? 'current' : ''}`} role="group" aria-label={group.phase}>
+        {group.steps.map(([step, label]) => (
         <button
           key={step}
-          className={`phase ${view.step === step ? 'current' : ''} ${session.phaseStops.has(step) ? 'stop' : ''}`}
+          className={`phase ${stepState(step, view.step)} ${session.phaseStops.has(step) ? 'stop' : ''}`}
           aria-pressed={session.phaseStops.has(step)}
           aria-current={view.step === step ? 'step' : undefined}
           aria-label={`${label}: ${session.phaseStops.has(step) ? 'remove' : 'add'} priority stop`}
@@ -1552,6 +1583,8 @@ function PhaseTrack({ view, session, onChange }: { view: GameView; session: Game
           {step === 'combatDamage' && view.step === step && view.combat?.damageStep === 'first' ? 'First-strike damage' : label}
           {session.phaseStops.has(step) && <span aria-hidden="true"> ◆</span>}
         </button>
+        ))}
+        </span>
       ))}
       <span className="turn-no">Turn {view.turnNumber}</span>
       <span className={`priority-owner ${view.pending.kind !== 'gameOver' && view.pending.player === YOU ? 'yours' : ''}`}>
@@ -2181,8 +2214,15 @@ function PromptBar(p: PromptProps) {
     buttons = [{ label: 'Pay 1 life: add {C}', onClick: () => p.submit([{ type: 'PayLifeForMana', player: ME }]) }, ...buttons];
   }
 
+  const chip = moveChip({ over: pending.kind === 'gameOver', yourMove: p.yourMove, decider: pending.kind === 'gameOver' ? null : decisionMaker(s, pending.player), actor: ME, you: YOU });
   return (
     <div className={`prompt ${p.yourMove ? 'yours' : ''} ${p.busy ? 'busy' : ''} ${p.menu ? 'modal-choice ability-menu' : pending.kind === 'chooseModes' || buttons.reduce((n, b) => n + b.label.length, 0) > 110 ? 'modal-choice' : ''}`}>
+      {chip && (
+        <span className={`prompt-chip ${chip.yours ? 'yours' : 'waiting'}`}>
+          {chip.label}
+          {!chip.yours && <span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>}
+        </span>
+      )}
       <div className="prompt-text"><ManaText text={text} size={17} /></div>
       {p.yourMove && p.menu?.modes && <fieldset className="mode-options">
         <legend>Choose modes</legend>
