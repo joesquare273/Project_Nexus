@@ -600,9 +600,15 @@ connection was lost).
 - **Sword of Truth and Justice:** fixed 2026-12-10 (checked; it already
   worked this way): "a creature you control" is chosen as the trigger
   resolves, not targeted, so hexproof or protection doesn't stop it.
-- **Fury's divided damage** is assigned one point at a time as the trigger
-  resolves (not announced with the targets), among creatures Fury could
-  target; once the first point is assigned, all 4 must be.
+- **Fury's divided damage:** fixed 2026-12-11: the split is announced with
+  the targets as the trigger goes on the stack (rule 603.3d), each target
+  getting at least 1, and shown on the stack. Magma Opus's damage and Grove's
+  Bounty's +1/+1 counters are divided as they're cast (rule 601.2d). A target
+  that's gone or no longer legal loses its share; nobody gets it instead
+  (rule 608.2b). A copy keeps the split. When no split is given (the
+  computer, or a target chosen automatically), it's 1 each, then enough to
+  destroy each creature or planeswalker in turn and the rest to the first
+  player targeted; counters are spread evenly.
 - **Grief:** fixed 2026-12-10: the opponent reveals their whole hand, lands
   included, to every player, and those cards stay known while they're in that
   hand (the engine's rule for revealed cards in a hand). The same goes for

@@ -1336,14 +1336,12 @@ describe('Secret Lair: the Elemental Incarnations (evoke)', () => {
     s = act(s, { type: 'CastSpell', player: 'P1', card: fury });
     s = act(s, { type: 'PassPriority', player: 'P1' });
     s = act(s, { type: 'PassPriority', player: 'P2' });
-    // The targets are chosen as the trigger goes on the stack: a and b, not c.
-    s = settle(s, { targets: (o) => o.find((t) => t.filter((x) => x.kind === 'card').length === 2 && t.some((x) => x.kind === 'card' && x.card === a) && t.some((x) => x.kind === 'card' && x.card === b))! }).state;
-    // Each target gets 1; the other 2 are divided between them.
-    expect(s.pending.kind === 'chooseCards' && s.pending.purpose).toBe('divideDamage');
-    expect(s.pending.kind === 'chooseCards' && [...s.pending.cards].sort()).toEqual([a, b].sort());
-    s = choose(s, [a]);
-    expect(s.cards[a]!.zone).toBe('battlefield'); // nothing is dealt until all 4 are divided
-    s = choose(s, [b]);
+    // The targets and the split are chosen as the trigger goes on the stack (rule 603.3d): 2 each to a and b, not c.
+    expect(s.pending).toMatchObject({ kind: 'chooseTargets', player: 'P1' });
+    const none = { kind: 'none' } as const;
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(a), card(b), none, none], division: [2, 2, 0, 0] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', division: [2, 2, 0, 0] });
+    s = settle(s).state;
     expect(s.cards[a]!.zone).toBe('graveyard');
     expect(s.cards[b]!.zone).toBe('graveyard');
     expect(s.cards[c]!.zone).toBe('battlefield');

@@ -1216,10 +1216,9 @@ describe('SOC2h: Prismari Artistry (Magma Opus)', () => {
     const hand = s.players.P1!.hand.length;
     mana(s, 'P1', { U: 1, R: 1, C: 6 });
     const none = { kind: 'none' } as const;
-    s = act(s, { type: 'CastSpell', player: 'P1', card: opus, targets: [card(rat), { kind: 'player', player: 'P2' }, none, none, card(land1), card(land2)] });
+    // The split is announced with the targets (rule 601.2d): 1 to the Rat, 3 to P2.
+    s = act(s, { type: 'CastSpell', player: 'P1', card: opus, targets: [card(rat), { kind: 'player', player: 'P2' }, none, none, card(land1), card(land2)], division: [1, 3, 0, 0, 0, 0] });
     s = settle(s).state;
-    // One point each is assigned; the other two are divided one at a time.
-    while (s.pending.kind === 'chooseCards' && s.pending.purpose === 'divideDamage') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: ['P2'] })).state;
     expect([s.cards[rat]!.zone, s.players.P2!.life, s.cards[land1]!.tapped, s.cards[land2]!.tapped]).toEqual(['graveyard', 17, true, true]);
     expect(Object.values(s.cards).some((c) => c.zone === 'battlefield' && c.defId === 'elemental-4-4-token-soc')).toBe(true);
     expect(s.players.P1!.hand.length - hand).toBe(1); // two drawn, Magma Opus cast
@@ -1648,10 +1647,9 @@ describe('SOC3d: Quandrix Unlimited (Tanazir, Oversimplify, Commands, Otter, Sho
     const b = put(s, 'P1', 'rank-rat');
     mana(s, 'P1', { G: 1, C: 3 });
     expect(getLegalActions(s).some((x) => x.type === 'CastSpell' && x.card === otter && x.adventure && x.x === 1 && x.targets?.length === 2)).toBe(false);
-    s = act(s, { type: 'CastSpell', player: 'P1', card: otter, adventure: true, x: 3, targets: [card(a), card(b)] });
+    // The split is announced as it's cast (rule 601.2d): 1 on a, 2 on b.
+    s = act(s, { type: 'CastSpell', player: 'P1', card: otter, adventure: true, x: 3, targets: [card(a), card(b)], division: [1, 2] });
     s = settle(s).state;
-    expect((s.pending as { divideCounters?: boolean }).divideCounters).toBe(true);
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [b] })).state;
     expect([s.cards[a]!.counters, s.cards[b]!.counters, s.cards[otter]!.zone]).toEqual([1, 2, 'exile']);
   });
 

@@ -28,6 +28,7 @@ import {
   triggerCostMaxX,
   queuedTriggerSpec,
   targetSlotEffects,
+  actionDivision,
   type Action,
   type EffectSpec,
   type GameState,
@@ -436,12 +437,40 @@ export function Game({
     // The picked targets go on the play (they may be a combination that wasn't listed).
     const { targetSlots: _slots, ...base } = listed.at(-1)! as Action & { targetSlots?: unknown };
     const action = ('targets' in base ? { ...base, targets: picked } : base) as Action;
-    const actions = [...listed.slice(0, -1), action];
     setConfirmingTargets(null);
+    const forSpell = !!targeting;
     setTargeting(null);
-    // A spell or ability you're playing still needs paying for; a trigger's targets are just submitted.
-    if (targeting && 'card' in action) pay({ taps: actions.slice(0, -1), action, targets: picked }, `${cardName(s, action.card)}${picked.some((x) => x.kind !== 'none') ? ` → ${picked.filter((x) => x.kind !== 'none').map((x) => targetLabel(view, x)).join(', ')}` : ''}`);
-    else submit(actions);
+    const go = (division?: number[]) => {
+      const final = (division ? { ...action, division } : action) as Action;
+      const actions = [...listed.slice(0, -1), final];
+      // A spell or ability you're playing still needs paying for; a trigger's targets are just submitted.
+      if (forSpell && 'card' in final) pay({ taps: actions.slice(0, -1), action: final, targets: picked }, `${cardName(s, final.card)}${picked.some((x) => x.kind !== 'none') ? ` → ${picked.filter((x) => x.kind !== 'none').map((x) => targetLabel(view, x)).join(', ')}` : ''}`);
+      else submit(actions);
+    };
+    // "Divided as you choose among any number of targets" (Fury, Magma Opus, Grove's Bounty): the split is announced
+    // with the targets (rules 601.2d, 603.3d), one target at a time; the last gets what's left.
+    const div = actionDivision(s, action);
+    if (!div || div.slots.length < 2 || div.total <= div.slots.length) { go(); return; }
+    const what = div.counters ? '+1/+1 counters' : 'damage';
+    const name = 'card' in action ? cardName(s, action.card) : s.triggerQueue[0] ? cardName(s, s.triggerQueue[0].source) : 'Divide';
+    const pickNext = (given: number[]) => {
+      const left = div.total - given.reduce((a, b) => a + b, 0);
+      const slotsLeft = div.slots.length - given.length;
+      if (slotsLeft <= 1) {
+        const amounts = [...given, left];
+        const division = picked.map((_, i) => (div.slots.includes(i) ? amounts[div.slots.indexOf(i)]! : 0));
+        setMenu(null);
+        go(division);
+        return;
+      }
+      const most = left - (slotsLeft - 1);
+      const target = picked[div.slots[given.length]!]!;
+      setMenu({
+        title: `${name}: how much ${what} to ${targetLabel(view, target)}? (${left} of ${div.total} left to divide)`,
+        options: Array.from({ length: most }, (_, i) => most - i).map((n) => ({ label: String(n), pick: () => pickNext([...given, n]) })),
+      });
+    };
+    pickNext([]);
   };
   const changeTargets = () => {
     setConfirmingTargets(null);
@@ -1578,7 +1607,7 @@ function StackView({ view, onHover, h, abilityTargets, onAbility, describe, choo
               </div>
               <div className="stack-meta">
                 <span className={item.controller === YOU ? 'stack-who yours' : 'stack-who'}>{item.controller === YOU ? 'Yours' : item.controller}</span>
-                {item.targets.some((t) => t.kind !== 'none') && <span className="stack-targets"> → {item.targets.filter((t) => t.kind !== 'none').map((t) => targetLabel(view, t)).join(', ')}</span>}
+                {item.targets.some((t) => t.kind !== 'none') && <span className="stack-targets"> → {item.targets.flatMap((t, i) => (t.kind === 'none' ? [] : [targetLabel(view, t) + (item.division?.[i] ? ` (${item.division[i]})` : '')])).join(', ')}</span>}
               </div>
               {item.kind === 'ability' && describe(item) && <div className="stack-text"><ManaText text={describe(item)} size={13} /></div>}
               {item.kind === 'spell' && c && (item.modes || item.mode !== undefined) && <div className="stack-modes">

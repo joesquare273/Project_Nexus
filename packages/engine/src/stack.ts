@@ -144,6 +144,22 @@ export function targetSlotEffects(s: GameState, action: Action): EffectSpec[] {
   return [];
 }
 
+/**
+ * The split a cast (Magma Opus, Grove's Bounty) or a trigger's targets (Fury) would announce with these targets:
+ * the target slots it's divided among, how much, and whether it's counters. Undefined when nothing is divided.
+ */
+export function actionDivision(s: GameState, action: Action): { slots: number[]; total: number; counters: boolean } | undefined {
+  if (action.type === 'CastSpell') {
+    const c = s.cards[action.card];
+    return c ? divisionOf(spellEffects(defOf(s, c), action, action.targets?.length), action.targets ?? [], action.x) : undefined;
+  }
+  if (action.type === 'ChooseTargets' && s.pending.kind === 'chooseTargets') {
+    const t = s.triggerQueue[0];
+    return t ? divisionOf(queuedTriggerSpec(s, t).effects, action.targets, s.cards[t.source]?.xPaid) : undefined;
+  }
+  return undefined;
+}
+
 /** The effects whose targets are chosen, in order. A spell or ability has one target per such effect. */
 export function choosingEffects(effects: readonly EffectSpec[] | undefined): EffectSpec[] {
   return (effects ?? []).filter((e) => CHOSEN_TARGET_KINDS.includes(e.target));
@@ -248,6 +264,8 @@ export function triggerSpec(s: GameState, item: AbilityItem): TriggerSpec | unde
 
 /** How a spell is being cast: its mode or modes, and whether for its alternative cost. */
 export interface SpellChoice {
+  /** "Divided as you choose among any number of targets": one amount per target slot (rule 601.2d). */
+  division?: number[];
   /** Morph: cast face down as a 2/2 creature for {3}. */
   faceDown?: boolean;
   /** Select a shared one-spell permission explicitly. Omit to prefer another available permission. */
@@ -1650,6 +1668,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   const divided = divideProblem(def, choice, targets);
   if (divided) reject(divided);
   checkTargets(s, spellEffects(def, choice, targets.length), targets, playerId, id, choice.x !== undefined ? { x: choice.x } : {});
+  // "Divided as you choose among any number of targets": announced with the targets (rule 601.2d).
+  const division = announceDivision(s, spellEffects(def, choice, targets.length), targets, choice.x, choice.division);
   const costCards = choice.costCards ?? [];
   const exileCost = alternative && !!def.alternativeCost?.exileFromHand;
   const returnCost = alternative && !!def.alternativeCost?.returnToHand;
@@ -1883,6 +1903,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     controller: playerId,
     targets,
     targetObjects: targets.map(t => t.kind === 'card' ? s.cards[t.card]!.zoneChanges ?? 0 : null),
+    ...(division ? { division } : {}),
     ...(choice.mode !== undefined ? { mode: choice.mode } : {}),
     ...(choice.modes ? { modes: [...choice.modes].sort((a, b) => a - b) } : {}),
     ...(alternative ? { alternative } : {}),
@@ -1967,6 +1988,72 @@ export function divideProblem(def: CardDefinition, choice: SpellChoice, targets:
     if (n !== undefined && chosen > n) return `Choose at most ${n} target${n === 1 ? '' : 's'} to divide among.`;
   }
   return null;
+}
+
+/**
+ * "Divided as you choose among any number of targets" (Fury, Magma Opus, Grove's Bounty; rules 601.2d, 603.3d): once
+ * the targets are chosen, the target slots it's divided among (indices into the targets), how much there is, and
+ * whether it's +1/+1 counters rather than damage. Undefined when nothing is divided (or the amount isn't known yet).
+ */
+export function divisionOf(effects: readonly EffectSpec[], targets: readonly Target[], x?: number): { slots: number[]; total: number; counters: boolean } | undefined {
+  const d = effects.find((e) => e.effect === 'DivideDamage' && e.amongTargets);
+  if (!d) return undefined;
+  const total = typeof d.amount === 'number' ? d.amount : d.amount && typeof d.amount === 'object' && 'of' in d.amount && d.amount.of === 'x' ? (x ?? 0) : undefined;
+  if (total === undefined) return undefined;
+  const choosing = choosingEffects(effects);
+  const slots = targets.flatMap((tg, i) => (tg.kind !== 'none' && choosing[i] && (!d.amongGroup || choosing[i]!.group === d.amongGroup) ? [i] : []));
+  return { slots, total, counters: !!d.divideCounters };
+}
+
+/** Why `division` can't split it among the chosen targets (each gets at least 1, all of it is divided), or null. */
+export function divisionProblem(div: { slots: readonly number[]; total: number }, division: readonly number[], targetCount: number): string | null {
+  if (division.length !== targetCount) return 'Give one amount for each target.';
+  for (let i = 0; i < targetCount; i++) {
+    const n = division[i]!;
+    if (!Number.isInteger(n)) return 'Divide it in whole amounts.';
+    if (div.slots.includes(i) ? n < 1 : n !== 0) return 'Each target it is divided among gets at least 1.';
+  }
+  const sum = division.reduce((a, b) => a + b, 0);
+  return sum === div.total ? null : `Divide exactly ${div.total}.`;
+}
+
+/**
+ * The split when the player doesn't give one: 1 each, then damage enough to destroy each creature or planeswalker in
+ * turn (the rest to the first player targeted, else the first target), or +1/+1 counters spread as evenly as possible.
+ */
+export function defaultDivision(s: GameState, div: { slots: readonly number[]; total: number; counters: boolean }, targets: readonly Target[]): number[] {
+  const out = targets.map(() => 0);
+  if (!div.slots.length) return out;
+  for (const i of div.slots) out[i] = 1;
+  let left = div.total - div.slots.length;
+  if (left <= 0) return out;
+  if (div.counters) {
+    for (let k = 0; left > 0; k++, left--) out[div.slots[k % div.slots.length]!]! += 1;
+    return out;
+  }
+  for (const i of div.slots) {
+    const tg = targets[i];
+    const c = tg?.kind === 'card' ? s.cards[tg.card] : undefined;
+    if (!c) continue;
+    const lethal = isCreatureOnBattlefield(s, c) ? toughnessOf(s, c) - c.damage : countersOf(c, 'loyalty');
+    const extra = Math.min(left, Math.max(0, lethal - 1));
+    out[i]! += extra;
+    left -= extra;
+  }
+  out[div.slots.find((i) => targets[i]?.kind === 'player') ?? div.slots[0]!]! += left;
+  return out;
+}
+
+/** The division announced for a spell or ability putting `targets` on the stack: the player's, checked, or the default. */
+export function announceDivision(s: GameState, effects: readonly EffectSpec[], targets: readonly Target[], x: number | undefined, division: readonly number[] | undefined): number[] | undefined {
+  const div = divisionOf(effects, targets, x);
+  if (!div || !div.slots.length) return undefined;
+  if (division) {
+    const problem = divisionProblem(div, division, targets.length);
+    if (problem) reject(problem);
+    return [...division];
+  }
+  return defaultDivision(s, div, targets);
 }
 
 /** Abstract Performance: the chosen opponent picks the pile that goes to the graveyard. */
@@ -3080,7 +3167,24 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     }
     case 'DivideDamage': {
       // Fury: "divided as you choose among any number of target creatures": among this ability's targets, each getting at least 1.
+      if (effect.amongTargets && item.division) {
+        // The split announced with the targets (rules 601.2d, 603.3d); a target no longer legal doesn't get its share
+        // and nobody else does instead (rule 608.2b).
+        const slots = choosingEffects(effectsOf(s, item));
+        item.targets.forEach((tg, i) => {
+          const n = item.division![i] ?? 0;
+          if (n <= 0 || tg.kind === 'none' || !slots[i] || !sameTargetObject(s, item, i) || !isLegalTarget(s, slots[i]!, tg, item.controller, source, contextOf(item))) return;
+          if (tg.kind === 'player') { if (s.players[tg.player] && !s.players[tg.player]!.eliminated) dealDamage(ctx, source, tg, n, false); return; }
+          const c = tg.kind === 'card' ? s.cards[tg.card] : undefined;
+          if (!c || c.zone !== 'battlefield') return;
+          // Grove's Bounty: +1/+1 counters instead of damage.
+          if (effect.divideCounters) addCounters(ctx, c.id, n, item.controller);
+          else if (isCreatureOnBattlefield(s, c) || hasType(s, c, 'planeswalker')) dealDamage(ctx, source, tg, n, false);
+        });
+        return;
+      }
       if (effect.amongTargets) {
+        // No split announced (the amount wasn't known yet): it's divided now, one point at a time.
         // Its targets still legal: creatures and planeswalkers on the battlefield, and players (Magma Opus: "any number of targets").
         // With `amongGroup`, only the targets from that phrase (Magma Opus also taps two target permanents).
         const slots = choosingEffects(effectsOf(s, item));

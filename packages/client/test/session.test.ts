@@ -47,7 +47,7 @@ describe.each([1, 2, 3])('a browser session with %i opponent(s)', (opponents) =>
       expect(decisions).toBeGreaterThan(0);
       expect(session.log.length).toBeGreaterThan(10);
     }
-  }, 120_000); // 4-player games run close to a minute on a busy machine
+  }, 300_000); // 4-player games ran close to a minute on a busy machine; over two on a slower cloud machine (2026-12-11)
 });
 
 describe('GameSession', () => {

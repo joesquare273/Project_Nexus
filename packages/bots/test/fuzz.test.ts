@@ -9,8 +9,9 @@ import { checkInvariants } from '../src/invariants.ts';
 const GAMES_PER_SIZE = 12;
 // Random bots take a while now that there are more choices (X values, foretell, mana while attacking);
 // twelve 4-player games took about ten minutes on the cloud machine (2026-11-23: 26-88 s each, the same
-// before and after that day's cards), so the limit leaves room.
-const TIMEOUT_MS = 1_200_000;
+// before and after that day's cards), so the limit leaves room. On a slower cloud machine (2026-12-11) they took
+// 65-107 s each (the same before and after that day's change) and the twelve ran past 20 minutes.
+const TIMEOUT_MS = 2_400_000;
 
 function setup(players: number, seed: number, rngSeed: Seed = seed): GameSetup {
   return {

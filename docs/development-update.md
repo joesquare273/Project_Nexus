@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 42: divided damage and counters are announced with the targets (2026-12-11)
+
+- Fury's "4 damage divided as you choose among any number of target
+  creatures and/or planeswalkers" is now split as the trigger goes on the
+  stack, with its targets (rule 603.3d), not one point at a time as it
+  resolves. Magma Opus's 4 damage and Grove's Bounty's X +1/+1 counters are
+  split as they're cast (rule 601.2d). Each target gets at least 1 and all of
+  it is divided.
+- New fields: `division` on CastSpell and ChooseTargets actions and on spell
+  and ability stack items (one amount per target slot, 0 outside the split).
+  `divisionOf`, `divisionProblem`, `defaultDivision` and `announceDivision` in
+  `stack.ts`; `actionDivision` (exported) tells the browser what to ask.
+- At resolution a target that's gone or no longer legal loses its share, and
+  no one else gets it (rule 608.2b). A copy keeps the split (rule 707.10).
+- Without a split (the computer, or targets chosen automatically): 1 each,
+  then enough to destroy each creature or planeswalker in turn, the rest to
+  the first player targeted; counters are spread evenly.
+- Browser: after confirming the targets, a menu asks how much each target
+  gets, one at a time (the last gets what's left). The stack shows each
+  target's share, so opponents see it too.
+- Older tests changed to the correct rule: Fury hard-cast
+  (`fin-set-cards.test.ts`), Magma Opus and Grove's Bounty
+  (`soc-cards.test.ts`) now give the split with the targets instead of
+  answering a choice as it resolves.
+- Tests (`simplifications-part8.test.ts`, part 42): Fury's split on the stack
+  and applied; invalid splits refused; the default split; a removed target's
+  share lost; Magma Opus's split with a player and its tap targets; a Rootha
+  copy keeping the split; Grove's Bounty counters; the opponent's online view.
+
 ### Rules simplifications, part 41: proliferate chooses players; you choose the counters a cost removes (2026-12-11)
 
 - Proliferate now lists the players with counters (poison) after the

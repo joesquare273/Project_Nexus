@@ -341,10 +341,11 @@ export const EFFECT_KINDS = [
   'ChooseFate',
   'DistributeCounters',
   /**
-   * "Deals `amount` damage divided as you choose among any number of target
-   * creatures": the controller assigns it one point at a time on resolution
-   * among creatures matching `filter` that the source could target (the
-   * engine has no planeswalkers), then it's dealt all at once.
+   * "Deals `amount` damage divided as you choose among any number of targets":
+   * with `amongTargets`, the split is announced with the targets (`division`,
+   * rules 601.2d and 603.3d) and each still-legal target gets its share.
+   * Without it, the controller assigns it one point at a time on resolution
+   * among creatures matching `filter` (no built card does this).
    */
   'DivideDamage',
   /** Each target player puts all the cards from their graveyard on the bottom of their library in a random order. */
@@ -1386,7 +1387,7 @@ export interface EffectSpec {
   nextTurn?: boolean;
   /** CreateDelayedTrigger: the delayed trigger is controlled by the previous target's controller (Arcane Denial: "Its controller may draw"). */
   forPreviousTargetController?: boolean;
-  /** DivideDamage: among this ability's chosen targets (each gets at least 1), not chosen as it resolves (Fury). */
+  /** DivideDamage: among this ability's chosen targets, each getting at least 1; the split is announced with the targets (`division`). */
   amongTargets?: boolean;
   /** AddSubtypes: the subtypes gained. */
   addSubtypes?: string[];
@@ -3624,6 +3625,11 @@ export interface SpellItem {
   controller: PlayerId;
   /** Card-object identities when a spell chose its targets. */
   targetObjects?: (number | null)[];
+  /**
+   * "Divided as you choose among any number of targets" (Magma Opus, Grove's Bounty; rule 601.2d): how much each
+   * target slot gets, announced with the targets (0 for slots outside the division).
+   */
+  division?: number[];
   /** entersRemovingCounters: the +1/+1 counters it enters with, once the counters are removed. */
   entryCounters?: number;
   /** "That creature enters with N additional +1/+1 counters on it" (Wildgrowth Archaic), from SpellEntersWithCounters. */
@@ -3688,6 +3694,8 @@ export interface AbilityItem {
   /** The X paid for an activated ability ({X} in its cost, or the cards discarded for "discard X cards"). */
   x?: number;
   targetObjects?: (number | null)[];
+  /** Fury's "4 damage divided as you choose among any number of target creatures" (rule 603.3d): see SpellItem.division. */
+  division?: number[];
   /** Activated abilities remain independent of subsequent source copies. */
   activatedSpec?: ActivatedSpec;
   /** Cost-exiled objects; later zone changes cannot substitute a new object. */
@@ -4310,6 +4318,8 @@ export type Action =
    */
   | {
       type: 'CastSpell';
+      /** Magma Opus, Grove's Bounty: how much each target gets (rule 601.2d); one amount per target slot, 0 outside the division. Without it, the default split. */
+      division?: number[];
       /** Cast the Adventure rather than the creature. */
       adventure?: boolean;
       /** Morph: cast face down as a 2/2 creature for {3}. */
@@ -4393,7 +4403,7 @@ export type Action =
    */
   | { type: 'AssignCombatDamage'; player: PlayerId; attacker: InstanceId; amounts: number[]; toDefender?: number }
   /** `targetSlots`: as for CastSpell, each slot's choices when the listed combinations were cut short (ignored when submitted). */
-  | { type: 'ChooseTargets'; player: PlayerId; targets: Target[]; targetSlots?: Target[][] }
+  | { type: 'ChooseTargets'; player: PlayerId; targets: Target[]; targetSlots?: Target[][]; /** Fury: how much each target gets (rule 603.3d); one amount per target slot, 0 outside the division. Without it, the default split. */ division?: number[] }
   | { type: 'ChooseDefender'; player: PlayerId; defender: PlayerId }
   | { type: 'ChooseModes'; player: PlayerId; modes: number[] }
   | { type: 'ChooseColor'; player: PlayerId; color: Color }

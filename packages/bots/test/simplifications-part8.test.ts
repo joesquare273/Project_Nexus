@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleCards, type Action, type GameState } from '@nexus/engine';
+import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleCards, type Action, type GameState } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { act, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
@@ -2292,5 +2292,135 @@ describe('rules simplifications, part 41: proliferate chooses players; you choos
     expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, counterRemovals: [{ card: tek, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }] })).toMatch(/aren't that many/);
     expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, counterRemovals: [{ card: theirs, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }] })).toMatch(/aren't that many/);
     expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, counterRemovals: [{ card: cat, kind: '+1/+1' }] })).toMatch(/Choose 3 counters/);
+  });
+});
+
+describe('rules simplifications, part 42: divided damage and counters are announced with the targets', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const none = { kind: 'none' } as const;
+  /** Hard-cast Fury; its enters trigger is waiting for targets. */
+  const furyEnters = (s: GameState): GameState => {
+    const fury = put(s, 'P1', 'fury', 'hand');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: fury });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    expect(s.pending).toMatchObject({ kind: 'chooseTargets', player: 'P1' });
+    return s;
+  };
+
+  it('Fury: the split goes on the stack with the trigger (rule 603.3d), and each target gets its share', () => {
+    let s = newGame();
+    const gigas = put(s, 'P2', 'hill-gigas');
+    const cat = put(s, 'P2', 'coeurl');
+    s = furyEnters(s);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(gigas), card(cat), none, none], division: [3, 1, 0, 0] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', division: [3, 1, 0, 0] });
+    expect(s.pending.kind).toBe('priority'); // nothing more is asked as it resolves
+    s = settle(s).state;
+    expect([s.cards[gigas]!.damage, s.cards[cat]!.damage]).toEqual([3, 1]);
+    expect([s.cards[gigas]!.zone, s.cards[cat]!.zone]).toEqual(['battlefield', 'battlefield']);
+  });
+
+  it('Fury: a split that doesn\'t give each target at least 1, or doesn\'t add up to 4, is refused', () => {
+    let s = newGame();
+    const a = put(s, 'P2', 'coeurl');
+    const b = put(s, 'P2', 'coeurl');
+    s = furyEnters(s);
+    const choose = (division: number[]) => rejected(s, { type: 'ChooseTargets', player: 'P1', targets: [card(a), card(b), none, none], division });
+    // What the browser asks about: the two targeted slots, 4 damage.
+    expect(actionDivision(s, { type: 'ChooseTargets', player: 'P1', targets: [card(a), card(b), none, none] })).toEqual({ slots: [0, 1], total: 4, counters: false });
+    expect(choose([2, 1, 0, 0])).toMatch(/Divide exactly 4/);
+    expect(choose([4, 0, 0, 0])).toMatch(/at least 1/);
+    expect(choose([2, 1, 1, 0])).toMatch(/at least 1/); // the third slot has no target
+    expect(choose([2, 2])).toMatch(/one amount for each target/);
+    expect(choose([2.5, 1.5, 0, 0])).toMatch(/whole amounts/);
+    expect(s.stack.length).toBe(0);
+  });
+
+  it('Fury: without a split, 1 each and then enough to destroy each creature in turn', () => {
+    let s = newGame();
+    const rat = put(s, 'P2', 'rank-rat');
+    const cat = put(s, 'P2', 'coeurl');
+    const gigas = put(s, 'P2', 'hill-gigas');
+    s = furyEnters(s);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(rat), card(cat), card(gigas), none] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', division: [1, 2, 1, 0] });
+    s = settle(s).state;
+    expect([s.cards[rat]!.zone, s.cards[cat]!.zone, s.cards[gigas]!.damage]).toEqual(['graveyard', 'graveyard', 1]);
+  });
+
+  it('Fury: a target gone by resolution loses its share; it isn\'t given to the others (rule 608.2b)', () => {
+    let s = newGame();
+    const cat = put(s, 'P2', 'coeurl');
+    const gigas = put(s, 'P2', 'hill-gigas');
+    s = furyEnters(s);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(cat), card(gigas), none, none], division: [1, 3, 0, 0] });
+    // P2 answers with Lightning Bolt on the Coeurl.
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    const bolt = put(s, 'P2', 'lightning-bolt', 'hand');
+    mana(s, 'P2', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [card(cat)] });
+    s = settle(s).state;
+    expect(s.cards[cat]!.zone).toBe('graveyard');
+    // The Gigas gets its 3, not 4: it survives.
+    expect([s.cards[gigas]!.zone, s.cards[gigas]!.damage]).toEqual(['battlefield', 3]);
+  });
+
+  it('Magma Opus: the split is part of casting it; the two "tap" targets get none, and the default sends the rest to the player', () => {
+    let s = newGame();
+    const rat = put(s, 'P2', 'rank-rat');
+    const land1 = put(s, 'P2', 'mountain');
+    const land2 = put(s, 'P2', 'island');
+    const opus = put(s, 'P1', 'magma-opus', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 6 });
+    const targets = [card(rat), { kind: 'player' as const, player: 'P2' }, none, none, card(land1), card(land2)];
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: opus, targets, division: [1, 2, 0, 0, 1, 0] })).toMatch(/at least 1/);
+    s = act(s, { type: 'CastSpell', player: 'P1', card: opus, targets });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'spell', division: [1, 3, 0, 0, 0, 0] });
+    s = settle(s).state;
+    expect([s.cards[rat]!.zone, s.players.P2!.life]).toEqual(['graveyard', 17]);
+  });
+
+  it('Magma Opus: a copy keeps the split (rule 707.10); the Rat\'s share from the original is lost once it\'s gone', () => {
+    let s = newGame();
+    const rat = put(s, 'P2', 'rank-rat');
+    const land1 = put(s, 'P2', 'mountain');
+    const land2 = put(s, 'P2', 'island');
+    const rootha = put(s, 'P1', 'rootha-mercurial-artist');
+    const opus = put(s, 'P1', 'magma-opus', 'hand');
+    mana(s, 'P1', { U: 1, R: 1, C: 6 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: opus, targets: [card(rat), { kind: 'player', player: 'P2' }, none, none, card(land1), card(land2)], division: [1, 3, 0, 0, 0, 0] });
+    mana(s, 'P1', { C: 2 });
+    s = act(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === rootha)!);
+    s = settle(s).state;
+    expect(s.cards[rat]!.zone).toBe('graveyard');
+    expect(s.players.P2!.life).toBe(14); // 3 from the copy, 3 from the original
+  });
+
+  it('Grove\'s Bounty: X +1/+1 counters are distributed as it\'s cast; without a split they\'re spread evenly', () => {
+    let s = newGame();
+    const otter = put(s, 'P1', 'elusive-otter-groves-bounty', 'hand');
+    const a = put(s, 'P1', 'rank-rat');
+    const b = put(s, 'P1', 'rank-rat');
+    mana(s, 'P1', { G: 1, C: 3 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: otter, adventure: true, x: 3, targets: [card(a), card(b)], division: [1, 1] })).toMatch(/Divide exactly 3/);
+    s = act(s, { type: 'CastSpell', player: 'P1', card: otter, adventure: true, x: 3, targets: [card(a), card(b)] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'spell', division: [2, 1] });
+    s = settle(s).state;
+    expect([s.cards[a]!.counters, s.cards[b]!.counters]).toEqual([2, 1]);
+  });
+
+  it('online: the opponent sees the split on the stack', () => {
+    let s = newGame();
+    const a = put(s, 'P2', 'coeurl');
+    const b = put(s, 'P2', 'coeurl');
+    s = furyEnters(s);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(a), card(b), none, none], division: [3, 1, 0, 0] });
+    let n = 0;
+    const book = new AliasBook(() => `alias${n++}`);
+    const top = playerUpdate(s, 'P2', book).view.stack.at(-1)!;
+    expect(top.division).toEqual([3, 1, 0, 0]);
+    expect(top.targets.some((t) => t.kind === 'card' && (t.card === a || t.card === b))).toBe(false); // still aliased
   });
 });

@@ -4,7 +4,7 @@
 // receive priority: the active player's first, then the others' in turn order,
 // so the last player's resolve first (rule 603.3b).
 
-import { activatedAbilities, checkTargets, choosingEffects, queuedTriggerSpec, targetOptions } from './stack.ts';
+import { activatedAbilities, announceDivision, checkTargets, choosingEffects, queuedTriggerSpec, targetOptions } from './stack.ts';
 import { randomInt } from './rng.ts';
 import { parseManaCost } from './cost.ts';
 import { characteristics, countOf, countersOf, manaSpentOverPowerOrToughness, wardInstances } from './characteristics.ts';
@@ -809,8 +809,10 @@ function specOf(s: GameState, t: QueuedTrigger): TriggerSpec {
   return queuedTriggerSpec(s, t);
 }
 
-function pushAbility(ctx: Ctx, t: QueuedTrigger, targets: Target[]): void {
+function pushAbility(ctx: Ctx, t: QueuedTrigger, targets: Target[], chosenDivision?: number[]): void {
   const s = ctx.s;
+  // Fury: "4 damage divided as you choose among any number of target creatures" is divided now (rule 603.3d).
+  const division = announceDivision(s, specOf(s, t).effects, targets, s.cards[t.source]?.xPaid, chosenDivision);
   const item: AbilityItem = {
     id: newId(s, 's'),
     kind: 'ability',
@@ -829,6 +831,7 @@ function pushAbility(ctx: Ctx, t: QueuedTrigger, targets: Target[]): void {
     controller: t.controller,
     targets,
     targetObjects: targets.map(t=>t.kind==='card' ? s.cards[t.card]?.zoneChanges??0 : null),
+    ...(division ? { division } : {}),
     ...(t.modes ? { modes: [...t.modes] } : {}),
     ...(t.defender ? { defender: t.defender } : {}),
     ...(t.subject ? { subject: t.subject } : {}),
@@ -950,7 +953,7 @@ export function chooseTriggerModes(ctx: Ctx, playerId: PlayerId, modes: number[]
 }
 
 /** Targets for the first queued trigger. Placement continues afterwards. */
-export function chooseTriggerTargets(ctx: Ctx, playerId: PlayerId, targets: Target[]): void {
+export function chooseTriggerTargets(ctx: Ctx, playerId: PlayerId, targets: Target[], division?: number[]): void {
   const s = ctx.s;
   const pending = s.pending;
   if (pending.kind !== 'chooseTargets' || pending.player !== playerId) reject('You are not choosing targets right now.');
@@ -963,8 +966,9 @@ export function chooseTriggerTargets(ctx: Ctx, playerId: PlayerId, targets: Targ
     ...(s.cards[t.source]?.xPaid !== undefined ? { x: s.cards[t.source]!.xPaid } : {}),
     triggered: true,
   });
+  if (division) announceDivision(s, specOf(s, t).effects, targets, s.cards[t.source]?.xPaid, division);
   s.triggerQueue.shift();
-  pushAbility(ctx, t, targets);
+  pushAbility(ctx, t, targets, division);
   givePriority(ctx, pending.then);
 }
 

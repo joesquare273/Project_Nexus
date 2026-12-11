@@ -144,6 +144,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
           ...(action.payNormally ? { payNormally: true } : {}),
           ...(action.kicks ? { kicks: action.kicks } : {}),
           ...(action.tapCreatures ? { tapCreatures: action.tapCreatures } : {}),
+          ...(action.division ? { division: action.division } : {}),
         });
         s.pending = { kind: 'priority', player: action.player, passes: 0 };
         break;
@@ -229,7 +230,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
         break;
       case 'ChooseTargets':
         if (s.pending.kind === 'chooseCopyTargets') chooseCopyTargets(ctx, action.player, action.targets);
-        else chooseTriggerTargets(ctx, action.player, action.targets);
+        else chooseTriggerTargets(ctx, action.player, action.targets, action.division);
         break;
       case 'ChooseDefender':
         chooseDefender(ctx, action.player, action.defender);
