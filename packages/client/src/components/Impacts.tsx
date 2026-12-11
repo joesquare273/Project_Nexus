@@ -4,24 +4,44 @@
 // effect came from (friend's playtest notes; Hodent: signs and feedback).
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { InstanceId, PlayerId, Target } from '@nexus/engine';
+import type { Target } from '@nexus/engine';
 import type { Impact } from '../game/session.ts';
 import type { TargetNotice } from '../game/targeting.ts';
+import { center, lungeOffset } from '../game/combat.ts';
+import { cardEl, playerEl, reduceMotion, visibleBox } from './boardEls.ts';
 
 const FLOAT_MS = 1700;
 const LINK_MS = 2600;
 /** At most this many numbers from one batch (a board wipe shouldn't fill the screen). */
 const MAX_FLOATS = 16;
 
-const cardEl = (id: InstanceId) => document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`);
-const playerEl = (pid: PlayerId) => document.querySelector<HTMLElement>(`[data-player="${CSS.escape(pid)}"] .avatar`) ?? document.querySelector<HTMLElement>(`[data-player="${CSS.escape(pid)}"]`);
 const targetEl = (t: Target) => (t.kind === 'card' ? cardEl(t.card) : t.kind === 'player' ? playerEl(t.player) : null);
-/** On screen and drawn (a card in a closed pile or a hidden hand has no box). */
-const visibleBox = (el: HTMLElement | null) => {
-  const r = el?.getBoundingClientRect();
-  return r && r.width > 0 && r.height > 0 ? r : null;
-};
-const reduceMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const LUNGE_MS = 420;
+
+/**
+ * Combat damage lands: each creature that dealt it lunges at what it hit and springs back
+ * (one lunge per creature, toward its first target; first and regular damage steps each get theirs).
+ */
+function lunge(fresh: readonly Impact[]): void {
+  if (reduceMotion()) return;
+  const done = new Set<string>();
+  for (const i of fresh) {
+    if (!i.strike || done.has(i.strike)) continue;
+    done.add(i.strike);
+    const el = cardEl(i.strike);
+    const from = visibleBox(el);
+    const to = visibleBox(i.card ? cardEl(i.card) : i.player ? playerEl(i.player) : null);
+    if (!el || !from || !to || typeof el.animate !== 'function') continue;
+    // The board may be scaled to fit: move in the card's own pixels.
+    const scale = el.offsetWidth > 0 ? from.width / el.offsetWidth : 1;
+    const o = lungeOffset(center(from), center(to));
+    const at = `${(o.x / scale).toFixed(1)}px ${(o.y / scale).toFixed(1)}px`;
+    el.animate(
+      [{ translate: '0 0' }, { translate: at, offset: 0.4 }, { translate: '0 0' }],
+      { duration: LUNGE_MS, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+    );
+  }
+}
 
 interface Float {
   key: number;
@@ -50,6 +70,7 @@ export function Impacts({ impacts, notices }: { impacts: readonly Impact[]; noti
   useLayoutEffect(() => {
     const fresh = impacts.slice(seen.current);
     seen.current = impacts.length;
+    lunge(fresh);
     // Damage (or life) to the same card or player in one batch shows as one total: two attackers hitting for 2 and 4 show -6.
     const merged: Impact[] = [];
     for (const i of fresh) {
@@ -85,7 +106,8 @@ export function Impacts({ impacts, notices }: { impacts: readonly Impact[]; noti
 
     // New spells, abilities, triggers, attacks and blocks with targets: a line from each to its targets.
     const end = notices.indexOf(lastNotice.current!);
-    const newer = (end === -1 ? notices.slice(0, 1) : notices.slice(0, end)).slice(0, 6);
+    // Attacks and blocks have their own lines for the whole combat (CombatLines).
+    const newer = (end === -1 ? notices.slice(0, 1) : notices.slice(0, end)).filter((n) => !n.combat).slice(0, 6);
     lastNotice.current = notices[0];
     const made: Link[] = [];
     for (const notice of newer) {

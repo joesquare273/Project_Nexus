@@ -22,6 +22,7 @@ describe('targeting presentation',()=>{
   const notices=eventTargetNotices(s,[{type:'AttackDeclared',attacker,defendingPlayer:'You'},{type:'BlockDeclared',blocker,attacker}]);
   expect(notices[0]!.source).toBe('Island attacks');
   expect(notices[0]!.labels).toEqual(['You']);
+  expect(notices.every((n) => n.combat)).toBe(true);
   expect(notices[1]!.source).toBe('Island blocks');
   expect(notices[1]!.labels).toEqual(['Bot1 · Island']);
  });

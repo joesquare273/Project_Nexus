@@ -1,6 +1,6 @@
 import type { GameEvent, GameState, Target } from '@nexus/engine';
 import { cardName } from '@nexus/bots/narrate';
-export interface TargetNotice { source: string; controller: string; sourceCard: string; targets: Target[]; labels: string[]; /** A triggered ability: its card is outlined in red and labelled "Trigger" (shown even with no targets). */ trigger?: boolean }
+export interface TargetNotice { source: string; controller: string; sourceCard: string; targets: Target[]; labels: string[]; /** A triggered ability: its card is outlined in red and labelled "Trigger" (shown even with no targets). */ trigger?: boolean; /** An attack or block: the board's combat lines show it for as long as combat lasts, so no passing arc. */ combat?: boolean }
 /** Keep public names readable even after a target leaves the battlefield. */
 export function targetNotice(s: GameState, source: string, controller: string, targets: Target[], trigger = false): TargetNotice | null {
  const actual = targets.filter(t => t.kind !== 'none');
@@ -22,7 +22,7 @@ export function eventTargetNotices(s: GameState, events: GameEvent[]): TargetNot
    const source = e.type === 'AttackDeclared' ? e.attacker : e.blocker;
    const target: Target = e.type === 'AttackDeclared' ? { kind:'player', player:e.defendingPlayer } : { kind:'card', card:e.attacker };
    const n = targetNotice(s,source,s.cards[source]!.controller,[target]);
-   if (n) n.source += e.type === 'AttackDeclared' ? ' attacks' : ' blocks';
+   if (n) { n.source += e.type === 'AttackDeclared' ? ' attacks' : ' blocks'; n.combat = true; }
    return n ? [n] : [];
   }
   if (e.type !== 'SpellCast' && e.type !== 'AbilityActivated' && e.type !== 'AbilityTriggered') return [];

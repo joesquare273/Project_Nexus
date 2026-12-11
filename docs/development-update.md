@@ -18,6 +18,43 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Combat on the board: who fights whom, stepping in, damage landing (2026-12-11)
+
+- **Combat lines:** for as long as combat lasts, a red line runs from each
+  attacker to the player or planeswalker it attacks (the dashes march toward
+  the defender), and a teal line from each blocker to the attacker it
+  blocks. Once an attacker is blocked its line to the player fades, so the
+  fights read at a glance; an attacker whose planeswalker left combat
+  attacks nothing and has no line (rule 506.4c). While you choose attackers
+  or blockers, your choices show as thinner dashed lines before you confirm.
+  The lines start and end at card edges and follow the cards every frame
+  (tapping, stepping forward, a board scaled to fit), without re-rendering
+  the board. Identical tokens in one stack share one line. The lines sit
+  under the stack, menus and card previews, and never take clicks.
+- **Stepping in:** attackers step toward the middle of the table and
+  blockers step up to meet them (each seat steps toward the table's center;
+  smaller steps with four players), replacing the fixed 8px lift. Your
+  zone has 8px more room at its top (two and three players) so a creature
+  stepping up isn't cut off.
+- **Damage landing:** as combat damage is dealt, each creature that dealt
+  it lunges at what it hit and springs back, together with the damage number
+  and the hit card's shake. First-strike and regular damage each get their
+  own lunge. Nothing moves with reduced motion.
+- The attack and block declarations no longer also draw the passing orange
+  arc (the combat lines replace it); the "Bot2 · Loamcrafter Faun attacks →
+  You" notice is unchanged.
+- Code: `game/combat.ts` (`combatLinks`, `edgePoint`, `lungeOffset`),
+  `components/CombatLines.tsx`, `components/boardEls.ts` (finding a card,
+  including a token inside a stack, `data-members`), `Impact.strike` in
+  `game/session.ts` (combat damage's source; online games get it too), the
+  lunge in `Impacts.tsx`, `TargetNotice.combat` in `game/targeting.ts`,
+  styles at the end of `styles.css`.
+- Tests: `client/test/combat-lines.test.ts` (lines for attacks on players and
+  planeswalkers, blocks, blocked attackers, planeswalkers removed from
+  combat, planned choices; line ends at card edges; the lunge's length) and
+  `targeting.test.ts` (attack and block notices are marked as combat).
+  Checked in the board preview at 1440px with two, three and four players.
+
 ### The board: whose move, where the turn is, whose turn starts (2026-12-11)
 
 - **Your move:** the prompt bar starts with a gold **YOUR MOVE** chip

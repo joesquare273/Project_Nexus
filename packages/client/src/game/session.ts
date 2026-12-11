@@ -414,7 +414,7 @@ export class GameSession {
     for (const e of events) {
       if (e.type === 'DamageDealt' && e.amount > 0 && e.target.kind !== 'none' && e.target.kind !== 'ability') {
         if (e.target.kind === 'player') damaged.add(e.target.player);
-        add({ kind: 'damage', ...(e.target.kind === 'card' ? { card: e.target.card } : { player: e.target.player }), text: `-${e.amount}` });
+        add({ kind: 'damage', ...(e.target.kind === 'card' ? { card: e.target.card } : { player: e.target.player }), text: `-${e.amount}`, ...(e.combat ? { strike: e.source } : {}) });
       } else if (e.type === 'LifeChanged' && e.to !== e.from) {
         if (e.to > e.from) add({ kind: 'gain', player: e.player, text: `+${e.to - e.from}` });
         else if (!damaged.has(e.player)) add({ kind: 'loss', player: e.player, text: `-${e.from - e.to}` });
@@ -472,6 +472,8 @@ export interface Impact {
   card?: InstanceId;
   player?: PlayerId;
   text: string;
+  /** Combat damage: the creature that dealt it, which lunges at what it hit. */
+  strike?: InstanceId;
 }
 
 export function applyAll(s: GameState, actions: Action[]): { state: GameState; events: GameEvent[] } | { error: string } {

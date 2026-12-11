@@ -4681,3 +4681,64 @@ button.danger { background: #8e2b2b; border-color: #b84040; color: #fff; }
   0%, 90% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* ---------- Combat on the board (2026-12-11) ---------- */
+/* Attackers step toward the middle of the table, blockers step up to meet them.
+   Each zone steps toward the table's center: opponents along the top step down, you (and,
+   with four players, the opponent beside you) step up. */
+.zone { --advance: -1; }
+.zone.opponent { --advance: 1; }
+/* Your creatures sit at the top of your zone, next to the middle: room for them to step up without being cut off. */
+.game:not(.four-players) .zone.you { padding-top: 14px; }
+.four-players .opponent:nth-child(3) { --advance: -1; }
+.game .bf-card.attacking .bf-inner,
+.game .bf-card.blocking .bf-inner {
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15), box-shadow 0.15s;
+}
+.game .bf-card.attacking .bf-inner { transform: translateY(calc(var(--advance) * 12px)); }
+.game .bf-card.tapped.attacking .bf-inner {
+  transform: translateX(calc(var(--bf-w) * 0.2)) translateY(calc(var(--bf-w) * -0.2 + var(--advance) * 12px)) rotate(90deg);
+}
+.game .bf-card.blocking .bf-inner { transform: translateY(calc(var(--advance) * 8px)); }
+.game .bf-card.tapped.blocking .bf-inner {
+  transform: translateX(calc(var(--bf-w) * 0.2)) translateY(calc(var(--bf-w) * -0.2 + var(--advance) * 8px)) rotate(90deg);
+}
+.four-players .bf-card.attacking .bf-inner { transform: translateY(calc(var(--advance) * 7px)); }
+.four-players .bf-card.tapped.attacking .bf-inner {
+  transform: translateX(calc(var(--bf-w) * 0.2)) translateY(calc(var(--bf-w) * -0.2 + var(--advance) * 7px)) rotate(90deg);
+}
+.four-players .bf-card.blocking .bf-inner { transform: translateY(calc(var(--advance) * 5px)); }
+.four-players .bf-card.tapped.blocking .bf-inner {
+  transform: translateX(calc(var(--bf-w) * 0.2)) translateY(calc(var(--bf-w) * -0.2 + var(--advance) * 5px)) rotate(90deg);
+}
+
+/* Who fights whom: attacker → player or planeswalker (red), blocker → attacker (teal). */
+.combat-lines {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 4;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.85));
+}
+.combat-line {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: opacity 0.3s;
+}
+.combat-line.attack {
+  stroke: var(--attack);
+  stroke-dasharray: 12 7;
+  animation: combat-march 0.9s linear infinite;
+}
+.combat-line.attack.blocked { opacity: 0.28; animation: none; stroke-dasharray: 4 6; }
+.combat-line.block { stroke: var(--block); stroke-width: 3.5; }
+.combat-line.planned { stroke-width: 2.5; opacity: 0.75; stroke-dasharray: 6 6; animation: none; }
+@keyframes combat-march { to { stroke-dashoffset: -19; } }
+@media (prefers-reduced-motion: reduce) {
+  .combat-line.attack { animation: none; }
+  .game .bf-card.attacking .bf-inner, .game .bf-card.blocking .bf-inner { transition: box-shadow 0.15s; }
+}

@@ -378,7 +378,7 @@ function Battlefield({
     const marks = [...new Set(group.members.flatMap((m) => h.markCard(m)))];
     const note = h.stackNote?.(group.members) ?? h.cardNote(group.id);
     const name = defOf(view.cards[group.id]!.defId).name;
-    return <div key={group.id} className="token-stack" role="button" tabIndex={0}
+    return <div key={group.id} className="token-stack" role="button" tabIndex={0} data-members={group.members.join(' ')}
       aria-label={`${group.members.length} ${name} tokens. ${note ?? 'Click to choose how many, or to see each one.'}`}
       onClick={use}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(); } }}>

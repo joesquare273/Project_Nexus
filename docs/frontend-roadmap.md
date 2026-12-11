@@ -127,5 +127,17 @@ survive restarts").
 - A banner names whose turn starts, in their seat color, for 1.6 seconds.
 - Next for the board: smoother motion as the computer's turns play out
   (attacks and blocks moving into place, damage landing), and a clearer
-  combat view.
+  combat view (done below).
+
+## 2026-12-11: combat on the board
+
+- Red lines from each attacker to the player or planeswalker it attacks,
+  teal lines from each blocker to its attacker, for the whole combat; your
+  own choices show dashed before you confirm. Blocked attackers' lines fade.
+- Attackers step toward the middle of the table and blockers step up to
+  meet them; when combat damage is dealt, each creature that dealt it lunges
+  at what it hit.
+- Not yet: dragging attackers onto a player (Arena-style); dividing an
+  attacker's damage among several blockers is still done with buttons in
+  the prompt bar, not on the cards.
 

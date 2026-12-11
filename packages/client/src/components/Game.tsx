@@ -55,6 +55,7 @@ import { ColorKey, useColorKey } from './ColorKey.tsx';
 import { Coach } from './Coach.tsx';
 import { CardFlights } from './Flights.tsx';
 import { Impacts } from './Impacts.tsx';
+import { CombatLines } from './CombatLines.tsx';
 import { RewardScreen } from './RewardScreen.tsx';
 import type { Lesson } from '../tutorial/lesson.ts';
 import { currentTip } from '../tutorial/tips.ts';
@@ -1326,6 +1327,13 @@ export function Game({
         {coach}
       </main>
       <CardFlights moves={session.moves} />
+      <CombatLines
+        combat={view.combat}
+        planned={{
+          attacks: pending.kind === 'declareAttackers' && yourMove ? [...attackers].map(([attacker, defender]) => ({ attacker, defender, ...(attackPw.has(attacker) ? { planeswalker: attackPw.get(attacker)! } : {}) })) : [],
+          blocks: pending.kind === 'declareBlockers' && yourMove ? [...blocks].map(([blocker, attacker]) => ({ blocker, attacker })) : [],
+        }}
+      />
       <Impacts impacts={session.impacts} notices={session.targetHistory} />
       <Inspector view={view} hovering={!!hovered} id={hovered ?? (spotlight && view.cards[spotlight.card] ? spotlight.card : null) ?? surveilCard} />
       {keyOpen && <ColorKey onClose={() => setKeyOpen(false)} />}
