@@ -1,5 +1,5 @@
 // Card choices among cards that aren't on the board (the top of your library, exiled cards).
-import { damageAssignmentProblem, defaultDamageAssignment, type DamageDivision } from '@nexus/engine';
+import { damageAssignmentProblem, defaultDamageAssignment, type CounterPoolEntry, type CounterRemoval, type DamageDivision } from '@nexus/engine';
 
 /** Card choices that have their own panel in Game.tsx (the general one would show the same cards twice). */
 export const OWN_PANEL_PURPOSES: ReadonlySet<string> = new Set(['fateBottom', 'search', 'digLands', 'discard', 'hand', 'lookTop']);
@@ -111,4 +111,23 @@ export function damagePicksAction(p: DamageDivision & { player: string; attacker
     amounts: picks.slice(0, p.lethal.length),
     ...(p.defender ? { toDefender: picks[p.lethal.length] ?? 0 } : {}),
   };
+}
+
+/**
+ * "Remove X counters" (Moxite Refinery), "remove three counters from among" (Tekuthal): the counters still there
+ * to choose from once `chosen` are taken.
+ */
+export function countersLeft(pool: readonly CounterPoolEntry[], chosen: readonly CounterRemoval[]): CounterPoolEntry[] {
+  return pool
+    .map((e) => ({ ...e, count: e.count - chosen.filter((c) => c.card === e.card && c.kind === e.kind).length }))
+    .filter((e) => e.count > 0);
+}
+
+/** The plays with the counters the player chose to remove, and no pool left to ask about. */
+export function withCounterRemovals<C extends { action: { type: string } }>(choices: readonly C[], chosen: readonly CounterRemoval[]): C[] {
+  return choices.map((c) => {
+    if (c.action.type !== 'ActivateAbility' || !('counterPool' in c.action)) return c;
+    const { counterPool: _pool, ...rest } = c.action as { counterPool?: unknown };
+    return { ...c, action: { ...rest, counterRemovals: [...chosen] } };
+  });
 }

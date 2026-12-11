@@ -152,6 +152,10 @@ export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'pag
 export type CounterKind = (typeof COUNTER_KINDS)[number];
 /** Any counter: '+1/+1' or a named kind. */
 export type AnyCounter = '+1/+1' | CounterKind;
+/** One counter removed to pay a cost: from which permanent, and its kind. */
+export interface CounterRemoval { card: InstanceId; kind: AnyCounter }
+/** Counters of one kind on one permanent that a cost could remove. */
+export interface CounterPoolEntry { card: InstanceId; kind: AnyCounter; count: number }
 
 // ---------------------------------------------------------------------------
 // Card data (PRD 10)
@@ -492,8 +496,8 @@ export const EFFECT_KINDS = [
   /** Look at the top card of your library; if it's a land card, put it onto the battlefield (tapped with `entersTapped`). */
   'PutTopCardIfLand',
   /**
-   * Proliferate (rule 701.27): another counter on each permanent that has
-   * some. The engine chooses the permanents the controller controls.
+   * Proliferate: the controller chooses any number of permanents and/or
+   * players with counters; each gets another counter of each kind it has.
    */
   'Proliferate',
   /** Search your library for a card matching `filter`, put it into your hand, then shuffle. */
@@ -4371,7 +4375,7 @@ export type Action =
   | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId }
   /** `costCards`: the cards discarded or the permanent sacrificed to pay the cost. */
   /** `x`: the value chosen for {X} in the ability's cost (Gogo); a "discard X cards" cost takes X from `costCards`. */
-  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter }
+  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[] }
   /** Foretell: pay {2} and exile a card from your hand face down (a special action during your turn). */
   | { type: 'Foretell'; player: PlayerId; card: InstanceId }
   /** Suspend: pay the suspend cost and exile the card from your hand with time counters (a special action, rule 116.2f). */

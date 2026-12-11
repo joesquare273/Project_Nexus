@@ -517,6 +517,7 @@ async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind
             : p.purpose === 'addCounters' ? `receive a ${p.counter ?? '+1/+1'} counter each`
             : p.purpose === 'copyOnEntry' ? 'copy as your creature enters (none: it enters as itself)'
             : p.purpose === 'conniveOrder' ? 'connive next (draw a card, then discard a card; a nonland card puts a +1/+1 counter on it)'
+            : p.purpose === 'proliferate' ? 'proliferate (each gets another counter of each kind it has; players are listed by name)'
             : 'keep (the rest are sacrificed)';
   if (p.allOrNothing) {
     const yes = (await ask(`\n  Discard your whole hand (${p.cards.length} cards)? (y/N) `)).toLowerCase() === 'y';
@@ -524,7 +525,7 @@ async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind
   }
   const how = p.min === p.max ? `${p.min}` : `${p.min} to ${p.max}`;
   console.log(`\n  Choose ${how} card${p.max === 1 ? '' : 's'} to ${verb}:`);
-  p.cards.forEach((id, i) => console.log(`    ${i + 1}) ${cardName(s, id)}`));
+  p.cards.forEach((id, i) => console.log(`    ${i + 1}) ${s.players[id] ? `${id === YOU ? 'You' : id} (${s.players[id]!.poison ?? 0} poison)` : cardName(s, id)}`));
   for (;;) {
     const answer = await ask('  Numbers separated by spaces (Enter for none): ');
     const picks = answer.trim() === '' ? [] : parseNumbers(answer, p.cards.length);

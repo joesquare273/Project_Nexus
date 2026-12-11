@@ -53,12 +53,12 @@ The repository's decisions document explicitly records simplifications. The most
 |---|---|---|
 | First strike/double strike | Fixed 2026-10-24: separate damage steps with priority between them; the phase track labels first-strike damage. | 510.3–510.4 |
 | Cleanup | Fixed 2026-10-23: choose discards down to seven, respect Thought Vessel, and grant priority/repeat cleanup when state-based actions or triggers require it. | 514 |
-| Ward | It is implemented as an increased targeting cost rather than a counter-unless-paid trigger. | 702.21 |
-| Proliferate | The engine chooses permanents/counters rather than offering the player's full legal selection. | 701, Proliferate |
-| Simultaneous triggers | Each controller's ordering choices are simplified. | 603.3b |
-| X values | The sampled legal list omits X = 0 and caps choices. | 107.3 and the casting procedure |
+| Ward | Fixed 2026-12-08: a triggered ability that counters the spell or ability unless its controller pays. | 702.21 |
+| Proliferate | Fixed 2026-12-07 (permanents) and 2026-12-11 (players): the player chooses any permanents and players with counters. | 701, Proliferate |
+| Simultaneous triggers | Fixed 2026-11-03: each player orders their own triggers (APNAP); identical triggers aren't asked about. | 603.3b |
+| X values | Fixed 2026-12-08: any X the mana could pay; the browser offers the values past the listed ones. | 107.3 and the casting procedure |
 
-These are confirmed backlog items from the repo, not newly fixed features. Recheck current Oracle text and the Comprehensive Rules for each implementation. The UI must not imply complete rules support while these gaps remain.
+These were backlog items from the repo; the rows are marked as they're fixed (checked 2026-12-11). docs/decisions.md lists what is still simplified. Recheck current Oracle text and the Comprehensive Rules for each implementation. The UI must not imply complete rules support while gaps listed in docs/decisions.md remain.
 
 For the current casting group, improvise is governed by 702.126: artifacts pay generic portions of the determined total cost; improvise is neither an alternative cost nor an additional cost. Casting payment order is covered by 601.2f–601.2i. The new scenarios cover generic-only payment, summoning-sick artifact creatures, Treasure preservation, and preventing the same artifact from paying twice.
 

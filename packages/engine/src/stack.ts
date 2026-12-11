@@ -82,6 +82,8 @@ import {
   type StaticSpec,
   type Resolving,
   type SpellItem,
+  type CounterPoolEntry,
+  type CounterRemoval,
   type StackItem,
   type Target,
   type TriggerSpec,
@@ -2182,6 +2184,43 @@ export function counterCostCandidates(s: GameState, playerId: PlayerId, spec: Ac
     .map((c) => c.id);
 }
 
+/**
+ * "Remove X counters from an artifact or creature you control" (Moxite Refinery) and "Remove N counters from
+ * among ..." (Tekuthal): every counter the cost could take, by permanent and kind (rule 118.3: the player chooses).
+ */
+export function counterRemovalPool(s: GameState, playerId: PlayerId, spec: ActivatedSpec, source: InstanceId, costCards: readonly InstanceId[]): CounterPoolEntry[] {
+  const rc = spec.cost.removeCounter;
+  const from = rc?.amountX ? [s.cards[rc.from ? costCards[0]! : source]].filter((c): c is CardInstance => !!c) : spec.cost.removeCountersAmong ? counterPool(s, playerId, spec, source) : [];
+  return from.flatMap((c) => allCounters(c).filter(([kind, n]) => n > 0 && (!rc?.amountX || !rc.counter || kind === rc.counter)).map(([kind, count]) => ({ card: c.id, kind, count })));
+}
+
+/** The counters taken when the player doesn't say: the least useful kinds first, from the permanent with the most counters. */
+export function defaultCounterRemovals(pool: readonly CounterPoolEntry[], amount: number): CounterRemoval[] {
+  const left = pool.map((e) => ({ ...e }));
+  const rank = (k: AnyCounter) => { const i = COUNTER_COST_ORDER.indexOf(k); return i < 0 ? COUNTER_COST_ORDER.length : i; };
+  const out: CounterRemoval[] = [];
+  for (let i = 0; i < amount; i++) {
+    const totals = new Map<InstanceId, number>();
+    for (const e of left) totals.set(e.card, (totals.get(e.card) ?? 0) + e.count);
+    const most = [...totals.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const e = left.filter((x) => x.card === most && x.count > 0).sort((a, b) => rank(a.kind) - rank(b.kind))[0];
+    if (!e) break;
+    e.count--;
+    out.push({ card: e.card, kind: e.kind });
+  }
+  return out;
+}
+
+/** Why the chosen counters can't pay a "remove counters" cost, or null. */
+function counterRemovalsProblem(pool: readonly CounterPoolEntry[], removals: readonly CounterRemoval[], amount: number): string | null {
+  if (removals.length !== amount) return `Choose ${amount} counter${amount === 1 ? '' : 's'} to remove.`;
+  for (const e of removals) {
+    const there = pool.find((p) => p.card === e.card && p.kind === e.kind)?.count ?? 0;
+    if (removals.filter((x) => x.card === e.card && x.kind === e.kind).length > there) return `There aren't that many ${e.kind} counters there to remove.`;
+  }
+  return null;
+}
+
 /** Why an ability's discard or sacrifice cost can't be paid right now, or null. */
 /** Summoning-sick creatures may crew: this cost does not use their tap symbol. */
 function crewCandidates(s: GameState, playerId: PlayerId, source: InstanceId): CardInstance[] {
@@ -2378,6 +2417,7 @@ export function activateAbility(
   costCards: InstanceId[] = [],
   xChosen?: number,
   counterKind?: AnyCounter,
+  counterRemovals?: CounterRemoval[],
 ): void {
   const s = ctx.s;
   const c = card(s, id);
@@ -2432,6 +2472,7 @@ export function activateAbility(
     checkDiscardCost(s, playerId, spec.cost.discardX ? costCards.length : spec.cost.discard ?? 0, costCards, id, spec.cost.discardFilter);
   }
   if (rc && !rc.from && (!counterToRemove(c, rc.counter) || countersOf(c, counterToRemove(c, rc.counter)!) < (rc.amount ?? 1))) reject(`There ${rc.amount && rc.amount > 1 ? `aren't ${rc.amount} counters` : "is no counter"} to remove for that.`);
+  const removalPool = counterRemovalPool(s, playerId, spec, id, costCards);
   payMana(ctx, playerId, abilityCost(s, spec, targets, c, x ?? 0), { equipment: spec.equip ?? false, artifact: hasType(s, c, 'artifact'), ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}) });
   if (spec.equip && s.activePlayer === playerId) player(s, playerId).equipActivatedTurn = s.turnNumber;
   if (creatureTargets.some((target) => s.cards[target]!.controller === playerId)) player(s, playerId).friendlyTargetAbilityTurn = s.turnNumber;
@@ -2455,11 +2496,15 @@ export function activateAbility(
     const prior = c.crewedByThisTurn?.turn === s.turnNumber ? c.crewedByThisTurn.by : [];
     c.crewedByThisTurn = { turn: s.turnNumber, by: [...new Set([...prior, ...costCards])] };
   }
-  if (rc?.amountX) {
-    // "Remove X counters": any kinds, one at a time.
-    const from = s.cards[rc.from ? costCards[0]! : id]!;
-    if (totalCounters(from) < (x ?? 0)) reject(`There aren't ${x} counters on that to remove.`);
-    for (let i = 0; i < (x ?? 0); i++) removeCounters(ctx, from.id, counterToRemove(from, rc.counter)!, 1);
+  // "Remove X counters" and "remove N counters from among": the counters the player chose (rule 118.3).
+  const removing = rc?.amountX ? (x ?? 0) : spec.cost.removeCountersAmong?.amount;
+  if (removing !== undefined) {
+    const pool = removalPool;
+    if (pool.reduce((n, e) => n + e.count, 0) < removing) reject(rc?.amountX ? `There aren't ${x} counters on that to remove.` : 'There are no more counters to remove.');
+    const chosen = counterRemovals ?? defaultCounterRemovals(pool, removing);
+    const problem = counterRemovalsProblem(pool, chosen, removing);
+    if (problem) reject(problem);
+    for (const e of chosen) removeCounters(ctx, e.card, e.kind, 1);
   } else if (rc) {
     const from = s.cards[rc.from ? costCards[0]! : id]!;
     // Several kinds on it: the player chose which (counterKind); otherwise the only kind there is.
@@ -2467,14 +2512,6 @@ export function activateAbility(
     if (counterKind !== undefined && !choices.includes(counterKind) && counterToRemove(from, rc.counter) !== counterKind) reject(`There is no ${counterKind} counter to remove for that.`);
     if (counterKind === undefined && choices.length) reject(`Choose which kind of counter to remove: ${choices.join(', ')}.`);
     removeCounters(ctx, from.id, counterKind ?? counterToRemove(from, rc.counter)!, rc.amount ?? 1);
-  }
-  if (spec.cost.removeCountersAmong) {
-    for (let i = 0; i < spec.cost.removeCountersAmong.amount; i++) {
-      const from = counterPool(s, playerId, spec, id).sort((a, b) => totalCounters(b) - totalCounters(a))[0];
-      const kind = from && (counterToRemove(from, undefined) ?? allCounters(from)[0]?.[0]);
-      if (!from || !kind) reject('There are no more counters to remove.');
-      removeCounters(ctx, from.id, kind, 1);
-    }
   }
   const exiledAsCost = spec.cost.exileGraveyard ? costCards.map(card => {
     moveCard(ctx, card, 'exile');
@@ -6962,32 +6999,37 @@ export function chooseMana(ctx: Ctx, playerId: PlayerId, mana: ManaType): void {
   continueResolving(ctx);
 }
 
-/** Proliferate: the player chooses among the permanents with counters (`rounds` left, this one included). */
+/**
+ * Proliferate: the player chooses any number of permanents and/or players that have counters
+ * (`rounds` left, this one included). The choice lists the players by id after the permanents.
+ */
 function queueProliferate(ctx: Ctx, r: Resolving, pid: PlayerId, rounds: number, front = false): void {
   const s = ctx.s;
   const cards = battlefield(s).filter((c) => !c.phasedOut && allCounters(c).length > 0).map((c) => c.id);
-  const poisoned = alivePlayers(s).some((opp) => opp !== pid && (player(s, opp).poison ?? 0) > 0);
-  if (!cards.length && !poisoned) return;
-  if (!cards.length) { proliferateOnce(ctx, r, pid, [], rounds); return; }
-  const choice = { player: pid, purpose: 'proliferate' as const, cards, min: 0, max: cards.length, proliferateRounds: rounds };
+  // Players with counters: poison is the only kind players get in this engine.
+  const players = alivePlayers(s).filter((p) => (player(s, p).poison ?? 0) > 0);
+  const options = [...cards, ...players];
+  if (!options.length) return;
+  const choice = { player: pid, purpose: 'proliferate' as const, cards: options, min: 0, max: options.length, proliferateRounds: rounds };
   r.choiceQueue = front ? [choice, ...(r.choiceQueue ?? [])] : [...(r.choiceQueue ?? []), choice];
 }
 
 function proliferateOnce(ctx: Ctx, r: Resolving, pid: PlayerId, chosen: InstanceId[], rounds: number): void {
   const s = ctx.s;
   for (const id of chosen) {
+    // A chosen player gets another counter of each kind they have (poison).
+    const chosenPlayer = s.players[id];
+    if (chosenPlayer) {
+      if (!chosenPlayer.eliminated && (chosenPlayer.poison ?? 0) > 0) {
+        chosenPlayer.poison! += 1;
+        ctx.ev.push({ type: 'PoisonChanged', player: id, total: chosenPlayer.poison! });
+      }
+      continue;
+    }
     const c = s.cards[id];
     if (!c || c.zone !== 'battlefield') continue;
     for (const [kind] of allCounters(c)) addCounters(ctx, id, 1, pid, kind);
     r.proliferated = [...new Set([...(r.proliferated ?? []), id])];
-  }
-  // Players: each opponent with poison counters gets another (your own poison is never added).
-  for (const opp of alivePlayers(s)) {
-    const p = player(s, opp);
-    if (opp !== pid && (p.poison ?? 0) > 0) {
-      p.poison! += 1;
-      ctx.ev.push({ type: 'PoisonChanged', player: opp, total: p.poison! });
-    }
   }
   if (rounds > 1) queueProliferate(ctx, r, pid, rounds - 1, true);
 }

@@ -39,13 +39,14 @@ import {
   type PlayerId,
   type Step,
   type Target,
+  type CounterRemoval,
 } from '@nexus/engine';
 import { planTaps, tapActions } from '@nexus/bots';
 import { activatedText, cardName, modeText, stepName, targetDescription, triggerText } from '@nexus/bots/narrate';
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { addDamagePick, convokeWayLabel, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withChosenCreatures, withConvokePays } from '../game/choices.ts';
+import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withChosenCreatures, withConvokePays, withCounterRemovals } from '../game/choices.ts';
 import { CenterHub } from './LifeTotals.tsx';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
@@ -696,6 +697,37 @@ export function Game({
     const forCost = pooled?.costPool && costKey !== undefined && costKey !== '[]'
       ? forMode.map((c) => (c.action.type === 'CastSpell' ? { ...c, action: { ...c.action, costCards: JSON.parse(costKey) as InstanceId[] } } : c))
       : forMode.filter((c) => costKey === undefined || costOf(c) === costKey);
+    // "Remove X counters" (Moxite Refinery), "remove three counters from among" (Tekuthal): which counters (rule 118.3).
+    const removing = forCost.map((c) => c.action).find((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && !!a.counterPool && !!a.counterRemovals);
+    if (removing) {
+      const pool = removing.counterPool!, need = removing.counterRemovals!.length;
+      const finish = (chosen: CounterRemoval[]) => startPlay({ ...play, choices: withCounterRemovals(play.choices, chosen) }, modeKey, costKey, countKey);
+      const pickNext = (chosen: CounterRemoval[]) => {
+        const left = countersLeft(pool, chosen);
+        // Done, or only one kind on one permanent left: the rest come from it.
+        if (chosen.length >= need || left.length === 1) {
+          finish([...chosen, ...Array.from({ length: Math.max(0, need - chosen.length) }, () => ({ card: left[0]!.card, kind: left[0]!.kind }))]);
+          return;
+        }
+        setMenu({
+          title: `${def.name}: remove which counters? (${chosen.length} of ${need} chosen)`,
+          options: left.map((e) => ({
+            label: `${e.kind} counter${e.count === 1 ? '' : 's'} on ${cardName(s, e.card)} (${e.count})`,
+            pick: () => {
+              const most = Math.min(e.count, need - chosen.length);
+              const take = (n: number) => pickNext([...chosen, ...Array.from({ length: n }, () => ({ card: e.card, kind: e.kind }))]);
+              if (most <= 1) { take(1); return; }
+              setMenu({
+                title: `${def.name}: remove how many ${e.kind} counters from ${cardName(s, e.card)}?`,
+                options: Array.from({ length: most }, (_, i) => most - i).map((n) => ({ label: String(n), pick: () => take(n) })),
+              });
+            },
+          })),
+        });
+      };
+      pickNext([]);
+      return;
+    }
     // "Any number of target creatures" (Twinflame): how many targets first.
     const counts = [...new Set(forCost.map((c) => c.targets.length))].sort((a, b) => a - b);
     if (countKey === undefined && counts.length > 1 && [...(def.effects ?? []), ...(def.modes ?? []).flat()].some((e) => e.anyNumberOfTargets)) {
@@ -1831,7 +1863,7 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'devourOnEntry' ? `to sacrifice (devour); the entering creature gets ${c.counterCount ?? 1} +1/+1 counter${(c.counterCount ?? 1) === 1 ? '' : 's'} for each`
                   : c.purpose === 'removeCountersOnEntry' ? 'to remove all counters from; the entering creature gets twice that many +1/+1 counters'
                   : c.purpose === 'copyToken' ? 'to create a token that’s a copy of it'
-                  : c.purpose === 'proliferate' ? `to proliferate: each one you choose gets another counter of each kind it has${(c.proliferateRounds ?? 1) > 1 ? ` (${c.proliferateRounds} times in all)` : ''}; choose none to skip`
+                  : c.purpose === 'proliferate' ? `to proliferate: each one you choose gets another counter of each kind it has${c.cards.some((id) => !s.cards[id] && s.players[id]) ? ' (players with poison counters are the buttons below)' : ''}${(c.proliferateRounds ?? 1) > 1 ? ` (${c.proliferateRounds} times in all)` : ''}; choose none to skip`
                   : c.purpose === 'giveToOpponent' ? `for ${c.recipient} to gain control of`
                   : c.purpose === 'amass' ? 'to amass onto (it gets the +1/+1 counters)'
                   : c.purpose === 'exiledToGraveyard' ? "to put into its owner's graveyard"
@@ -1849,10 +1881,15 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'keepVow' ? 'to keep with a vow counter; the others are sacrificed'
                     : 'to keep; the others are sacrificed';
       const problem = choiceProblem(s, c, picks);
-      text = `${c.purpose === 'handSize' ? 'Cleanup: ' : ''}Choose ${how} card${c.max === 1 ? '' : 's'} ${verb}. ${c.cards.every((id) => ['hand', 'battlefield', 'command'].includes(s.cards[id]?.zone ?? '')) ? 'Click the glowing cards' : 'Click a card to choose it, again to unchoose it'} (${picks.length} chosen)${problem && picks.length ? `: ${problem}` : '.'}`;
+      text = `${c.purpose === 'handSize' ? 'Cleanup: ' : ''}Choose ${how} card${c.max === 1 ? '' : 's'} ${verb}. ${c.cards.filter((id) => !s.players[id]).every((id) => ['hand', 'battlefield', 'command'].includes(s.cards[id]?.zone ?? '')) ? 'Click the glowing cards' : 'Click a card to choose it, again to unchoose it'} (${picks.length} chosen)${problem && picks.length ? `: ${problem}` : '.'}`;
       buttons = [
         // Divided damage may go to a player (Magma Opus): one button each.
         ...(c.purpose === 'divideDamage' ? c.cards.filter((id) => !s.cards[id] && s.players[id]).map((pid) => ({ label: `1 damage to ${pid === ME ? 'you' : pid}`, onClick: () => p.submit([{ type: 'ChooseCards', player: ME, cards: [pid] }]) })) : []),
+        // Proliferate may choose players with counters: a button each to choose or unchoose them.
+        ...(c.purpose === 'proliferate' ? c.cards.filter((id) => !s.cards[id] && s.players[id]).map((pid) => ({
+          label: `${picks.includes(pid) ? '✓ ' : ''}${pid === ME ? 'You' : pid} (${s.players[pid]!.poison ?? 0} poison)`,
+          onClick: () => p.setBottomPicks(picks.includes(pid) ? picks.filter((x) => x !== pid) : [...picks, pid]),
+        })) : []),
         ...(picks.length > 0 ? [{ label: 'Clear', onClick: () => p.setBottomPicks([]) }] : []),
         ...(!problem
           ? [{ label: c.purpose === 'distributeCounter' ? (picks.length ? 'Assign counter' : 'Finish distributing') : c.purpose === 'divideDamage' ? (picks.length ? 'Assign 1 damage' : 'Deal no damage') : (picks.length ? 'Confirm' : 'Choose none'), onClick: () => p.submit([{ type: 'ChooseCards', player: ME, cards: picks }]), primary: true }]

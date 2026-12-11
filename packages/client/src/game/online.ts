@@ -428,12 +428,15 @@ function renameIncoming<T>(value: T, toName: ReadonlyMap<string, string>): T {
   return walk(value) as T;
 }
 
-/** An action as the server expects it: player fields name seats. */
+/**
+ * An action as the server expects it: player fields name seats. A choice's `cards` may hold players too (Magma
+ * Opus's damage, proliferate), so names there go back to seats as well (card aliases are random, never a name).
+ */
 function renameOutgoing(action: Action, toSeat: ReadonlyMap<string, string>): Action {
   const seatOf = (x: unknown) => (typeof x === 'string' ? (toSeat.get(x) ?? x) : x);
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, PLAYER_FIELDS.has(k) ? seatOf(x) : walk(x)]));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, PLAYER_FIELDS.has(k) ? seatOf(x) : k === 'cards' && Array.isArray(x) ? x.map(seatOf) : walk(x)]));
     return v;
   };
   return walk(action) as Action;

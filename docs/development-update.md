@@ -18,6 +18,31 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 41: proliferate chooses players; you choose the counters a cost removes (2026-12-11)
+
+- Proliferate now lists the players with counters (poison) after the
+  permanents, by player id, the same way Magma Opus's divided damage lists
+  players. You may choose any of them, yourself included. Before, every
+  opponent with poison got another automatically and yours never did. The
+  browser shows each player as a button to choose or unchoose; the terminal
+  lists them by name. The computer adds to opponents, never itself.
+- "Remove X counters" (Moxite Refinery) and "remove three counters from
+  among" (Tekuthal): you choose which counters. New ActivateAbility fields:
+  - `counterRemovals`: one entry per counter (permanent and kind).
+  - `counterPool`: only in legal actions; every counter that cost could take.
+  The legal action carries the least useful counters as its default, which is
+  what the computer uses; the browser asks which kind and how many, one kind
+  at a time (`countersLeft`, `withCounterRemovals` in `game/choices.ts`).
+  Before, the engine always chose.
+- Online fix: the browser renames player ids to names in what the server
+  sends, but only renamed `player`, `opponent` and `defender` back. A choice
+  whose `cards` list a player (Magma Opus's damage, now proliferate) sent a
+  name the server didn't know. `cards` is renamed back too now.
+- `docs/frontend-roadmap.md`: the rules-audit table is up to date (Ward,
+  proliferate, X values and trigger order are fixed).
+- Tests: part 41 in `simplifications-part8.test.ts` (7 tests, one an online
+  alias check) and `packages/client/test/counter-choices.test.ts` (3 tests).
+
 ### Rules simplifications, part 40: choices the engine made for the player (Demonstrate, Temporal Extortion, Grief, Sword of Truth and Justice) (2026-12-10)
 
 - Demonstrate (rule 702.144a): after you copy the spell, you choose the

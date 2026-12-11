@@ -666,10 +666,14 @@ function chooseBottom(s: GameState, me: PlayerId, count: number): Action {
  * when it's small. Sacrifice: the least valuable ("may": nothing). Keep: the
  * most valuable of our own, the least valuable of an opponent's.
  */
-/** Proliferate: your permanents with a helpful counter, and opponents' with a harmful one (each gets every kind it has). */
+/**
+ * Proliferate: your permanents with a helpful counter, and opponents' with a harmful one (each gets every kind it
+ * has); among players, every opponent with poison counters, never yourself.
+ */
 export function proliferatePicks(s: GameState, me: PlayerId, cards: readonly string[]): string[] {
   const harmful = (k: string) => k === 'stun' || k === '-1/-1';
   return cards.filter((id) => {
+    if (s.players[id]) return id !== me;
     const c = s.cards[id]!;
     const kinds = allCounters(c).map(([k]) => k as string);
     const bad = kinds.filter(harmful).length, good = kinds.length - bad;

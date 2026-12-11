@@ -2,7 +2,7 @@
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleCards, type Action, type GameState } from '@nexus/engine';
-import { basicAi } from '../src/ai.ts';
+import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { act, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -2191,5 +2191,106 @@ describe('rules simplifications, part 40: choices the engine made for the player
     expect(handDefs.sort()).toEqual(['island', 'lightning-bolt']);
     s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [bolt] })).state;
     expect(s.cards[bolt]!.zone).toBe('graveyard');
+  });
+});
+
+describe('rules simplifications, part 41: proliferate chooses players; you choose the counters a cost removes', () => {
+  /** Casts Tezzeret's Gambit ("draw two cards, then proliferate") and passes until the proliferate choice. */
+  const gambit = (s: GameState) => {
+    const spell = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'island', 'library');
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [] });
+    for (let i = 0; i < 6 && s.pending.kind !== 'chooseCards'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    return s;
+  };
+
+  it('Proliferate offers players with poison counters, you included, alongside the permanents', () => {
+    let s = newGame(3);
+    s.players.P1!.poison = 2;
+    s.players.P2!.poison = 3;
+    s.players.P3!.poison = 1;
+    const rat = put(s, 'P1', 'undercity-dire-rat', 'battlefield', { counters: 1 });
+    s = gambit(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'proliferate', player: 'P1' });
+    expect((s.pending as { cards: string[] }).cards.sort()).toEqual([rat, 'P1', 'P2', 'P3'].sort());
+    // Only P3 and the Rat: P2 isn't given another, and you may add to your own.
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [rat, 'P3', 'P1'] })).state;
+    expect([s.players.P1!.poison, s.players.P2!.poison, s.players.P3!.poison]).toEqual([3, 3, 2]);
+    expect(s.cards[rat]!.counters).toBe(2);
+  });
+
+  it('Proliferate with only players to choose from still asks, and choosing none adds nothing', () => {
+    let s = newGame();
+    s.players.P2!.poison = 4;
+    s = gambit(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'proliferate', cards: ['P2'] });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect(s.players.P2!.poison).toBe(4);
+  });
+
+  it('the computer proliferates opponents with poison, never itself', () => {
+    const s = newGame(3);
+    s.players.P1!.poison = 5;
+    s.players.P2!.poison = 1;
+    expect(proliferatePicks(s, 'P1', ['P1', 'P2'])).toEqual(['P2']);
+  });
+
+  it('Moxite Refinery: you choose which kinds of counters "remove X counters" takes', () => {
+    let s = newGame();
+    const refinery = put(s, 'P1', 'moxite-refinery');
+    const cat = put(s, 'P1', 'coeurl', 'battlefield', { counters: 2, namedCounters: { shield: 1 } });
+    const gavel = put(s, 'P1', 'gavel-of-the-righteous');
+    mana(s, 'P1', { C: 2 });
+    const listed = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === refinery && a.costCards?.[0] === cat && a.x === 2 && a.targets?.[0]?.kind === 'card' && a.targets[0].card === gavel);
+    expect(listed).toMatchObject({ counterRemovals: [{ card: cat, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }] });
+    expect(listed?.type === 'ActivateAbility' && listed.counterPool?.map((e) => [e.kind, e.count])).toEqual([['+1/+1', 2], ['shield', 1]]);
+    // Not three of one kind when only two are there.
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: refinery, ability: 0, costCards: [cat], x: 2, targets: [{ kind: 'card', card: gavel }], counterRemovals: [{ card: cat, kind: 'shield' }, { card: cat, kind: 'shield' }] })).toMatch(/aren't that many shield/);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: refinery, ability: 0, costCards: [cat], x: 2, targets: [{ kind: 'card', card: gavel }], counterRemovals: [{ card: cat, kind: 'shield' }, { card: cat, kind: '+1/+1' }] }).state;
+    expect([s.cards[cat]!.counters ?? 0, s.cards[cat]!.namedCounters?.shield ?? 0]).toEqual([1, 0]);
+    expect(s.cards[gavel]!.namedCounters?.charge).toBe(2);
+  });
+
+  it('Tekuthal: you choose which of your other permanents the three counters come from', () => {
+    let s = newGame();
+    const tek = put(s, 'P1', 'tekuthal-inquiry-dominus');
+    const cat = put(s, 'P1', 'coeurl', 'battlefield', { counters: 2 });
+    const rock = put(s, 'P1', 'sol-ring', 'battlefield', { namedCounters: { charge: 3 } });
+    mana(s, 'P1', { U: 2, C: 1 });
+    const listed = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === tek);
+    expect(listed?.type === 'ActivateAbility' && listed.counterPool?.map((e) => [e.card, e.kind, e.count])).toEqual([[cat, '+1/+1', 2], [rock, 'charge', 3]]);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, counterRemovals: [{ card: rock, kind: 'charge' }, { card: rock, kind: 'charge' }, { card: rock, kind: 'charge' }] }).state;
+    expect([s.cards[cat]!.counters, s.cards[rock]!.namedCounters?.charge ?? 0]).toEqual([2, 0]);
+    expect(s.cards[tek]!.namedCounters?.indestructible).toBe(1);
+  });
+
+  it('online: the counter pool is aliased, and the chosen counters map back', () => {
+    const s = newGame();
+    const tek = put(s, 'P1', 'tekuthal-inquiry-dominus');
+    const cat = put(s, 'P1', 'coeurl', 'battlefield', { counters: 2 });
+    const rock = put(s, 'P1', 'sol-ring', 'battlefield', { namedCounters: { charge: 3 } });
+    mana(s, 'P1', { U: 2, C: 1 });
+    let n = 0;
+    const book = new AliasBook(() => `alias${n++}`);
+    const listed = playerUpdate(s, 'P1', book).legal.find((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && !!a.counterPool)!;
+    expect(listed.counterPool!.some((e) => e.card === cat || e.card === rock)).toBe(false);
+    const aliasOfRock = listed.counterPool!.find((e) => e.kind === 'charge')!.card;
+    const chosen = resolveAction({ ...listed, counterPool: undefined, counterRemovals: [0, 1, 2].map(() => ({ card: aliasOfRock, kind: 'charge' as const })) }, book) as Extract<Action, { type: 'ActivateAbility' }>;
+    expect(chosen.card).toBe(tek);
+    expect(chosen.counterRemovals!.every((e) => e.card === rock)).toBe(true);
+    const r = applyAction(s, chosen);
+    expect(r.ok && (r.state.cards[rock]!.namedCounters?.charge ?? 0)).toBe(0);
+  });
+
+  it('Tekuthal: a counter from Tekuthal itself or an opponent\'s permanent can\'t pay', () => {
+    const s = newGame();
+    const tek = put(s, 'P1', 'tekuthal-inquiry-dominus', 'battlefield', { counters: 3 });
+    const cat = put(s, 'P1', 'coeurl', 'battlefield', { counters: 3 });
+    const theirs = put(s, 'P2', 'coeurl', 'battlefield', { counters: 3 });
+    mana(s, 'P1', { U: 2, C: 1 });
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, counterRemovals: [{ card: tek, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }] })).toMatch(/aren't that many/);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, counterRemovals: [{ card: theirs, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }, { card: cat, kind: '+1/+1' }] })).toMatch(/aren't that many/);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, counterRemovals: [{ card: cat, kind: '+1/+1' }] })).toMatch(/Choose 3 counters/);
   });
 });

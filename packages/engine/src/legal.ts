@@ -41,6 +41,8 @@ import {
   choiceProblem,
   costCardChoices,
   counterKindChoices,
+  counterRemovalPool,
+  defaultCounterRemovals,
   discardCandidates,
   manaSacrificeLands,
   manaTapOthers,
@@ -519,9 +521,14 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
          const xs = abilityXChoices(s, playerId, spec, costCards, c);
          for (const x of xs) {
          const kinds = counterKindChoices(s, spec, c.id, costCards);
+         // "Remove X counters" / "remove N counters from among": the least useful ones, and every counter the
+         // player could choose instead (when there's more than one kind or permanent to take them from).
+         const removing = spec.cost.removeCounter?.amountX ? (x ?? 0) : spec.cost.removeCountersAmong?.amount;
+         const pool = removing ? counterRemovalPool(s, playerId, spec, c.id, costCards) : [];
+         const removal = pool.length > 1 ? { counterRemovals: defaultCounterRemovals(pool, removing!), counterPool: pool } : {};
          for (const counterKind of kinds.length ? kinds : [undefined]) {
           out.push({
-            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}) },
+            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal },
             cost: abilityCost(s, spec, targets, c, x ?? 0),
             forEquipment: spec.equip ?? false,
             forArtifact: hasType(s, c, 'artifact'),
