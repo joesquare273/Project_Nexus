@@ -2533,6 +2533,83 @@ button.link {
   color: var(--muted);
 }
 
+/* "Your games": running tables and draft events, with a way back to your seat */
+.running-games {
+  margin: 0 auto 22px;
+  text-align: left;
+}
+.running-games h2 {
+  margin: 0 0 10px;
+}
+.running-games ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.running-game {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: linear-gradient(145deg, #1b2737, #111a27);
+}
+.running-game.your-move {
+  border-color: rgba(231, 197, 121, 0.55);
+  box-shadow: 0 0 18px rgba(231, 197, 121, 0.12);
+}
+.running-game.finished {
+  opacity: 0.75;
+}
+.running-game-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 17px;
+  color: #f1dfae;
+  background: radial-gradient(circle, rgba(231, 197, 121, 0.22), rgba(231, 197, 121, 0.05));
+}
+.running-game-text {
+  flex: 1;
+  min-width: 0;
+}
+.running-game-title {
+  font-weight: 600;
+}
+.running-game-code {
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+.running-game-with,
+.running-game-status {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.running-game.your-move .running-game-state {
+  color: var(--gold);
+}
+.running-game > button {
+  flex-shrink: 0;
+}
+@media (max-width: 520px) {
+  .running-game {
+    flex-wrap: wrap;
+  }
+  .running-game > button {
+    flex-basis: 100%;
+  }
+}
+
 /* Landing page (signed out) */
 .landing {
   max-width: 1080px;

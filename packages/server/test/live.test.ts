@@ -9,7 +9,7 @@ import { basicAi } from '@nexus/bots';
 import { aiDeck } from '@nexus/cards/limited';
 import type { DraftCard } from '@nexus/cards/draft';
 import { MemoryAccounts } from '../src/accounts.ts';
-import { LiveSaves, MemoryLiveStore, packState, unpackState, type LiveStore } from '../src/live.ts';
+import { LiveSaves, MemoryLiveStore, packState, unpackState, type LiveStore, type LiveSummary } from '../src/live.ts';
 import { Lobby, type Client } from '../src/rooms.ts';
 import { startServer } from '../src/server.ts';
 import { claimStarter } from '../src/starter.ts';
@@ -89,6 +89,10 @@ async function stop(s: ReturnType<typeof server>) {
   await s.lobby.live.close();
 }
 
+const NO_SUMMARY: LiveSummary = { phase: 'playing', seats: [], waitingOn: [] };
+/** Something saved, with no seats in its summary. */
+const item = (kind: 'table' | 'event', ref: string, data: () => unknown) => ({ kind, ref, data, summary: () => NO_SUMMARY });
+
 /** Any value JSON can't keep as it is (Infinity, NaN, undefined in a list, a Map or Set, a function), by path. */
 function notJson(value: unknown, path: string): string | null {
   if (typeof value === 'number') return Number.isFinite(value) ? null : path;
@@ -119,9 +123,9 @@ describe('saves: when they are written, and who holds them', () => {
     const timers: (() => void)[] = [];
     const live = new LiveSaves(store, { owner: 'A', schedule: (fn) => (timers.push(fn), () => {}) });
     let n = 1;
-    live.changed('C1', 'table', 'table-1', () => ({ n }));
+    live.changed('C1', item('table', 'table-1', () => ({ n })));
     n = 2;
-    live.changed('C1', 'table', 'table-1', () => ({ n }));
+    live.changed('C1', item('table', 'table-1', () => ({ n })));
     expect(writes).toBe(0);
     expect(timers.length).toBe(1); // one save for both changes
     n = 3;
@@ -129,7 +133,7 @@ describe('saves: when they are written, and who holds them', () => {
     await settle();
     expect(writes).toBe(1);
     expect(store.rows.get('C1')).toMatchObject({ data: { n: 3 }, owner: 'A' }); // as it was when saved
-    live.changed('D1', 'event', 'draft-1', () => ({ e: 1 }), true);
+    live.changed('D1', item('event', 'draft-1', () => ({ e: 1 })), true);
     await settle();
     expect(store.rows.get('D1')?.data).toEqual({ e: 1 });
     live.removed('C1');
@@ -142,11 +146,11 @@ describe('saves: when they are written, and who holds them', () => {
     const store = new MemoryLiveStore();
     const live = new LiveSaves(store, { owner: 'A', schedule: () => () => {} });
     let n = 1;
-    live.changed('C1', 'table', 'table-1', () => ({ n }));
+    live.changed('C1', item('table', 'table-1', () => ({ n })));
     n = 5;
     await live.close();
     expect(store.rows.get('C1')).toMatchObject({ data: { n: 5 }, owner: null });
-    live.changed('C1', 'table', 'table-1', () => ({ n: 9 }), true);
+    live.changed('C1', item('table', 'table-1', () => ({ n: 9 })), true);
     live.removed('C1');
     await settle();
     expect(store.rows.get('C1')?.data).toEqual({ n: 5 });
@@ -158,17 +162,17 @@ describe('saves: when they are written, and who holds them', () => {
     const store = new MemoryLiveStore(() => clock);
     const a = new LiveSaves(store, { owner: 'A', leaseMs: 90_000 });
     const b = new LiveSaves(store, { owner: 'B', leaseMs: 90_000, claimWaitMs: 0 });
-    a.changed('C1', 'table', 'table-1', () => ({ from: 'A' }), true);
+    a.changed('C1', item('table', 'table-1', () => ({ from: 'A' })), true);
     await settle();
     expect(await b.claim('C1')).toBe('held');
-    expect(await store.save({ code: 'C1', kind: 'table', ref: 'table-1', data: { from: 'B' } }, 'B', 90_000)).toBe(false);
+    expect(await store.save({ code: 'C1', kind: 'table', ref: 'table-1', data: { from: 'B' }, players: [], summary: NO_SUMMARY }, 'B', 90_000)).toBe(false);
     expect(await b.claim('nothing')).toBe('missing');
     // A stopped without letting go (a crash): after its hold runs out, B takes over.
     clock += 91_000;
     expect(await b.claim('C1')).toEqual({ kind: 'table', data: { from: 'A' } });
     expect(store.rows.get('C1')?.owner).toBe('B');
     // Now A's saves are refused.
-    expect(await store.save({ code: 'C1', kind: 'table', ref: 'table-1', data: { from: 'A' } }, 'A', 90_000)).toBe(false);
+    expect(await store.save({ code: 'C1', kind: 'table', ref: 'table-1', data: { from: 'A' }, players: [], summary: NO_SUMMARY }, 'A', 90_000)).toBe(false);
     // Saves nobody holds and nobody touched for three days are dropped.
     await b.close();
     clock += 3 * 24 * 60 * 60_000 + 1;
@@ -428,11 +432,106 @@ describe('a draft event across a restart', () => {
   }, 120_000);
 });
 
+describe('"Your games": a player\'s running tables and draft events', () => {
+  it('lists a started table for each player at it, with what every seat can see; the same from its save after a restart', async () => {
+    const { accounts, decks } = await players();
+    const store = new MemoryLiveStore();
+    const one = server(accounts, store, 'one');
+    const joe = browser(one.lobby);
+    const ann = browser(one.lobby);
+    await joe.send({ type: 'tableCreate', token: 'tok-joe', players: 2, bots: 0 });
+    const code = joe.table()!.code;
+    await ann.send({ type: 'tableJoin', token: 'tok-ann', code });
+    // A lobby isn't a running game.
+    expect(await one.lobby.runningGames('u-joe')).toEqual([]);
+    await joe.send({ type: 'tableDeck', deck: decks.joe });
+    await ann.send({ type: 'tableDeck', deck: decks.ann });
+    await joe.send({ type: 'tableStart' });
+    for (let i = 0; i < 4; i++) if (!(await move(joe))) await move(ann);
+    await until(() => store.rows.has(code), 'the save');
+    const status = one.lobby.tables.tables.get(code)!.game!.status();
+    const [joeGame, ...more] = await one.lobby.runningGames('u-joe');
+    expect(more).toEqual([]);
+    expect(joeGame).toMatchObject({ kind: 'table', code, phase: 'playing', format: 'commander', others: ['Ann'], turn: status.turn, yourMove: status.waitingOn === 'P1' });
+    const [annGame] = await one.lobby.runningGames('u-ann');
+    expect(annGame).toMatchObject({ code, others: ['Joe'], yourMove: status.waitingOn === 'P2' });
+    expect(joeGame!.yourMove).not.toBe(annGame!.yourMove);
+    // No accounts, and nothing about anyone's cards.
+    expect(JSON.stringify([joeGame, annGame])).not.toMatch(/u-joe|u-ann|deck/);
+    expect(Object.keys(joeGame!).sort()).toEqual(['code', 'format', 'kind', 'others', 'phase', 'turn', 'updatedAt', 'yourMove']);
+    // Someone else has none.
+    expect(await one.lobby.runningGames('u-someone')).toEqual([]);
+    // Another table Joe is only in the lobby of isn't listed.
+    const joeAgain = browser(one.lobby);
+    await joeAgain.send({ type: 'tableCreate', token: 'tok-joe', players: 2, bots: 0 });
+    expect((await one.lobby.runningGames('u-joe')).map((g) => g.code)).toEqual([code]);
+
+    // A restart: the new server lists it from its save before anyone comes back to it.
+    await stop(one);
+    expect(store.rows.get(code)).toMatchObject({ players: ['u-joe', 'u-ann'] });
+    const two = server(accounts, store, 'two');
+    expect(two.lobby.tables.tables.has(code)).toBe(false);
+    const listed = await two.lobby.runningGames('u-joe');
+    expect(listed).toEqual([{ ...joeGame, updatedAt: listed[0]!.updatedAt }]);
+    // Coming back loads it, and it's listed once.
+    const joe2 = browser(two.lobby);
+    await joe2.send({ type: 'tableJoin', token: 'tok-joe', code });
+    expect(joe2.errors()).toEqual([]);
+    expect(await two.lobby.runningGames('u-joe')).toEqual([{ ...joeGame, updatedAt: joeGame!.updatedAt }]);
+    // Ann concedes: it's finished, and waits on nobody.
+    const ann2 = browser(two.lobby);
+    await ann2.send({ type: 'tableJoin', token: 'tok-ann', code });
+    await ann2.send({ type: 'actions', seq: seq++, version: ann2.game()!.version, actions: [{ type: 'Concede', player: 'P2' }] });
+    await until(() => joe2.table()?.phase === 'finished', 'the end');
+    expect(await two.lobby.runningGames('u-joe')).toMatchObject([{ code, phase: 'finished', yourMove: false }]);
+    await stop(two);
+  }, 60_000);
+
+  it('lists a draft event mid-draft (a pick waiting), and the same from its save after a restart', async () => {
+    const { accounts } = await players();
+    const store = new MemoryLiveStore();
+    const one = server(accounts, store, 'one');
+    const joe = browser(one.lobby);
+    await joe.send({ type: 'eventCreate', token: 'tok-joe', players: 1, bots: 3, set: 'fin' });
+    const code = joe.event()!.code;
+    expect(await one.lobby.runningGames('u-joe')).toEqual([]);
+    await joe.send({ type: 'eventStart' });
+    await until(() => !!joe.event()?.draft?.pack, 'the first pack');
+    const bots = joe.event()!.seats.filter((s) => s.bot).map((s) => s.name);
+    const listed = await one.lobby.runningGames('u-joe');
+    expect(listed).toEqual([{ kind: 'event', code, phase: 'drafting', others: bots, yourMove: true, set: 'fin', setName: 'Final Fantasy', round: 0, rounds: joe.event()!.rounds, updatedAt: listed[0]!.updatedAt }]);
+    await until(() => store.rows.has(code), 'the save');
+    await stop(one);
+    const two = server(accounts, store, 'two');
+    const fromSave = await two.lobby.runningGames('u-joe');
+    expect(fromSave).toEqual([{ ...listed[0], updatedAt: fromSave[0]!.updatedAt }]);
+    await stop(two);
+  }, 60_000);
+
+  it('GET /api/live answers the signed-in player only', async () => {
+    const { accounts, decks } = await players();
+    const store = new MemoryLiveStore();
+    const running = await startServer({ port: 0, host: '127.0.0.1', accounts, live: store, liveOptions: { owner: 'one', delayMs: 0 }, events: { botDelayMs: 0 } });
+    const joe = browser(running.lobby);
+    await joe.send({ type: 'tableCreate', token: 'tok-joe', players: 1, bots: 1 });
+    const code = joe.table()!.code;
+    await joe.send({ type: 'tableDeck', deck: decks.joe });
+    await joe.send({ type: 'tableStart' });
+    const get = (token?: string) => fetch(`http://127.0.0.1:${running.port}/api/live`, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    const mine = await get('tok-joe');
+    expect(mine.status).toBe(200);
+    expect(((await mine.json()) as { games: { code: string; others: string[] }[] }).games).toMatchObject([{ code, others: ['Chocobo Bot'] }]);
+    expect(((await (await get('tok-ann')).json()) as { games: unknown[] }).games).toEqual([]);
+    expect((await get()).status).toBe(401);
+    await running.shutdown();
+  }, 60_000);
+});
+
 describe('shutting down', () => {
   it('saves everything, then closes each connection as a restart (1012), so browsers reconnect', async () => {
     const store = new MemoryLiveStore();
     const running = await startServer({ port: 0, host: '127.0.0.1', live: store, liveOptions: { owner: 'one', delayMs: 60_000 } });
-    running.lobby.live.changed('C1', 'table', 'table-1', () => ({ saved: true }));
+    running.lobby.live.changed('C1', item('table', 'table-1', () => ({ saved: true })));
     const ws = new WebSocket(`ws://127.0.0.1:${running.port}/ws`);
     await new Promise((r) => ws.once('open', r));
     const closed = new Promise<number>((r) => ws.once('close', (code) => r(code)));

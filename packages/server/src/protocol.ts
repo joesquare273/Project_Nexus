@@ -152,6 +152,31 @@ export interface TableView {
   winner: Seat | null;
 }
 
+/**
+ * One of your Commander or 60-card tables or draft events that is still
+ * running (GET /api/live), for "Your games" on the Home page: rejoin it by
+ * its code. Only what every seat at it can see.
+ */
+export interface RunningGame {
+  kind: 'table' | 'event';
+  code: string;
+  phase: 'drafting' | 'building' | 'playing' | 'finished';
+  /** The other seats' names (players and bots). */
+  others: string[];
+  /** It waits on you: a decision in your game, a pick, or your deck to finish. */
+  yourMove: boolean;
+  /** Tables: the format and the game's turn. */
+  format?: TableFormat;
+  turn?: number;
+  /** Draft events: the set, and the round being played (0 before play). */
+  set?: string;
+  setName?: string;
+  round?: number;
+  rounds?: number;
+  /** When it last changed (ms since the epoch). */
+  updatedAt: number;
+}
+
 /** One seat of an event, as everyone sees it. */
 export interface EventSeatView {
   id: string;

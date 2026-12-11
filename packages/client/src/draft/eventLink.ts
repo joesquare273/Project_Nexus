@@ -92,6 +92,13 @@ class EventLink {
     c.send(first(token));
   }
 
+  /** Back to your seat at event `code` ("Your games" on the Home page); if that fails, its code waits in the join form. */
+  rejoin(code: string): void {
+    if (this.view?.code === code && this.conn) return;
+    remember(code);
+    void this.open((token) => ({ type: 'eventJoin', token, code }));
+  }
+
   private receive(m: ServerMessage): void {
     if (m.type === 'event') {
       this.connecting = false;

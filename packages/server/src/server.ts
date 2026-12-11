@@ -126,10 +126,12 @@ function readJson(req: IncomingMessage): Promise<unknown> {
  *   (crafting.ts), each change once per request id.
  * - GET /api/requests, POST /api/requests {subject, cards, description}: a
  *   player's requests to the admin (10 a day).
+ * - GET /api/live: the player's tables and draft events still running ("Your
+ *   games" on the Home page), with only what every seat can see.
  * - /api/admin/*: admins only (profiles.is_admin): accounts and shard
  *   changes, and every player's requests (list, status, delete).
  */
-async function apiRoute(req: IncomingMessage, res: ServerResponse, path: string, accounts: AccountService | null): Promise<void> {
+async function apiRoute(req: IncomingMessage, res: ServerResponse, path: string, accounts: AccountService | null, lobby: Lobby): Promise<void> {
   try {
     const user = await signedIn(req, res, accounts);
     if (!user || !accounts) return;
@@ -149,6 +151,7 @@ async function apiRoute(req: IncomingMessage, res: ServerResponse, path: string,
     // Administration: only for accounts flagged admin in the database (profiles.is_admin).
     if (path.startsWith('/api/admin/')) return adminRoute(req, res, path, method, user.id, accounts);
     if (path === '/api/collection' && method === 'GET') return json(res, 200, { cards: await accounts.collection(user.id) });
+    if (path === '/api/live' && method === 'GET') return json(res, 200, { games: await lobby.runningGames(user.id) });
     if (path === '/api/decks' && method === 'GET') return json(res, 200, { decks: await accounts.decks(user.id) });
     if (path === '/api/decks' && method === 'POST') {
       const parsed = DeckInput.safeParse(await readJson(req));
@@ -230,7 +233,7 @@ async function apiRoute(req: IncomingMessage, res: ServerResponse, path: string,
       return (await accounts.deleteDeck(user.id, deckId)) ? json(res, 200, { deleted: deckId }) : json(res, 404, { error: 'That deck was not found.' });
     }
     if (path === '/api/requests') return json(res, 405, { error: 'That method is not allowed here.' });
-    if (['/api/account', '/api/collection', '/api/decks', '/api/onboarding', '/api/packs/open', '/api/starter', '/api/store', '/api/store/buy', '/api/fragments', '/api/dismantle', '/api/dismantle/batch', '/api/craft', '/api/rewards'].includes(path) || deckId) return json(res, 405, { error: 'That method is not allowed here.' });
+    if (['/api/account', '/api/collection', '/api/decks', '/api/onboarding', '/api/packs/open', '/api/starter', '/api/store', '/api/store/buy', '/api/fragments', '/api/dismantle', '/api/dismantle/batch', '/api/craft', '/api/rewards', '/api/live'].includes(path) || deckId) return json(res, 405, { error: 'That method is not allowed here.' });
     return json(res, 404, { error: 'Unknown request.' });
   } catch {
     if (!res.headersSent) json(res, 500, { error: 'The account could not be loaded. Try again.' });
@@ -346,7 +349,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
       return json(res, 200, { entries: recentLog() });
     }
     if (apiPath.startsWith('/api/')) {
-      void apiRoute(req, res, apiPath, opts.accounts ?? null);
+      void apiRoute(req, res, apiPath, opts.accounts ?? null, lobby);
       return;
     }
     if (!root) {

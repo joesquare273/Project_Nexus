@@ -14,15 +14,44 @@
 // - Saves are deleted when their table or event ends, and dropped after three
 //   days untouched.
 //
-// Only the server reads or writes them (supabase/migrations/20261211120000_live_sessions.sql).
+// - Each save also names the accounts seated at it and carries a short
+//   summary (phase, seat names, turn or round, whom it waits on), so a
+//   player's running games can be listed ("Your games" on the Home page)
+//   without loading them.
+//
+// Only the server reads or writes them (supabase/migrations/20261211120000_live_sessions.sql,
+// 20261211180000_live_session_players.sql).
 
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AliasBook, type GameState, type SavedAliasBook } from '@nexus/engine';
 import { CARD_DEFS } from '@nexus/cards';
+import { draftSet } from '@nexus/cards/draft';
 import { errorDetails, log } from './log.ts';
+import type { RunningGame, TableFormat } from './protocol.ts';
 
 export type LiveKind = 'event' | 'table';
+
+/**
+ * A running table or draft event in short, for its players' "Your games"
+ * list: nothing hidden (no cards), and the accounts only to know who sits
+ * where (they never go to a browser).
+ */
+export interface LiveSummary {
+  /** The table's or the event's phase. */
+  phase: string;
+  /** Each seat: its id, name, whether a bot plays it, and its player's account. */
+  seats: { id: string; name: string; bot: boolean; userId?: string }[];
+  /** The seats it waits on: a decision in a game, or a deck to finish in a draft's deckbuilding. */
+  waitingOn: string[];
+  /** Tables: the format, and the game's turn. */
+  format?: TableFormat;
+  turn?: number;
+  /** Draft events: the set, and the round being played. */
+  set?: string;
+  round?: number;
+  rounds?: number;
+}
 
 export interface LiveSave {
   code: string;
@@ -30,6 +59,18 @@ export interface LiveSave {
   /** The ledger reference of a draft event ("draft-<id>"), so its entries aren't refunded while it can still be played. */
   ref: string;
   data: unknown;
+  /** The accounts seated at it. */
+  players: string[];
+  summary: LiveSummary;
+}
+
+/** A save as listed for one of its players. */
+export interface LiveListed {
+  code: string;
+  kind: LiveKind;
+  summary: LiveSummary;
+  /** When it last changed (ms since the epoch). */
+  updatedAt: number;
 }
 
 /** A load: the save, `held` (another server still runs it), or `missing`. */
@@ -49,6 +90,8 @@ export interface LiveStore {
   release(owner: string): Promise<void>;
   /** The draft events saved (their ledger references). */
   eventRefs(): Promise<string[]>;
+  /** The saves one account is seated at. */
+  listFor(userId: string): Promise<LiveListed[]>;
   /** Drops saves nobody holds that haven't changed since `before`; how many. */
   expire(before: Date): Promise<number>;
 }
@@ -60,7 +103,16 @@ export class SupabaseLiveStore implements LiveStore {
     this.db = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   }
   async save(save: LiveSave, owner: string, leaseMs: number): Promise<boolean> {
-    const { data, error } = await this.db.rpc('save_live_session', { p_code: save.code, p_kind: save.kind, p_ref: save.ref, p_data: save.data, p_owner: owner, p_lease_seconds: Math.ceil(leaseMs / 1000) });
+    const { data, error } = await this.db.rpc('save_live_session', {
+      p_code: save.code,
+      p_kind: save.kind,
+      p_ref: save.ref,
+      p_data: save.data,
+      p_owner: owner,
+      p_lease_seconds: Math.ceil(leaseMs / 1000),
+      p_players: save.players,
+      p_summary: save.summary,
+    });
     if (error) throw new Error(`Could not save ${save.code}: ${error.message}`);
     return data === true;
   }
@@ -87,6 +139,11 @@ export class SupabaseLiveStore implements LiveStore {
     const { data, error } = await this.db.from('live_sessions').select('ref').eq('kind', 'event');
     if (error) throw new Error(`Could not read the saved events: ${error.message}`);
     return (data ?? []).map((r: { ref: string }) => r.ref);
+  }
+  async listFor(userId: string): Promise<LiveListed[]> {
+    const { data, error } = await this.db.from('live_sessions').select('code, kind, summary, updated_at').contains('players', [userId]);
+    if (error) throw new Error(`Could not list the saved games: ${error.message}`);
+    return (data ?? []).map((r: { code: string; kind: LiveKind; summary: LiveSummary; updated_at: string }) => ({ code: r.code, kind: r.kind, summary: r.summary, updatedAt: Date.parse(r.updated_at) }));
   }
   async expire(before: Date): Promise<number> {
     const { data, error } = await this.db.rpc('expire_live_sessions', { p_before: before.toISOString() });
@@ -125,7 +182,7 @@ export class MemoryLiveStore implements LiveStore {
   async save(save: LiveSave, owner: string, leaseMs: number): Promise<boolean> {
     const row = this.rows.get(save.code);
     if (row && !this.free(row, owner)) return false;
-    this.rows.set(save.code, { ...save, data: JSON.parse(JSON.stringify(save.data)), owner, leaseUntil: this.now() + leaseMs, updatedAt: this.now() });
+    this.rows.set(save.code, { ...JSON.parse(JSON.stringify(save)), owner, leaseUntil: this.now() + leaseMs, updatedAt: this.now() });
     return true;
   }
   async claim(code: string, owner: string, leaseMs: number): Promise<ClaimResult> {
@@ -148,6 +205,9 @@ export class MemoryLiveStore implements LiveStore {
   }
   async eventRefs(): Promise<string[]> {
     return [...this.rows.values()].filter((r) => r.kind === 'event').map((r) => r.ref);
+  }
+  async listFor(userId: string): Promise<LiveListed[]> {
+    return [...this.rows.values()].filter((r) => r.players.includes(userId)).map((r) => ({ code: r.code, kind: r.kind, summary: JSON.parse(JSON.stringify(r.summary)), updatedAt: r.updatedAt }));
   }
   async expire(before: Date): Promise<number> {
     let n = 0;
@@ -180,10 +240,17 @@ export interface LiveOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-interface Tracked {
+/** Something a server runs that is saved: how to save it as it is now. */
+export interface LiveItem {
   kind: LiveKind;
   ref: string;
-  snapshot: () => unknown;
+  /** What is saved. */
+  data: () => unknown;
+  /** Its summary for its players' list. */
+  summary: () => LiveSummary;
+}
+
+interface Tracked extends LiveItem {
   cancel?: () => void;
 }
 
@@ -237,15 +304,15 @@ export class LiveSaves {
     return this.closed;
   }
 
-  /** Something changed: it's saved after a moment (`now`: right away), as `snapshot` gives it then. */
-  changed(code: string, kind: LiveKind, ref: string, snapshot: () => unknown, now = false): void {
+  /** Something changed: it's saved after a moment (`now`: right away), as `item` gives it then. */
+  changed(code: string, item: LiveItem, now = false): void {
     if (!this.store || this.closed) return;
     let t = this.tracked.get(code);
     if (!t) {
-      t = { kind, ref, snapshot };
+      t = { ...item };
       this.tracked.set(code, t);
     }
-    Object.assign(t, { kind, ref, snapshot });
+    Object.assign(t, { kind: item.kind, ref: item.ref, data: item.data, summary: item.summary });
     if (now) {
       t.cancel?.();
       t.cancel = undefined;
@@ -281,14 +348,17 @@ export class LiveSaves {
       const t = this.tracked.get(code);
       if (!t || !this.store) return;
       let data: unknown;
+      let summary: LiveSummary;
       try {
         // A copy as it is now: nothing that changes later can slip into the write on its way.
-        data = JSON.parse(JSON.stringify(t.snapshot()));
+        data = JSON.parse(JSON.stringify(t.data()));
+        summary = JSON.parse(JSON.stringify(t.summary())) as LiveSummary;
       } catch (e) {
         return log('live-save-failed', { code, ...errorDetails(e) });
       }
+      const players = [...new Set(summary.seats.flatMap((s) => (s.userId ? [s.userId] : [])))];
       try {
-        if (!(await this.store.save({ code, kind: t.kind, ref: t.ref, data }, this.owner, this.leaseMs))) log('live-save-held', { code });
+        if (!(await this.store.save({ code, kind: t.kind, ref: t.ref, data, players, summary }, this.owner, this.leaseMs))) log('live-save-held', { code });
       } catch (e) {
         log('live-save-failed', { code, ...errorDetails(e) });
       }
@@ -336,6 +406,17 @@ export class LiveSaves {
     }
   }
 
+  /** The saves one account is seated at (none if they can't be read). */
+  async listFor(userId: string): Promise<LiveListed[]> {
+    if (!this.store) return [];
+    try {
+      return await this.store.listFor(userId);
+    } catch (e) {
+      log('live-list-failed', errorDetails(e));
+      return [];
+    }
+  }
+
   /** Drops saves untouched for three days that no server holds (abandoned games and events). */
   async expire(): Promise<number> {
     if (!this.store) return 0;
@@ -367,6 +448,32 @@ export class LiveSaves {
     }
     log('live-closed', { saved: this.tracked.size });
   }
+}
+
+const LISTED_PHASES = ['drafting', 'building', 'playing', 'finished'] as const;
+
+/**
+ * One running table or event as its player `userId` sees it in "Your games":
+ * the other seats' names, its phase, and whether it waits on them. Null if
+ * they aren't seated at it (or it hasn't started).
+ */
+export function runningGame(listed: LiveListed, userId: string): RunningGame | null {
+  const s = listed.summary;
+  const you = s.seats?.find((x) => x.userId === userId);
+  const phase = LISTED_PHASES.find((p) => p === s.phase);
+  if (!you || !phase || (listed.kind === 'table' && (phase === 'drafting' || phase === 'building'))) return null;
+  return {
+    kind: listed.kind,
+    code: listed.code,
+    phase,
+    others: s.seats.filter((x) => x !== you).map((x) => x.name),
+    yourMove: phase !== 'finished' && (s.waitingOn ?? []).includes(you.id),
+    ...(s.format ? { format: s.format } : {}),
+    ...(s.turn !== undefined ? { turn: s.turn } : {}),
+    ...(s.set ? { set: s.set, setName: draftSet(s.set)?.name ?? s.set.toUpperCase() } : {}),
+    ...(s.round !== undefined && s.rounds !== undefined ? { round: s.round, rounds: s.rounds } : {}),
+    updatedAt: listed.updatedAt,
+  };
 }
 
 /** A game state as saved: without its card definitions (every server has them: CARD_DEFS). */

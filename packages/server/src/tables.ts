@@ -19,7 +19,7 @@ import { gameDeck, type GameDeck } from '@nexus/cards/decks';
 import type { AccountService, AccountUser } from './accounts.ts';
 import { deckProblem } from './collection.ts';
 import { HostedGame, type SavedHostedGame } from './hostedGame.ts';
-import { LiveSaves } from './live.ts';
+import { LiveSaves, type LiveListed, type LiveSummary } from './live.ts';
 import { errorDetails, log } from './log.ts';
 import { eligible, rewardMatch } from './rewards.ts';
 import type { ErrorCode, Seat, ServerMessage, TableFormat, TableView } from './protocol.ts';
@@ -65,6 +65,8 @@ interface Table {
   /** This game's own id, for paying rewards once (table codes can be used again). */
   gameId?: string;
   winner: Seat | null;
+  /** When its game last changed (ms since the epoch). */
+  changedAt?: number;
 }
 
 /** A table as saved (live.ts), once its game has started. */
@@ -80,6 +82,8 @@ interface SavedTable {
   gameId?: string;
   winner: Seat | null;
   game: SavedHostedGame | null;
+  /** When its game last changed (ms since the epoch). */
+  changedAt?: number;
 }
 
 export const SEAT_IDS: Seat[] = ['P1', 'P2', 'P3', 'P4'];
@@ -278,15 +282,35 @@ export class TableHub {
     });
   }
 
-  /** Saves a table whose game has started, a moment from now (`now`: at once). */
-  private save(t: Table, now = false): void {
+  /** Saves a table whose game has started, a moment from now (`now`: at once; `changed`: its game changed). */
+  private save(t: Table, now = false, changed = true): void {
     if (t.phase === 'lobby' || this.tables.get(t.code) !== t) return;
-    this.opts.live.changed(t.code, 'table', `table-${t.gameId ?? t.code}`, () => this.snapshot(t), now);
+    if (changed || t.changedAt === undefined) t.changedAt = Date.now();
+    this.opts.live.changed(t.code, { kind: 'table', ref: `table-${t.gameId ?? t.code}`, data: () => this.snapshot(t), summary: () => this.summary(t) }, now);
+  }
+
+  /** A table in short, for its players' "Your games" (live.ts). */
+  summary(t: Table): LiveSummary {
+    const status = t.game?.status();
+    return {
+      phase: t.phase,
+      seats: t.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, ...(s.userId ? { userId: s.userId } : {}) })),
+      waitingOn: status?.waitingOn ? [status.waitingOn] : [],
+      format: t.format,
+      ...(status ? { turn: status.turn } : {}),
+    };
+  }
+
+  /** The started tables on this server that a player sits at. */
+  running(userId: string): LiveListed[] {
+    return [...this.tables.values()]
+      .filter((t) => t.phase !== 'lobby' && t.seats.some((s) => s.userId === userId))
+      .map((t) => ({ code: t.code, kind: 'table' as const, summary: this.summary(t), updatedAt: t.changedAt ?? Date.now() }));
   }
 
   private snapshot(t: Table): SavedTable {
     if (t.phase === 'lobby') throw new Error(`Table ${t.code} hasn't started.`);
-    return { v: 1, code: t.code, format: t.format, players: t.players, bots: t.bots, host: t.host, seats: t.seats, phase: t.phase, ...(t.gameId ? { gameId: t.gameId } : {}), winner: t.winner, game: t.game?.save() ?? null };
+    return { v: 1, code: t.code, format: t.format, players: t.players, bots: t.bots, host: t.host, seats: t.seats, phase: t.phase, ...(t.gameId ? { gameId: t.gameId } : {}), winner: t.winner, game: t.game?.save() ?? null, ...(t.changedAt !== undefined ? { changedAt: t.changedAt } : {}) };
   }
 
   /** A table saved before a restart, loaded once however many come back to it at once. */
@@ -309,13 +333,13 @@ export class TableHub {
     try {
       const saved = r.data as SavedTable;
       if (saved.v !== 1 || saved.code !== code) throw new Error('Unknown save.');
-      const t: Table = { code, format: saved.format, players: saved.players, bots: saved.bots, host: saved.host, seats: saved.seats, conns: new Map(), phase: saved.phase, game: null, ...(saved.gameId ? { gameId: saved.gameId } : {}), winner: saved.winner };
+      const t: Table = { code, format: saved.format, players: saved.players, bots: saved.bots, host: saved.host, seats: saved.seats, conns: new Map(), phase: saved.phase, game: null, ...(saved.gameId ? { gameId: saved.gameId } : {}), winner: saved.winner, ...(saved.changedAt !== undefined ? { changedAt: saved.changedAt } : {}) };
       this.tables.set(code, t);
       const botSeed = this.opts.randomBytes(1)[0]!;
       const bots: Partial<Record<Seat, Bot>> = Object.fromEntries(t.seats.flatMap((s, i) => (s.bot ? [[s.id, basicAi(botSeed + i)]] : [])));
       if (saved.game) t.game = this.host(t, { saved: saved.game }, bots);
       if (t.phase === 'finished') this.opts.schedule(() => this.tables.get(code) === t && this.end(t), 60 * 60_000);
-      this.save(t);
+      this.save(t, false, false);
       log('table-restored', { table: code, phase: t.phase });
       return t;
     } catch (e) {

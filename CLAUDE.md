@@ -98,7 +98,9 @@ this repo, not only in local memory.
   Running tables and draft events are saved across restarts
   (`server/src/live.ts`, table `live_sessions`, 2026-12-11): when a table's,
   event's or hosted game's fields change, keep their saved shapes
-  (`SavedTable`, `SavedEvent`, `SavedHostedGame`) in step.
+  (`SavedTable`, `SavedEvent`, `SavedHostedGame`) in step, and keep their
+  `summary()` (the Home page's "Your games", `GET /api/live`) free of hidden
+  information.
 - **Frontend direction (2026-10-23):** an arcane fantasy table, with inspiration
   from Hearthstone, MTG Arena and Dueling Nexus while keeping its own identity.
   Improve layout, controls and animations while following MTG rules. See

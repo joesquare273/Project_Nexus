@@ -889,4 +889,20 @@ a graveyard or an emblem).
   when its players come back.
 - Saves hold hidden information (hands, libraries): only the server reads
   them (no row-level policies; the functions are revoked from players).
+- **"Your games" (2026-12-11):** the Home page lists your tables and draft
+  events that are still running, so you can go back after a long break
+  without the code (`GET /api/live`, `components/RunningGames.tsx`). Each
+  save also names the accounts seated at it (`players`) and carries a short
+  `summary` (phase, seat names, format or set, turn or round, and the seats
+  it waits on), written by the server (`summary()` in `tables.ts` and
+  `events.ts`; migration `20261211180000_live_session_players.sql`), so the
+  list doesn't load whole games. The server lists what's running in its
+  memory and what's saved but not loaded since a restart. A player gets only
+  what every seat can see: the others' names, the phase, the turn or round,
+  and whether it waits on them (a decision in their game, a pick, or their
+  deck to finish); never accounts or cards. Lobbies aren't listed. Rejoin
+  takes a table player to their seat without choosing a deck; a draft
+  player to the event page. The six-argument `save_live_session` stays for
+  a server from before this change during the deploy; it can be dropped in
+  a later migration.
 

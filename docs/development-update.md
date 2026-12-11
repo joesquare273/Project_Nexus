@@ -18,6 +18,39 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### "Your games" on the Home page (2026-12-11)
+
+- The Home page lists your Commander and 60-card tables and your draft
+  events that are still running, newest first, with the ones waiting on you
+  at the top (gold): "Commander table C7KQ2MX · with Ann and Chocobo Bot ·
+  Turn 7 · your move · last change 2 h ago". **Rejoin** takes you back to
+  your seat in one click (no code to type, no deck to choose); **View** opens
+  a finished one. It refreshes every 30 seconds and when you come back to
+  the tab.
+- Server: `GET /api/live` (signed in) answers `RunningGame[]`
+  (`protocol.ts`) from `Lobby.runningGames`: the tables and events in the
+  server's memory where you have a seat, plus saved ones not loaded since a
+  restart. Only what every seat can see goes out (names, phase, turn or
+  round, whether it waits on you); never accounts or cards.
+- Saves: each save now also writes `players` (the accounts seated at it) and
+  a `summary` (`LiveSummary` in `live.ts`, from `summary()` in `tables.ts` and
+  `events.ts`); `LiveSaves.changed(code, item)` takes both. New migration
+  `20261211180000_live_session_players.sql` adds the two columns (with a GIN
+  index on `players`), fills them in for saves already there, and an
+  eight-argument `save_live_session`. Tested on a local PostgreSQL 16: the
+  fill-in, the new save, holds, the old six-argument save during a deploy,
+  and players can't call it. `SavedTable` and `SavedEvent` keep `changedAt`
+  so "last change" survives a restart. `HostedGame.status()` gives the turn
+  and the seat a game waits on.
+- Client: `components/RunningGames.tsx`, labels in `game/running.ts`;
+  `TableMenu` takes a `rejoin` code (with "Try again" if the table is still
+  moving to a new server); `eventLink.rejoin(code)`.
+- Tests: `server/test/live.test.ts` "Your games" (a table for each player,
+  nothing private in it, lobbies left out, the same list from the save after
+  a restart, listed once after loading, finished; a draft mid-draft with a
+  pick waiting, and from its save; `GET /api/live` for the signed-in player
+  only); `client/test/running.test.ts` (the labels).
+
 ### Running games and draft events survive server restarts (2026-12-11)
 
 - Until now tables and draft events lived only in the server's memory, so

@@ -22,8 +22,8 @@ import type { LimitedDeck } from '@nexus/cards/limited';
 import { draftSet, type DraftSetCode } from '@nexus/cards/draft';
 import type { AccountService } from './accounts.ts';
 import { ECONOMY } from './economy.ts';
-import { botMove } from './hostedGame.ts';
-import { LiveSaves, packBooks, packState, unpackBooks, unpackState, type SavedState } from './live.ts';
+import { botMove, waitingOn } from './hostedGame.ts';
+import { LiveSaves, packBooks, packState, unpackBooks, unpackState, type LiveListed, type LiveSummary, type SavedState } from './live.ts';
 import { errorDetails, log } from './log.ts';
 import { eligible, rewardMatch } from './rewards.ts';
 import {
@@ -120,6 +120,8 @@ interface Hosted {
   sideboardTimerFor?: number | null;
   /** The phase it was last saved in (a new phase is saved at once). */
   savedPhase?: EventPhase;
+  /** When it last changed (ms since the epoch). */
+  changedAt?: number;
 }
 
 /** An event as saved (live.ts), once its draft has started. */
@@ -127,6 +129,8 @@ interface SavedEvent {
   v: 1;
   /** When it was saved: its clocks stop until a server runs it again. */
   savedAt: number;
+  /** When it last changed (ms since the epoch). */
+  changedAt?: number;
   id: string;
   ev: DraftEvent;
   host: string;
@@ -285,13 +289,44 @@ export class EventHub {
     if (h.ev.phase === 'lobby' || this.events.get(h.ev.code) !== h) return;
     const phaseChanged = h.savedPhase !== h.ev.phase;
     h.savedPhase = h.ev.phase;
-    this.opts.live.changed(h.ev.code, 'event', `draft-${h.id}`, () => this.snapshot(h), now || phaseChanged);
+    h.changedAt = this.opts.now();
+    this.opts.live.changed(h.ev.code, { kind: 'event', ref: `draft-${h.id}`, data: () => this.snapshot(h), summary: () => this.summary(h) }, now || phaseChanged);
+  }
+
+  /** An event in short, for its players' "Your games" (live.ts). */
+  summary(h: Hosted): LiveSummary {
+    const ev = h.ev;
+    const waiting = new Set<string>();
+    const players = ev.seats.filter((s) => !s.bot);
+    // A pick to make, a deck to finish, or a decision in a game.
+    if (ev.phase === 'drafting' && ev.draft) for (const s of players) if (ev.draft.packs[s.id] && !ev.draft.locked[s.id]) waiting.add(s.id);
+    if (ev.phase === 'building') for (const s of players) if (!ev.ready[s.id]) waiting.add(s.id);
+    for (const g of h.games.values()) {
+      const seat = waitingOn(g.state) as Seat | null;
+      if (seat) waiting.add(g.seats[seat]);
+    }
+    return {
+      phase: ev.phase,
+      seats: ev.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot, ...(s.userId ? { userId: s.userId } : {}) })),
+      waitingOn: [...waiting],
+      set: ev.set,
+      round: ev.round,
+      rounds: ev.rounds,
+    };
+  }
+
+  /** The events past their lobby on this server that a player sits at. */
+  running(userId: string): LiveListed[] {
+    return [...this.events.values()]
+      .filter((h) => h.ev.phase !== 'lobby' && h.ev.seats.some((s) => s.userId === userId))
+      .map((h) => ({ code: h.ev.code, kind: 'event' as const, summary: this.summary(h), updatedAt: h.changedAt ?? this.opts.now() }));
   }
 
   private snapshot(h: Hosted): SavedEvent {
     return {
       v: 1,
       savedAt: this.opts.now(),
+      ...(h.changedAt !== undefined ? { changedAt: h.changedAt } : {}),
       id: h.id,
       ev: h.ev,
       host: h.host,
@@ -346,6 +381,8 @@ export class EventHub {
       this.events.set(code, h);
       // The clocks again, and anything waiting to happen.
       this.afterChange(h);
+      // Loading it isn't a change of its own.
+      h.changedAt = saved.changedAt ?? saved.savedAt;
       for (const g of h.games.values()) {
         const m = h.ev.matches.find((x) => x.id === g.match);
         if (m && botMatch(h.ev, m)) this.runBotGame(h, g);

@@ -33,12 +33,18 @@ const remembered = (): string | null => {
 
 type Mode = 'host' | 'join';
 
-export function TableMenu({ onStart, onBuild, format = 'commander' }: { onStart: (session: OnlineSession) => void; onBuild: () => void; format?: 'commander' | 'constructed' }) {
+/**
+ * `rejoin`: the code of a table you sit at ("Your games" on the Home page):
+ * the menu takes you straight back to your seat there (no deck needed).
+ */
+export function TableMenu({ onStart, onBuild, format = 'commander', rejoin, onRejoined }: { onStart: (session: OnlineSession) => void; onBuild: () => void; format?: 'commander' | 'constructed'; rejoin?: string | undefined; onRejoined?: () => void }) {
   const deckKind = format === 'commander' ? 'Commander decks' : '60-card decks';
-  const [mode, setMode] = useState<Mode>(() => (remembered() ? 'join' : 'host'));
+  const [mode, setMode] = useState<Mode>(() => (rejoin || remembered() ? 'join' : 'host'));
   const [players, setPlayers] = useState(1);
   const [bots, setBots] = useState(3);
-  const [code, setCode] = useState(() => remembered() ?? '');
+  const [code, setCode] = useState(() => rejoin ?? remembered() ?? '');
+  /** The table you were going back to, if that failed (try again without choosing a deck). */
+  const [retry, setRetry] = useState<string | null>(null);
   const [deck, setDeck] = useState<SavedDeck | null>(null);
   const [table, setTable] = useState<TableView | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -115,6 +121,19 @@ export function TableMenu({ onStart, onBuild, format = 'commander' }: { onStart:
 
   const host = () => void open((token) => ({ type: 'tableCreate', token, players, bots, format }));
   const join = () => void open((token) => ({ type: 'tableJoin', token, code: code.trim() }));
+  const goBack = (to: string) => {
+    setRetry(to);
+    void open((token) => ({ type: 'tableJoin', token, code: to }));
+  };
+
+  // Back to a table from "Your games": once (React may run this twice in development).
+  const rejoining = useRef(false);
+  useEffect(() => {
+    if (!rejoin || rejoining.current) return;
+    rejoining.current = true;
+    onRejoined?.();
+    goBack(rejoin);
+  }, [rejoin]);
   const leave = () => {
     connection.current?.send({ type: 'tableLeave' });
     remember(null);
@@ -174,7 +193,16 @@ export function TableMenu({ onStart, onBuild, format = 'commander' }: { onStart:
       <h2>Your deck</h2>
       <OwnCommanderDecks key={format} format={format} onChoose={chooseDeck} onBuild={onBuild} />
 
-      {error && <p className="online-error">{error}</p>}
+      {error && (
+        <p className="online-error">
+          {error}{' '}
+          {retry && (
+            <button className="link" onClick={() => goBack(retry)}>
+              Try again
+            </button>
+          )}
+        </p>
+      )}
       {mode === 'host' ? (
         <button className="primary big" disabled={!deck} title={deck ? undefined : `Choose one of your ${deckKind} first`} onClick={host}>
           Host table

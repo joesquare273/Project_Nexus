@@ -21,11 +21,11 @@ import {
   type GameState,
 } from '@nexus/engine';
 import { CARD_DEFS, starterKitDeck } from '@nexus/cards';
-import { ClientMessage, type Deck, type ErrorCode, type LobbyPlayer, type Seat, type ServerMessage, type TableFormat } from './protocol.ts';
+import { ClientMessage, type Deck, type ErrorCode, type LobbyPlayer, type RunningGame, type Seat, type ServerMessage, type TableFormat } from './protocol.ts';
 import type { AccountService } from './accounts.ts';
 import { EventHub, type EventHubOptions } from './events.ts';
 import { TableHub } from './tables.ts';
-import { LiveSaves, type LiveOptions, type LiveStore } from './live.ts';
+import { LiveSaves, runningGame, type LiveOptions, type LiveStore } from './live.ts';
 import { errorDetails, log } from './log.ts';
 import type { DraftSetCode } from '@nexus/cards/draft';
 
@@ -116,6 +116,20 @@ export class Lobby {
   async startup(): Promise<void> {
     await this.live.expire();
     await this.events.refundLostEntries();
+  }
+  /**
+   * A player's tables and draft events that are still running ("Your games"
+   * on the Home page): those on this server, and those saved but not loaded
+   * since a restart. Waiting on them first, then the latest; finished last.
+   */
+  async runningGames(userId: string): Promise<RunningGame[]> {
+    const here = [...this.tables.running(userId), ...this.events.running(userId)];
+    const codes = new Set(here.map((r) => r.code));
+    const saved = (await this.live.listFor(userId)).filter((r) => !codes.has(r.code) && !this.tables.tables.has(r.code) && !this.events.events.has(r.code));
+    const rank = (g: RunningGame) => (g.phase === 'finished' ? 2 : g.yourMove ? 0 : 1);
+    return [...here, ...saved]
+      .flatMap((r) => runningGame(r, userId) ?? [])
+      .sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt);
   }
   /** `id` numbers the connection in the server log. */
   connect(conn: Connection, id = 0): Client {

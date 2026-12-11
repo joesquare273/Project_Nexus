@@ -105,3 +105,12 @@ center life row opens incoming commander-damage details on click, grouped by
 commander owner while retaining per-commander totals. Crowded fitted boards
 reflow across the whole seat width before shrinking. See the printing audit
 and development log for validation and the blocked visual-browser check.
+
+## 2026-12-11: "Your games" on the Home page
+
+The first piece of the deeper frontend work: the Home page lists your
+running tables and draft events (the ones waiting on you first, in gold),
+each with its seats, turn or round and when it last changed, and a Rejoin
+button that takes you back to your seat. It works after a long break and
+after a server restart (`GET /api/live`; docs/decisions.md, "Running games
+survive restarts").

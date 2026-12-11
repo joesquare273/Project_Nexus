@@ -14,6 +14,8 @@ import { CraftTab } from './craft/CraftTab.tsx';
 import { StoreTab } from './packs/StoreTab.tsx';
 import { OwnCommanderDecks } from './components/CommanderDecks.tsx';
 import { TableMenu } from './components/TableMenu.tsx';
+import { RunningGames } from './components/RunningGames.tsx';
+import type { RunningGame, TableFormat } from '@nexus/server/protocol';
 import { GameLoading, LoadingScreen } from './components/LoadingScreen.tsx';
 import { hostBotGame } from './game/serverGame.ts';
 import type { OnlineSession } from './game/online.ts';
@@ -119,6 +121,8 @@ function MainApp() {
   const [seed, setSeed] = useState('');
   const [tips, setTips] = useState(false);
   const [lesson, setLesson] = useState<Lesson | null>(null);
+  /** A table to go back to from "Your games" (the Online tab takes you to your seat). */
+  const [tableRejoin, setTableRejoin] = useState<{ code: string; format: TableFormat } | null>(null);
   /** Changes for each new game so the board starts fresh. */
   const [gameNumber, setGameNumber] = useState(0);
   const [route, go] = useRoute();
@@ -149,6 +153,17 @@ function MainApp() {
     setLesson(null);
     setGameNumber((n) => n + 1);
     setSession(game);
+  };
+
+  /** Back to a running table or draft event from "Your games". */
+  const rejoin = (g: RunningGame) => {
+    if (g.kind === 'event') {
+      eventLink.rejoin(g.code);
+      go({ page: 'play', play: 'draft' });
+    } else {
+      setTableRejoin({ code: g.code, format: g.format ?? 'commander' });
+      go({ page: 'play', play: 'online' });
+    }
   };
 
   if (session) {
@@ -274,6 +289,7 @@ function MainApp() {
             lessonDone={!!onboarding?.lesson}
             onLearn={learn}
             onPractice={practice}
+            onRejoin={rejoin}
             go={go}
           />
         )}
@@ -290,7 +306,7 @@ function MainApp() {
               ]}
               onChange={(play) => go({ play })}
             />
-            {route.play === 'online' && <OnlinePlay onStart={play} onBuild={() => go({ page: 'decks' })} />}
+            {route.play === 'online' && <OnlinePlay onStart={play} onBuild={() => go({ page: 'decks' })} rejoin={tableRejoin} onRejoined={() => setTableRejoin(null)} />}
             {route.play === 'draft' && <DraftPlay onPlay={play} />}
             {route.play === 'ai' && (
               <div className="play-setup">
@@ -464,8 +480,11 @@ function DraftPlay({ onPlay }: { onPlay: (s: GameSession) => void }) {
  * 60-card decks. Booster drafts are the Draft tab; the Starter Kits are only
  * for new players' practice against the computer (user rule 2026-11-04).
  */
-function OnlinePlay({ onStart, onBuild }: { onStart: (s: GameSession) => void; onBuild: () => void }) {
-  const [kind, setKind] = useState<'commander' | 'constructed'>('commander');
+function OnlinePlay({ onStart, onBuild, rejoin, onRejoined }: { onStart: (s: GameSession) => void; onBuild: () => void; rejoin: { code: string; format: TableFormat } | null; onRejoined: () => void }) {
+  const [kind, setKind] = useState<TableFormat>(rejoin?.format ?? 'commander');
+  useEffect(() => {
+    if (rejoin) setKind(rejoin.format);
+  }, [rejoin]);
   return (
     <div className="play-setup online-play">
       <h2>Format</h2>
@@ -478,7 +497,7 @@ function OnlinePlay({ onStart, onBuild }: { onStart: (s: GameSession) => void; o
         </button>
       </div>
       <p className="fineprint">Looking for a booster draft? It's the Draft tab.</p>
-      <TableMenu key={kind} format={kind} onStart={onStart} onBuild={onBuild} />
+      <TableMenu key={kind} format={kind} onStart={onStart} onBuild={onBuild} rejoin={rejoin?.format === kind ? rejoin.code : undefined} onRejoined={onRejoined} />
     </div>
   );
 }
@@ -521,13 +540,28 @@ const TILES: { title: string; text: string; art: UiArtKey; to: Partial<Route> }[
 ];
 
 /** The landing page after signing in: the lesson first for new players, then shortcuts to everything. */
-function HomePage({ name, lessonDone, onLearn, onPractice, go }: { name: string | null; lessonDone: boolean; onLearn: () => void; onPractice: () => void; go: (r: Partial<Route>) => void }) {
+function HomePage({
+  name,
+  lessonDone,
+  onLearn,
+  onPractice,
+  onRejoin,
+  go,
+}: {
+  name: string | null;
+  lessonDone: boolean;
+  onLearn: () => void;
+  onPractice: () => void;
+  onRejoin: (g: RunningGame) => void;
+  go: (r: Partial<Route>) => void;
+}) {
   return (
     <div className="home">
       <div className="page-title">
         <h1>{name ? `Welcome, ${name}` : 'Welcome'}</h1>
         <p>What would you like to do?</p>
       </div>
+      <RunningGames onRejoin={onRejoin} />
       {!lessonDone ? (
         <section className="home-hero">
           <div>

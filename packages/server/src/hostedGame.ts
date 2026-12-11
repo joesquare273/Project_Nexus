@@ -98,6 +98,11 @@ export interface HostedGameOptions {
 
 const CHUNK = 250;
 
+/** The seat whose decision a game waits on (null once it's over). */
+export function waitingOn(state: GameState): string | null {
+  return state.pending.kind !== 'gameOver' && 'player' in state.pending ? decisionMaker(state, state.pending.player) : null;
+}
+
 export class HostedGame {
   readonly seats: Seat[];
   state: GameState;
@@ -143,6 +148,11 @@ export class HostedGame {
   /** The game as saved (live.ts). */
   save(): SavedHostedGame {
     return { seats: [...this.seats], state: packState(this.state), version: this.version, books: packBooks(this.books), lastSeq: { ...this.lastSeq }, botOnlyActions: this.botOnlyActions, over: this.over };
+  }
+
+  /** The game's turn, and the seat whose decision it waits on (null once it's over). */
+  status(): { turn: number; waitingOn: Seat | null } {
+    return { turn: this.state.turnNumber, waitingOn: waitingOn(this.state) as Seat | null };
   }
 
   /** Seats still in the game that a player (not a bot) holds. */
