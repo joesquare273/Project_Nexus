@@ -18,6 +18,44 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 43: "enters with" and "enters tapped" however a permanent enters, and on copies (2026-12-11)
+
+- A permanent's "enters with" counters and "enters tapped" now apply however
+  it enters (rule 614.1c), not only when it's cast:
+  - **Slumbering Trudge** put onto the battlefield (Reanimate, a token copy
+    from Rite of Replication) has X = 0, so it enters tapped with three stun
+    counters.
+  - **Centaur Vinecrasher** and **Luxknight Breacher** count the land cards
+    in graveyards, or your other creatures and artifacts, however they enter,
+    token copies included.
+  - X counters (hydras, Hangarback Walker), converge, sunburst, multikicker
+    and "mana spent to cast it" give nothing when the permanent wasn't cast,
+    as before.
+- A permanent that enters as a copy (Altered Ego, Phyrexian Metamorph,
+  Cursed Mirror), cast or not, also gets the copied card's other entering
+  rules (rule 707.5): enters tapped (a copy of Tonberry enters tapped with its
+  stun counter), enters prepared (a copy of Adventurous Eater can cast a copy
+  of Have a Bite), a Saga's lore counter (a copy of Summon: Choco/Mog starts
+  at chapter I, which triggers), a planeswalker's loyalty, and the counters
+  that depend on how it was cast. X is the spell's X when it was cast (rule
+  107.3m): Altered Ego cast with X = 1 copying Slumbering Trudge gets one
+  +1/+1 counter and two stun counters; with X = 2 copying Goldvein Hydra it
+  gets four +1/+1 counters.
+- A copy of a creature with a prepare spell becomes prepared with the copied
+  card's spell (`becomePrepared` reads the copy).
+- Code: `applyCastEntryRules` and `EntryCast` (`engine/src/state.ts`), used by
+  `moveCard` (its new `cast` option), `createToken` (new `cast` argument) and
+  `enterAsCopy` (`engine/src/stack.ts`, `entryCast(item)` for a resolving
+  spell). The permanent spell's own X, converge, sunburst and multikicker
+  lines moved into it.
+- Still approximate (docs/decisions.md): a copy of a card with its own "enter
+  as a copy" ability doesn't copy again.
+- Tests (simplifications-part8, part 43): Slumbering Trudge reanimated and as
+  a token copy; Centaur Vinecrasher reanimated and a token copy of Luxknight
+  Breacher; Altered Ego copying Slumbering Trudge cast with X = 1 and
+  reanimated, copying Goldvein Hydra with X = 2, Tonberry, Summon: Choco/Mog
+  and Adventurous Eater.
+
 ### Combat on the board: who fights whom, stepping in, damage landing (2026-12-11)
 
 - **Combat lines:** for as long as combat lasts, a red line runs from each

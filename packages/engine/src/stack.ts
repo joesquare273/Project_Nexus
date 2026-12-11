@@ -18,6 +18,8 @@ import {
   canAttach,
   battlefield,
   becomeMonarch,
+  applyCastEntryRules,
+  type EntryCast,
   card,
   changeLife,
   createToken,
@@ -6106,7 +6108,7 @@ export function resolveTop(ctx: Ctx): void {
       const definition = structuredClone(copiableDefinition(s, c));
       const look = copyLook(s, c);
       moveCard(ctx, c.id, 'exile');
-      const token = createToken(ctx, look.defId, item.controller, { definition, artDefId: look.artDefId, copiedName: definition.name, ...(look.printing ? { printing: look.printing } : {}) });
+      const token = createToken(ctx, look.defId, item.controller, { definition, artDefId: look.artDefId, copiedName: definition.name, ...(look.printing ? { printing: look.printing } : {}) }, false, entryCast(item));
       if (item.x) s.cards[token]!.xPaid = item.x;
       givePriority(ctx, s.activePlayer);
       return;
@@ -6116,9 +6118,9 @@ export function resolveTop(ctx: Ctx): void {
       if (def.enchant && fizzled) { moveCard(ctx,c.id,'graveyard'); givePriority(ctx,s.activePlayer); return; }
       const extra = c.extraCountersOnEnter ?? 0;
       const haste = !!c.hasteOnEnter;
-      moveCard(ctx, c.id, 'battlefield', { controller: item.controller });
+      moveCard(ctx, c.id, 'battlefield', { controller: item.controller, cast: entryCast(item) });
       if (haste) addTemporaryEffect(s, { source: c.id, affected: c.id, keywords: ['Haste'] });
-      if (item.entryCopy) enterAsCopy(ctx, c, item.entryCopy);
+      if (item.entryCopy) enterAsCopy(ctx, c, item.entryCopy, entryCast(item));
       if (item.entryCounters) addCounters(ctx, c.id, item.entryCounters, item.controller);
       if (item.extraEntryCounters) addCounters(ctx, c.id, item.extraEntryCounters, item.controller);
       if (item.x) c.xPaid = item.x;
@@ -6126,18 +6128,7 @@ export function resolveTop(ctx: Ctx): void {
       if (item.paragonRider) c.paragonRider = true;
       c.colorsSpentToCast = item.colorsSpent ?? 0;
       if (item.kicks) c.kicksPaid = item.kicks;
-      if (def.entersWithXCounters) addCounters(ctx, c.id, (item.x ?? 0) * (def.entersWithXCountersTimes ?? 1), item.controller, def.entersWithCounterKind);
-      // Slumbering Trudge: N minus X stun counters, and tapped if there are any.
-      if (def.entersStunnedNMinusX !== undefined && def.entersStunnedNMinusX - (item.x ?? 0) > 0) {
-        c.tapped = true;
-        addCounters(ctx, c.id, def.entersStunnedNMinusX - (item.x ?? 0), item.controller, 'stun');
-      }
-      if (def.entersWithCountersFromManaSpent) addCounters(ctx, c.id, item.manaSpent, item.controller);
-      if (def.entersWithCountersFromCount) addCounters(ctx, c.id, countOf(s, def.entersWithCountersFromCount, item.controller, c.id), item.controller);
-      // Sunburst (rule 702.44): +1/+1 counters on a creature, charge counters on anything else.
-      if (def.convergeCounters && item.colorsSpent) addCounters(ctx, c.id, item.colorsSpent, item.controller);
-      if ((def.sunburst || item.sunburst) && item.colorsSpent) addCounters(ctx, c.id, item.colorsSpent, item.controller, hasType(s, c, 'creature') ? undefined : 'charge');
-      if (def.entersWithCountersPerKick) addCounters(ctx, c.id, item.kicks ?? 0, item.controller, def.entersWithCountersPerKick);
+      // X counters, Slumbering Trudge's stun counters, converge, sunburst and multikicker came with it (moveCard's `cast`).
       if (item.castFrom === 'graveyard') c.castFromGraveyard = true;
       c.controller = item.controller;
       const host = item.targets[0];
@@ -7232,11 +7223,18 @@ function entryCopyEffect(s: GameState, c: CardInstance, chosen: { card: Instance
   return { definition, artDefId: look.artDefId, copiedName: original.name, ...(look.printing ? { printing: structuredClone(look.printing) } : {}), ...(untilEndOfTurn ? { untilTurn: s.turnNumber } : {}) };
 }
 
+/** What a resolving permanent spell paid, for its "enters with" rules (and those of what it enters as a copy of). */
+function entryCast(item: Extract<StackItem, { kind: 'spell' }>): EntryCast {
+  return { ...(item.x ? { x: item.x } : {}), manaSpent: item.manaSpent, ...(item.colorsSpent ? { colorsSpent: item.colorsSpent } : {}), ...(item.kicks ? { kicks: item.kicks } : {}), ...(item.sunburst ? { sunburst: true } : {}) };
+}
+
 /**
  * Altered Ego, Cursed Mirror, Phyrexian Metamorph: it enters as a copy (rule 707.5), with the copy effect fixed when
- * it was chosen if it was (a spell's `entryCopy`). The copy's own "enters with N counters" applies too.
+ * it was chosen if it was (a spell's `entryCopy`). The copy's own entering rules apply too (rule 614.1c): "enters with"
+ * counters, "enters tapped", "enters prepared", a planeswalker's loyalty and a Saga's lore counter. `cast`: what the
+ * spell paid when it was cast (X is the spell's X, rule 107.3m); otherwise X and the rest are 0.
  */
-function enterAsCopy(ctx: Ctx, c: CardInstance, chosen: { card: InstanceId; object: number; copy?: BattlefieldCopy }): void {
+function enterAsCopy(ctx: Ctx, c: CardInstance, chosen: { card: InstanceId; object: number; copy?: BattlefieldCopy }, cast?: EntryCast): void {
   const s = ctx.s;
   const copy = chosen.copy ? structuredClone(chosen.copy) : entryCopyEffect(s, c, chosen);
   if (!copy) return;
@@ -7245,6 +7243,12 @@ function enterAsCopy(ctx: Ctx, c: CardInstance, chosen: { card: InstanceId; obje
   ctx.ev.push({ type: 'BecameCopy', card: c.id, copied: chosen.card, name: copy.copiedName });
   const d = copy.definition;
   if (d.entersWithCounters) addCounters(ctx, c.id, d.entersWithCounters, undefined, d.entersWithCounterKind);
+  applyCastEntryRules(ctx, c, d, cast);
+  if (entersTapped(s, c)) c.tapped = true;
+  if (d.entersPrepared) becomePrepared(ctx, c.id);
+  if (d.loyalty) addCounters(ctx, c.id, d.loyalty, undefined, 'loyalty');
+  // "As this Saga enters, add a lore counter" (rule 714.3a): Altered Ego copying Summon: Shiva starts at chapter I.
+  if (d.saga) addCounters(ctx, c.id, 1, c.controller, 'lore');
 }
 
 /** Copiable values exclude counters and continuous effects (rule 707.2). */

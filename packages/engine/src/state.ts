@@ -243,7 +243,7 @@ function zoneList(s: GameState, owner: PlayerId, zone: ZoneName): InstanceId[] |
  * A card that changes zones becomes a new object, so its per-object state
  * resets. Emits CardMoved unless `silent` is set (draws emit CardDrawn).
  */
-export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?: boolean; sacrificed?: boolean; controller?: PlayerId; transformed?: boolean } = {}): void {
+export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?: boolean; sacrificed?: boolean; controller?: PlayerId; transformed?: boolean; /** A permanent spell resolving: what it paid, for its "enters with" rules. */ cast?: EntryCast } = {}): void {
   const s = ctx.s;
   const c = card(s, id);
   const from = c.zone;
@@ -482,6 +482,8 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   // "This creature enters prepared."
   if (to === 'battlefield' && !c.faceDown && d.entersPrepared) becomePrepared(ctx, id);
   if (to === 'battlefield' && d.entersWithCounters) addCounters(ctx, id, d.entersWithCounters, undefined, d.entersWithCounterKind);
+  // The ones that depend on how it was cast, cast or not (Slumbering Trudge reanimated: three stun counters).
+  if (to === 'battlefield') applyCastEntryRules(ctx, c, d, opts.cast, opts.controller);
   // A planeswalker enters with its loyalty (rule 306.5b).
   if (to === 'battlefield' && d.loyalty) addCounters(ctx, id, d.loyalty, undefined, 'loyalty');
   if (from === 'battlefield') delete c.loyaltyActivatedTurn;
@@ -1000,7 +1002,40 @@ export function untap(ctx: Ctx, c: CardInstance): boolean {
 }
 
 /** Creates a token on the battlefield under `controller`'s control (rule 111). */
-export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, copy?: CardInstance['copy'], doubled = false): InstanceId {
+/** What the spell that became a permanent paid, for its "enters with" rules. Nothing when it wasn't cast. */
+export interface EntryCast {
+  x?: number;
+  manaSpent?: number;
+  colorsSpent?: number;
+  kicks?: number;
+  /** The spell was given sunburst. */
+  sunburst?: boolean;
+}
+
+/**
+ * A permanent's "enters with" counters and "enters tapped" from definition `d` that depend on how it was cast
+ * (rule 614.1c): they apply however it enters. X, the mana and colors spent and the kicks are the spell's when it was
+ * cast, also for the definition it copies as it enters (rule 107.3m), and 0 when it wasn't: Slumbering Trudge put
+ * onto the battlefield enters tapped with three stun counters, a hydra with none; Centaur Vinecrasher counts the
+ * land cards in graveyards however it enters.
+ */
+export function applyCastEntryRules(ctx: Ctx, c: CardInstance, d: CardDefinition, cast: EntryCast = {}, by: PlayerId = c.controller): void {
+  const s = ctx.s, x = cast.x ?? 0;
+  if (d.entersWithXCounters) addCounters(ctx, c.id, x * (d.entersWithXCountersTimes ?? 1), by, d.entersWithCounterKind);
+  // Slumbering Trudge: "a number of stun counters on it equal to three minus X. If X is 2 or less, it enters tapped."
+  if (d.entersStunnedNMinusX !== undefined && d.entersStunnedNMinusX - x > 0) {
+    c.tapped = true;
+    addCounters(ctx, c.id, d.entersStunnedNMinusX - x, by, 'stun');
+  }
+  if (d.entersWithCountersFromManaSpent) addCounters(ctx, c.id, cast.manaSpent ?? 0, by);
+  if (d.entersWithCountersFromCount) addCounters(ctx, c.id, countOf(s, d.entersWithCountersFromCount, by, c.id), by);
+  // Converge and sunburst (rule 702.44): +1/+1 counters on a creature, charge counters on anything else.
+  if (d.convergeCounters && cast.colorsSpent) addCounters(ctx, c.id, cast.colorsSpent, by);
+  if ((d.sunburst || cast.sunburst) && cast.colorsSpent) addCounters(ctx, c.id, cast.colorsSpent, by, hasType(s, c, 'creature') ? undefined : 'charge');
+  if (d.entersWithCountersPerKick) addCounters(ctx, c.id, cast.kicks ?? 0, by, d.entersWithCountersPerKick);
+}
+
+export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, copy?: CardInstance['copy'], doubled = false, cast?: EntryCast): InstanceId {
   const s = ctx.s;
   if (!s.cardDefs[defId]) throw new Error(`Missing token definition "${defId}".`);
   if (!doubled) {
@@ -1047,7 +1082,7 @@ export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, co
   // created alongside; effects that go on to act on "that token" act on the first one.
   if (!doubled) {
     const doublers = battlefield(s).filter((x) => x.controller === controller && !x.phasedOut && (defOf(s, x).statics ?? []).some((st) => st.doubleTokens)).length;
-    for (let i = 1; i < 2 ** doublers; i++) createToken(ctx, defId, controller, copy, true);
+    for (let i = 1; i < 2 ** doublers; i++) createToken(ctx, defId, controller, copy, true, cast);
   }
   const id = newId(s, 'k');
   s.cards[id] = {
@@ -1069,6 +1104,7 @@ export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, co
   const c=s.cards[id]!, d=defOf(s,c);
   c.tapped=entersTapped(s,c);
   if(d.entersWithCounters) addCounters(ctx,id,d.entersWithCounters,undefined,d.entersWithCounterKind);
+  applyCastEntryRules(ctx,c,d,cast);
   if(d.loyalty) addCounters(ctx,id,d.loyalty,undefined,'loyalty');
   if(d.entersPrepared) becomePrepared(ctx,id);
   for(const source of battlefield(s)) for(const spec of defOf(s,source).statics??[]) {
@@ -1253,12 +1289,15 @@ export function manifest(ctx: Ctx, id: InstanceId, controller: PlayerId, cloak =
  */
 export function becomePrepared(ctx: Ctx, id: InstanceId): boolean {
   const s = ctx.s, c = s.cards[id];
-  if (!c || c.zone !== 'battlefield' || c.prepared || c.faceDown || !s.cardDefs[c.defId]?.prepare) return false;
+  // A copy of a creature with a prepare spell has that spell too (copiable values, rule 707.2): Altered Ego copying Adventurous Eater.
+  const printed = c?.copy && s.cardDefs[c.copy.artDefId]?.prepare && c.copy.definition.prepare ? c.copy.artDefId : c?.defId;
+  if (!c || !printed || c.zone !== 'battlefield' || c.prepared || c.faceDown || !s.cardDefs[printed]?.prepare) return false;
   c.prepared = true;
   const spell = newId(s, 'k');
+  const printing = c.copy?.printing ?? c.printing;
   s.cards[spell] = {
-    id: spell, defId: c.defId, owner: c.controller, controller: c.controller, zone: 'exile', tapped: false, summoningSick: false, damage: 0, deathtouched: false,
-    spellCopy: true, prepareSpellOf: { card: id, object: c.zoneChanges ?? 0 }, ...(c.printing ? { printing: structuredClone(c.printing) } : {}),
+    id: spell, defId: printed, owner: c.controller, controller: c.controller, zone: 'exile', tapped: false, summoningSick: false, damage: 0, deathtouched: false,
+    spellCopy: true, prepareSpellOf: { card: id, object: c.zoneChanges ?? 0 }, ...(printing ? { printing: structuredClone(printing) } : {}),
   };
   player(s, c.controller).exile.push(spell);
   ctx.ev.push({ type: 'Prepared', card: id, controller: c.controller, spell });

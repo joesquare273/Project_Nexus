@@ -2424,3 +2424,110 @@ describe('rules simplifications, part 42: divided damage and counters are announ
     expect(top.targets.some((t) => t.kind === 'card' && (t.card === a || t.card === b))).toBe(false); // still aliased
   });
 });
+
+describe('rules simplifications, part 43: "enters with" and "enters tapped" however a permanent enters, and on copies', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const choose = (s: GameState, cards: string[]) => act(s, { type: 'ChooseCards', player: 'P1', cards });
+  const reanimate = (s: GameState, target: string) => {
+    const spell = put(s, 'P1', 'reanimate', 'hand');
+    mana(s, 'P1', { B: 1 });
+    return cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(target)] }).state;
+  };
+  const rite = (s: GameState, target: string) => {
+    const spell = put(s, 'P1', 'rite-of-replication', 'hand');
+    mana(s, 'P1', { C: 2, U: 2 });
+    const next = settle(cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(target)] }).state).state;
+    return { s: next, token: Object.values(next.cards).find((c) => c.isToken && c.zone === 'battlefield' && c.copy?.copiedName === currentDefinition(next, next.cards[target]!).name)! };
+  };
+  const castEgo = (s: GameState, x: number) => {
+    const ego = put(s, 'P1', 'altered-ego', 'hand');
+    mana(s, 'P1', { C: 2 + x, G: 1, U: 1 });
+    return { s: cast(s, { type: 'CastSpell', player: 'P1', card: ego, targets: [], x }).state, ego };
+  };
+
+  it('Slumbering Trudge put onto the battlefield without being cast: X is 0, so it enters tapped with three stun counters', () => {
+    let s = newGame();
+    const trudge = put(s, 'P1', 'slumbering-trudge', 'graveyard');
+    s = settle(reanimate(s, trudge)).state;
+    expect([s.cards[trudge]!.zone, s.cards[trudge]!.tapped, s.cards[trudge]!.namedCounters?.stun]).toEqual(['battlefield', true, 3]);
+  });
+
+  it('a token copy of Slumbering Trudge enters tapped with three stun counters too', () => {
+    const s0 = newGame();
+    const trudge = put(s0, 'P2', 'slumbering-trudge');
+    const { token } = rite(s0, trudge);
+    expect([token.tapped, token.namedCounters?.stun]).toEqual([true, 3]);
+  });
+
+  it('Centaur Vinecrasher returned from the graveyard counts the land cards in all graveyards; a token copy of Luxknight Breacher counts the others you control', () => {
+    let s = newGame();
+    const vinecrasher = put(s, 'P1', 'centaur-vinecrasher', 'graveyard');
+    put(s, 'P1', 'forest', 'graveyard');
+    put(s, 'P2', 'mountain', 'graveyard');
+    s = settle(reanimate(s, vinecrasher)).state;
+    expect([s.cards[vinecrasher]!.zone, s.cards[vinecrasher]!.counters]).toEqual(['battlefield', 2]);
+    const breacher = put(s, 'P1', 'luxknight-breacher');
+    const { token } = rite(s, breacher);
+    // The Breacher and the Vinecrasher.
+    expect(token.counters).toBe(2);
+  });
+
+  it('Altered Ego cast with X = 1 as a copy of Slumbering Trudge: X is the spell’s X (rule 107.3m), so two stun counters, tapped, and its own +1/+1 counter', () => {
+    const s0 = newGame();
+    const trudge = put(s0, 'P2', 'slumbering-trudge');
+    let { s, ego } = castEgo(s0, 1);
+    s = settle(choose(s, [trudge])).state;
+    const e = s.cards[ego]!;
+    expect([currentDefinition(s, e).name, e.tapped, e.namedCounters?.stun, e.counters]).toEqual(['Slumbering Trudge', true, 2, 1]);
+  });
+
+  it('Altered Ego returned by Reanimate as a copy of Slumbering Trudge: X is 0, three stun counters, tapped', () => {
+    let s = newGame();
+    const ego = put(s, 'P1', 'altered-ego', 'graveyard');
+    const trudge = put(s, 'P2', 'slumbering-trudge');
+    s = settle(choose(reanimate(s, ego), [trudge])).state;
+    const e = s.cards[ego]!;
+    expect([e.zone, currentDefinition(s, e).name, e.tapped, e.namedCounters?.stun, e.counters ?? 0]).toEqual(['battlefield', 'Slumbering Trudge', true, 3, 0]);
+  });
+
+  it('Altered Ego cast with X = 2 as a copy of Goldvein Hydra gets the hydra’s X counters as well as its own: four', () => {
+    const s0 = newGame();
+    const hydra = put(s0, 'P2', 'goldvein-hydra', 'battlefield', { counters: 3 });
+    let { s, ego } = castEgo(s0, 2);
+    s = settle(choose(s, [hydra])).state;
+    expect([s.cards[ego]!.zone, currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.counters]).toEqual(['battlefield', 'Goldvein Hydra', 4]);
+  });
+
+  it('a copy of a creature that enters tapped enters tapped: Altered Ego copying Tonberry', () => {
+    const s0 = newGame();
+    const tonberry = put(s0, 'P2', 'tonberry');
+    let { s, ego } = castEgo(s0, 0);
+    s = settle(choose(s, [tonberry])).state;
+    expect([currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.tapped, s.cards[ego]!.namedCounters?.stun]).toEqual(['Tonberry', true, 1]);
+  });
+
+  it('a copy of a Saga creature gets its lore counter and chapter I triggers: Altered Ego copying Summon: Choco/Mog', () => {
+    const s0 = newGame();
+    const saga = put(s0, 'P2', 'summon-choco-mog', 'battlefield', { namedCounters: { lore: 2 } });
+    const bear = put(s0, 'P1', 'spirit-token-sos', 'battlefield', { isToken: true });
+    let { s, ego } = castEgo(s0, 0);
+    s = settle(choose(s, [saga])).state;
+    expect([currentDefinition(s, s.cards[ego]!).name, s.cards[ego]!.namedCounters?.lore]).toEqual(['Summon: Choco/Mog', 1]);
+    // Chapter I resolved: "other creatures you control get +1/+0 until end of turn".
+    expect(powerOf(s, s.cards[bear]!)).toBe(powerOf(s0, s0.cards[bear]!) + 1);
+  });
+
+  it('a copy of a creature that enters prepared is prepared, with the copied card’s spell: Altered Ego copying Adventurous Eater', () => {
+    const s0 = newGame();
+    const eater = put(s0, 'P2', 'adventurous-eater-have-a-bite');
+    let { s, ego } = castEgo(s0, 0);
+    s = settle(choose(s, [eater])).state;
+    expect(s.cards[ego]!.prepared).toBe(true);
+    const spell = Object.values(s.cards).find((c) => c.prepareSpellOf?.card === ego)!;
+    expect([spell.zone, spell.defId]).toEqual(['exile', 'adventurous-eater-have-a-bite']);
+    // You may cast a copy of Have a Bite.
+    mana(s, 'P1', { B: 1 });
+    expect(s.pending).toMatchObject({ kind: 'priority', player: 'P1' });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === spell.id)).toBe(true);
+  });
+});
