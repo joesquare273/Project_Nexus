@@ -106,6 +106,26 @@ export class AliasBook {
   real(alias: string): InstanceId | undefined {
     return this.toReal.get(alias);
   }
+  /** Every alias and pinned card, to save the game (a server restart keeps each player's aliases). */
+  toJSON(): SavedAliasBook {
+    return { aliases: [...this.toAlias], pinned: [...this.pinned] };
+  }
+  /** A book saved with `toJSON`, making new aliases with `fresh`. */
+  static fromJSON(saved: SavedAliasBook, fresh: () => string): AliasBook {
+    const book = new AliasBook(fresh);
+    for (const [id, alias] of saved.aliases) {
+      book.toAlias.set(id, alias);
+      book.toReal.set(alias, id);
+    }
+    for (const id of saved.pinned) book.pinned.add(id);
+    return book;
+  }
+}
+
+/** An AliasBook as saved: each card's alias, and the cards that keep theirs (commanders). */
+export interface SavedAliasBook {
+  aliases: [InstanceId, string][];
+  pinned: InstanceId[];
 }
 
 /** Every card `viewer` may see right now, with the rules that make it visible. */

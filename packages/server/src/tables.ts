@@ -6,9 +6,11 @@
 // precons. When every player seat is taken and has a deck, the host starts
 // the game: seats P1-P4, hosted by HostedGame (hostedGame.ts).
 //
-// Tables live in memory. A seat stays yours while you're away (reload and
-// join the same code to come back). A lobby is dropped when its host leaves;
-// a finished game an hour after it ends.
+// Tables live in memory, and a table whose game has started is saved too
+// (live.ts), so a server restart doesn't lose it: joining its code on the new
+// server loads it. A seat stays yours while you're away (reload and join the
+// same code to come back). A lobby is dropped when its host leaves; a finished
+// game an hour after it ends.
 
 import { COMMANDER, CONSTRUCTED_DUEL, FREE_FOR_ALL, seedFromBytes, validateCommander, validateDeck, type GameSetup } from '@nexus/engine';
 import { basicAi, type Bot } from '@nexus/bots';
@@ -16,7 +18,8 @@ import { CARD_DEFS, preconDeck, randomPrecons, starterKitDeck } from '@nexus/car
 import { gameDeck, type GameDeck } from '@nexus/cards/decks';
 import type { AccountService, AccountUser } from './accounts.ts';
 import { deckProblem } from './collection.ts';
-import { HostedGame } from './hostedGame.ts';
+import { HostedGame, type SavedHostedGame } from './hostedGame.ts';
+import { LiveSaves } from './live.ts';
 import { errorDetails, log } from './log.ts';
 import { eligible, rewardMatch } from './rewards.ts';
 import type { ErrorCode, Seat, ServerMessage, TableFormat, TableView } from './protocol.ts';
@@ -33,6 +36,8 @@ export interface TableHubOptions {
   schedule?: (fn: () => void, ms: number) => () => void;
   botDelayMs?: number;
   botGameLimit?: number;
+  /** Saving started games across restarts (off without a store). */
+  live?: LiveSaves;
 }
 
 interface TableSeat {
@@ -62,6 +67,21 @@ interface Table {
   winner: Seat | null;
 }
 
+/** A table as saved (live.ts), once its game has started. */
+interface SavedTable {
+  v: 1;
+  code: string;
+  format: TableFormat;
+  players: number;
+  bots: number;
+  host: Seat;
+  seats: TableSeat[];
+  phase: 'playing' | 'finished';
+  gameId?: string;
+  winner: Seat | null;
+  game: SavedHostedGame | null;
+}
+
 export const SEAT_IDS: Seat[] = ['P1', 'P2', 'P3', 'P4'];
 const BOT_NAMES = ['Chocobo Bot', 'Moogle Bot', 'Cactuar Bot'];
 
@@ -77,6 +97,8 @@ export function tableSizeProblem(players: number, bots: number): string | null {
 export class TableHub {
   readonly tables = new Map<string, Table>();
   private readonly opts: Required<Omit<TableHubOptions, 'accounts'>> & { accounts: AccountService | null };
+  /** Tables being loaded from their saves, so two players coming back at once load one. */
+  private readonly loading = new Map<string, Promise<Table | Problem>>();
 
   constructor(opts: TableHubOptions) {
     this.opts = {
@@ -93,6 +115,7 @@ export class TableHub {
       },
       botDelayMs: 450,
       botGameLimit: 20_000,
+      live: new LiveSaves(null),
       ...opts,
     };
   }
@@ -116,10 +139,11 @@ export class TableHub {
     return { code, seat: 'P1' };
   }
 
-  /** Joins a table by code, or comes back to your seat at it. */
-  join(user: AccountUser, code: string, conn: TableConnection): { seat: Seat } | Problem {
-    const t = this.tables.get(code);
-    if (!t) return { error: 'no-event', message: `There is no table ${code}.` };
+  /** Joins a table by code, or comes back to your seat at it (loading it if a restart saved it). */
+  async join(user: AccountUser, code: string, conn: TableConnection): Promise<{ seat: Seat } | Problem> {
+    const found = this.tables.get(code) ?? (await this.load(code));
+    if ('error' in found) return found;
+    const t = found;
     const mine = t.seats.find((s) => s.userId === user.id);
     if (mine) {
       t.conns.set(mine.id, conn);
@@ -216,33 +240,92 @@ export class TableHub {
     t.gameId = [...this.opts.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join('');
     this.broadcast(t);
     try {
-      t.game = new HostedGame({
-        setup,
-        names: Object.fromEntries(t.seats.map((s) => [s.id, s.name])),
-        avatars: Object.fromEntries(t.seats.flatMap((s) => (s.avatar ? [[s.id, s.avatar]] : []))),
-        bots,
-        alias: this.opts.alias,
-        schedule: this.opts.schedule,
-        botDelayMs: this.opts.botDelayMs,
-        botGameLimit: this.opts.botGameLimit,
-        send: (s, m) => t.conns.get(s)?.send(m),
-        where: `table ${code}`,
-        onOver: (state) => {
-          const alive = state.turnOrder.filter((p) => !state.players[p]!.eliminated);
-          t.winner = alive.length === 1 ? (alive[0] as Seat) : null;
-          t.phase = 'finished';
-          this.broadcast(t);
-          void this.payRewards(t, state);
-          this.opts.schedule(() => this.tables.get(code) === t && this.end(t), 60 * 60_000);
-        },
-      });
+      t.game = this.host(t, setup, bots);
     } catch (e) {
       t.phase = 'lobby';
       t.seats = t.seats.filter((s) => !s.bot);
       this.broadcast(t);
       return e instanceof Error ? e.message : String(e);
     }
+    this.save(t, true);
     return null;
+  }
+
+  /** Hosts the table's game: a new one, or one saved before a restart. */
+  private host(t: Table, setup: GameSetup | { saved: SavedHostedGame }, bots: Partial<Record<Seat, Bot>>): HostedGame {
+    const code = t.code;
+    return new HostedGame({
+      setup,
+      names: Object.fromEntries(t.seats.map((s) => [s.id, s.name])),
+      avatars: Object.fromEntries(t.seats.flatMap((s) => (s.avatar ? [[s.id, s.avatar]] : []))),
+      bots,
+      alias: this.opts.alias,
+      schedule: this.opts.schedule,
+      botDelayMs: this.opts.botDelayMs,
+      botGameLimit: this.opts.botGameLimit,
+      send: (s, m) => t.conns.get(s)?.send(m),
+      where: `table ${code}`,
+      onChange: () => this.save(t),
+      onOver: (state) => {
+        const alive = state.turnOrder.filter((p) => !state.players[p]!.eliminated);
+        t.winner = alive.length === 1 ? (alive[0] as Seat) : null;
+        t.phase = 'finished';
+        this.broadcast(t);
+        this.save(t, true);
+        void this.payRewards(t, state);
+        this.opts.schedule(() => this.tables.get(code) === t && this.end(t), 60 * 60_000);
+      },
+    });
+  }
+
+  /** Saves a table whose game has started, a moment from now (`now`: at once). */
+  private save(t: Table, now = false): void {
+    if (t.phase === 'lobby' || this.tables.get(t.code) !== t) return;
+    this.opts.live.changed(t.code, 'table', `table-${t.gameId ?? t.code}`, () => this.snapshot(t), now);
+  }
+
+  private snapshot(t: Table): SavedTable {
+    if (t.phase === 'lobby') throw new Error(`Table ${t.code} hasn't started.`);
+    return { v: 1, code: t.code, format: t.format, players: t.players, bots: t.bots, host: t.host, seats: t.seats, phase: t.phase, ...(t.gameId ? { gameId: t.gameId } : {}), winner: t.winner, game: t.game?.save() ?? null };
+  }
+
+  /** A table saved before a restart, loaded once however many come back to it at once. */
+  private load(code: string): Promise<Table | Problem> {
+    let p = this.loading.get(code);
+    if (!p) {
+      p = this.restore(code).finally(() => this.loading.delete(code));
+      this.loading.set(code, p);
+    }
+    return p;
+  }
+
+  private async restore(code: string): Promise<Table | Problem> {
+    const r = await this.opts.live.claim(code);
+    const meanwhile = this.tables.get(code);
+    if (meanwhile) return meanwhile;
+    if (r === 'off' || r === 'missing' || (typeof r === 'object' && r.kind !== 'table')) return { error: 'no-event', message: `There is no table ${code}.` };
+    if (r === 'held') return { error: 'moving', message: `Table ${code} is moving to the updated server. Try again in a minute.` };
+    if (r === 'failed') return { error: 'moving', message: `Table ${code} could not be loaded. Try again in a moment.` };
+    try {
+      const saved = r.data as SavedTable;
+      if (saved.v !== 1 || saved.code !== code) throw new Error('Unknown save.');
+      const t: Table = { code, format: saved.format, players: saved.players, bots: saved.bots, host: saved.host, seats: saved.seats, conns: new Map(), phase: saved.phase, game: null, ...(saved.gameId ? { gameId: saved.gameId } : {}), winner: saved.winner };
+      this.tables.set(code, t);
+      const botSeed = this.opts.randomBytes(1)[0]!;
+      const bots: Partial<Record<Seat, Bot>> = Object.fromEntries(t.seats.flatMap((s, i) => (s.bot ? [[s.id, basicAi(botSeed + i)]] : [])));
+      if (saved.game) t.game = this.host(t, { saved: saved.game }, bots);
+      if (t.phase === 'finished') this.opts.schedule(() => this.tables.get(code) === t && this.end(t), 60 * 60_000);
+      this.save(t);
+      log('table-restored', { table: code, phase: t.phase });
+      return t;
+    } catch (e) {
+      // Not loaded: its save stays as it was.
+      this.tables.get(code)?.game?.stop();
+      this.tables.delete(code);
+      this.opts.live.forget(code);
+      log('table-restore-failed', { table: code, ...errorDetails(e) });
+      return { error: 'moving', message: `Table ${code} could not be loaded.` };
+    }
   }
 
   /**
@@ -309,6 +392,7 @@ export class TableHub {
     t.game?.stop();
     for (const c of t.conns.values()) c.send({ type: 'tableClosed', code: t.code });
     this.tables.delete(t.code);
+    this.opts.live.removed(t.code);
   }
 
   private broadcast(t: Table): void {

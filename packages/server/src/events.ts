@@ -3,6 +3,9 @@
 //
 // - Each event lives in memory. Players create or join one by code with their
 //   sign-in, and can come back to it after a reload (same account).
+// - Once the draft starts, the event and its games are saved too (live.ts), so
+//   a server restart doesn't lose them: joining its code on the new server
+//   loads it, and its clocks pick up where they stopped.
 // - Everyone gets their own view after every change (their pack, picks and
 //   deck only).
 // - Bot seats draft and build at once, and play their games here, one action
@@ -13,13 +16,14 @@
 // - When the draft ends, each player's 84 cards are added to their
 //   collection (once per event).
 
-import { AliasBook, applyAction, createGame, getLegalActions, playerUpdate, resolveAction, seedFromBytes, type Action, type GameEvent, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, createGame, getLegalActions, playerUpdate, resolveAction, seedFromBytes, type Action, type GameEvent, type GameState, type SavedAliasBook } from '@nexus/engine';
 import { basicAi, type Bot } from '@nexus/bots';
 import type { LimitedDeck } from '@nexus/cards/limited';
 import { draftSet, type DraftSetCode } from '@nexus/cards/draft';
 import type { AccountService } from './accounts.ts';
 import { ECONOMY } from './economy.ts';
 import { botMove } from './hostedGame.ts';
+import { LiveSaves, packBooks, packState, unpackBooks, unpackState, type SavedState } from './live.ts';
 import { errorDetails, log } from './log.ts';
 import { eligible, rewardMatch } from './rewards.ts';
 import {
@@ -50,6 +54,7 @@ import {
   tick,
   type DraftEvent,
   type EventMatch,
+  type EventPhase,
 } from './draftEvent.ts';
 import type { ErrorCode, EventView, ServerMessage } from './protocol.ts';
 
@@ -72,6 +77,8 @@ export interface EventHubOptions {
   botDelayMs?: number;
   /** Most actions in a bot-vs-bot game before it's called a draw. */
   botGameLimit?: number;
+  /** Saving events across restarts (off without a store). */
+  live?: LiveSaves;
 }
 
 /** A game being played for an event match: always seats P1 (`a`) and P2 (`b`). */
@@ -111,6 +118,33 @@ interface Hosted {
   sideboardTimer?: () => void;
   /** When the sideboarding timer fires (the earliest open window). */
   sideboardTimerFor?: number | null;
+  /** The phase it was last saved in (a new phase is saved at once). */
+  savedPhase?: EventPhase;
+}
+
+/** An event as saved (live.ts), once its draft has started. */
+interface SavedEvent {
+  v: 1;
+  /** When it was saved: its clocks stop until a server runs it again. */
+  savedAt: number;
+  id: string;
+  ev: DraftEvent;
+  host: string;
+  games: {
+    match: string;
+    seats: Record<Seat, string>;
+    state: SavedState;
+    version: number;
+    books: Partial<Record<Seat, SavedAliasBook>>;
+    lastSeq: Record<Seat, number>;
+    number: number;
+    /** The seats bots play. */
+    bots: Seat[];
+  }[];
+  poolSaved: string[];
+  entryPaid: string[];
+  prizePaid: string[];
+  balances: [string, number][];
 }
 
 const SEATS: Seat[] = ['P1', 'P2'];
@@ -120,6 +154,8 @@ const BOT_GAME_LIMIT = 6000;
 export class EventHub {
   readonly events = new Map<string, Hosted>();
   private readonly opts: Required<Omit<EventHubOptions, 'accounts'>> & { accounts: AccountService | null };
+  /** Events being loaded from their saves, so two players coming back at once load one. */
+  private readonly loading = new Map<string, Promise<Hosted | { error: ErrorCode; message: string }>>();
 
   constructor(opts: EventHubOptions) {
     this.opts = {
@@ -137,6 +173,7 @@ export class EventHub {
       },
       botDelayMs: 450,
       botGameLimit: BOT_GAME_LIMIT,
+      live: new LiveSaves(null),
       ...opts,
     };
   }
@@ -177,8 +214,12 @@ export class EventHub {
     return { code, seat };
   }
 
-  /** Joins an event (if you can pay the entry), or reconnects to your seat in it. */
+  /** Joins an event (if you can pay the entry), or reconnects to your seat in it (loading it if a restart saved it). */
   async join(user: { id: string; name: string; avatar?: string }, code: string, conn: EventConnection): Promise<{ seat: string } | { error: ErrorCode; message: string }> {
+    if (!this.events.has(code)) {
+      const loaded = await this.load(code);
+      if ('error' in loaded) return loaded;
+    }
     let h = this.events.get(code);
     if (h && h.ev.phase === 'lobby' && !h.ev.seats.some((s) => s.userId === user.id)) {
       const problem = await this.cannotPay(user);
@@ -236,6 +277,94 @@ export class EventHub {
     h.sideboardTimer?.();
     for (const g of h.games.values()) g.cancel?.();
     this.events.delete(h.ev.code);
+    this.opts.live.removed(h.ev.code);
+  }
+
+  /** Saves an event past its lobby a moment from now (a new phase, or `now`: at once). */
+  private save(h: Hosted, now = false): void {
+    if (h.ev.phase === 'lobby' || this.events.get(h.ev.code) !== h) return;
+    const phaseChanged = h.savedPhase !== h.ev.phase;
+    h.savedPhase = h.ev.phase;
+    this.opts.live.changed(h.ev.code, 'event', `draft-${h.id}`, () => this.snapshot(h), now || phaseChanged);
+  }
+
+  private snapshot(h: Hosted): SavedEvent {
+    return {
+      v: 1,
+      savedAt: this.opts.now(),
+      id: h.id,
+      ev: h.ev,
+      host: h.host,
+      games: [...h.games.values()].map((g) => ({ match: g.match, seats: g.seats, state: packState(g.state), version: g.version, books: packBooks(g.books), lastSeq: g.lastSeq, number: g.number, bots: SEATS.filter((p) => g.bots[p]) })),
+      poolSaved: [...h.poolSaved],
+      entryPaid: [...h.entryPaid],
+      prizePaid: [...h.prizePaid],
+      balances: [...h.balances],
+    };
+  }
+
+  /** An event saved before a restart, loaded once however many come back to it at once. */
+  private load(code: string): Promise<Hosted | { error: ErrorCode; message: string }> {
+    let p = this.loading.get(code);
+    if (!p) {
+      p = this.restore(code).finally(() => this.loading.delete(code));
+      this.loading.set(code, p);
+    }
+    return p;
+  }
+
+  private async restore(code: string): Promise<Hosted | { error: ErrorCode; message: string }> {
+    const r = await this.opts.live.claim(code);
+    const meanwhile = this.events.get(code);
+    if (meanwhile) return meanwhile;
+    if (r === 'off' || r === 'missing' || (typeof r === 'object' && r.kind !== 'event')) return { error: 'no-event', message: `There is no draft event ${code}.` };
+    if (r === 'held') return { error: 'moving', message: `Event ${code} is moving to the updated server. Try again in a minute.` };
+    if (r === 'failed') return { error: 'moving', message: `Event ${code} could not be loaded. Try again in a moment.` };
+    try {
+      const saved = r.data as SavedEvent;
+      if (saved.v !== 1 || saved.ev.code !== code) throw new Error('Unknown save.');
+      const ev = saved.ev;
+      // The clocks stopped while no server ran the event: they go on from where they were.
+      const away = Math.max(0, this.opts.now() - saved.savedAt);
+      if (ev.pickEndsAt !== null) ev.pickEndsAt += away;
+      if (ev.buildEndsAt !== null) ev.buildEndsAt += away;
+      for (const m of ev.matches) if (m.sideboardEndsAt) m.sideboardEndsAt += away;
+      const h: Hosted = { id: saved.id, ev, host: saved.host, conns: new Map(), games: new Map(), poolSaved: new Set(saved.poolSaved), entryPaid: new Set(saved.entryPaid), prizePaid: new Set(saved.prizePaid), balances: new Map(saved.balances), savedPhase: ev.phase };
+      const botSeed = this.opts.randomBytes(1)[0]!;
+      for (const g of saved.games) {
+        h.games.set(g.match, {
+          match: g.match,
+          seats: g.seats,
+          state: unpackState(g.state),
+          version: g.version,
+          books: unpackBooks(g.books, this.opts.alias),
+          lastSeq: g.lastSeq,
+          bots: Object.fromEntries(g.bots.map((p) => [p, basicAi(botSeed + (p === 'P1' ? 0 : 1))])),
+          number: g.number,
+        });
+      }
+      this.events.set(code, h);
+      // The clocks again, and anything waiting to happen.
+      this.afterChange(h);
+      for (const g of h.games.values()) {
+        const m = h.ev.matches.find((x) => x.id === g.match);
+        if (m && botMatch(h.ev, m)) this.runBotGame(h, g);
+        else this.botTurn(h, g);
+      }
+      log('event-restored', { event: code, phase: ev.phase, games: h.games.size });
+      return h;
+    } catch (e) {
+      // Not loaded: its save stays as it was.
+      const h = this.events.get(code);
+      if (h) {
+        for (const stop of [h.endTimer, h.buildTimer, h.pickTimer, h.sideboardTimer]) stop?.();
+        for (const g of h.games.values()) g.cancel?.();
+        this.events.delete(code);
+      }
+      this.opts.live.forget(code);
+      log('event-restore-failed', { event: code, ...errorDetails(e) });
+      return { error: 'moving', message: `Event ${code} could not be loaded.` };
+    }
   }
 
   /** Runs a change to the event's rules; a broken rule is reported to the player, not thrown. */
@@ -305,15 +434,21 @@ export class EventHub {
   }
 
   /**
-   * At startup: give back every draft entry whose event never finished. Events
-   * live in memory, so a restart (a deploy) loses any that were running; the
-   * refund's ref ("draft-<event>-refund") makes it happen once.
+   * At startup: give back every draft entry whose event never finished and
+   * can't be played any more: one that was lost (a server that stopped before
+   * saving it) or whose save was dropped after days untouched. A saved event
+   * keeps its entries: it goes on when its players come back. The refund's ref
+   * ("draft-<event>-refund") makes it happen once.
    */
   async refundLostEntries(): Promise<number> {
     const accounts = this.opts.accounts;
     if (!accounts) return 0;
+    const saved = await this.opts.live.eventRefs();
+    // Which events are saved isn't known: nothing is refunded this time.
+    if (!saved) return 0;
     let n = 0;
     for (const { userId, ref } of await accounts.unsettledEntries()) {
+      if (saved.has(ref)) continue;
       try {
         const r = await accounts.applyShards(userId, ECONOMY.eventEntry, 'event_entry', `${ref}-refund`);
         if (r.applied) n++;
@@ -437,6 +572,7 @@ export class EventHub {
       void this.payPrizes(h);
       h.endTimer ??= this.opts.schedule(() => this.events.get(ev.code) === h && this.end(h), 60 * 60_000);
     }
+    this.save(h);
     this.broadcast(h);
   }
 
@@ -507,6 +643,7 @@ export class EventHub {
       n++;
     }
     if (g.state.pending.kind === 'gameOver' || played + n >= this.opts.botGameLimit || n === 0) return this.finishGame(h, g);
+    this.save(h);
     g.cancel = this.opts.schedule(() => this.runBotGame(h, g, played + n), 0);
   }
 
@@ -524,6 +661,7 @@ export class EventHub {
       g.state = r.state;
       g.version++;
       this.sendGame(h, g, r.events);
+      this.save(h);
       this.botTurn(h, g);
     }, this.opts.botDelayMs);
   }
@@ -553,6 +691,7 @@ export class EventHub {
     g.version++;
     g.lastSeq[me] = seq;
     this.sendGame(h, g, events);
+    this.save(h);
     if (state.pending.kind === 'gameOver') this.finishGame(h, g);
     else this.botTurn(h, g);
     return null;

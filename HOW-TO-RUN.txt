@@ -30,6 +30,8 @@ You need Node.js 24 or newer.
    Supabase project:
      a. In Supabase: SQL Editor -> New query, paste the whole file
         supabase/migrations/20261029000000_accounts.sql, and press Run.
+        Do the same for each later file in supabase/migrations, oldest
+        first (the project online gets them from GitHub by itself).
    On each computer:
      b. Copy .env.example to .env in this folder and fill in the four
         values from Supabase (Project Settings -> API). Keep .env private:
@@ -153,7 +155,13 @@ You need Node.js 24 or newer.
   server drops during a Commander table, a game against the computer or a
   draft event, the board says "Connection lost. Reconnecting..." and gets
   your seat back by itself (for about a minute and a half), then says
-  "Reconnected." If something still goes wrong, the server keeps a log of
+  "Reconnected." If the game server itself restarts (Ctrl+C and
+  "npm run server" again, or a deploy online), a Commander or 60-card game
+  that has started and a draft event that has started are saved first (with
+  Supabase set up) and come back as they were when you rejoin: on their own
+  if the server is back within that minute and a half, otherwise by joining
+  the table or event code again.
+  If something still goes wrong, the server keeps a log of
   connections, disconnects and errors:
     - logs/server.log in the project folder (entries older than 30 days are
       deleted), also printed in the "npm run server" terminal;

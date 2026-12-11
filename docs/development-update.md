@@ -18,6 +18,39 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Running games and draft events survive server restarts (2026-12-11)
+
+- Until now tables and draft events lived only in the server's memory, so
+  every deploy (or Render waking from sleep) lost them. Now each Commander or
+  60-card table whose game has started, and each draft event once its draft
+  has started, is saved in Supabase: a moment after each change, at once at
+  turning points (a table's game starts or ends, an event changes phase), and
+  all of them as the server shuts down (SIGTERM or Ctrl+C), before the
+  connections close with code 1012.
+- When a player rejoins (the browser does it on its own after a drop), the
+  new server loads the table or event: the same game, version and card
+  aliases, so the board carries on. An event's clocks stop while no server
+  runs it.
+- During a deploy the old and new servers overlap: each save is held by the
+  server running it (a 90-second hold, renewed), so the new one loads it only
+  after the old one lets go, waiting up to 20 seconds before answering
+  "moving" (try again).
+- New: `server/src/live.ts` (`LiveSaves`, `SupabaseLiveStore`,
+  `MemoryLiveStore` for tests), migration
+  `supabase/migrations/20261211120000_live_sessions.sql` (table
+  `live_sessions` and its functions, server only), `AliasBook.toJSON` /
+  `fromJSON` in the engine, `HostedGame.save()` and restoring from a save,
+  `RunningServer.shutdown()`, error code `moving`. A save leaves out the card
+  definitions (every server has them), so a game is about 90 KB, not 1 MB.
+- Draft entries are refunded at startup only for events that aren't saved.
+  Saves nobody holds that haven't changed for three days are dropped.
+- Tests (`server/test/live.test.ts`): save timing; shutting down; two servers
+  and holds; a game state's JSON round trip plays on the same; a table across
+  a restart (same state, aliases and legal moves, then it plays on); a new
+  server waiting for the old one; a server that died without letting go; a
+  finished table's save deleted; a draft mid-pick (packs, picks, clock,
+  entry kept) and mid-game; shutting down a real server (1012).
+
 ### Rules simplifications, part 42: divided damage and counters are announced with the targets (2026-12-11)
 
 - Fury's "4 damage divided as you choose among any number of target

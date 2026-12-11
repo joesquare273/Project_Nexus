@@ -110,7 +110,9 @@ export type ErrorCode =
   | 'illegal'
   | 'no-event'
   | 'event-full'
-  | 'event-rule';
+  | 'event-rule'
+  /** The table or event is still held by the server that ran it before a restart (or couldn't be loaded): try again soon. */
+  | 'moving';
 
 export type ServerMessage =
   | { type: 'joined'; room: string; seat: Seat; name: string }

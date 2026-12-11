@@ -126,8 +126,8 @@ the cards they want (user spec, 2026-11-04), in the **Craft** tab.
   service around the clock). It sleeps after 15 minutes without HTTP
   requests or WebSocket messages, and waking takes up to a minute. Its disk
   doesn't persist, which is fine because the data lives in Supabase.
-  Games in progress live in the server's memory and would be lost on a
-  restart.
+  Games and draft events in progress are saved in Supabase too
+  (`live_sessions`, 2026-12-11), so a restart or a deploy doesn't lose them.
 
 Edge of Eternities (2026-11-05): the Secret Lair Chaos Vault: Commander
 Reinforcements drops, one per Commander deck (Featuring Deathburger for

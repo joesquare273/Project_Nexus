@@ -7,9 +7,10 @@
 // the table, so their turns unfold on the board; once only bots are left in
 // the game they play it out in chunks.
 
-import { decisionMaker, AliasBook, applyAction, createGame, getLegalActions, playerUpdate, resolveAction, type Action, type GameEvent, type GameSetup, type GameState } from '@nexus/engine';
+import { decisionMaker, AliasBook, applyAction, createGame, getLegalActions, playerUpdate, resolveAction, type Action, type GameEvent, type GameSetup, type GameState, type SavedAliasBook } from '@nexus/engine';
 import type { Bot } from '@nexus/bots';
 import { errorDetails, log } from './log.ts';
+import { packBooks, packState, unpackBooks, unpackState, type SavedState } from './live.ts';
 import type { ErrorCode, Seat, ServerMessage } from './protocol.ts';
 
 type Applied = { state: GameState; events: GameEvent[] };
@@ -62,8 +63,20 @@ export function botMove(state: GameState, bot: Bot, where: string): Applied | nu
   return null;
 }
 
+/** A hosted game as saved (live.ts): a server restart picks it up where it was. */
+export interface SavedHostedGame {
+  seats: Seat[];
+  state: SavedState;
+  version: number;
+  books: Partial<Record<Seat, SavedAliasBook>>;
+  lastSeq: Partial<Record<Seat, number>>;
+  botOnlyActions: number;
+  over: boolean;
+}
+
 export interface HostedGameOptions {
-  setup: GameSetup;
+  /** A new game, or one saved before a restart. */
+  setup: GameSetup | { saved: SavedHostedGame };
   names: Partial<Record<Seat, string>>;
   /** Players' Discord profile pictures, by seat. */
   avatars?: Partial<Record<Seat, string>>;
@@ -79,6 +92,8 @@ export interface HostedGameOptions {
   onOver: (state: GameState) => void;
   /** Names the game in the server log ("table C1234"). */
   where?: string;
+  /** Called after every change to the game (it's saved a moment later). */
+  onChange?: () => void;
 }
 
 const CHUNK = 250;
@@ -97,6 +112,23 @@ export class HostedGame {
 
   constructor(opts: HostedGameOptions) {
     this.opts = opts;
+    if ('saved' in opts.setup) {
+      // Back after a restart: the same game, version and aliases; the bots go on.
+      const saved = opts.setup.saved;
+      this.state = unpackState(saved.state);
+      this.seats = [...saved.seats];
+      this.version = saved.version;
+      Object.assign(this.books, unpackBooks(saved.books, opts.alias));
+      Object.assign(this.lastSeq, saved.lastSeq);
+      this.botOnlyActions = saved.botOnlyActions;
+      this.over = saved.over;
+      for (const s of this.seats) {
+        this.books[s] ??= new AliasBook(opts.alias);
+        this.lastSeq[s] ??= 0;
+      }
+      this.next();
+      return;
+    }
     const created = createGame(opts.setup);
     this.state = created.state;
     this.seats = opts.setup.players.map((p) => p.id as Seat);
@@ -106,6 +138,11 @@ export class HostedGame {
     }
     this.sendAll(created.events);
     this.next();
+  }
+
+  /** The game as saved (live.ts). */
+  save(): SavedHostedGame {
+    return { seats: [...this.seats], state: packState(this.state), version: this.version, books: packBooks(this.books), lastSeq: { ...this.lastSeq }, botOnlyActions: this.botOnlyActions, over: this.over };
   }
 
   /** Seats still in the game that a player (not a bot) holds. */
@@ -144,6 +181,7 @@ export class HostedGame {
     this.version++;
     this.lastSeq[seat] = seq;
     this.sendAll(events);
+    this.opts.onChange?.();
     this.next();
     return null;
   }
@@ -168,6 +206,7 @@ export class HostedGame {
     this.state = r.state;
     this.version++;
     this.sendAll(r.events);
+    this.opts.onChange?.();
     this.next();
   }
 
@@ -187,6 +226,7 @@ export class HostedGame {
     }
     this.version++;
     this.sendAll(events);
+    this.opts.onChange?.();
     if (this.botOnlyActions >= this.opts.botGameLimit || n === 0) return this.finish();
     this.next();
   }

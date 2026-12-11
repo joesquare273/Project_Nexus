@@ -53,6 +53,13 @@ export interface RunningServer {
   /** Cuts every connection at once, as a network drop would (for tests). */
   dropConnections(): void;
   close(): Promise<void>;
+  /**
+   * Stopping for a restart (a deploy, or Render putting it to sleep): takes no
+   * more messages, saves every running table and draft event and lets go of
+   * them (live.ts), then closes the connections, so each browser reconnects to
+   * the next server and gets its game back.
+   */
+  shutdown(): Promise<void>;
 }
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -326,8 +333,8 @@ async function openPackRoute(res: ServerResponse, user: AccountUser, accounts: A
 
 export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
   const lobby = new Lobby({ ...opts, accounts: opts.accounts ?? null });
-  // Draft events a restart lost (they live in memory): their entries go back to the players.
-  void lobby.events.refundLostEntries().catch((e) => log('draft-entry-refund-failed', errorDetails(e)));
+  // Saves abandoned for days are dropped; draft events that can't be played any more give their entries back.
+  void lobby.startup().catch((e) => log('draft-entry-refund-failed', errorDetails(e)));
   // Only a real build (with index.html) is served.
   const root = opts.staticDir && existsSync(join(opts.staticDir, 'index.html')) ? resolve(opts.staticDir) : null;
   const http: Server = createServer((req, res) => {
@@ -435,6 +442,17 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
             wss.close();
             http.close(() => closed());
           }),
+        shutdown: async () => {
+          await lobby.live.close();
+          clearInterval(heartbeat);
+          // 1012: the service is restarting; the browser reconnects as after any drop.
+          for (const ws of wss.clients) ws.close(1012, 'The server is restarting');
+          wss.close();
+          await new Promise<void>((closed) => {
+            http.close(() => closed());
+            http.closeAllConnections();
+          });
+        },
       });
     });
   });

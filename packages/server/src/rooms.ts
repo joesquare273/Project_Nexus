@@ -25,6 +25,7 @@ import { ClientMessage, type Deck, type ErrorCode, type LobbyPlayer, type Seat, 
 import type { AccountService } from './accounts.ts';
 import { EventHub, type EventHubOptions } from './events.ts';
 import { TableHub } from './tables.ts';
+import { LiveSaves, type LiveOptions, type LiveStore } from './live.ts';
 import { errorDetails, log } from './log.ts';
 import type { DraftSetCode } from '@nexus/cards/draft';
 
@@ -80,6 +81,10 @@ export interface LobbyOptions {
   accounts?: AccountService | null;
   /** Draft events and Commander tables: clock, timers and bot pacing (tests speed them up). */
   events?: Partial<Pick<EventHubOptions, 'now' | 'schedule' | 'botDelayMs' | 'botGameLimit'>>;
+  /** Where running tables and draft events are saved across restarts (live.ts); without it, nowhere. */
+  live?: LiveStore | null;
+  /** How the saves are timed (tests speed them up). */
+  liveOptions?: LiveOptions;
 }
 
 /** Every room on this server. */
@@ -92,13 +97,25 @@ export class Lobby {
   readonly events: EventHub;
   /** Commander tables. */
   readonly tables: TableHub;
+  /** Saving tables and draft events across restarts. */
+  readonly live: LiveSaves;
   constructor(opts: LobbyOptions = {}) {
     this.randomBytes = opts.randomBytes ?? ((n) => cryptoBytes(n));
     this.observe = opts.observe;
     this.accounts = opts.accounts ?? null;
-    this.events = new EventHub({ accounts: this.accounts, randomBytes: this.randomBytes, alias: () => this.alias(), ...opts.events });
+    this.live = new LiveSaves(opts.live ?? null, opts.liveOptions);
+    this.events = new EventHub({ accounts: this.accounts, randomBytes: this.randomBytes, alias: () => this.alias(), live: this.live, ...opts.events });
     const { now: _now, ...tableOpts } = opts.events ?? {};
-    this.tables = new TableHub({ accounts: this.accounts, randomBytes: this.randomBytes, alias: () => this.alias(), ...tableOpts });
+    this.tables = new TableHub({ accounts: this.accounts, randomBytes: this.randomBytes, alias: () => this.alias(), live: this.live, ...tableOpts });
+  }
+
+  /**
+   * At startup: drops saves abandoned for days, then gives back the entries of
+   * draft events that can't be played any more (lost or dropped).
+   */
+  async startup(): Promise<void> {
+    await this.live.expire();
+    await this.events.refundLostEntries();
   }
   /** `id` numbers the connection in the server log. */
   connect(conn: Connection, id = 0): Client {
@@ -151,6 +168,8 @@ export class Client {
   }
 
   private async process(raw: string): Promise<void> {
+    // Shutting down: everything has been saved, so nothing more is taken (the browser reconnects to the next server).
+    if (this.lobby.live.closing) return;
     let json: unknown;
     try {
       json = JSON.parse(raw);
@@ -212,7 +231,7 @@ export class Client {
     if (this.table) this.lobby.tables.detach(this.table.code, this.table.seat, this.conn);
     this.table = null;
     if ('code' in which) {
-      const r = this.lobby.tables.join(user, which.code, this.conn);
+      const r = await this.lobby.tables.join(user, which.code, this.conn);
       if ('error' in r) {
         log('table-join-failed', { connection: this.id, table: which.code, reason: r.error });
         return this.error(r.error, r.message);

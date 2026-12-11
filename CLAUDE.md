@@ -95,6 +95,10 @@ this repo, not only in local memory.
   Discord login (only the server talks to the database). See docs/decisions.md.
   Database changes go in `supabase/migrations/` as new timestamped SQL files
   (never edit an applied one); the Supabase GitHub integration applies them.
+  Running tables and draft events are saved across restarts
+  (`server/src/live.ts`, table `live_sessions`, 2026-12-11): when a table's,
+  event's or hosted game's fields change, keep their saved shapes
+  (`SavedTable`, `SavedEvent`, `SavedHostedGame`) in step.
 - **Frontend direction (2026-10-23):** an arcane fantasy table, with inspiration
   from Hearthstone, MTG Arena and Dueling Nexus while keeping its own identity.
   Improve layout, controls and animations while following MTG rules. See

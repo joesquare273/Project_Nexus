@@ -51,7 +51,7 @@ export {
   type Characteristics,
 } from './characteristics.ts';
 export { viewFor, filterEventsFor, type GameView, type PermanentStats, type PlayerView } from './view.ts';
-export { AliasBook, HIDDEN_CARD, HIDDEN_REF, materialize, playerUpdate, redactState, resolveAction, visibleCards, type PlayerUpdate, type RedactedState } from './redact.ts';
+export { AliasBook, HIDDEN_CARD, HIDDEN_REF, materialize, playerUpdate, redactState, resolveAction, visibleCards, type PlayerUpdate, type RedactedState, type SavedAliasBook } from './redact.ts';
 export { canPay, formatManaCost, hybridResolutions, manaValue, parseManaCost, planPayment, reduceGeneric } from './cost.ts';
 export { nextRandom, seedFromBytes, seedToState, type RngState, type Seed } from './rng.ts';
 export {

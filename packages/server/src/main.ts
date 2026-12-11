@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { accountsFromEnv } from './accounts.ts';
+import { liveStoreFromEnv } from './live.ts';
 import { errorDetails, log, startLog } from './log.ts';
 import { startServer } from './server.ts';
 
@@ -21,8 +22,24 @@ process.on('unhandledRejection', (e) => log('unhandled-rejection', errorDetails(
 const port = Number(process.env.PORT ?? 8787);
 const staticDir = fileURLToPath(new URL('../../client/dist', import.meta.url));
 const accounts = accountsFromEnv();
-const server = await startServer({ port, staticDir, accounts });
+// Running tables and draft events are saved in the same Supabase project (live.ts).
+const live = liveStoreFromEnv();
+const server = await startServer({ port, staticDir, accounts, live });
 console.log(`Project Nexus game server on port ${server.port} (WebSocket at /ws).`);
 console.log(accounts ? 'Accounts: on (Supabase).' : 'Accounts: off (no SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in .env); guest play only.');
+console.log(live ? 'Running games: saved across restarts (Supabase).' : 'Running games: kept in memory only (lost on a restart).');
+
+// A deploy or Render's sleep stops the server with SIGTERM (Ctrl+C is SIGINT):
+// every running game is saved first. If saving hangs, it stops anyway.
+let stopping = false;
+const stop = (signal: string) => {
+  if (stopping) return;
+  stopping = true;
+  log('server-stop', { signal });
+  setTimeout(() => process.exit(0), 20_000).unref();
+  void server.shutdown().catch((e) => log('shutdown-failed', errorDetails(e))).finally(() => process.exit(0));
+};
+process.on('SIGTERM', () => stop('SIGTERM'));
+process.on('SIGINT', () => stop('SIGINT'));
 console.log(`Server log: ${logFile} (recent entries at /api/debug/log from this computer).`);
 log('server-start', { port: server.port, accounts: !!accounts });

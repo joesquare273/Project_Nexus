@@ -854,3 +854,39 @@ as the card's rulings say. Deflecting Palm's "source of your choice" is
 chosen among permanents and spells on the stack (not, for example, a card in
 a graveyard or an emblem).
 
+## 2026-12-11: Running games survive restarts
+
+- **What's saved:** every Commander or 60-card table whose game has started,
+  and every draft event once its draft has started, with their games
+  (`server/src/live.ts`, table `live_sessions`, migration
+  `20261211120000_live_sessions.sql`). Lobbies aren't saved: a lobby ends
+  when its host's connection goes anyway. Starter Kit rooms aren't saved
+  either (a room ends when a player leaves).
+- **When:** a moment (3 seconds) after a change, changes in between saved
+  together; at once when a table's game starts or ends and when a draft
+  event changes phase (the draft starts, deckbuilding, play, the end); and
+  everything as the server shuts down (SIGTERM from a
+  deploy or Render's sleep, or Ctrl+C), before the connections close with
+  code 1012 so browsers reconnect. A server that stops without warning loses
+  at most the last few seconds.
+- **Loading:** a server loads a table or event when a player rejoins its code,
+  which the browser does on its own after a drop. A save keeps the game state
+  without its card definitions (every server has them: `CARD_DEFS`), each
+  player's card aliases (`AliasBook.toJSON`), versions and sequence numbers,
+  so the board carries on as if nothing happened. Bots are new ones (their
+  memory of grudges starts over). An event's clocks (picks, deckbuilding,
+  sideboarding) stop while no server runs it.
+- **Two servers at once:** during a deploy, Render runs the old and the new
+  server side by side. Each save is held by the server running it for 90
+  seconds, renewed every 30; a server lets go as it shuts down. Another server
+  loads a save only once it's let go or its hold ran out, waiting up to 20
+  seconds before answering "moving" (try again). A save from a server that
+  no longer holds it is refused.
+- **Cleanup:** a save is deleted when its table or event ends; saves nobody
+  holds that haven't changed for three days are dropped at startup.
+- **Draft entries:** at startup, entries are refunded only for events that
+  aren't saved (lost, or dropped after three days); a saved event goes on
+  when its players come back.
+- Saves hold hidden information (hands, libraries): only the server reads
+  them (no row-level policies; the functions are revoked from players).
+
