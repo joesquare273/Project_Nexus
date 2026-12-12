@@ -2531,3 +2531,122 @@ describe('rules simplifications, part 43: "enters with" and "enters tapped" howe
     expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === spell.id)).toBe(true);
   });
 });
+
+describe('rules simplifications, part 44: choices made at the right moment', () => {
+  type Option = Extract<GameState['pending'], { kind: 'chooseOption' }>;
+  type Choose = Extract<GameState['pending'], { kind: 'chooseCards' }>;
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const stun = (s: GameState, id: string) => s.cards[id]!.namedCounters?.stun ?? 0;
+  const untilAsked = (s: GameState) => {
+    for (let i = 0; i < 12 && s.stack.length > 0 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+
+  it('Tester of the Tangential: the computer pays {X} only with another creature to move the counters onto, then targets its own', () => {
+    let s = newGame();
+    const tester = put(s, 'P1', 'tester-of-the-tangential', 'battlefield', { counters: 2 });
+    put(s, 'P2', 'rank-rat');
+    for (const _ of [0, 1]) put(s, 'P1', 'island');
+    const ai = basicAi(1);
+    let alone = s;
+    for (let i = 0; i < 20 && alone.pending.kind !== 'decide'; i++) alone = act(alone, { type: 'PassPriority', player: (alone.pending as { player: string }).player });
+    expect(alone.pending.kind).toBe('decide');
+    // Only the opponent's Rat could get them: it declines.
+    expect(ai(alone, getLegalActions(alone))).toEqual({ type: 'Decide', player: 'P1', accept: false });
+    const rat = put(s, 'P1', 'rank-rat');
+    for (let i = 0; i < 20 && s.pending.kind !== 'decide'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    for (let i = 0; i < 8 && s.cards[rat]!.counters === undefined; i++) s = act(s, ai(s, getLegalActions(s)));
+    expect([s.cards[tester]!.counters ?? 0, s.cards[rat]!.counters]).toEqual([0, 2]);
+  });
+
+  it('Aerith Rescue Mission: the stun counter goes on the tapped creature its caster chooses as it resolves', () => {
+    let s = newGame();
+    const foes = [put(s, 'P2', 'coeurl'), put(s, 'P2', 'coeurl'), put(s, 'P2', 'rank-rat')];
+    const spell = put(s, 'P1', 'aerith-rescue-mission', 'hand');
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 1, targets: foes.map(card) } as Action).state;
+    expect(foes.map((id) => s.cards[id]!.tapped)).toEqual([true, true, true]);
+    const asked = s.pending as Choose;
+    expect([asked.kind, asked.purpose, asked.cards, asked.min, asked.max, asked.counter]).toEqual(['chooseCards', 'addCounters', foes, 1, 1, 'stun']);
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: [foes[0]!, foes[1]!] })).toBeTruthy();
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [foes[1]!] })).state;
+    expect(foes.map((id) => stun(s, id))).toEqual([0, 1, 0]);
+  });
+
+  it('Aerith Rescue Mission: a target that became illegal can’t get the counter; with one left, it gets it without asking', () => {
+    let s = newGame();
+    const foes = [put(s, 'P2', 'rank-rat'), put(s, 'P2', 'coeurl')];
+    const spell = put(s, 'P1', 'aerith-rescue-mission', 'hand');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { W: 1, R: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 1, targets: [...foes.map(card), { kind: 'none' }] } as Action);
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [card(foes[0]!)] })).state;
+    expect(s.cards[foes[0]!]!.zone).toBe('graveyard');
+    expect(s.pending.kind).toBe('priority');
+    expect([s.cards[foes[1]!]!.tapped, stun(s, foes[1]!)]).toEqual([true, 1]);
+  });
+
+  it('the computer puts Aerith’s stun counter on the opponent’s best creature', () => {
+    let s = newGame();
+    const mine = put(s, 'P1', 'coeurl');
+    const small = put(s, 'P2', 'rank-rat');
+    const big = put(s, 'P2', 'coeurl');
+    const spell = put(s, 'P1', 'aerith-rescue-mission', 'hand');
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 1, targets: [card(mine), card(small), card(big)] } as Action);
+    s = untilAsked(s);
+    expect((s.pending as Choose).purpose).toBe('addCounters');
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'ChooseCards', player: 'P1', cards: [big] });
+  });
+
+  /** P1 and P3 each control a Darkness Crystal; P2's creatures are one damage from dying and P1 casts Poison the Waters. */
+  function crystals(victims = 1) {
+    let s = newGame(3);
+    const ours = put(s, 'P1', 'the-darkness-crystal');
+    const theirs = put(s, 'P3', 'the-darkness-crystal');
+    const dying = Array.from({ length: victims }, () => put(s, 'P2', 'coeurl'));
+    for (const id of dying) s.cards[id]!.damage = toughnessOf(s, s.cards[id]!) - 1;
+    const wipe = put(s, 'P1', 'poison-the-waters', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: wipe, mode: 0 } as Action));
+    return { s, ours, theirs, dying };
+  }
+
+  it('The Darkness Crystal, two of them: the dying creature’s controller chooses which exiles it, and that one’s controller gains 2', () => {
+    let { s, ours, theirs, dying } = crystals();
+    const asked = s.pending as Option;
+    expect([asked.kind, asked.player, asked.card, asked.options, asked.darkness?.crystals]).toEqual(['chooseOption', 'P2', dying[0], ['The Darkness Crystal (P1)', 'The Darkness Crystal (P3)'], [ours, theirs]]);
+    // Nothing has happened yet: the creature is still on the battlefield.
+    expect(s.cards[dying[0]!]!.zone).toBe('battlefield');
+    expect(rejected(s, { type: 'ChooseOption', player: 'P1', option: 'The Darkness Crystal (P1)' })).toBeTruthy();
+    // The other players see the question, never the held action.
+    const update = playerUpdate(s, 'P1', new AliasBook((() => { let n = 0; return () => `a${n++}`; })()));
+    expect(JSON.stringify(update)).not.toContain('replayAfterChoice');
+    expect(update.view.pending.kind).toBe('chooseOption');
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P2', option: 'The Darkness Crystal (P3)' }));
+    expect([s.cards[dying[0]!]!.zone, s.cards[dying[0]!]!.exiledWith?.source]).toEqual(['exile', theirs]);
+    expect([s.players.P1!.life, s.players.P3!.life]).toEqual([20, 22]);
+    expect([s.replayAfterChoice, s.darknessChoices]).toEqual([undefined, undefined]);
+  });
+
+  it('The Darkness Crystal, two of them: each creature dying at once gets its own choice', () => {
+    let { s, ours, theirs, dying } = crystals(2);
+    expect((s.pending as Option).card).toBe(dying[0]);
+    s = act(s, { type: 'ChooseOption', player: 'P2', option: 'The Darkness Crystal (P1)' });
+    expect((s.pending as Option).card).toBe(dying[1]);
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P2', option: 'The Darkness Crystal (P3)' }));
+    expect(dying.map((id) => s.cards[id]!.exiledWith?.source)).toEqual([ours, theirs]);
+    expect([s.players.P1!.life, s.players.P3!.life]).toEqual([22, 22]);
+  });
+
+  it('The Darkness Crystal, two of them: the computer gives the 2 life to the opponent with the most', () => {
+    let { s, theirs } = crystals();
+    s.players.P1!.life = 6;
+    s.players.P3!.life = 30;
+    const choice = basicAi(1)(s, getLegalActions(s));
+    expect(choice).toEqual({ type: 'ChooseOption', player: 'P2', option: 'The Darkness Crystal (P3)' });
+    s = untilAsked(act(s, choice));
+    expect(s.players.P3!.life).toBe(32);
+    expect(Object.values(s.cards).some((c) => c.exiledWith?.source === theirs)).toBe(true);
+  });
+});

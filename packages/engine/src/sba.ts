@@ -350,9 +350,10 @@ function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
       break;
     case 'chooseOption':
       // Moonlit Meditation's question comes before an action: a player left, so the game goes back to before it.
-      if (pending.firstTokens) {
+      if (pending.firstTokens || pending.darkness) {
         s.pending = pending.resume;
         delete s.replayAfterChoice;
+        delete s.darknessChoices;
         repairPending(ctx, left);
       } else if (pending.forResolution) {
         // Chosen as a spell or ability resolves: it left with its controller (rule 800.4a),

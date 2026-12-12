@@ -32,6 +32,8 @@ for (const c of Object.values(CARD_DEFS) as any[]) {
     if (d.statics) for (const st of d.statics) for (const k of Object.keys(st)) if (k !== 'affects' && k !== 'filter') (effectGroups[`static:${k}`] ??= new Set()).add(label);
   };
   add(c, ''); if (c.backFace) add(c.backFace, 'back ');
+  // A reflexive trigger ("when you do, ... target ...") chooses its own targets.
+  for (const [where, effects] of [...abilities]) for (const e of effects) if (e.effect === 'ReflexiveTrigger' && e.trigger?.effects) abilities.push([`${where} reflexive`, e.trigger.effects, e.trigger]);
   let chosenTotal = 0, optionalAny = false;
   for (const [where, effects, holder] of abilities) {
     for (const e of effects) (effectGroups[e.effect] ??= new Set()).add(label);

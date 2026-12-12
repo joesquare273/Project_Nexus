@@ -1925,7 +1925,7 @@ function PromptBar(p: PromptProps) {
                 ? (c.cards.every((id) => s.cards[id]?.zone === 'graveyard') ? 'from your graveyard to put into your hand' : c.restToGraveyard ? 'to put into your hand; the rest go into your graveyard' : 'to put into your hand; the rest go on the bottom of your library')
                 : c.purpose === 'fateBottom' ? 'to put on the bottom of the caster’s library; the other returns to the battlefield tapped'
                   : c.purpose === 'reanimate' ? 'from the caster’s graveyard to return to the battlefield'
-                  : c.purpose === 'addCounters' ? `to receive a ${c.counter ?? '+1/+1'} counter each`
+                  : c.purpose === 'addCounters' ? (c.max === 1 && c.min === 1 ? `to receive ${(c.counterCount ?? 1) === 1 ? 'a' : c.counterCount} ${c.counter ?? '+1/+1'} counter${(c.counterCount ?? 1) === 1 ? '' : 's'}` : `to receive a ${c.counter ?? '+1/+1'} counter each`)
                   : c.purpose === 'distributeCounter' ? `to receive one +1/+1 counter (${c.counterCount} remain to assign); choose none to finish`
                   : c.purpose === 'divideDamage' ? `${c.divideCounters ? 'to get a +1/+1 counter' : 'to be dealt 1 damage'} (${c.counterCount} left to divide)${c.min === 0 ? '; choose none to deal no damage' : ''}`
                   : c.purpose === 'copyOnEntry' ? 'for your entering creature to copy; choose none to have it enter as itself'
@@ -1996,6 +1996,8 @@ function PromptBar(p: PromptProps) {
   } else if (pending.kind === 'chooseOption') {
     text = pending.firstTokens
       ? `${cardName(s, pending.card)}: these are the first tokens you create this turn. You may create that many copies of the enchanted permanent instead.`
+      : pending.darkness
+      ? `${cardName(s, pending.card)} would die, and more than one Darkness Crystal would exile it instead. Choose which one does; its controller gains 2 life.`
       : pending.forResolution === 'vote'
       ? `${cardName(s, pending.card)}: vote for ${pending.options.join(' or ')}.`
       : pending.forResolution === 'creatureType'

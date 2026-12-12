@@ -68,6 +68,28 @@ export class RuleError extends Error {}
  * Moonlit Meditation: a player would create their first tokens this turn and may create copies of an enchanted
  * permanent instead. applyAction catches this, asks the player, and applies the action again with the answer.
  */
+/**
+ * The Darkness Crystal, two or more of them: "If a nontoken creature an opponent controls would die, instead exile it
+ * and you gain 2 life." The creature's controller chooses which one applies (rule 616.1). applyAction catches this,
+ * asks them, and applies the action again with the answer (`GameState.darknessChoices`).
+ */
+export class DarknessQuestion extends Error {
+  readonly player: PlayerId;
+  readonly creature: InstanceId;
+  /** The creature's object number as it dies (its zone-change count after this move). */
+  readonly object: number;
+  readonly crystals: InstanceId[];
+  readonly options: string[];
+  constructor(player: PlayerId, creature: InstanceId, object: number, crystals: InstanceId[], options: string[]) {
+    super('The Darkness Crystal: ask first');
+    this.player = player;
+    this.creature = creature;
+    this.object = object;
+    this.crystals = crystals;
+    this.options = options;
+  }
+}
+
 export class FirstTokensQuestion extends Error {
   readonly player: PlayerId;
   readonly auras: InstanceId[];
@@ -303,7 +325,21 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   // The Darkness Crystal: an opponent's nontoken creature that would die is exiled instead, linked to it.
   let darkness: CardInstance | undefined;
   if (from === 'battlefield' && to === 'graveyard' && !c.isToken && defOf(s, c).types.includes('creature')) {
-    darkness = battlefield(s).find((x) => x.controller !== c.controller && !x.phasedOut && defOf(s, x).statics?.some((st) => st.exileOpponentCreaturesThatDie));
+    const crystals = battlefield(s).filter((x) => x.controller !== c.controller && !x.phasedOut && defOf(s, x).statics?.some((st) => st.exileOpponentCreaturesThatDie));
+    darkness = crystals[0];
+    if (crystals.length > 1) {
+      // Two or more apply: the creature's controller chooses which (rule 616.1). Without anyone to ask, the first does.
+      const object = c.zoneChanges ?? 0;
+      const answer = s.darknessChoices?.find((a) => a.creature === id && a.object === object && crystals.some((x) => x.id === a.crystal));
+      if (answer) {
+        darkness = crystals.find((x) => x.id === answer.crystal)!;
+        s.darknessChoices = s.darknessChoices!.filter((a) => a !== answer);
+        if (!s.darknessChoices.length) delete s.darknessChoices;
+      } else if (ctx.ask) {
+        const options = crystals.map((x, i) => `${defOf(s, x).name} (${x.controller})${crystals.slice(0, i).some((y) => y.controller === x.controller) ? ` ${i + 1}` : ''}`);
+        throw new DarknessQuestion(c.controller, id, object, crystals.map((x) => x.id), options);
+      }
+    }
     if (darkness) to = 'exile';
   }
   if (c.phasedOut) phaseIn(ctx, c, true);

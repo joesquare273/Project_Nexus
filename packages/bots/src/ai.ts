@@ -599,9 +599,13 @@ function decideOptional(s: GameState, me: PlayerId, legal: Action[]): Action {
   if (life !== undefined && s.players[me]!.life - life < 5) return no;
   // "You may pay {X}" (Tester of the Tangential): the most X it can pay, tapping for it first.
   if (cost?.mana && (parseManaCost(cost.mana).x ?? 0) > 0 && item.kind === 'ability') {
+    // "When you do, move X counters onto another target creature": only worth paying with another creature of its own.
+    if (!creatures(s, me).some((c) => c.id !== item.source && !c.phasedOut)) return no;
     const offers = legal.filter((a): a is Extract<Action, { type: 'Decide' }> => a.type === 'Decide' && a.accept && a.x !== undefined);
-    if (offers.length) return offers.sort((a, b) => b.x! - a.x!)[0]!;
+    // The largest X it can reach: paid if the pool covers it, else tap toward it (not a smaller X after one land).
     for (let x = triggerCostMaxX(s, item); x >= 1; x--) {
+      const offer = offers.find((a) => a.x === x);
+      if (offer) return offer;
       const taps = planTaps(s, me, triggerManaCost(cost.mana, x));
       if (taps && taps.length > 0) return tapActions(me, taps)[0]!;
     }
@@ -784,6 +788,12 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   // A cost: exile our least valuable graveyard cards.
   if (p.purpose === 'exileFromGraveyard') return pick([...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, p.min));
   if (p.purpose === 'addCounters' && p.counter === 'cell' && p.cards.every(id => s.cards[id]!.controller !== me)) return pick([]);
+  // A stun counter (Aerith Rescue Mission): on the opponents' best creature, else its own least valuable one.
+  if (p.purpose === 'addCounters' && p.counter === 'stun') {
+    const worth = (id: InstanceId) => (s.cards[id]!.controller === me ? -1 : 1) * value(s, s.cards[id]!);
+    const best = [...p.cards].sort((a, b) => worth(b) - worth(a));
+    return pick(best.slice(0, Math.max(p.min, Math.min(p.max, best.filter((id) => worth(id) > 0).length))));
+  }
   if (p.purpose === 'addCounters') return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, p.max));
   // Grove's Bounty: counters go on our best creature.
   if (p.purpose === 'divideDamage' && p.divideCounters) return pick([...p.cards].filter((id) => s.cards[id]).sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
@@ -1101,6 +1111,13 @@ export function basicAi(seed = 0): Bot {
       const options = legal.filter((a): a is Extract<Action, { type: 'ChooseOption' }> => a.type === 'ChooseOption');
       // Moonlit Meditation: copies of the enchanted permanent (the first option) rather than the usual tokens.
       if (pending.firstTokens) return options[0] ?? legal[0]!;
+      // Two Darkness Crystals: the 2 life goes to the opponent with the most life (the one least helped by it).
+      if (pending.darkness) {
+        const crystals = pending.darkness.crystals;
+        const life = (i: number) => s.players[s.cards[crystals[i]!]!.controller]?.life ?? 0;
+        const best = crystals.map((_, i) => i).sort((a, b) => life(b) - life(a))[0] ?? 0;
+        return options.find((a) => a.option === pending.options[best]) ?? options[0] ?? legal[0]!;
+      }
       // A creature type to spare (Kindred Judgment): the one most of its own creatures have.
       if (pending.forResolution === 'creatureType') {
         const mine = s.players[pending.player]!.battlefield.map((id) => s.cards[id]!).filter((c) => currentDefinition(s, c).types.includes('creature'));

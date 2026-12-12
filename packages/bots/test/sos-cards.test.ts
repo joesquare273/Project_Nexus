@@ -2541,22 +2541,27 @@ describe('SOS6j: blue, Moment of Reckoning, Nita and Zaffai', () => {
     expect(s.players.P1!.manaPool.C).toBe(1);
   });
 
-  it('Tester of the Tangential pays {X} at the beginning of combat to move X counters onto another creature', () => {
+  it('Tester of the Tangential pays {X} at the beginning of combat; when it does, X counters move onto another target creature', () => {
     let s = newGame();
     const tester = put(s, 'P1', 'tester-of-the-tangential', 'battlefield', { counters: 3 });
     const rat = put(s, 'P1', 'rank-rat');
+    put(s, 'P2', 'rank-rat');
     const lands = [put(s, 'P1', 'island'), put(s, 'P1', 'island')];
-    // Step to combat by hand (settle would answer the "you may pay {X}" itself): aim the trigger at the rat.
+    // Step to combat by hand (settle would answer the "you may pay {X}" itself): nothing is targeted before paying.
     for (let i = 0; i < 20 && s.pending.kind !== 'decide'; i++) {
-      const aim = getLegalActions(s).find((a) => a.type === 'ChooseTargets' && a.targets.some((x) => x.kind === 'card' && x.card === rat));
-      s = act(s, aim ?? { type: 'PassPriority', player: (s.pending as { player: string }).player });
+      expect(getLegalActions(s).some((a) => a.type === 'ChooseTargets')).toBe(false);
+      s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
     }
     expect(s.pending.kind).toBe('decide');
     expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept)).toEqual([]);
     for (const l of lands) s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: l, mana: 'U' });
     expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept).map((a) => (a as { x?: number }).x)).toEqual([1, 2]);
     expect(rejected(s, { type: 'Decide', player: 'P1', accept: true, x: 3 })).toMatch(/X from 1 to 3|mana/);
-    s = settle(act(s, { type: 'Decide', player: 'P1', accept: true, x: 2 })).state;
+    s = act(s, { type: 'Decide', player: 'P1', accept: true, x: 2 });
+    // "When you do": the reflexive trigger chooses its target now.
+    const aim = getLegalActions(s).find((a) => a.type === 'ChooseTargets' && a.targets.some((x) => x.kind === 'card' && x.card === rat));
+    expect(aim).toBeDefined();
+    s = settle(act(s, aim!)).state;
     expect([s.cards[tester]!.counters, s.cards[rat]!.counters]).toEqual([1, 2]);
   });
 

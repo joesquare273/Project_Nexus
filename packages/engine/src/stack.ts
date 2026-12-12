@@ -3811,6 +3811,18 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       return;
     case 'AddCounters': {
+      // Aerith Rescue Mission: "Put a stun counter on one of them": one of those targets still legal, chosen now.
+      if (effect.onOneOfGroup) {
+        const slots = choosingEffects(effectsOf(s, item));
+        const them = [...new Set(item.targets.flatMap((t, i) => {
+          const slot = slots[i];
+          if (!slot || slot.group !== effect.onOneOfGroup || t.kind !== 'card' || !sameTargetObject(s, item, i)) return [];
+          return s.cards[t.card]?.zone === 'battlefield' && isLegalTarget(s, slot, t, item.controller, source, contextOf(item)) ? [t.card] : [];
+        }))];
+        if (them.length === 1) addCounters(ctx, them[0]!, amount, item.controller, effect.counter);
+        else if (them.length > 1) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'addCounters', cards: them, min: 1, max: 1, counterCount: amount, ...(effect.counter ? { counter: effect.counter } : {}) }];
+        return;
+      }
       // Breena: "put two +1/+1 counters on a creature you control" (chosen, not targeted).
       if (effect.chooseOne) {
         if (onBattlefield.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'addCounters', cards: onBattlefield, min: 1, max: 1, counterCount: amount, ...(effect.counter ? { counter: effect.counter } : {}) }];
@@ -4868,6 +4880,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // "Put that many counters": the number is fixed as the reflexive trigger is created.
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'nonlandExiledThisWay') e.amount = r.nonlandExiledThisWay ?? 0;
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'revealedManaValue') e.amount = r.revealedManaValue ?? 0;
+      // Tester of the Tangential: "you may pay {X}. When you do, move X +1/+1 counters": the X paid for the parent.
+      for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'x') e.amount = resolvedAmount(s, e, r);
       // Forum Filibuster: "attached to that token".
       for (const e of spec.effects) if (e.attachToCreatedToken) { const token = r.createdTokens.at(-1); if (!token) return; e.attachToCard = token; }
       // An attack trigger's "defending player" carries over to its reflexive trigger (Auron).

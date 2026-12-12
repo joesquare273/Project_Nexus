@@ -458,9 +458,13 @@ connection was lost).
   more counters; the real rules let that player choose the order.
 - The Water Crystal's "mill four more" applies to the Mill effect, not to
   mill paid as a cost.
-- With two Darkness Crystals controlled by different opponents, the first
-  one found exiles the creature (the real rules let the creature's
-  controller choose).
+- Fixed 2026-12-12 (part 44): with two Darkness Crystals controlled by
+  different opponents, the dying creature's controller chooses which one
+  exiles it (rule 616.1), asked before the action that kills it, which is
+  then applied again with the answer (`chooseOption` with `darkness`,
+  `GameState.darknessChoices`). Still approximate: Hades, a finality counter
+  and unearth are applied before a Crystal rather than in the order the
+  affected player chooses.
 
 ## 2026-11-02: Gilgamesh's attachment
 
@@ -481,9 +485,10 @@ connection was lost).
 
 - Spell sacrifice costs are paid while casting, with the other costs (rule
   601.2h); the sacrificed permanent is chosen with the cast (`costCards`).
-- Simplification: Aerith Rescue Mission's "put a stun counter on one of
-  them" goes on the first creature chosen as a target, rather than being
-  chosen as the spell resolves.
+- Fixed 2026-12-12 (part 44): Aerith Rescue Mission's "put a stun counter
+  on one of them" is chosen as the spell resolves, from its targets that are
+  still legal (AddCounters `onOneOfGroup`); with one left, it gets the
+  counter without asking.
 
 ## 2026-11-02: Meld (Fang and Vanille)
 
@@ -825,13 +830,16 @@ sunburst, multikicker, mana spent): 0 when it wasn't cast; and "enters with a
 counter for each …" (Centaur Vinecrasher, Luxknight Breacher) counts however
 it enters.
 
-## 2026-12-02: Tester of the Tangential's target (simplification)
+## 2026-12-02: Tester of the Tangential's target (fixed 2026-12-12, part 44)
 
 Tester of the Tangential's "you may pay {X}. When you do, move X +1/+1
 counters from this creature onto another target creature" is a reflexive
-trigger: the target is chosen after paying. Here the target is chosen as the
-beginning-of-combat trigger goes on the stack, and X is chosen and paid as it
-resolves (X from 1 up to the counters on it).
+trigger: the target is chosen after paying. Fixed: X is chosen and paid as
+the beginning-of-combat trigger resolves, then a reflexive trigger targets
+another creature and moves X counters (the X paid, fixed as it's created).
+Still approximate: X is chosen from 1 up to the counters on it as it's paid;
+the rules allow any X (0, or more than it has, which matters only if counters
+are added before the reflexive trigger resolves).
 
 ## 2026-12-02: Miracle and casualty from the Elder Dragons (simplifications)
 

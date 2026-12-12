@@ -514,7 +514,7 @@ async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind
           : p.purpose === 'hand'
             ? 'put into your hand (the rest go on the bottom)'
             : p.purpose === 'fateBottom' ? 'put on the bottom of the caster’s library (the other returns tapped)'
-            : p.purpose === 'addCounters' ? `receive a ${p.counter ?? '+1/+1'} counter each`
+            : p.purpose === 'addCounters' ? (p.max === 1 && p.min === 1 ? `receive ${(p.counterCount ?? 1) === 1 ? 'a' : p.counterCount} ${p.counter ?? '+1/+1'} counter${(p.counterCount ?? 1) === 1 ? '' : 's'}` : `receive a ${p.counter ?? '+1/+1'} counter each`)
             : p.purpose === 'copyOnEntry' ? 'copy as your creature enters (none: it enters as itself)'
             : p.purpose === 'conniveOrder' ? 'connive next (draw a card, then discard a card; a nonland card puts a +1/+1 counter on it)'
             : p.purpose === 'proliferate' ? 'proliferate (each gets another counter of each kind it has; players are listed by name)'
@@ -630,6 +630,8 @@ async function playOneGame(gameSeed: number): Promise<void> {
       // A named choice (Moonlit Meditation: copies of the enchanted permanent, or the tokens as usual).
       console.log(pending.myriad
         ? `\n  ${cardName(s, pending.card)}'s myriad: a token copy attacking ${pending.myriad.opponent} or a planeswalker they control?`
+        : pending.darkness
+        ? `\n  ${cardName(s, pending.card)} would die: which Darkness Crystal exiles it (its controller gains 2 life)?`
         : `\n  ${cardName(s, pending.card)}: choose one`);
       pending.options.forEach((o, i) => console.log(`    ${i + 1}) ${o}`));
       const picked = pending.options[Number(await ask('> ')) - 1] ?? pending.options[0]!;

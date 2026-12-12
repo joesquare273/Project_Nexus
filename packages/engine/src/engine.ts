@@ -7,7 +7,7 @@ import { chooseCopy, chooseResolutionOption, chooseEntryCopy, chooseEntryCounter
 import { chooseTriggerModes, chooseTriggerTargets, orderTriggers, placeTriggers } from './triggers.ts';
 import { chooseDredge, discardToHandSize, passPriority } from './turn.ts';
 import { bottomCards, mulligan } from './mulligan.ts';
-import { changeLife, cloneState, dealDamage, FirstTokensQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
+import { changeLife, cloneState, DarknessQuestion, dealDamage, FirstTokensQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
 import { randomInt } from './rng.ts';
 import type { Action, ActionResult, GameState } from './types.ts';
 
@@ -67,15 +67,16 @@ function putOnBottomAmong(ctx: Ctx, id: string, among: number): void {
 export function applyAction(state: GameState, action: Action): ActionResult {
   if (state.pending.kind === 'gameOver') return { ok: false, error: 'The game is over.' };
   const asked = state.pending;
-  if (action.type === 'ChooseOption' && asked.kind === 'chooseOption' && asked.firstTokens && state.replayAfterChoice) {
-    // Moonlit Meditation's answer: remember it, then apply again the action that was creating the tokens.
+  if (action.type === 'ChooseOption' && asked.kind === 'chooseOption' && (asked.firstTokens || asked.darkness) && state.replayAfterChoice) {
+    // Moonlit Meditation's or the Darkness Crystals' answer: remember it, then apply again the action it was asked in.
     if (asked.player !== action.player) return { ok: false, error: 'You are not choosing an option right now.' };
     const at = asked.options.indexOf(action.option);
     if (at < 0) return { ok: false, error: `Choose one of: ${asked.options.join(', ')}.` };
     const s = cloneState(state);
     const replay = s.replayAfterChoice!;
     delete s.replayAfterChoice;
-    s.players[action.player]!.firstTokensChoice = { turn: asked.firstTokens.turn, aura: asked.firstTokens.auras[at] ?? null };
+    if (asked.firstTokens) s.players[action.player]!.firstTokensChoice = { turn: asked.firstTokens.turn, aura: asked.firstTokens.auras[at] ?? null };
+    if (asked.darkness) s.darknessChoices = [...(s.darknessChoices ?? []), { creature: asked.darkness.creature, object: asked.darkness.object, crystal: asked.darkness.crystals[at]! }];
     s.pending = structuredClone(asked.resume);
     const chosen = { type: 'OptionChosen' as const, player: action.player, card: asked.card, option: action.option };
     const again = applyAction(s, replay);
@@ -268,6 +269,13 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       // Asked before the action happens; nothing of it is applied yet.
       const s = cloneState(state);
       s.pending = { kind: 'chooseOption', player: e.player, card: e.auras[0]!, options: e.options, resume: structuredClone(state.pending), firstTokens: { auras: e.auras, turn: e.turn } };
+      s.replayAfterChoice = action;
+      return { ok: true, state: s, events: [] };
+    }
+    if (e instanceof DarknessQuestion) {
+      // Asked before the action happens; nothing of it is applied yet. Earlier answers in the same action stay.
+      const s = cloneState(state);
+      s.pending = { kind: 'chooseOption', player: e.player, card: e.creature, options: e.options, resume: structuredClone(state.pending), darkness: { creature: e.creature, object: e.object, crystals: e.crystals } };
       s.replayAfterChoice = action;
       return { ok: true, state: s, events: [] };
     }

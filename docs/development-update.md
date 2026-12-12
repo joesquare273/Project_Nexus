@@ -18,6 +18,37 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 44: choices made at the right moment (2026-12-12)
+
+- **Tester of the Tangential:** "you may pay {X}. When you do, move X +1/+1
+  counters from this creature onto another target creature" is now a
+  reflexive trigger. Nothing is targeted as the beginning-of-combat trigger
+  goes on the stack; you choose X and pay as it resolves, then the "when you
+  do" trigger targets another creature. Its X is the X paid, fixed as it's
+  created (reflexive `{of: 'x'}` amounts). The computer pays only when it
+  controls another creature, and now taps toward the largest X it can pay
+  rather than settling for X = 1 after tapping one land.
+- **Aerith Rescue Mission:** "Tap up to three target creatures. Put a stun
+  counter on one of them." The caster chooses which as the spell resolves,
+  from the targets still legal (new AddCounters field `onOneOfGroup`, the
+  `addCounters` card choice); with one left it gets the counter without
+  asking. The computer stuns the opponent's best creature.
+- **The Darkness Crystal:** with two of them under different opponents, the
+  dying creature's controller chooses which one exiles it (and whose
+  controller gains 2 life), as rule 616.1 says. It's asked before the action
+  that kills the creature, which is then applied again with the answer, like
+  Moonlit Meditation's question (`chooseOption` with `darkness`; answers in
+  the server-only `GameState.darknessChoices`, redacted as `drop`). Each
+  creature dying at once gets its own question. The computer gives the life
+  to the opponent with the most. Without anyone to ask, the first applies.
+- The card audit (`card-audit.ts`) now counts the targets of a reflexive
+  ("when you do") trigger, so Tester and 11 other cards with one (Auron, Yuna's
+  Whistle, Weapons Vendor, …) are no longer listed as missing a target.
+- Tests: `simplifications-part8.test.ts` (part 44: seven tests); the older
+  Tester test (`sos-cards.test.ts`) and Aerith test (`fin-set-cards.test.ts`)
+  expected the old simplified behavior (target before paying; stun on the
+  first target) and now check the correct rule.
+
 ### Rules simplifications, part 43: "enters with" and "enters tapped" however a permanent enters, and on copies (2026-12-11)
 
 - A permanent's "enters with" counters and "enters tapped" now apply however

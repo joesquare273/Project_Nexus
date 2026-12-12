@@ -1927,7 +1927,7 @@ describe('S4 group 7: sacrifice as a cost, and modes with tokens', () => {
     expect(s.players.P1!.life).toBe(24);
   });
 
-  it('Aerith Rescue Mission: three Heroes, or tap up to three different creatures and stun the first', () => {
+  it('Aerith Rescue Mission: three Heroes, or tap up to three different creatures and stun one of them, chosen as it resolves', () => {
     let s = newGame();
     let spell = put(s, 'P1', 'aerith-rescue-mission', 'hand');
     mana(s, 'P1', { W: 1, C: 3 });
@@ -1939,7 +1939,9 @@ describe('S4 group 7: sacrifice as a cost, and modes with tokens', () => {
     expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 1, targets: [card(a), card(a), card(b)] })).toMatch(/different/);
     s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 1, targets: [card(b), card(a), card(c)] }).state;
     expect([a, b, c].every((id) => s.cards[id]!.tapped)).toBe(true);
-    expect([a, b, c].map((id) => countersOf(s.cards[id]!, 'stun'))).toEqual([0, 1, 0]);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'addCounters', counter: 'stun', cards: [b, a, c], min: 1, max: 1 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [c] })).state;
+    expect([a, b, c].map((id) => countersOf(s.cards[id]!, 'stun'))).toEqual([0, 0, 1]);
   });
 });
 

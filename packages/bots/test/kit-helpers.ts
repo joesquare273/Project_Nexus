@@ -154,6 +154,9 @@ export function settle(
     } else if (p.kind === 'chooseOption' && p.firstTokens) {
       // Moonlit Meditation's "you may": copies, unless the test declines.
       action = { type: 'ChooseOption', player: p.player, option: (opts.accept ?? true) ? p.options[0]! : p.options.at(-1)! };
+    } else if (p.kind === 'chooseOption' && p.darkness) {
+      // Two Darkness Crystals: the first one exiles the creature.
+      action = { type: 'ChooseOption', player: p.player, option: p.options[0]! };
     } else if (p.kind === 'priority' && s.stack.length > 0) {
       action = { type: 'PassPriority', player: p.player };
     } else {

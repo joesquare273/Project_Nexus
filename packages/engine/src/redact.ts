@@ -434,6 +434,7 @@ const GAME_FIELDS = {
   damageUnpreventableTurn: 'copy',
   deferredOwnerLoss: 'copy',
   replayAfterChoice: 'drop',
+  darknessChoices: 'drop',
   combat: 'refs',
   pending: 'refs',
   winner: 'copy',

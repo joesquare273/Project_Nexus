@@ -1682,6 +1682,11 @@ export interface EffectSpec {
   ifSacrificed?: boolean;
   /** AddCounters on AllPermanents: the controller chooses one of them to get all `amount` counters ("put two +1/+1 counters on a creature you control": Breena). */
   chooseOne?: boolean;
+  /**
+   * AddCounters: on one of the targets chosen for the slots with this `group`, picked by the controller as it resolves
+   * from those still legal (Aerith Rescue Mission: "Tap up to three target creatures. Put a stun counter on one of them.").
+   */
+  onOneOfGroup?: string;
   /** "Up to one target": the target may be left out. */
   upTo?: boolean;
   /** Only if this effect's controller sacrificed something earlier in it ("If you sacrificed a creature this way"). */
@@ -4165,7 +4170,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'myriad'; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number } }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'myriad'; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number }; /** The Darkness Crystal, two or more of them: the dying creature's controller chooses which one exiles it (rule 616.1). The Crystals, in the order of the options; asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ darkness?: { creature: InstanceId; object: number; crystals: InstanceId[] } }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.
@@ -4292,8 +4297,13 @@ export interface GameState {
   damageUnpreventableTurn?: number;
   /** Kefka: "Then each player who owns a spell you cast this way loses life": owed once the caster is done casting. */
   deferredOwnerLoss?: { by: PlayerId; owner: PlayerId; amount: number }[];
-  /** Moonlit Meditation's question (`chooseOption` with `firstTokens`): the action to apply again once it's answered. Server only, never sent to players. */
+  /** A question asked before an action (`chooseOption` with `firstTokens` or `darkness`): the action to apply again once it's answered. Server only, never sent to players. */
   replayAfterChoice?: Action;
+  /**
+   * The Darkness Crystal answers (`chooseOption` with `darkness`): which Crystal exiles the creature with this object
+   * number as the replayed action kills it. Each is used once. Server only.
+   */
+  darknessChoices?: { creature: InstanceId; object: number; crystal: InstanceId }[];
   combat: CombatState | null;
   pending: Pending;
   /** Set when the game ends. null means a draw (everyone left at once). */
