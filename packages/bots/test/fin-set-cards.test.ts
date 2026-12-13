@@ -2228,7 +2228,7 @@ describe('S4 group 10: look at the top cards, revolt, Equipment and coins', () =
     expect(s.players.P1!.library.indexOf(ring)).toBeGreaterThan(s.players.P1!.library.length - 6);
   });
 
-  it('Gilgamesh puts any number of Equipment from the top six onto the battlefield and may attach one to himself', () => {
+  it('Gilgamesh puts any number of Equipment from the top six onto the battlefield and may attach one to a Samurai (himself)', () => {
     let s = newGame();
     const gear = [put(s, 'P1', 'colossus-hammer', 'library'), put(s, 'P1', 'excalibur-ii', 'library')];
     const gilgamesh = put(s, 'P1', 'gilgamesh-master-at-arms', 'hand');
@@ -2237,8 +2237,8 @@ describe('S4 group 10: look at the top cards, revolt, Equipment and coins', () =
     expect(s.pending.kind === 'chooseCards' && [...s.pending.cards].sort()).toEqual([...gear].sort());
     s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: gear })).state;
     expect(gear.every((id) => s.cards[id]!.zone === 'battlefield')).toBe(true);
-    // Then attach one of them to Gilgamesh.
-    expect(s.pending.kind === 'chooseCards' && s.pending.purpose).toBe('attachToSource');
+    // Then the reflexive trigger: attach one of them to a Samurai you control (Gilgamesh is the only one).
+    expect(s.pending.kind === 'chooseCards' && s.pending.purpose).toBe('attachOneOf');
     s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [gear[0]!] })).state;
     expect(s.cards[gear[0]!]!.attachedTo).toBe(gilgamesh);
     expect(s.cards[gear[1]!]!.attachedTo).toBeUndefined();

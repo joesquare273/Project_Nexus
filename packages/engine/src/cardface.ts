@@ -52,13 +52,13 @@ const sourceCache = new WeakMap<GameState, { version: number; count: number; def
 const NO_SOURCES: CardInstance[] = [];
 const grantCache = new WeakMap<GameState, { version: number; defs: GameState['cardDefs']; sources: CardInstance[] }>();
 
-/** Permanents whose statics give the permanent they're attached to activated abilities (Fallen Ideal). */
+/** Permanents whose statics give the permanent they're attached to activated abilities (Fallen Ideal), myriad or annihilator. */
 function grantSources(s: GameState): CardInstance[] {
   // Entering the battlefield takes a new timestamp; a source that left is filtered out by its zone where used.
   const version = s.effectTimestamp ?? 0;
   const cached = grantCache.get(s);
   if (cached?.version === version && cached.defs === s.cardDefs) return cached.sources;
-  const sources = s.turnOrder.flatMap((p) => s.players[p]!.battlefield.map((id) => s.cards[id]!)).filter((c) => copiableDefinition(s, c).statics?.some((st) => st.grantsActivated || (st.affects === 'EquippedCreature' && st.keywords?.includes('Myriad'))));
+  const sources = s.turnOrder.flatMap((p) => s.players[p]!.battlefield.map((id) => s.cards[id]!)).filter((c) => copiableDefinition(s, c).statics?.some((st) => st.grantsActivated || (st.affects === 'EquippedCreature' && (st.keywords?.includes('Myriad') || st.annihilator !== undefined))));
   grantCache.set(s, { version, defs: s.cardDefs, sources });
   return sources;
 }
@@ -119,6 +119,11 @@ const INCREMENT_TRIGGER: TriggerSpec = { when: 'SpellCast', what: { controller: 
 
 /** Cascade (rule 702.85a): the triggered ability the keyword stands for. */
 const CASCADE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'ExileUntilFound', target: 'You', filter: { nonTypes: ['land'] }, lesserThanSubject: true, restToBottom: true, uncastToBottom: true }] };
+
+/** Annihilator N (rule 702.86a): "Whenever this creature attacks, defending player sacrifices N permanents." */
+function annihilatorTrigger(n: number): TriggerSpec {
+  return { when: 'Attacks', what: { self: true }, effects: [{ effect: 'Sacrifice', target: 'DefendingPlayer', amount: n, filter: {} }] };
+}
 
 /** Myriad (rule 702.116a): the triggered ability the keyword stands for (the Myriad effect asks about each opponent). */
 const MYRIAD_TRIGGER: TriggerSpec = { when: 'Attacks', what: { self: true }, effects: [{ effect: 'Myriad', target: 'This' }] };
@@ -202,6 +207,9 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
     // Blade of Selves: "Equipped creature has myriad": the keyword's trigger, once for each Equipment that grants it.
     const myriad = grants.filter((st) => st.keywords?.includes('Myriad')).length;
     if (myriad) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(myriad).fill(MYRIAD_TRIGGER)] };
+    // Eldrazi Conscription: "has annihilator 2": the creature's own attack trigger; each instance triggers separately (rule 702.86b).
+    const annihilator = grants.flatMap((st) => (st.annihilator !== undefined ? [annihilatorTrigger(st.annihilator)] : []));
+    if (annihilator.length) out = { ...out, triggers: [...(out.triggers ?? []), ...annihilator] };
   }
   // Suspend (rule 702.62a): while it's exiled with time counters, its two triggered abilities.
   if (c.suspended && c.zone === 'exile') out = { ...out, triggers: [...(out.triggers ?? []), ...SUSPEND_TRIGGERS] };

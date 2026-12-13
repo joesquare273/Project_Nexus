@@ -344,6 +344,8 @@ function effectText(e: EffectSpec): string {
       return `${you ? 'you win' : `${who} wins`} the game`;
     case 'AttachLastEquipment':
       return `attach an Equipment that was attached to this to ${who}`;
+    case 'AttachOneOfPut':
+      return `you may attach one of the Equipment put onto the battlefield this way to a ${e.filter?.subtypes?.[0] ?? 'creature'} you control`;
     case 'CreateToken':
       return `create ${plural(`${e.token?.replace(/-token$/, '').replace(/-/g, ' ')} token`)}`;
     case 'CreateTokenCopy':

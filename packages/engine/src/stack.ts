@@ -4879,7 +4879,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const attacking = effect.lookAttacking && defender && s.combat ? { lookAttacking: true, attackDefender: defender } : {};
       // Atraxa: one card for each card type.
       const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : effect.takeTwoIfInstantAndSorceryInGraveyard && instantAndSorceryInGraveyard(s, item.controller) ? 2 : effect.lookTake ?? 1, matching.length);
-      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneToThis ? { attachOneToSource: true } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}) }];
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneTo ? { attachOneTo: effect.attachOneTo } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}) }];
       return;
     }
     case 'DestroyAttachedEquipment': {
@@ -5602,6 +5602,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'Attach':
       for (const id of onBattlefield) attach(ctx, source, id);
       return;
+    case 'AttachOneOfPut': {
+      // Gilgamesh: "you may attach one of them to a Samurai you control": neither is targeted; both are chosen as this resolves.
+      // An Equipment that left the battlefield (or came back as a new object) is no longer one of them.
+      const equipment = (effect.equipmentPut ?? []).filter(({ card, object }) => s.cards[card]?.zone === 'battlefield' && (s.cards[card]!.zoneChanges ?? 0) === object).map(({ card }) => card);
+      const hosts = battlefield(s).filter((c) => c.controller === item.controller && isCreatureOnBattlefield(s, c) && matchesObject(s, effect.filter, c, { controller: item.controller, source })).map((c) => c.id);
+      if (equipment.length && hosts.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'attachOneOf', cards: equipment, min: 0, max: 1, attachHosts: hosts }];
+      return;
+    }
     case 'AttachToThis':
       // The ability's source must still be a creature on the battlefield.
       if (!isCreatureOnBattlefield(s, s.cards[source])) return;
@@ -6475,9 +6483,15 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     shuffleInPlace(s, rest);
     library.push(...rest);
     if (pending.restAnyOrder) queueBottomOrder(r, pending.player, rest);
-    // Gilgamesh: "you may attach one of them to a Samurai you control" (to Gilgamesh himself here).
+    // Gilgamesh: "When you put one or more Equipment onto the battlefield this way, you may attach one of them to a Samurai you control":
+    // a reflexive trigger (rule 603.12) that goes on the stack, so players can respond before anything is attached.
     const put = cards.filter((id) => s.cards[id]!.zone === 'battlefield' && isEquipment(s, s.cards[id]!));
-    if (pending.attachOneToSource && put.length) r.choiceQueue = [{ player: pending.player, purpose: 'attachToSource', cards: put, min: 0, max: 1 }, ...(r.choiceQueue ?? [])];
+    if (pending.attachOneTo && put.length) {
+      const item = r.item;
+      const source = sourceOf(item);
+      const equipmentPut = put.map((id) => ({ card: id, object: s.cards[id]!.zoneChanges ?? 0 }));
+      s.triggerQueue.push({ source, ability: -1, controller: pending.player, sourceZone: item.kind === 'ability' ? item.sourceZone : 'stack', sourceObject: item.kind === 'ability' ? item.sourceObject : (s.cards[source]?.zoneChanges ?? 0), spec: { when: 'Reflexive', effects: [{ effect: 'AttachOneOfPut', target: 'You', filter: pending.attachOneTo, equipmentPut }] } });
+    }
   } else if (pending.purpose === 'auraHost') {
     // Rule 303.4f: the Aura (or Skyhunter's Equipment) is attached to the chosen permanent.
     const it = pending.attachCard ? s.cards[pending.attachCard] : undefined;
@@ -6500,6 +6514,12 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     for (const id of still) library.splice(library.indexOf(id), 1);
     shuffleInPlace(s, still);
     library.push(...still);
+  } else if (pending.purpose === 'attachOneOf') {
+    // Gilgamesh: the chosen Equipment is attached to the Samurai you control (you choose which when there are several).
+    const it = cards[0] ? s.cards[cards[0]] : undefined;
+    const hosts = (pending.attachHosts ?? []).filter((id) => isCreatureOnBattlefield(s, s.cards[id]) && s.cards[id]!.controller === pending.player && (!it || canAttach(s, it, s.cards[id])));
+    if (it?.zone === 'battlefield' && hosts.length === 1) attach(ctx, it.id, hosts[0]!);
+    else if (it?.zone === 'battlefield' && hosts.length > 1) r.choiceQueue = [{ player: pending.player, purpose: 'auraHost', cards: hosts, min: 1, max: 1, attachCard: it.id }, ...(r.choiceQueue ?? [])];
   } else if (pending.purpose === 'attachToSource') {
     const source = sourceOf(r.item);
     const host = s.cards[source]!;

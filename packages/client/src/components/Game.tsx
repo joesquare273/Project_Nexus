@@ -1894,7 +1894,7 @@ function PromptBar(p: PromptProps) {
             : c.purpose === 'link'
               ? 'creature to choose'
             : c.purpose === 'auraHost'
-              ? `permanent for ${c.attachCard ? cardName(s, c.attachCard) : 'it'} to ${c.min === 0 ? 'be attached to (or none)' : 'enchant'}`
+              ? `permanent for ${c.attachCard ? cardName(s, c.attachCard) : 'it'} to ${c.min === 0 ? 'be attached to (or none)' : c.attachCard && s.cardDefs[s.cards[c.attachCard]?.defId ?? '']?.subtypes?.includes('Equipment') ? 'be attached to' : 'enchant'}`
             : c.purpose === 'battlefieldElseHand'
               ? 'to put onto the battlefield (choose none to put it into your hand)'
             : c.purpose === 'attachToTarget'
@@ -1930,6 +1930,7 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'divideDamage' ? `${c.divideCounters ? 'to get a +1/+1 counter' : 'to be dealt 1 damage'} (${c.counterCount} left to divide)${c.min === 0 ? '; choose none to deal no damage' : ''}`
                   : c.purpose === 'copyOnEntry' ? 'for your entering creature to copy; choose none to have it enter as itself'
                   : c.purpose === 'attachToSource' ? 'to attach to the creature (an Equipment you control); choose none to skip'
+                  : c.purpose === 'attachOneOf' ? `Equipment to attach to ${c.attachHosts?.length === 1 ? cardName(s, c.attachHosts[0]!) : 'a creature you control (chosen next)'}; choose none to skip`
                   : c.purpose === 'devourOnEntry' ? `to sacrifice (devour); the entering creature gets ${c.counterCount ?? 1} +1/+1 counter${(c.counterCount ?? 1) === 1 ? '' : 's'} for each`
                   : c.purpose === 'removeCountersOnEntry' ? 'to remove all counters from; the entering creature gets twice that many +1/+1 counters'
                   : c.purpose === 'copyToken' ? 'to create a token that’s a copy of it'

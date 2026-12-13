@@ -2823,3 +2823,104 @@ describe('rules simplifications, part 46: triggers with the right timing', () =>
     expect(Object.values(s.cards).some((c) => c.zone === 'battlefield' && c.controller === 'P1' && c.defId === 'killian-ink-duelist')).toBe(false);
   });
 });
+
+describe('rules simplifications, part 47: Gilgamesh’s Samurai, annihilator and spells that can’t be copied', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const pass = (s: GameState) => act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+  const passUntilChoice = (s: GameState) => {
+    for (let i = 0; i < 6 && s.pending.kind === 'priority' && s.stack.length; i++) s = pass(s);
+    return s;
+  };
+
+  it('Gilgamesh: "you may attach one of them to a Samurai you control" is a reflexive trigger, and any Samurai you control can get it', () => {
+    let s = newGame();
+    const gear = [put(s, 'P1', 'colossus-hammer', 'library'), put(s, 'P1', 'excalibur-ii', 'library')];
+    const auron = put(s, 'P1', 'auron-venerated-guardian');
+    const theirs = put(s, 'P2', 'auron-venerated-guardian');
+    const gilgamesh = put(s, 'P1', 'gilgamesh-master-at-arms', 'hand');
+    mana(s, 'P1', { R: 2, C: 4 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: gilgamesh })).state;
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: gear });
+    // Both Equipment are on the battlefield; "when you put one or more Equipment onto the battlefield this way" waits on the stack.
+    expect(gear.map((id) => s.cards[id]!.zone)).toEqual(['battlefield', 'battlefield']);
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', source: gilgamesh });
+    expect(gear.map((id) => s.cards[id]!.attachedTo ?? null)).toEqual([null, null]);
+    s = passUntilChoice(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'attachOneOf', min: 0, max: 1 });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [gear[1]!] });
+    // Two Samurai of P1's to choose from (not P2's).
+    expect(s.pending.kind === 'chooseCards' && [s.pending.purpose, [...s.pending.cards].sort()]).toEqual(['auraHost', [auron, gilgamesh].sort()]);
+    expect(s.pending.kind === 'chooseCards' && s.pending.cards).not.toContain(theirs);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [auron] });
+    expect([s.cards[gear[1]!]!.attachedTo, s.cards[gear[0]!]!.attachedTo ?? null]).toEqual([auron, null]);
+  });
+
+  it('Gilgamesh: an Equipment that left the battlefield before the trigger resolves isn’t one of them', () => {
+    let s = newGame();
+    const gear = [put(s, 'P1', 'colossus-hammer', 'library'), put(s, 'P1', 'excalibur-ii', 'library')];
+    const gilgamesh = put(s, 'P1', 'gilgamesh-master-at-arms', 'hand');
+    mana(s, 'P1', { R: 2, C: 4 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: gilgamesh })).state;
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: gear });
+    // In response, the Hammer is bounced and put back: a new object.
+    s.players.P1!.battlefield = s.players.P1!.battlefield.filter((id) => id !== gear[0]);
+    s.players.P1!.hand.push(gear[0]!);
+    Object.assign(s.cards[gear[0]!]!, { zone: 'hand', zoneChanges: (s.cards[gear[0]!]!.zoneChanges ?? 0) + 1 });
+    s = passUntilChoice(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'attachOneOf', cards: [gear[1]] });
+    // Gilgamesh is the only Samurai: the chosen Equipment goes onto him.
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [gear[1]!] });
+    expect(s.cards[gear[1]!]!.attachedTo).toBe(gilgamesh);
+  });
+
+  it('Eldrazi Conscription: annihilator 2 is the enchanted creature’s own attack trigger', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    const aura = put(s, 'P1', 'eldrazi-conscription', 'battlefield', { attachedTo: rat });
+    put(s, 'P2', 'plains');
+    put(s, 'P2', 'plains');
+    put(s, 'P2', 'plains');
+    expect(currentDefinition(s, s.cards[rat]!).triggers?.filter((t) => t.when === 'Attacks')).toHaveLength(1);
+    expect(currentDefinition(s, s.cards[aura]!).triggers ?? []).toEqual([]);
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat, defender: 'P2' }] });
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', source: rat });
+    s = passUntilChoice(s);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'sacrifice', min: 2, max: 2 });
+  });
+
+  it('a creature that loses all abilities after it was enchanted has no annihilator', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    put(s, 'P1', 'eldrazi-conscription', 'battlefield', { attachedTo: rat });
+    const lands = [put(s, 'P2', 'plains'), put(s, 'P2', 'plains')];
+    Object.assign(s.cards[rat]!, { lostAbilities: true, lostAbilitiesTimestamp: 1e9 });
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat, defender: 'P2' }] });
+    expect(s.stack).toEqual([]);
+    expect(lands.map((id) => s.cards[id]!.zone)).toEqual(['battlefield', 'battlefield']);
+    // The +10/+10 isn't an ability of the creature: it still applies.
+    expect(powerOf(s, s.cards[rat]!)).toBe(11);
+  });
+
+  it('Choreographed Sparks can’t be copied by storm (Prismari): its storm trigger makes no copy', () => {
+    let s = newGame();
+    put(s, 'P1', 'prismari-the-inspiration');
+    const first = put(s, 'P1', 'lightning-bolt', 'hand');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    const sparks = put(s, 'P1', 'choreographed-sparks', 'hand');
+    const P2 = { kind: 'player' as const, player: 'P2' };
+    mana(s, 'P1', { R: 4 });
+    // The first Bolt (storm 0): 3 damage.
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: first, targets: [P2] })).state;
+    expect(s.players.P2!.life).toBe(17);
+    // The second Bolt (storm 1), and Sparks copying it in response (storm 2, but Sparks can't be copied).
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: sparks, modes: [0], targets: [card(bolt)] } as Action);
+    expect(s.stack.some((x) => x.kind === 'ability' && x.subject === sparks)).toBe(true);
+    s = settle(s).state;
+    expect(Object.values(s.cards).filter((c) => c.spellCopy && c.defId === 'choreographed-sparks')).toEqual([]);
+    // The second Bolt, its storm copy and Sparks' one copy of it: 9 more (two Sparks copies would have made it 15).
+    expect(s.players.P2!.life).toBe(8);
+  });
+});

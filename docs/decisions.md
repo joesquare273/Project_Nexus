@@ -468,11 +468,16 @@ connection was lost).
   also the creature's controller's choice. Several that only exile it are
   applied without asking, since the result is the same.
 
-## 2026-11-02: Gilgamesh's attachment
+## 2026-11-02: Gilgamesh's attachment (fixed 2026-12-13)
 
-- Simplification: Gilgamesh, Master-at-Arms may attach one of the Equipment
-  it put onto the battlefield to itself (a Samurai), not to another Samurai
-  you control. Isshin is the set's only other Samurai.
+- Was: Gilgamesh, Master-at-Arms could attach one of the Equipment it put
+  onto the battlefield only to itself, not to another Samurai you control,
+  and the attachment happened as part of the look-at-the-top-six effect.
+- Fixed 2026-12-13 (rules simplifications, part 47): "When you put one or
+  more Equipment onto the battlefield this way, you may attach one of them
+  to a Samurai you control" is a reflexive trigger that goes on the stack.
+  As it resolves you choose one of those Equipment (only ones still on the
+  battlefield as the same object) and then any Samurai you control.
 
 ## 2026-11-03: Menu structure and saved onboarding
 
@@ -770,15 +775,17 @@ regenerated" changes nothing (Winds of Rath, Damn, Pongify, Putrefy, Rapid
 Hybridization, Snuff Out). No built card makes a regeneration shield; when
 one does, these clauses need building with it.
 
-## 2026-11-25: Eldrazi Conscription's annihilator (simplification)
+## 2026-11-25: Eldrazi Conscription's annihilator (annihilator fixed 2026-12-13)
 
-The engine has no annihilator keyword and no Kindred card type. Eldrazi
-Conscription's "annihilator 2" is the Aura's own trigger ("whenever enchanted
-creature attacks, defending player sacrifices two permanents"). That is the
-same in play unless the enchanted creature loses all abilities, when real
-annihilator would stop and this trigger doesn't. The card is an Aura without
-the Kindred type or the Eldrazi subtype, which only matters for effects that
-look for Eldrazi.
+Annihilator fixed 2026-12-13 (rules simplifications, part 47): "has
+annihilator 2" gives the enchanted creature the keyword's own triggered
+ability (rule 702.86a: "whenever this creature attacks, defending player
+sacrifices two permanents"); the creature is its source, and a creature that
+loses all abilities after it was enchanted doesn't have it (StaticSpec
+`annihilator`). It used to be the Aura's trigger. Still not modeled: the
+engine has no Kindred card type, so the card is an Aura without the Kindred
+type or the Eldrazi subtype, which only matters for effects that look for
+Eldrazi. No built card has annihilator printed on a creature yet.
 
 ## 2026-11-25: Herald of Amity's free Aura
 
@@ -818,9 +825,11 @@ damage to a player this combat") now ends with the combat phase it was made in
 
 ## 2026-11-30: Choreographed Sparks (simplifications)
 
-"This spell can't be copied" is checked by the copy effects (CopySpell and
-Mirrorwing Dragon's copies); storm-like and other copy paths that don't go
-through them aren't stopped. The creature token copy's "At the beginning of
+"This spell can't be copied" (checked 2026-12-13, part 47): every way the
+engine copies a spell goes through the CopySpell effect or Mirrorwing
+Dragon's copies, and both check it. That covers storm (Prismari's granted
+storm), casualty (Silverquill's), replicate, demonstrate and "copy the next
+instant or sorcery" effects; a test checks Sparks' storm trigger makes no copy. The creature token copy's "At the beginning of
 the end step, sacrifice this token" and its haste are its own abilities (fixed
 2026-12-13, part 46): a copy that resolves after an end step has begun keeps
 haste and is sacrificed at the next end step. Still approximate: they're part

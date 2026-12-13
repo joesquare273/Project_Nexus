@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 47: Gilgamesh's Samurai, annihilator and spells that can't be copied (2026-12-13)
+
+- **Gilgamesh, Master-at-Arms:** "When you put one or more Equipment onto
+  the battlefield this way, you may attach one of them to a Samurai you
+  control" is now a reflexive trigger on the stack (new effect
+  `AttachOneOfPut`, with the Equipment fixed as `equipmentPut`). As it
+  resolves you choose one of those Equipment (choice purpose `attachOneOf`),
+  then the Samurai, if you control more than one. The card data field
+  `attachOneToThis` became `attachOneTo` (a filter: Samurai). The AI
+  attaches its best Equipment.
+- **Annihilator:** Eldrazi Conscription's "has annihilator 2" is the
+  enchanted creature's own attack trigger (StaticSpec `annihilator` on an
+  EquippedCreature static, added in `currentDefinition` like granted
+  myriad), not the Aura's. A creature that loses all abilities after it was
+  enchanted doesn't annihilate; the +10/+10 still applies.
+- **"This spell can't be copied":** checked that every spell-copy path
+  (storm, Silverquill's casualty, replicate, demonstrate, Ether's next
+  spell, Mirrorwing)
+  goes through a copy effect that checks it; the decisions note said storm
+  wasn't covered, which was out of date.
+- Tests: `simplifications-part8.test.ts` (part 47: five tests). The older
+  Gilgamesh test (`fin-set-cards.test.ts`) expected the old immediate
+  attach-to-himself choice; it now expects the reflexive trigger's choice.
+
 ### Rules simplifications, part 46: triggers with the right timing (2026-12-13)
 
 - **Stensian Sanguinist:** "Whenever that creature deals combat damage to a

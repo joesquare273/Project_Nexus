@@ -930,8 +930,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   if (p.purpose === 'hideaway') return pick([byValue.findLast((id) => !isLandCard(s, id)) ?? byValue.at(-1)!]);
   if (p.purpose === 'copyToken') return pick(byValue.slice(-1));
   if (p.purpose === 'proliferate') return pick(proliferatePicks(s, me, p.cards));
-  // Yuffie: attach the best Equipment.
-  if (p.purpose === 'attachToSource') return pick(byValue.slice(-1));
+  // Yuffie: attach the best Equipment. Gilgamesh: the best one, onto a Samurai we control.
+  if (p.purpose === 'attachToSource' || p.purpose === 'attachOneOf') return pick(byValue.slice(-1));
   // Sin: take every opponent's counters, and our own only when they aren't +1/+1 counters on our creatures.
   // Devour land: eat about half our lands, so the creature survives and we can still cast spells.
   // Devour: half our lands (devour land), or only our creature tokens (devour).

@@ -673,6 +673,8 @@ export const EFFECT_KINDS = [
   'PutLastCounters',
   /** Attach an Equipment that was attached to the source as it left the battlefield to the target (Zack Fair). */
   'AttachLastEquipment',
+  /** Gilgamesh's reflexive trigger: you may attach one of the Equipment put onto the battlefield this way (`equipmentPut`) to a creature you control matching `filter` (a Samurai), both chosen as it resolves. */
+  'AttachOneOfPut',
   /** Gain control of the target permanents for the rest of the game (Hellkite Tyrant). */
   'GainControl',
   /** "There is an additional combat phase after this phase" (with `onlyFirstCombat`: only after the turn's first combat). */
@@ -1264,6 +1266,8 @@ export interface EffectSpec {
   leaveCards?: { card: InstanceId; object: number }[];
   /** TargetCardExiledThisWay: the cards exiled earlier in the resolution, each as the object it became in exile (Espers to Magicite: "target creature card exiled this way"). */
   exiledThisWay?: { card: InstanceId; object: number }[];
+  /** AttachOneOfPut: the Equipment put onto the battlefield this way, each as the object it became there (fixed as the reflexive trigger is created). */
+  equipmentPut?: { card: InstanceId; object: number }[];
   /** CreateTokenCopy: the permanent to copy is chosen as it resolves, without targeting (Good King Mog XII). */
   chooseOnResolution?: boolean;
   /** PutFromHand: from your graveyard too, and the cards enter tapped (Worldsoul's Rage). */
@@ -1481,8 +1485,11 @@ export interface EffectSpec {
   /** LookAtTopPutMatching onto the battlefield: tapped (Ignis), or tapped and attacking with indestructible until end of turn (Winota). */
   lookEntersTapped?: boolean;
   lookAttacking?: boolean;
-  /** LookAtTopPutMatching: then you may attach one of the Equipment put onto the battlefield to this creature (Gilgamesh). */
-  attachOneToThis?: boolean;
+  /**
+   * LookAtTopPutMatching onto the battlefield: "When you put one or more Equipment onto the battlefield this way, you may attach one of them
+   * to a Samurai you control" (Gilgamesh): a reflexive trigger whose creature you control matches this filter.
+   */
+  attachOneTo?: ObjectFilter;
   /** Only if your graveyard has at least / fewer than this many cards (threshold). */
   ifYourGraveyard?: { atLeast?: number; below?: number };
   /** Only if you control at least `atLeast` (default 1) permanents matching `filter` (metalcraft). */
@@ -2605,6 +2612,11 @@ export interface StaticSpec {
   planeswalkersHave?: ActivatedSpec[];
   /** EquippedCreature: the enchanted creature has these activated abilities (Fallen Ideal). */
   grantsActivated?: ActivatedSpec[];
+  /**
+   * EquippedCreature: the creature has annihilator N (rule 702.86a: "Whenever this creature attacks, defending player sacrifices N permanents"),
+   * a triggered ability of the creature itself (Eldrazi Conscription: "has trample and annihilator 2").
+   */
+  annihilator?: number;
   /** "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty" (Sanctum Lurker). */
   planeswalkersSurviveZeroLoyalty?: boolean;
   /** "Must be blocked if able" while this applies (The Masamune). */
@@ -3984,7 +3996,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'attachOneOf' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'libraryTopInstead' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;
@@ -4027,9 +4039,10 @@ export interface CardChoice {
   exileToPlayTaxed?: boolean;
   /** discard: `max` cards, or just one card matching this instead (Thirst for Knowledge). */
   orOneMatching?: ObjectFilter;
-  /** lookTop: where chosen cards go; every card looked at, the rest going on the bottom in a random order; then attach one to the source. */
+  /** lookTop: where chosen cards go; every card looked at, the rest going on the bottom in a random order. */
   lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield';
-  attachOneToSource?: boolean;
+  /** lookTop: Equipment put onto the battlefield trigger "you may attach one of them to" a creature you control matching this (Gilgamesh). */
+  attachOneTo?: ObjectFilter;
   /** lookTop onto the battlefield: tapped, or tapped and attacking `attackDefender` with indestructible until end of turn. */
   lookTapped?: boolean;
   lookAttacking?: boolean;
@@ -4061,6 +4074,8 @@ export interface CardChoice {
   tokenFor?: PlayerId;
   /** attachToTarget: the creature the chosen Equipment is attached to, and whether it comes off at the next end step. */
   attachHost?: InstanceId;
+  /** attachOneOf: the creatures you control the chosen Equipment may be attached to (Gilgamesh's Samurai; you choose among several). */
+  attachHosts?: InstanceId[];
   /** payLifeToKeep: the life paid for each card chosen (Sylvan Library: 4). */
   lifeEach?: number;
   /** auraHost: the Aura (or Equipment) that gets attached to the chosen permanent (rule 303.4f). */
