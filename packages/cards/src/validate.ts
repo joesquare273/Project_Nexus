@@ -531,6 +531,8 @@ function validateStatic(st: StaticSpec, err: Err): void {
   for (const cond of st.conditions ?? []) {
     if (!['yourTurn', 'equipped', 'legendary', 'twoNoncreatureSpellsThisTurn', 'twoSpellsThisTurn', 'attached', 'attacking', 'corrupted', 'threshold', 'opponentDealtNoncombatDamage', 'gainedLifeThisTurn', 'opponentAtMostTenLife', 'cityBlessing'].includes(cond)) e(`unknown condition "${cond}".`);
   }
+  if (st.yourInstantsAndSorceriesHave?.casualty !== undefined && (!isNonNegativeInt(st.yourInstantsAndSorceriesHave.casualty) || st.yourInstantsAndSorceriesHave.casualty < 1)) e('casualty must be a positive whole number.');
+  if (st.handInstantsAndSorceriesHaveMiracle !== undefined && !/^(\{[0-9WUBRGCX/]+\})+$/.test(st.handInstantsAndSorceriesHaveMiracle)) e('handInstantsAndSorceriesHaveMiracle must be a mana cost.');
   if (st.annihilator !== undefined && (!isNonNegativeInt(st.annihilator) || st.annihilator < 1 || st.affects !== 'EquippedCreature')) e('annihilator must be a positive whole number on an EquippedCreature static ability.');
   if (st.grantsMana && (st.affects === 'Self' || st.grantsMana.length === 0 || st.grantsMana.some((m) => !MANA_TYPES.includes(m)))) e('grantsMana needs valid mana types, on EquippedCreature or EachMatching.');
   for (const k of st.removeKeywords ?? []) if (!KEYWORDS.includes(k)) e(`unknown keyword "${k}".`);

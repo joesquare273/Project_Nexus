@@ -93,6 +93,28 @@ export class DarknessQuestion extends Error {
   }
 }
 
+/**
+ * Miracle (rule 702.94a): "You may reveal this card from your hand as you draw it if it's the first card you've drawn
+ * this turn." applyAction catches this, asks the player, and applies the action again with the answer
+ * (`GameState.miracleChoices`).
+ */
+export class MiracleQuestion extends Error {
+  readonly player: PlayerId;
+  readonly card: InstanceId;
+  /** The drawn card's object number in hand. */
+  readonly object: number;
+  readonly cost: string;
+  readonly options: string[];
+  constructor(player: PlayerId, card: InstanceId, object: number, cost: string) {
+    super('Miracle: ask first');
+    this.player = player;
+    this.card = card;
+    this.object = object;
+    this.cost = cost;
+    this.options = [`Reveal it (miracle ${cost})`, 'Don’t reveal it'];
+  }
+}
+
 export class FirstTokensQuestion extends Error {
   readonly player: PlayerId;
   readonly auras: InstanceId[];
@@ -721,7 +743,42 @@ export function drawCards(ctx: Ctx, playerId: PlayerId, count: number): void {
     ctx.s.cards[top]!.drawnTurn = ctx.s.turnNumber;
     p.cardsDrawnThisTurn = (p.cardsDrawnThisTurn ?? 0) + 1;
     ctx.ev.push({ type: 'CardDrawn', player: playerId, card: top, defId: ctx.s.cards[top]!.defId, n: p.cardsDrawnThisTurn });
+    if (p.cardsDrawnThisTurn === 1) miracleReveal(ctx, playerId, top);
   }
+}
+
+/** The miracle cost a card in its owner's hand has: "Each instant and sorcery card in your hand has miracle {2}" (Lorehold). */
+export function miracleCostOf(s: GameState, c: CardInstance): string | undefined {
+  if (c.zone !== 'hand') return undefined;
+  const types = defOf(s, c).types;
+  if (!types.includes('instant') && !types.includes('sorcery')) return undefined;
+  for (const p of battlefield(s)) {
+    if (p.controller !== c.owner || p.phasedOut) continue;
+    const cost = defOf(s, p).statics?.find((st) => st.handInstantsAndSorceriesHaveMiracle)?.handInstantsAndSorceriesHaveMiracle;
+    if (cost) return cost;
+  }
+  return undefined;
+}
+
+/**
+ * Miracle (rule 702.94a): "You may reveal this card from your hand as you draw it if it's the first card you've drawn
+ * this turn. When you reveal this card this way, you may cast it by paying [cost] rather than its mana cost."
+ * The player chooses as it's drawn; if they reveal it, the card's own trigger waits to go on the stack.
+ */
+function miracleReveal(ctx: Ctx, playerId: PlayerId, id: InstanceId): void {
+  const s = ctx.s, c = s.cards[id]!;
+  const cost = c.owner === playerId ? miracleCostOf(s, c) : undefined;
+  if (!cost) return;
+  const object = c.zoneChanges ?? 0;
+  const answer = s.miracleChoices?.find((a) => a.card === id && a.object === object);
+  if (answer) {
+    s.miracleChoices = s.miracleChoices!.filter((a) => a !== answer);
+    if (!s.miracleChoices.length) delete s.miracleChoices;
+  } else if (ctx.ask) throw new MiracleQuestion(playerId, id, object, cost);
+  // Without anyone to ask, it's revealed: the trigger is optional, so casting it is still the player's choice.
+  if (answer && !answer.reveal) return;
+  ctx.ev.push({ type: 'CardRevealed', player: playerId, card: id, defId: c.defId });
+  s.triggerQueue.push({ source: id, ability: -1, controller: playerId, sourceZone: 'hand', sourceObject: object, subject: id, spec: { when: 'Reflexive', optional: true, effects: [{ effect: 'MiracleCast', target: 'You', castCost: cost }] } });
 }
 
 export function changeLife(ctx: Ctx, playerId: PlayerId, delta: number): void {

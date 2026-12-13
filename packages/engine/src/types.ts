@@ -2366,6 +2366,8 @@ export interface StaticSpec {
   noncombatDamageToOpponentsPlusOne?: boolean;
   /** "Instant and sorcery spells you control have split second" (Samut, Tyrant of Naktamun; rule 702.61). */
   yourInstantsAndSorceriesHaveSplitSecond?: boolean;
+  /** "Each instant and sorcery card in your hand has miracle {2}" (Lorehold, the Historian; rule 702.94a): the miracle cost. */
+  handInstantsAndSorceriesHaveMiracle?: string;
   /** "Creatures you control with power or toughness 1 or less can't be blocked" (Tetsuko Umezawa, Fugitive). */
   yourSmallCreaturesCantBeBlocked?: boolean;
   /** "Creatures you control can attack as though they didn't have defender" (Ghalta, the Immovable). */
@@ -2380,8 +2382,11 @@ export interface StaticSpec {
   castFromHandFreeUpToCreatures?: boolean;
   /** "Once during each of your turns, you may cast a [matching] spell from your hand without paying its mana cost" (Zaffai and the Tempests). */
   freeCastFromHandOncePerTurn?: ObjectFilter;
-  /** "Instant and sorcery spells you cast have storm" (Prismari, the Inspiration); `fromHandOnly`: only ones cast from your hand (Quandrix, the Proof: cascade). */
-  yourInstantsAndSorceriesHave?: { keywords: Keyword[]; fromHandOnly?: boolean };
+  /**
+   * "Instant and sorcery spells you cast have storm" (Prismari, the Inspiration); `fromHandOnly`: only ones cast from your hand (Quandrix, the Proof: cascade).
+   * `casualty`: "Each instant and sorcery spell you cast has casualty 1" (Silverquill, the Disputant; rule 702.153a).
+   */
+  yourInstantsAndSorceriesHave?: { keywords: Keyword[]; fromHandOnly?: boolean; casualty?: number };
   /** An Aura: "Enchanted permanent is a [subtypes] creature with base power and toughness P/T in addition to its other types" (Puppet Crafting). */
   enchantedBecomesCreature?: { power: number; toughness: number; subtypes?: string[] };
   /** "If one or more artifact tokens would be created under your control, that many [token] are created instead" (Draconic Visitor). */
@@ -3696,6 +3701,8 @@ export interface SpellItem {
   /** The creatures that convoked it, and their card objects then (Lethal Scheme's "each creature that convoked this spell"). */
   convoked?: InstanceId[];
   convokedObjects?: number[];
+  /** Casualty (rule 702.153a): a creature was sacrificed for its casualty cost as it was cast ("When you cast this spell, if a casualty cost was paid for it, copy it"). */
+  casualtyPaid?: boolean;
   /** How many times its kicker or multikicker was paid. */
   kicks?: number;
   /** Exiled instead of going to the graveyard (cast with a permission that says so). */
@@ -4194,7 +4201,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'myriad'; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number }; /** The Darkness Crystal with another effect that would exile the creature instead (a second Crystal, Hades, a finality counter, unearth, Garruk, a spell's "exile it instead"): the dying creature's controller chooses which one applies (rule 616.1). Each option's Crystal, or null for the others (exile it, nothing more); asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ darkness?: { creature: InstanceId; object: number; crystals: (InstanceId | null)[] } }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'myriad'; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number }; /** The Darkness Crystal with another effect that would exile the creature instead (a second Crystal, Hades, a finality counter, unearth, Garruk, a spell's "exile it instead"): the dying creature's controller chooses which one applies (rule 616.1). Each option's Crystal, or null for the others (exile it, nothing more); asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ darkness?: { creature: InstanceId; object: number; crystals: (InstanceId | null)[] }; /** Miracle (rule 702.94a): "You may reveal this card from your hand as you draw it": the drawn card (`card`, this object number in hand) and its miracle cost; the options are "Reveal it" and "Don't reveal it". Asked before the action that draws it, which is then applied again (`GameState.replayAfterChoice`). Other players see neither the card nor the options. */ miracle?: { object: number; cost: string } }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.
@@ -4328,6 +4335,8 @@ export interface GameState {
    * number (before it moves) as the replayed action kills it, or null for another effect. Each is used once. Server only.
    */
   darknessChoices?: { creature: InstanceId; object: number; crystal: InstanceId | null }[];
+  /** Miracle answers (`chooseOption` with `miracle`): whether the drawn card with this object number is revealed as the replayed action draws it. Each is used once. Server only. */
+  miracleChoices?: { card: InstanceId; object: number; reveal: boolean }[];
   combat: CombatState | null;
   pending: Pending;
   /** Set when the game ends. null means a draw (everyone left at once). */
@@ -4398,6 +4407,10 @@ export type Action =
       delve?: InstanceId[];
       /** Only in legal actions: every card that can pay the `costCards` cost (escape: any other graveyard cards); any legal set may be submitted. */
       costPool?: InstanceId[];
+      /** Casualty N (rule 702.153a, Silverquill): the creature you control with power N or greater sacrificed as you cast it; unset: none. */
+      casualty?: InstanceId;
+      /** Only in legal actions: every creature that can pay its casualty cost (any one may be submitted in `casualty`). */
+      casualtyPool?: InstanceId[];
       /** Times kicker (or multikicker) is paid. */
       kicks?: number;
       /** Escalate: untapped creatures you control to tap, one per mode beyond the first. */

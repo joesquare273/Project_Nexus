@@ -74,6 +74,8 @@ import {
   landDrops,
   maxModes,
   spellSacrificeChoices,
+  spellCasualty,
+  casualtyCandidates,
   additionalManaFor,
   addCosts,
   expandAbilityTargets,
@@ -274,6 +276,9 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           ...(extraModes > 0 ? { tapCreatures } : {}),
           ...(extraModes > 0 && tappable.length > extraModes ? { tapCreaturesPool: tappable.map((k) => k.id) } : {}),
         };
+        // Casualty (Silverquill): any creature you control with enough power may be sacrificed as you cast it (`casualtyPool`).
+        const casualtyN = spellCasualty(s, playerId, def);
+        const casualtyAll = casualtyN !== undefined ? casualtyCandidates(s, playerId, casualtyN) : [];
         // Deep Analysis: "Flashback—{1}{U}, Pay 3 life" needs that much life.
         if (way === 'flashback' && def.flashbackLife && s.players[playerId]!.life < def.flashbackLife) continue;
         // "As an additional cost, discard a card" (or blitz's discard): each way to pay it.
@@ -317,7 +322,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
             if (!payments.has(paymentKey)) payments.set(paymentKey, helpedPayments(s, playerId, def, c, cost, tapCreatures));
             for (const pay of payments.get(paymentKey)!) {
               out.push({
-                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
+                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...casualtyPoolFor(casualtyAll, costCards), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
                 cost: pay.cost,
                 forEquipment: isEquipment(s, c),
                 forNoncreatureSpell: !def.types.includes('creature'),
@@ -841,4 +846,10 @@ function permutations(n: number): number[][] {
   const out: number[][] = [];
   for (const rest of permutations(n - 1)) for (let at = 0; at <= rest.length; at++) out.push([...rest.slice(0, at), n - 1, ...rest.slice(at)]);
   return out;
+}
+
+/** The creatures that can pay casualty for this way to cast it (not one its own sacrifice cost uses), as `casualtyPool`. */
+function casualtyPoolFor(all: readonly InstanceId[], costCards: readonly InstanceId[]): { casualtyPool?: InstanceId[] } {
+  const pool = all.filter((id) => !costCards.includes(id));
+  return pool.length ? { casualtyPool: pool } : {};
 }

@@ -306,6 +306,10 @@ export interface SpellChoice {
   kicks?: number;
   /** Escalate: creatures tapped, one per mode beyond the first. */
   tapCreatures?: InstanceId[];
+  /** Casualty: the creature sacrificed for it (rule 702.153a). */
+  casualty?: InstanceId;
+  /** Only in legal actions: every creature that could pay casualty (ignored when cast). */
+  casualtyPool?: InstanceId[];
 }
 
 /**
@@ -1739,6 +1743,13 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (alternative || x > 0) reject('A spell cast without paying its mana cost has X 0 and no alternative cost.');
     s.cards[choice.freeCastSource]!.freeCastTurn = s.turnNumber;
   }
+  // Casualty N (rule 702.153a): "As you cast that spell, you may sacrifice a creature with power N or greater" (an optional additional cost).
+  const casualty = choice.casualty;
+  if (casualty !== undefined) {
+    const n = spellCasualty(s, playerId, def);
+    if (n === undefined) reject(`${def.name} doesn't have casualty.`);
+    if (!casualtyCandidates(s, playerId, n).includes(casualty) || (choice.costCards ?? []).includes(casualty)) reject(`For casualty ${n}, sacrifice another creature you control with power ${n} or greater.`);
+  }
   let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(choice.payNormally ? { payNormally: true } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
   const additionalMana = additionalManaFor(def, costCards);
   if (additionalMana) cost = addCosts(cost, parseManaCost(additionalMana));
@@ -1816,6 +1827,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     else if (sacrificing) sacrifice(ctx, paid);
     else discard(ctx, paid);
   }
+  if (casualty !== undefined) sacrifice(ctx, casualty);
   for (const k of convoked) tap(ctx, k);
   for (const k of escalated) tap(ctx, k);
   for (const a of improvised) tap(ctx, a);
@@ -1923,6 +1935,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     ...(x > 0 ? { x } : {}),
     ...(convoked.length > 0 ? { convoked: convoked.map((k) => k.id), convokedObjects: convoked.map((k) => k.zoneChanges ?? 0) } : {}),
     ...(kicks > 0 ? { kicks } : {}),
+    ...(casualty !== undefined ? { casualtyPaid: true } : {}),
     ...(permission?.exileAfter || group?.exileAfter ? { exileAfter: true } : {}),
     ...(permission?.asCopy ? { asTokenCopy: true } : {}),
     ...(permission?.bottomAfter ? { bottomAfter: true } : {}),
@@ -2389,6 +2402,28 @@ export function spellSacrificeChoices(s: GameState, playerId: PlayerId, def: Car
   if (!filter) return [[]];
   const ways = sacrificeCandidates(s, playerId, filter, source).map((id) => [id]);
   return def.additionalCost?.sacrifice && def.additionalCost.orMana ? [...ways, []] : ways;
+}
+
+/**
+ * Casualty N (rule 702.153a) an instant or sorcery spell `playerId` casts has: "Each instant and sorcery spell you cast
+ * has casualty 1" (Silverquill, the Disputant). Undefined: none. Several instances are one choice here (the smallest N).
+ */
+export function spellCasualty(s: GameState, playerId: PlayerId, def: CardDefinition): number | undefined {
+  if (!def.types.includes('instant') && !def.types.includes('sorcery')) return undefined;
+  let n: number | undefined;
+  for (const p of battlefield(s)) {
+    if (p.controller !== playerId || p.phasedOut) continue;
+    for (const st of defOf(s, p).statics ?? []) {
+      const k = st.yourInstantsAndSorceriesHave?.casualty;
+      if (k !== undefined) n = n === undefined ? k : Math.min(n, k);
+    }
+  }
+  return n;
+}
+
+/** Casualty N: "you may sacrifice a creature with power N or greater" (the creatures you control that can pay it). */
+export function casualtyCandidates(s: GameState, playerId: PlayerId, n: number): InstanceId[] {
+  return battlefield(s).filter((c) => c.controller === playerId && !c.phasedOut && isCreatureOnBattlefield(s, c) && powerOf(s, c) >= n).map((c) => c.id);
 }
 
 /** The mana a spell's additional cost adds for these cost cards ("or pay {2}" when nothing was sacrificed). */
@@ -4240,10 +4275,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'MiracleCast':
-      // Miracle: "you may cast it for its miracle cost" as the trigger resolves; the drawn card must still be in hand.
+      // Miracle: "you may cast it by paying [cost]" as the card's trigger resolves; it must still be the same card in hand.
       for (const id of item.kind === 'ability' && item.subject ? [item.subject] : []) {
         const c = s.cards[id];
         if (!c || c.zone !== 'hand' || c.owner !== item.controller) continue;
+        if (item.kind === 'ability' && item.source === id && (c.zoneChanges ?? 0) !== (item.sourceObject ?? 0)) continue;
         c.castPermission = { player: item.controller, turn: s.turnNumber, manaCost: effect.castCost ?? '{0}', ignoreTiming: true, immediate: true, fromHand: true };
       }
       return;

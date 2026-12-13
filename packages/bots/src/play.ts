@@ -630,6 +630,8 @@ async function playOneGame(gameSeed: number): Promise<void> {
       // A named choice (Moonlit Meditation: copies of the enchanted permanent, or the tokens as usual).
       console.log(pending.myriad
         ? `\n  ${cardName(s, pending.card)}'s myriad: a token copy attacking ${pending.myriad.opponent} or a planeswalker they control?`
+        : pending.miracle
+        ? `\n  You drew ${cardName(s, pending.card)} (miracle ${pending.miracle.cost}): reveal it? Then you may cast it for ${pending.miracle.cost}.`
         : pending.darkness
         ? `\n  ${cardName(s, pending.card)} would die: which effect exiles it instead (a Darkness Crystal's controller gains 2 life)?`
         : `\n  ${cardName(s, pending.card)}: choose one`);

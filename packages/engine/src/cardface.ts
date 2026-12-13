@@ -144,6 +144,8 @@ const SUSPEND_TRIGGERS: TriggerSpec[] = [
 const REPLICATE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'CopySpell', target: 'You', amount: { of: 'subjectKicks' } }] };
 
 /** Storm (rule 702.40a): "When you cast this spell, copy it for each spell cast before it this turn." */
+/** Casualty (rule 702.153a): "When you cast this spell, if a casualty cost was paid for it, copy it. If the spell has any targets, you may choose new targets for the copy." */
+const CASUALTY_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'CopySpell', target: 'You' }] };
 const STORM_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'CopySpell', target: 'You', amount: { of: 'subjectSpellsCastBefore' } }] };
 
 /**
@@ -183,6 +185,8 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
   // Storm: one trigger for each instance.
   const storm = out.keywords?.filter((k) => k === 'Storm').length ?? 0;
   if (storm) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(storm).fill(STORM_TRIGGER)] };
+  // Casualty: the spell's own cast trigger, only if a creature was sacrificed for it as it was cast (an intervening "if").
+  if (c.zone === 'stack' && s.stack.some((i) => i.kind === 'spell' && i.card === c.id && i.casualtyPaid)) out = { ...out, triggers: [...(out.triggers ?? []), CASUALTY_TRIGGER] };
   // Cascade: each instance triggers separately; the found card must cost less than this spell (lesserThanSubject).
   const cascade = out.keywords?.filter((k) => k === 'Cascade').length ?? 0;
   if (cascade) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(cascade).fill(CASCADE_TRIGGER)] };

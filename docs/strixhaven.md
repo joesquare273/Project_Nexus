@@ -503,11 +503,16 @@ Silverquill, the Disputant and Witherbloom, the Balancer. **The main set
 - **Prismari and Quandrix:** the static `yourInstantsAndSorceriesHave`
   gives instant and sorcery spells on the stack a keyword (storm; cascade,
   `fromHandOnly`).
-- **Lorehold:** miracle {2} as a trigger of Lorehold on the first card you
-  draw each turn, if it's an instant or sorcery (the Draws trigger now has
-  the drawn card as its subject; the effect `MiracleCast`). docs/decisions.md.
-- **Silverquill:** casualty 1 as a cast trigger (sacrifice a creature with
-  power 1 or greater; if you do, copy the spell). docs/decisions.md.
+- **Lorehold:** miracle {2} (static `handInstantsAndSorceriesHaveMiracle`).
+  The first card you draw each turn, if it's an instant or sorcery, may be
+  revealed as it's drawn; then its own trigger (the effect `MiracleCast`)
+  lets you cast it for {2}. Built this way 2026-12-13 (rules
+  simplifications, part 48); it was a trigger of Lorehold. docs/decisions.md.
+- **Silverquill:** casualty 1 (`yourInstantsAndSorceriesHave.casualty`): as
+  you cast an instant or sorcery you may sacrifice a creature with power 1
+  or greater, and the spell's own trigger copies it. Built this way
+  2026-12-13 (part 48); it was a cast trigger of Silverquill.
+  docs/decisions.md.
 - **Witherbloom:** affinity for creatures, its own and on your instants and
   sorceries (cost reductions per creature you control).
 

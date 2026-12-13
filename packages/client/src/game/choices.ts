@@ -41,6 +41,23 @@ export function withChosenCreatures<C extends { taps: readonly { type: string; c
 }
 
 /**
+ * Casualty (rule 702.153a, Silverquill): the plays with the creature the player chose to sacrifice as `casualty`
+ * (`null`: none) and the legal-only `casualtyPool` removed. A play whose pool doesn't have it goes without casualty;
+ * a play whose planned mana taps use it keeps no planned taps, for the player to pay by hand.
+ */
+export function withCasualty<C extends { taps: readonly { type: string; card?: string; tapCreature?: string; sacrifice?: string }[]; action: { type: string } }>(
+  choices: readonly C[], chosen: string | null,
+): C[] {
+  return choices.map((c) => {
+    if (c.action.type !== 'CastSpell' || !('casualtyPool' in c.action)) return c;
+    const { casualtyPool, ...rest } = c.action as { casualtyPool?: string[] } & Record<string, unknown>;
+    if (chosen === null || !casualtyPool?.includes(chosen)) return { ...c, action: rest } as unknown as C;
+    const usesIt = c.taps.some((t) => t.card === chosen || t.tapCreature === chosen || t.sacrifice === chosen);
+    return { ...c, ...(usesIt ? { taps: [] } : {}), action: { ...rest, casualty: chosen } } as unknown as C;
+  });
+}
+
+/**
  * Convoke (rule 702.51a): the plays that convoke with exactly `convoke`, with what each creature pays for
  * (`convokePays`). The planned mana taps were for the engine's own assignment; with `newPlan` (another way to
  * pay) they're dropped, for the player to pay by hand.

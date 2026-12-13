@@ -436,6 +436,7 @@ const GAME_FIELDS = {
   deferredOwnerLoss: 'copy',
   replayAfterChoice: 'drop',
   darknessChoices: 'drop',
+  miracleChoices: 'drop',
   combat: 'refs',
   pending: 'refs',
   winner: 'copy',
@@ -533,6 +534,12 @@ export function redactState(s: GameState, viewer: PlayerId, book: AliasBook, vis
     const v = s[key];
     if (rule === 'drop' || rule === 'special' || v === undefined) continue;
     state[key] = rule === 'empty' ? [] : rule === 'copy' ? structuredClone(v) : refs(v);
+  }
+  // Miracle: only the player who drew the card knows they're deciding whether to reveal it (and what it costs).
+  const asked = s.pending;
+  if (asked.kind === 'chooseOption' && asked.miracle && asked.player !== viewer) {
+    const { miracle: _m, ...rest } = state.pending as typeof asked;
+    state.pending = { ...rest, options: [] };
   }
   state.cards = cards;
   state.players = players;

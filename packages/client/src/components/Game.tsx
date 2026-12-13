@@ -47,7 +47,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withChosenCreatures, withConvokePays, withCounterRemovals } from '../game/choices.ts';
+import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withCasualty, withChosenCreatures, withConvokePays, withCounterRemovals } from '../game/choices.ts';
 import { CenterHub, seatColor } from './LifeTotals.tsx';
 import { PHASE_GROUPS, moveChip, stepState, turnBanner } from '../game/turnSteps.ts';
 import { CardFace, ManaText } from './Card.tsx';
@@ -144,7 +144,7 @@ function costText(s: GameState, action: Extract<Action, { type: 'CastSpell' | 'A
 function costBeforeConvoke(s: GameState, action: Extract<Action, { type: 'CastSpell' | 'ActivateAbility' }>): ManaCost | undefined {
   const options = action.type === 'CastSpell' ? spellOptions(s, action.player) : abilityOptions(s, action.player);
   const strip = (a: Action) => {
-    const { convoke: _c, convokePool: _cp, convokePays: _cpay, tapCreatures: _t, tapCreaturesPool: _tp, x: _x, xMax: _xm, ...rest } = a as Extract<Action, { type: 'CastSpell' }> & { xMax?: number };
+    const { convoke: _c, convokePool: _cp, convokePays: _cpay, tapCreatures: _t, tapCreaturesPool: _tp, casualty: _cas, casualtyPool: _casp, x: _x, xMax: _xm, ...rest } = a as Extract<Action, { type: 'CastSpell' }> & { xMax?: number };
     return JSON.stringify(rest);
   };
   const same = strip(action);
@@ -741,6 +741,23 @@ export function Game({
     const forCost = pooled?.costPool && costKey !== undefined && costKey !== '[]'
       ? forMode.map((c) => (c.action.type === 'CastSpell' ? { ...c, action: { ...c.action, costCards: JSON.parse(costKey) as InstanceId[] } } : c))
       : forMode.filter((c) => costKey === undefined || costOf(c) === costKey);
+    // Casualty (Silverquill, rule 702.153a): "As you cast that spell, you may sacrifice a creature with power N or greater";
+    // if you do, the spell's own trigger copies it. Identical tokens show once; choosing the stack sacrifices one of them.
+    const casualtyCast = forCost.map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && !!a.casualtyPool);
+    if (casualtyCast) {
+      const finish = (chosen: InstanceId | null) => startPlay({ ...play, choices: withCasualty(play.choices, chosen) }, modeKey, costKey, countKey);
+      setMenu({
+        title: `${def.name}: casualty. You may sacrifice a creature as you cast it; if you do, it’s copied.`,
+        options: [
+          { label: 'Don’t sacrifice', pick: () => finish(null) },
+          ...groupTokenCards(casualtyCast.casualtyPool!, (id) => tokenStackKey(s, id)).map((g) => ({
+            label: `Sacrifice ${cardName(s, g.id)}${g.members.length > 1 ? ` (${g.members.length})` : ''}`,
+            pick: () => finish(g.members[0]!),
+          })),
+        ],
+      });
+      return;
+    }
     // "Remove X counters" (Moxite Refinery), "remove three counters from among" (Tekuthal): which counters (rule 118.3).
     const removing = forCost.map((c) => c.action).find((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && !!a.counterPool && !!a.counterRemovals);
     if (removing) {
@@ -1997,6 +2014,8 @@ function PromptBar(p: PromptProps) {
   } else if (pending.kind === 'chooseOption') {
     text = pending.firstTokens
       ? `${cardName(s, pending.card)}: these are the first tokens you create this turn. You may create that many copies of the enchanted permanent instead.`
+      : pending.miracle
+      ? `${cardName(s, pending.card)}: miracle ${pending.miracle.cost}. It’s the first card you drew this turn: you may reveal it, and then you may cast it for ${pending.miracle.cost}.`
       : pending.darkness
       ? `${cardName(s, pending.card)} would die, and more than one effect would exile it instead. Choose which one applies: a Darkness Crystal also gives its controller 2 life and can return it later.`
       : pending.forResolution === 'vote'

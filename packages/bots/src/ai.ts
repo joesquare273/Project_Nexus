@@ -401,6 +401,13 @@ function escalateTaps(s: GameState, me: PlayerId, pool: readonly InstanceId[], n
   return [...pool].sort((a, b) => rank(a) - rank(b)).slice(0, n);
 }
 
+/** Casualty: the least valuable creature, if it's a small token or creature (a copy of the spell is worth more); else none. */
+function casualtyPick(s: GameState, pool: readonly InstanceId[], tapped: readonly InstanceId[]): InstanceId | undefined {
+  const [cheapest] = pool.filter((id) => !tapped.includes(id)).map((id) => s.cards[id]!).sort((a, b) => value(s, a) - value(s, b));
+  if (!cheapest) return undefined;
+  return value(s, cheapest) <= (cheapest.isToken ? 4 : 2.5) ? cheapest.id : undefined;
+}
+
 function bestPlay(s: GameState, me: PlayerId, legal: Action[], scorer?: (o: CostedOption) => number): Action | null {
   const plan = optionTapPlanner(s, me);
   const targetScores = new Map<EffectSpec, Map<string, number>>();
@@ -415,8 +422,13 @@ function bestPlay(s: GameState, me: PlayerId, legal: Action[], scorer?: (o: Cost
     if (taps.length > 0) return tapActions(me, taps)[0]!;
     // Only return actions the engine agrees are legal right now.
     if (legal.some((a) => JSON.stringify(a) === JSON.stringify(o.action))) {
-      const a = o.action;
-      if (a.type === 'CastSpell' && a.tapCreaturesPool && a.tapCreatures) return { ...a, tapCreatures: escalateTaps(s, me, a.tapCreaturesPool, a.tapCreatures.length) };
+      let a = o.action;
+      if (a.type === 'CastSpell' && a.tapCreaturesPool && a.tapCreatures) a = { ...a, tapCreatures: escalateTaps(s, me, a.tapCreaturesPool, a.tapCreatures.length) };
+      // Casualty (Silverquill): a copy of the spell for a creature that's worth little.
+      if (a.type === 'CastSpell' && a.casualtyPool) {
+        const pick = casualtyPick(s, a.casualtyPool, a.tapCreatures ?? []);
+        if (pick) a = { ...a, casualty: pick };
+      }
       return a;
     }
   }
@@ -1111,6 +1123,8 @@ export function basicAi(seed = 0): Bot {
       const options = legal.filter((a): a is Extract<Action, { type: 'ChooseOption' }> => a.type === 'ChooseOption');
       // Moonlit Meditation: copies of the enchanted permanent (the first option) rather than the usual tokens.
       if (pending.firstTokens) return options[0] ?? legal[0]!;
+      // Miracle: reveal the drawn card only if we can pay its miracle cost (otherwise it stays hidden).
+      if (pending.miracle) return options[planTaps(s, pending.player, parseManaCost(pending.miracle.cost)) ? 0 : 1] ?? legal[0]!;
       // A Darkness Crystal or another "exile it instead": the other one (no life for an opponent, and the Crystal can't
       // return it later); between Crystals, the 2 life goes to the opponent with the most life (the one least helped by it).
       if (pending.darkness) {

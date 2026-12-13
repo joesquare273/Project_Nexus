@@ -858,18 +858,28 @@ Still approximate: X is chosen from 1 up to the counters on it as it's paid;
 the rules allow any X (0, or more than it has, which matters only if counters
 are added before the reflexive trigger resolves).
 
-## 2026-12-02: Miracle and casualty from the Elder Dragons (simplifications)
+## 2026-12-02: Miracle and casualty from the Elder Dragons (fixed 2026-12-13)
 
-Lorehold, the Historian gives instant and sorcery cards in your hand miracle
-{2}. Miracle is the drawn card's own triggered ability; here it's a trigger of
-Lorehold on the first card you draw each turn, if that card is an instant or
-sorcery. It plays the same; only the trigger's source differs (Lorehold rather
-than the card), which matters to effects that look at a triggered ability's
-source.
-Silverquill, the Disputant's casualty 1 is paid as you cast the spell;
-here it's a trigger as the spell is cast (sacrifice a creature with power 1
-or greater; if you do, copy the spell), so the copy comes after other "when
-you cast" triggers rather than as part of casting.
+Was: Lorehold's miracle was a trigger of Lorehold on the first card you drew
+each turn, and Silverquill's casualty was a trigger after the spell was cast
+(sacrifice a creature, then copy the spell).
+
+Fixed 2026-12-13 (rules simplifications, part 48):
+- Casualty (rule 702.153a) is an optional additional cost: as you cast an
+  instant or sorcery, you may sacrifice a creature you control with power 1
+  or greater (CastSpell `casualty`; legal actions list `casualtyPool`). It's
+  gone before anyone can respond, and the spell's own "when you cast this
+  spell, if a casualty cost was paid for it, copy it" trigger copies it.
+  Approximation: two sources of casualty (two Silverquills, one of them not
+  legendary) give one casualty choice, not one per instance.
+- Miracle (rule 702.94a): as the first card you draw each turn is drawn, if
+  it's an instant or sorcery and you control Lorehold, you choose whether to
+  reveal it (asked mid-action, the action then applied again with the
+  answer, like the Darkness Crystal question). Revealed, it stays known to
+  every player while in your hand, and the card's own trigger ("you may cast
+  it by paying {2}") goes on the stack; not revealed, nothing happens and
+  nobody else learns what it was. Other players don't see the question's
+  options, only that the player is deciding something.
 
 ## 2026-12-04: Library of Leng and Deflecting Palm (simplifications)
 

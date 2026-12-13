@@ -2924,3 +2924,142 @@ describe('rules simplifications, part 47: Gilgamesh’s Samurai, annihilator and
     expect(s.players.P2!.life).toBe(8);
   });
 });
+
+describe('rules simplifications, part 48: casualty paid as you cast, and miracle as the card’s own trigger', () => {
+  type Cast = Extract<Action, { type: 'CastSpell' }>;
+  const P2 = { kind: 'player' as const, player: 'P2' };
+  const boltCasts = (s: GameState, bolt: string) => getLegalActions(s).filter((a): a is Cast => a.type === 'CastSpell' && a.card === bolt);
+  const passUntil = (s: GameState, done: (s: GameState) => boolean) => {
+    for (let i = 0; i < 100 && !done(s); i++) {
+      const p = s.pending;
+      if (p.kind === 'priority') s = act(s, { type: 'PassPriority', player: p.player });
+      else if (p.kind === 'declareAttackers') s = act(s, { type: 'DeclareAttackers', player: p.player, attacks: [] });
+      else if (p.kind === 'declareBlockers') s = act(s, { type: 'DeclareBlockers', player: p.player, blocks: [] });
+      else if (p.kind === 'decide') s = act(s, { type: 'Decide', player: p.player, accept: false });
+      else throw new Error(`stuck on ${p.kind}`);
+    }
+    return s;
+  };
+
+  it('casualty: the creature is sacrificed as the spell is cast, and the spell’s own trigger copies it', () => {
+    let s = newGame();
+    put(s, 'P1', 'silverquill-the-disputant');
+    const rat = put(s, 'P1', 'rank-rat');
+    const kobolds = put(s, 'P1', 'kobolds-of-kher-keep-token');
+    const theirs = put(s, 'P2', 'rank-rat');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1 });
+    // Any creature you control with power 1 or greater (not the 0/1 Kobolds, not P2's Rat).
+    const pool = boltCasts(s, bolt)[0]!.casualtyPool!;
+    expect(pool).toContain(rat);
+    expect(pool).not.toContain(kobolds);
+    expect(pool).not.toContain(theirs);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2], casualty: kobolds })).toMatch(/casualty 1/);
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2], casualty: rat });
+    // Paid as part of casting: gone before anyone gets priority; the copy trigger is the Bolt's own, above it.
+    expect(s.cards[rat]!.zone).toBe('graveyard');
+    expect(s.stack.map((x) => [x.kind, x.kind === 'ability' ? x.source : x.card])).toEqual([['spell', bolt], ['ability', bolt]]);
+    s = settle(s).state;
+    expect(s.players.P2!.life).toBe(14);
+  });
+
+  it('casualty: without a sacrifice, there is no trigger and no copy', () => {
+    let s = newGame();
+    put(s, 'P1', 'silverquill-the-disputant');
+    const rat = put(s, 'P1', 'rank-rat');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    expect(s.stack.map((x) => x.kind)).toEqual(['spell']);
+    s = settle(s).state;
+    expect([s.cards[rat]!.zone, s.players.P2!.life]).toEqual(['battlefield', 17]);
+  });
+
+  it('casualty: the computer sacrifices a small token for a copy, not Silverquill', () => {
+    let s = newGame();
+    put(s, 'P1', 'silverquill-the-disputant');
+    const token = put(s, 'P1', 'rank-rat', 'battlefield', { isToken: true });
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1 });
+    const ai = basicAi(1);
+    let chose: Cast | undefined;
+    for (let i = 0; i < 6 && !chose; i++) {
+      const a = ai(s, getLegalActions(s));
+      if (a.type === 'CastSpell' && a.card === bolt) chose = a;
+      else s = act(s, a);
+    }
+    expect(chose?.casualty).toBe(token);
+    expect(applyAction(s, chose!).ok).toBe(true);
+  });
+
+  it('casualty online: the pool is aliased, and a chosen alias maps back', () => {
+    let s = newGame();
+    put(s, 'P1', 'silverquill-the-disputant');
+    const rat = put(s, 'P1', 'rank-rat');
+    s = goTo(s, 'main1');
+    put(s, 'P1', 'lightning-bolt', 'hand');
+    mana(s, 'P1', { R: 1 });
+    let n = 0;
+    const book = new AliasBook(() => `alias${n++}`);
+    const listed = playerUpdate(s, 'P1', book).legal.find((a): a is Cast => a.type === 'CastSpell' && !!a.casualtyPool)!;
+    expect(listed.casualtyPool!.includes(rat)).toBe(false);
+    const ratAlias = listed.casualtyPool!.find((id) => book.real(id) === rat)!;
+    const chosen = resolveAction({ ...listed, casualty: ratAlias }, book) as Cast;
+    expect(chosen.casualty).toBe(rat);
+    const r = applyAction(s, chosen);
+    expect(r.ok && r.state.cards[rat]!.zone).toBe('graveyard');
+  });
+
+  it('miracle: the player chooses to reveal the first card drawn; its own trigger then lets them cast it for {2}', () => {
+    let s = newGame();
+    put(s, 'P2', 'lorehold-the-historian');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'library');
+    s = passUntil(s, (x) => x.pending.kind === 'chooseOption');
+    // Asked before the action that draws it (leaving the upkeep), which is applied again with the answer.
+    expect([s.activePlayer, s.step]).toEqual(['P2', 'upkeep']);
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P2', card: bolt, miracle: { cost: '{2}' } });
+    // The other player sees neither the card nor the question's options.
+    let n = 0;
+    const seen = playerUpdate(s, 'P1', new AliasBook(() => `a${n++}`)).state.pending as { options: string[]; miracle?: unknown };
+    expect([seen.options, seen.miracle]).toEqual([[], undefined]);
+    s = act(s, { type: 'ChooseOption', player: 'P2', option: (s.pending as { options: string[] }).options[0]! });
+    expect(s.step).toBe('draw');
+    // Revealed; the trigger's source is the card itself, in hand.
+    expect(s.cards[bolt]!.revealedInHand).toBe(true);
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', source: bolt, sourceZone: 'hand', subject: bolt });
+    s = passUntil(s, (x) => x.pending.kind === 'decide');
+    s = act(s, { type: 'Decide', player: 'P2', accept: true });
+    expect(s.cards[bolt]!.castPermission?.manaCost).toBe('{2}');
+    mana(s, 'P2', { C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P2', card: bolt, targets: [{ kind: 'player', player: 'P1' }] }).state;
+    expect(s.players.P1!.life).toBe(17);
+  });
+
+  it('miracle: a card not revealed as it’s drawn has no trigger and stays hidden', () => {
+    let s = newGame();
+    put(s, 'P2', 'lorehold-the-historian');
+    const bolt = put(s, 'P2', 'lightning-bolt', 'library');
+    s = passUntil(s, (x) => x.pending.kind === 'chooseOption');
+    s = act(s, { type: 'ChooseOption', player: 'P2', option: (s.pending as { options: string[] }).options[1]! });
+    expect([s.step, s.cards[bolt]!.zone, s.cards[bolt]!.revealedInHand ?? false, s.stack.length]).toEqual(['draw', 'hand', false, 0]);
+    s = settle(s).state;
+    expect(s.cards[bolt]!.castPermission).toBeUndefined();
+  });
+
+  it('miracle: only the first card drawn in a turn', () => {
+    let s = newGame();
+    put(s, 'P1', 'lorehold-the-historian');
+    const rat = put(s, 'P1', 'rank-rat');
+    const big = put(s, 'P1', 'splatter-technique', 'library');
+    s = goTo(s, 'main1');
+    s.players.P1!.cardsDrawnThisTurn = 1;
+    const ores = put(s, 'P1', 'oracles-restoration', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: ores, targets: [{ kind: 'card', card: rat }] });
+    s = passUntil(s, (x) => x.cards[big]!.zone === 'hand');
+    expect([s.pending.kind, s.stack.length, s.cards[big]!.revealedInHand ?? false]).toEqual(['priority', 0, false]);
+  });
+});

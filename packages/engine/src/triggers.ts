@@ -425,7 +425,7 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
     if (spec.drawer === 'You' && o.drawer !== controller) return false;
     if (spec.drawer === 'Opponent' && o.drawer === controller) return false;
     if (spec.nthDrawThisTurn !== undefined && o.drawNumber !== spec.nthDrawThisTurn) return false;
-    // Miracle (Lorehold, the Historian): only when the card drawn matches.
+    // Only when the card drawn matches.
     if (spec.what && !matchesFilter(s, spec.what, source, controller, o)) return false;
     return !spec.notOnDrawersTurn || o.drawer !== s.activePlayer;
   }

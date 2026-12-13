@@ -2653,10 +2653,10 @@ describe('SOS6k: the Elder Dragons', () => {
     const rat = put(s, 'P1', 'rank-rat');
     const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
     mana(s, 'P1', { R: 1 });
-    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2] });
+    // Casualty is paid as the spell is cast: the Rat is sacrificed right away, and the Bolt's own trigger copies it.
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [P2], casualty: rat });
+    expect(s.cards[rat]!.zone).toBe('graveyard');
     s = settle(s).state;
-    expect((s.pending as { purpose?: string }).purpose).toBe('sacrifice');
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [rat] })).state;
     expect([s.cards[rat]!.zone, s.players.P2!.life]).toEqual(['graveyard', 14]);
   });
 
@@ -2682,7 +2682,10 @@ describe('SOS6k: the Elder Dragons', () => {
     const ores = put(s, 'P1', 'oracles-restoration', 'hand');
     mana(s, 'P1', { G: 1 });
     s = act(s, { type: 'CastSpell', player: 'P1', card: ores, targets: [card(rat)] });
-    // It's drawn as the first card this turn: the miracle trigger is accepted, then it may be cast for {2}.
+    // It's drawn as the first card this turn: P1 reveals it, its own miracle trigger is accepted, then it may be cast for {2}.
+    s = until(s, (x) => x.pending.kind === 'chooseOption');
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: big, miracle: { cost: '{2}' } });
+    s = act(s, { type: 'ChooseOption', player: 'P1', option: (s.pending as { options: string[] }).options[0]! });
     s = until(s, (x) => !!x.cards[big]!.castPermission);
     expect([s.cards[big]!.zone, s.cards[big]!.castPermission?.manaCost]).toEqual(['hand', '{2}']);
     mana(s, 'P1', { C: 2 });

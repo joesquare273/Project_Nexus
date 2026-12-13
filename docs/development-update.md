@@ -18,6 +18,32 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 48: casualty paid as you cast, and miracle as the card's own trigger (2026-12-13)
+
+- **Casualty (Silverquill, the Disputant):** "Each instant and sorcery spell
+  you cast has casualty 1" is now an optional additional cost paid while
+  casting (StaticSpec `yourInstantsAndSorceriesHave.casualty`). The CastSpell
+  action takes `casualty` (the creature sacrificed); legal actions list
+  `casualtyPool` (creatures you control with enough power, not one the
+  spell's own sacrifice cost uses). The spell records `casualtyPaid`, and
+  its own cast trigger copies it. The board asks "casualty: you may
+  sacrifice a creature" when casting (identical tokens show once); the AI
+  sacrifices a small token or creature, never something valuable.
+- **Miracle (Lorehold, the Historian):** "Each instant and sorcery card in
+  your hand has miracle {2}" (StaticSpec
+  `handInstantsAndSorceriesHaveMiracle`). As the first card of the turn is
+  drawn, its owner chooses whether to reveal it (`chooseOption` with
+  `miracle`, the action applied again with the answer, saved in
+  `GameState.miracleChoices`, redacted as `drop`). Revealed, the card's own
+  trigger goes on the stack ("you may cast it for {2}"). Other players see
+  the question without its options. The AI reveals only when it can pay.
+- Tests: `simplifications-part8.test.ts` (part 48: seven tests, including
+  the online aliasing of the casualty pool and the hidden miracle question),
+  `client/test/casualty-choice.test.ts`. The older Silverquill and Lorehold
+  tests (`sos-cards.test.ts`) expected the old triggers; they now cast with
+  `casualty` and answer the reveal question. The test helper `settle`
+  reveals a miracle card unless told to decline.
+
 ### Rules simplifications, part 47: Gilgamesh's Samurai, annihilator and spells that can't be copied (2026-12-13)
 
 - **Gilgamesh, Master-at-Arms:** "When you put one or more Equipment onto
