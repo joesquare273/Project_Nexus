@@ -18,6 +18,31 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 46: triggers with the right timing (2026-12-13)
+
+- **Stensian Sanguinist:** "Whenever that creature deals combat damage to a
+  player this combat" now ends with that combat phase. A delayed trigger
+  can last "this combat" (`thisCombat` on CreateDelayedTrigger and on the
+  delayed trigger); it's removed as the end of combat step ends.
+- **Choreographed Sparks:** the token copy of a creature spell has haste and
+  "At the beginning of the end step, sacrifice this token" as abilities of
+  its own (its copy definition), rather than haste until end of turn and a
+  one-time sacrifice. A copy made during an end step keeps haste through the
+  next turn and is sacrificed at the next end step.
+- **Animate Dead:** the Aura enters attached to the creature card in the
+  graveyard, and its "When this Aura enters, if it's on the battlefield"
+  trigger returns the card under your control and attaches the Aura (new
+  effect `ReturnEnchantedCard`). Players can respond in between: exiling the
+  card puts the Aura into the graveyard and nothing returns. Afterwards it
+  enchants only that creature (`CardInstance.enchantsReturned`, redacted as
+  `refs`), so it goes to the graveyard when the creature dies. The game's
+  sanity checks (`bots/src/invariants.ts`) allow that one attachment to a
+  card off the battlefield.
+- Tests: `simplifications-part8.test.ts` (part 46: four tests). The older
+  Choreographed Sparks test (`sos-cards.test.ts`) checked the old one-time
+  sacrifice flag; it now checks the token's own haste and end-step trigger,
+  and that it's sacrificed at the end step.
+
 ### Rules simplifications, part 45: which "exile it instead" applies (2026-12-13)
 
 - When a Darkness Crystal and another effect would both exile a dying

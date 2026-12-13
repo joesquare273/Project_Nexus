@@ -291,6 +291,8 @@ export const EFFECT_KINDS = [
   'ExileAllGraveyards',
   /** Animate Dead: "When this Aura leaves the battlefield, that creature's controller sacrifices it." */
   'SacrificeAnimatedCreature',
+  /** Animate Dead's "when this Aura enters" trigger: return the creature card it enchants to the battlefield under your control, attached. */
+  'ReturnEnchantedCard',
   /** Inkshield: prevent all combat damage to you this turn; for each 1 prevented, create `token`. */
   'PreventCombatDamageToYouMakeTokens',
   /**
@@ -1666,6 +1668,8 @@ export interface EffectSpec {
   perAnyTarget?: boolean;
   /** CreateDelayedTrigger with `next`: it waits until it triggers, on a later turn if need be. */
   untilFires?: boolean;
+  /** CreateDelayedTrigger: it lasts until this combat phase ends (Stensian Sanguinist: "deals combat damage to a player this combat"). */
+  thisCombat?: boolean;
   /** MoveCounters: from this permanent (Tester of the Tangential). */
   fromThis?: boolean;
   /** ExileAndCopyToCast: you may cast the copy right away without paying its mana cost (Roving Actuator). */
@@ -3225,6 +3229,11 @@ export interface CardInstance {
   bestowed?: boolean;
   /** Animate Dead: returned with this Aura (that Aura object); it's sacrificed when the Aura leaves. */
   animatedBy?: { aura: InstanceId; object: number };
+  /**
+   * Animate Dead, once its "when this Aura enters" trigger has returned the card: it "loses 'enchant creature card in
+   * a graveyard' and gains 'enchant creature put onto the battlefield with this Aura'": that creature (that object).
+   */
+  enchantsReturned?: { card: InstanceId; object: number };
   /** As it last left the battlefield: the controllers of the Auras attached to it (Hateful Eidolon). */
   lastAurasBy?: PlayerId[];
   /** Face down by manifest or cloak (rule 701.34): a creature card can be turned face up for its mana cost. */
@@ -4264,7 +4273,7 @@ export interface GameState {
   endingTurn?: boolean;
   /** Delayed triggered abilities that last until the end of `turn` (Summon: Good King Mog XII). */
   /** `next`: "when you next ... this turn": it triggers once, then is gone. */
-  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean; /** With `next`: it waits, turn after turn, until it triggers once (Mana Sculpt: "at the beginning of your next main phase"). */ untilFires?: boolean }[];
+  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean; /** With `next`: it waits, turn after turn, until it triggers once (Mana Sculpt: "at the beginning of your next main phase"). */ untilFires?: boolean; /** "This combat": it ends with this combat phase. */ thisCombat?: boolean }[];
   /** "source#ability" keys of once-each-turn abilities that already triggered this turn. */
   triggeredThisTurn: string[];
   /** "Until end of turn" effects. */

@@ -532,6 +532,8 @@ function effectText(e: EffectSpec): string {
       return 'prevent all combat damage that would be dealt to you this turn; for each 1 damage prevented this way, create a token';
     case 'SacrificeAnimatedCreature':
       return "that creature's controller sacrifices it";
+    case 'ReturnEnchantedCard':
+      return 'return the creature card it enchants to the battlefield under your control, attached to it';
     case 'OpponentsLoseAllCounters':
       return 'each opponent loses all counters';
     case 'ExileAllGraveyards':

@@ -216,6 +216,11 @@ function beginExtraCombat(ctx: Ctx): void {
 /** Called when every living player passes in succession with an empty stack. */
 export function advanceStep(ctx: Ctx): void {
   const s = ctx.s;
+  // The combat phase ends: "this combat" delayed triggers end with it (Stensian Sanguinist).
+  if (s.step === 'endCombat' && s.delayedTriggers?.some((d) => d.thisCombat)) {
+    s.delayedTriggers = s.delayedTriggers.filter((d) => !d.thisCombat);
+    if (!s.delayedTriggers.length) delete s.delayedTriggers;
+  }
   if (s.step === 'combatDamage' && s.combat?.damageStep === 'first') {
     enterStep(ctx,'combatDamage');
     return;

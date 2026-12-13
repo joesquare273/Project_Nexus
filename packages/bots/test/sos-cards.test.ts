@@ -1598,9 +1598,13 @@ describe('SOS6d: red', () => {
     const writers = onField(u, 'sneering-shadewriter');
     expect(writers.length).toBe(2);
     const token = writers.find((c) => c.isToken)!;
-    expect([hasKeyword(u, token, 'Haste'), token.sacrificeAtEndStep]).toEqual([true, true]);
+    // Haste and "At the beginning of the end step, sacrifice this token" are its own abilities.
+    expect([hasKeyword(u, token, 'Haste'), currentDefinition(u, token).triggers?.some((tr) => tr.when === 'EndStep')]).toEqual([true, true]);
     // The two Shadewriters each drained 2.
     expect(u.players.P2!.life).toBe(16);
+    u = settle(goTo(u, 'end')).state;
+    expect([u.cards[token.id]?.zone ?? 'gone', onField(u, 'sneering-shadewriter').length]).not.toContain('battlefield');
+    expect(onField(u, 'sneering-shadewriter').length).toBe(1);
   });
 
   it('Duel Tactics pings and stops a blocker, with flashback; Flashback gives an instant flashback', () => {

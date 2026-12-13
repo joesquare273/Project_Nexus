@@ -1,7 +1,7 @@
 // Invariants that must hold after every action in any game. Used by the
 // fuzz tests and the long fuzz script (PRD 16).
 
-import { MANA_TYPES, type GameState, type InstanceId } from '@nexus/engine';
+import { currentDefinition, MANA_TYPES, type GameState, type InstanceId } from '@nexus/engine';
 import { visibleCards } from '../../engine/src/redact.ts';
 
 /** Returns a list of broken invariants. Empty means the state is consistent. */
@@ -91,7 +91,10 @@ export function checkInvariants(s: GameState): string[] {
     }
     if (n !== 1) problems.push(`${c.id} appears in ${n} zones`);
     if (c.isToken && c.zone !== 'battlefield') problems.push(`token ${c.id} is in ${c.zone}`);
-    if (c.attachedTo && s.cards[c.attachedTo]?.zone !== 'battlefield') problems.push(`${c.id} is attached to something off the battlefield`);
+    // Animate Dead enchants a creature card in a graveyard until its "when this Aura enters" trigger returns it.
+    const host = c.attachedTo ? s.cards[c.attachedTo] : undefined;
+    const graveyardHost = c.zone === 'battlefield' && host?.zone === 'graveyard' && !c.enchantsReturned && !!currentDefinition(s, c).enchantGraveyardCreature;
+    if (c.attachedTo && host?.zone !== 'battlefield' && !graveyardHost) problems.push(`${c.id} is attached to something off the battlefield`);
     if ((c.counters ?? 0) < 0) problems.push(`${c.id} has negative counters`);
     for (const [kind, n] of Object.entries(c.namedCounters ?? {})) if (!(n > 0)) problems.push(`${c.id} has ${n} ${kind} counters`);
     // Suspend: time counters stay on a card in exile (rule 702.62a).

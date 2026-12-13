@@ -1,4 +1,4 @@
-import type { ManaRestriction } from './types.ts';
+import type { BattlefieldCopy, ManaRestriction } from './types.ts';
 // Low-level helpers shared by the rules modules. They mutate a working copy
 // of the state (`ctx.s`) and record events in order (`ctx.ev`). applyAction
 // clones the input first, so callers never see partial mutations.
@@ -290,14 +290,20 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   const wasModified = from === 'battlefield' && to === 'graveyard' && !!lastTypes?.includes('creature') && isModified(s, c);
   // A copy of a spell ceases to exist when it leaves the stack (rule 707.10a).
   // A copy of a permanent spell becomes a token as it resolves (rule 707.10a, 111.12).
+  let sparksCopy: BattlefieldCopy | undefined;
   if (c.spellCopy && from === 'stack' && to === 'battlefield') {
     delete c.spellCopy;
     c.isToken = true;
-    // Choreographed Sparks: the token has haste and is sacrificed at the beginning of the next end step.
+    // Choreographed Sparks: "The copy gains haste and 'At the beginning of the end step, sacrifice this token.'"
+    // Abilities of its own: haste for as long as it's on the battlefield, and the trigger at every end step (a copy
+    // that resolves during an end step waits for the next one).
     if (c.copyHasteSacrifice) {
       delete c.copyHasteSacrifice;
-      c.sacrificeAtEndStep = true;
-      addTemporaryEffect(s, { source: id, affected: id, keywords: ['Haste'] });
+      const definition = structuredClone(copiableDefinition(s, c));
+      definition.keywords = [...new Set([...(definition.keywords ?? []), 'Haste' as const])];
+      definition.triggers = [...(definition.triggers ?? []), { when: 'EndStep', turn: 'Each', effects: [{ effect: 'Sacrifice', target: 'You', amount: 1, filter: { self: true }, noChoice: true }] }];
+      const look = copyLook(s, c);
+      sparksCopy = { definition, artDefId: look.artDefId, copiedName: definition.name, ...(look.printing ? { printing: look.printing } : {}) };
     }
   } else if (c.spellCopy && from === 'stack' && to !== 'stack') {
     to = 'void';
@@ -380,6 +386,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (from === 'battlefield') { if (lastDefinition) c.lastDefinition=lastDefinition; else delete c.lastDefinition; }
   if (to === 'battlefield') delete c.lastDefinition;
   delete c.copy;
+  if (sparksCopy) c.copy = sparksCopy;
   delete c.counters;
   delete c.namedCounters;
   delete c.vowTo;
@@ -405,6 +412,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   delete c.goadedForever;
   delete c.goadedUntil;
   delete c.animatedBy;
+  delete c.enchantsReturned;
   // Bestow: only an Aura spell's move onto the battlefield keeps it.
   if (!(from === 'stack' && to === 'battlefield')) delete c.bestowed;
   if (from === 'battlefield' && c.prepared) unprepare(ctx, id);
@@ -1204,6 +1212,13 @@ export function becomeMonarch(ctx: Ctx, playerId: PlayerId): void {
 
 /** Attachment itself does not target, so shroud and hexproof do not prevent it. */
 export function canAttach(s: GameState, attachment: CardInstance, host: CardInstance | undefined): boolean {
+  // Animate Dead: "Enchant creature card in a graveyard", until its trigger returns the card; then only "creature put
+  // onto the battlefield with this Aura".
+  if (defOf(s, attachment).enchantGraveyardCreature) {
+    const returned = attachment.enchantsReturned;
+    if (!returned) return !!host && host.zone === 'graveyard' && defOf(s, host).types.includes('creature');
+    if (!host || host.id !== returned.card || (host.zoneChanges ?? 0) !== returned.object) return false;
+  }
   if (!host || host.zone !== 'battlefield' || host.phasedOut || attachment.id === host.id) return false;
   // Protection: not enchanted or equipped by anything of that color (rule 702.16c, d).
   // Flickering Ward: "This effect doesn't remove this Aura."

@@ -225,6 +225,7 @@ const CARD_FIELDS = {
   goadedUntil: 'copy',
   bestowed: 'copy',
   animatedBy: 'copy',
+  enchantsReturned: 'refs',
   lastAurasBy: 'copy',
   prepared: 'copy',
   outsideGame: 'copy',

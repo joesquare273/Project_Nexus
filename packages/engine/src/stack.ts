@@ -4672,6 +4672,24 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         for (const id of player(s, pid).library.slice(0, amount)) moveCard(ctx, id, 'exile');
       }
       return;
+    case 'ReturnEnchantedCard': {
+      // Animate Dead: "When this Aura enters, if it's on the battlefield, it loses 'enchant creature card in a graveyard'
+      // and gains 'enchant creature put onto the battlefield with this Aura.' Return enchanted creature card to the
+      // battlefield under your control and attach this Aura to it."
+      const aura = s.cards[source]!;
+      const back = aura.zone === 'battlefield' && aura.attachedTo ? s.cards[aura.attachedTo] : undefined;
+      if (!back || back.zone !== 'graveyard') return;
+      moveCard(ctx, back.id, 'battlefield', { controller: item.controller });
+      if ((back.zone as string) !== 'battlefield') return;
+      back.controller = item.controller;
+      back.summoningSick = true;
+      if (entersTapped(s, back)) back.tapped = true;
+      back.animatedBy = { aura: aura.id, object: aura.zoneChanges ?? 0 };
+      aura.enchantsReturned = { card: back.id, object: back.zoneChanges ?? 0 };
+      aura.attachedTimestamp = newTimestamp(s);
+      ctx.ev.push({ type: 'Attached', equipment: aura.id, creature: back.id });
+      return;
+    }
     case 'SacrificeAnimatedCreature': {
       // Animate Dead: "When this Aura leaves the battlefield, that creature's controller sacrifices it."
       const object = item.kind === 'ability' ? item.sourceObject : undefined;
@@ -5174,7 +5192,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // Arcane Denial: the countered spell's controller.
       const prev = effect.forPreviousTargetController && r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
       if (effect.forPreviousTargetController && !prev) return;
-      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}), ...(effect.untilFires ? { untilFires: true } : {}) }];
+      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}), ...(effect.untilFires ? { untilFires: true } : {}), ...(effect.thisCombat ? { thisCombat: true } : {}) }];
       return;
     }
     case 'ExileAndCopyToCast':
@@ -6146,16 +6164,9 @@ export function resolveTop(ctx: Ctx): void {
       if (item.castFrom === 'graveyard') c.castFromGraveyard = true;
       c.controller = item.controller;
       const host = item.targets[0];
-      // Animate Dead: the creature card returns under your control with this Aura attached to it.
-      if (def.enchantGraveyardCreature && host?.kind === 'card' && s.cards[host.card]?.zone === 'graveyard') {
-        const back = s.cards[host.card]!;
-        moveCard(ctx, back.id, 'battlefield', { controller: item.controller });
-        back.controller = item.controller;
-        back.summoningSick = true;
-        if (entersTapped(s, back)) back.tapped = true;
-        back.animatedBy = { aura: c.id, object: c.zoneChanges ?? 0 };
-        attach(ctx, c.id, back.id);
-      } else if (def.enchant && host?.kind === 'card' && !unbestowed) attach(ctx,c.id,host.card);
+      // Animate Dead ("Enchant creature card in a graveyard"): it enters attached to that card; its "when this Aura
+      // enters" trigger returns the card (ReturnEnchantedCard).
+      if (def.enchant && host?.kind === 'card' && !unbestowed) attach(ctx,c.id,host.card);
       c.summoningSick = true;
       if (entersTapped(s, c) || item.entersTapped) c.tapped = true;
       if (item.finalityOnEnter) addCounters(ctx, c.id, 1, item.controller, 'finality');

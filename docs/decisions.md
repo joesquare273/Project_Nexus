@@ -788,14 +788,19 @@ other seven go on the bottom at once. Fixed 2026-12-10: if you choose an Aura
 and then don't cast it, it goes on the bottom with the rest too, in a random
 place among them (`orBottom` on the permission).
 
-## 2026-11-26: Animate Dead's return (simplification)
+## 2026-11-26: Animate Dead's return (fixed 2026-12-13, part 46)
 
 Animate Dead's Oracle text returns the creature with a triggered ability
-("When this Aura enters, if it's on the battlefield, ..."). The engine does
-it as the Aura spell resolves: the creature card comes back under your
-control with Animate Dead attached. The difference is that no one can respond
-between the Aura entering and the creature returning (for example, by
-exiling the card from the graveyard).
+("When this Aura enters, if it's on the battlefield, ..."). Fixed: the Aura
+enters attached to the creature card in the graveyard ("enchant creature card
+in a graveyard"), and its trigger (`ReturnEnchantedCard`) returns the card
+under your control and attaches the Aura. Players can respond in between: if
+the card leaves the graveyard, the Aura goes to the graveyard and nothing
+returns. Once the card is back, the Aura enchants only that creature
+(`enchantsReturned`). Still approximate: an Animate Dead put onto the
+battlefield without being cast can't be attached to a card in a graveyard
+(the "choose what it enchants" step lists permanents only), so it goes to the
+graveyard.
 
 ## 2026-11-26: Battles and player counters (Final Act)
 
@@ -805,21 +810,22 @@ anything. Its "Each opponent loses all counters" removes poison counters,
 the only counters a player can have here; energy, experience and other
 player counters aren't in the engine yet.
 
-## 2026-11-27: Stensian Sanguinist's "this combat" (simplification)
+## 2026-11-27: Stensian Sanguinist's "this combat" (fixed 2026-12-13, part 46)
 
 Stensian Sanguinist's delayed trigger ("whenever that creature deals combat
-damage to a player this combat") lasts the rest of the turn. With a second
-combat phase that turn, damage in the later combat would prepare it too.
+damage to a player this combat") now ends with the combat phase it was made in
+(`thisCombat`): damage in a later combat that turn doesn't prepare it.
 
 ## 2026-11-30: Choreographed Sparks (simplifications)
 
 "This spell can't be copied" is checked by the copy effects (CopySpell and
 Mirrorwing Dragon's copies); storm-like and other copy paths that don't go
 through them aren't stopped. The creature token copy's "At the beginning of
-the end step, sacrifice this token" is the engine's sacrifice at the next
-end step, and its haste lasts until end of turn; both end before the token
-could be used again, except for a copy that resolves after the end step has
-begun (it would stay until the next end step).
+the end step, sacrifice this token" and its haste are its own abilities (fixed
+2026-12-13, part 46): a copy that resolves after an end step has begun keeps
+haste and is sacrificed at the next end step. Still approximate: they're part
+of the token's copiable values, so something that copies the token gets them
+too.
 
 ## 2026-12-01: Slumbering Trudge put onto the battlefield (fixed 2026-12-11)
 

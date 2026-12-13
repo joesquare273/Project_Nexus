@@ -2742,3 +2742,84 @@ describe('rules simplifications, part 45: which "exile it instead" applies, a Da
     expect(s.players.P1!.libraryToGraveyard).toBeUndefined();
   });
 });
+
+describe('rules simplifications, part 46: triggers with the right timing', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const pass = (s: GameState) => act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+  const aimAt = (id: string) => ({ targets: (o: { kind: string; card?: string }[][]) => o.find((t) => t[0]?.card === id) ?? o[0]! }) as never;
+
+  it('Stensian Sanguinist: "deals combat damage to a player this combat" ends with that combat phase', () => {
+    let s = newGame();
+    const sang = put(s, 'P1', 'stensian-sanguinist-exsanguinate');
+    const first = put(s, 'P1', 'rank-rat');
+    const later = put(s, 'P1', 'coeurl');
+    const foe = put(s, 'P2', 'coeurl');
+    s.extraCombats = 1;
+    // First combat: the Rat attacks; the Coeurl that stays home gets deathtouch and the "this combat" trigger.
+    s = fight(s, [{ attacker: first, defender: 'P2' }], {}, aimAt(later)).state;
+    expect(s.delayedTriggers?.some((d) => d.thisCombat && d.subject === later)).toBe(true);
+    expect(s.cards[sang]!.prepared).toBeFalsy();
+    // Second combat: that Coeurl connects, but it's another combat (this one's trigger targets P2's creature).
+    s = fight(s, [{ attacker: later, defender: 'P2' }], {}, aimAt(foe)).state;
+    expect(s.players.P2!.life).toBeLessThan(19);
+    expect(s.cards[sang]!.prepared).toBeFalsy();
+    s = goTo(s, 'main2');
+    expect(s.delayedTriggers?.some((d) => d.thisCombat) ?? false).toBe(false);
+  });
+
+  it('Choreographed Sparks: a token copy made during the end step keeps haste and is sacrificed at the next end step', () => {
+    let s = newGame();
+    s = goTo(s, 'end');
+    const flier = put(s, 'P1', 'illvoi-galeblade', 'hand');
+    const sparks = put(s, 'P1', 'choreographed-sparks', 'hand');
+    mana(s, 'P1', { U: 1, R: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: flier, targets: [] });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: sparks, modes: [1], targets: [card(flier)] } as Action)).state;
+    const token = Object.values(s.cards).find((c) => c.isToken && c.zone === 'battlefield' && c.defId === 'illvoi-galeblade')!;
+    expect(token).toBeDefined();
+    // Into the opponent's turn: still there, still hasty (not "until end of turn").
+    s = goTo(s, 'main1');
+    expect(s.activePlayer).toBe('P2');
+    expect([s.cards[token.id]!.zone, hasKeyword(s, s.cards[token.id]!, 'Haste')]).toEqual(['battlefield', true]);
+    // "At the beginning of the end step": the next one, P2's.
+    s = settle(goTo(s, 'end')).state;
+    expect(s.cards[token.id]?.zone ?? 'gone').not.toBe('battlefield');
+  });
+
+  it('Animate Dead enters attached to the creature card in the graveyard; its trigger returns it', () => {
+    let s = newGame();
+    const dead = put(s, 'P2', 'killian-ink-duelist', 'graveyard');
+    const animate = put(s, 'P1', 'animate-dead', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: animate, targets: [card(dead)] });
+    for (let i = 0; i < 4 && s.stack.some((x) => x.kind === 'spell'); i++) s = pass(s);
+    // The Aura is on the battlefield, enchanting the card in the graveyard; "when this Aura enters" waits on the stack.
+    expect([s.cards[animate]!.zone, s.cards[animate]!.attachedTo, s.cards[dead]!.zone]).toEqual(['battlefield', dead, 'graveyard']);
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', source: animate });
+    s = settle(s).state;
+    expect([s.cards[dead]!.zone, s.cards[dead]!.controller, s.cards[animate]!.attachedTo, powerOf(s, s.cards[dead]!)]).toEqual(['battlefield', 'P1', dead, 1]);
+    // It enchants only that creature now: when it dies, the Aura goes too (not "enchant creature card in a graveyard").
+    s.cards[dead]!.damage = 99;
+    s = settle(pass(s)).state;
+    expect([s.cards[dead]!.zone, s.cards[animate]!.zone]).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('Animate Dead: exiling the card in response to its trigger leaves nothing to return, and the Aura goes to the graveyard', () => {
+    let s = newGame();
+    const dead = put(s, 'P2', 'killian-ink-duelist', 'graveyard');
+    const pot = put(s, 'P2', 'magic-pot', 'battlefield', { summoningSick: false });
+    const animate = put(s, 'P1', 'animate-dead', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: animate, targets: [card(dead)] });
+    for (let i = 0; i < 4 && s.stack.some((x) => x.kind === 'spell'); i++) s = pass(s);
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', source: animate });
+    s = pass(s);
+    expect(s.pending).toMatchObject({ kind: 'priority', player: 'P2' });
+    mana(s, 'P2', { C: 2 });
+    const exile = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === pot && JSON.stringify(a.targets) === JSON.stringify([card(dead)]))!;
+    expect(exile).toBeDefined();
+    s = settle(act(s, exile)).state;
+    expect([s.cards[dead]!.zone, s.cards[animate]!.zone]).toEqual(['exile', 'graveyard']);
+    expect(Object.values(s.cards).some((c) => c.zone === 'battlefield' && c.controller === 'P1' && c.defId === 'killian-ink-duelist')).toBe(false);
+  });
+});
