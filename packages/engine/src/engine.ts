@@ -76,7 +76,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     const replay = s.replayAfterChoice!;
     delete s.replayAfterChoice;
     if (asked.firstTokens) s.players[action.player]!.firstTokensChoice = { turn: asked.firstTokens.turn, aura: asked.firstTokens.auras[at] ?? null };
-    if (asked.darkness) s.darknessChoices = [...(s.darknessChoices ?? []), { creature: asked.darkness.creature, object: asked.darkness.object, crystal: asked.darkness.crystals[at]! }];
+    if (asked.darkness) s.darknessChoices = [...(s.darknessChoices ?? []), { creature: asked.darkness.creature, object: asked.darkness.object, crystal: asked.darkness.crystals[at] ?? null }];
     s.pending = structuredClone(asked.resume);
     const chosen = { type: 'OptionChosen' as const, player: action.player, card: asked.card, option: action.option };
     const again = applyAction(s, replay);

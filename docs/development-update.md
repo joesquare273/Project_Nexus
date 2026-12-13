@@ -18,6 +18,32 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 45: which "exile it instead" applies (2026-12-13)
+
+- When a Darkness Crystal and another effect would both exile a dying
+  creature instead (a second Crystal, Hades, a finality counter, unearth,
+  Garruk, Veiled Butcher, or a spell's "if it would die this turn, exile it
+  instead" such as Essence Burn and Wilt in the Heat), the creature's
+  controller chooses which applies (rule 616.1). Only the Crystal does more
+  (2 life for its controller, and it can return the card later), so
+  choosing another keeps both from the opponent. Each option is named after
+  its source ("Its finality counter: exile it", "Hades, Sorcerer of Eld:
+  exile it", "The Darkness Crystal (P1)"). The computer always picks the
+  plain exile. Several effects that only exile it are applied without
+  asking: the result is the same.
+- One decision for every zone change (`exileInstead` in `state.ts`), used by
+  `moveCard` and by `putIntoGraveyard`. A creature exiled instead no longer
+  counts as dying anywhere: its "dies" event (narration, "when this creature
+  dies" abilities granted until end of turn) is no longer sent when Hades, a
+  finality counter or a Crystal exiles it.
+- Hades: cards milled into exile no longer count as "put into a graveyard
+  from a library this turn".
+- The question is the Darkness Crystal question from part 44 (`chooseOption`
+  with `darkness`); its options can now be null for "another effect" in
+  `darkness.crystals` and `GameState.darknessChoices`, and the answer is keyed
+  by the creature's object number before it moves.
+- Tests: `simplifications-part8.test.ts` (part 45: seven tests).
+
 ### Rules simplifications, part 44: choices made at the right moment (2026-12-12)
 
 - **Tester of the Tangential:** "you may pay {X}. When you do, move X +1/+1

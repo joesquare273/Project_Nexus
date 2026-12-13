@@ -631,7 +631,7 @@ async function playOneGame(gameSeed: number): Promise<void> {
       console.log(pending.myriad
         ? `\n  ${cardName(s, pending.card)}'s myriad: a token copy attacking ${pending.myriad.opponent} or a planeswalker they control?`
         : pending.darkness
-        ? `\n  ${cardName(s, pending.card)} would die: which Darkness Crystal exiles it (its controller gains 2 life)?`
+        ? `\n  ${cardName(s, pending.card)} would die: which effect exiles it instead (a Darkness Crystal's controller gains 2 life)?`
         : `\n  ${cardName(s, pending.card)}: choose one`);
       pending.options.forEach((o, i) => console.log(`    ${i + 1}) ${o}`));
       const picked = pending.options[Number(await ask('> ')) - 1] ?? pending.options[0]!;

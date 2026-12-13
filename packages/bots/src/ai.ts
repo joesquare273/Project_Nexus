@@ -1111,11 +1111,13 @@ export function basicAi(seed = 0): Bot {
       const options = legal.filter((a): a is Extract<Action, { type: 'ChooseOption' }> => a.type === 'ChooseOption');
       // Moonlit Meditation: copies of the enchanted permanent (the first option) rather than the usual tokens.
       if (pending.firstTokens) return options[0] ?? legal[0]!;
-      // Two Darkness Crystals: the 2 life goes to the opponent with the most life (the one least helped by it).
+      // A Darkness Crystal or another "exile it instead": the other one (no life for an opponent, and the Crystal can't
+      // return it later); between Crystals, the 2 life goes to the opponent with the most life (the one least helped by it).
       if (pending.darkness) {
         const crystals = pending.darkness.crystals;
+        const plain = crystals.indexOf(null);
         const life = (i: number) => s.players[s.cards[crystals[i]!]!.controller]?.life ?? 0;
-        const best = crystals.map((_, i) => i).sort((a, b) => life(b) - life(a))[0] ?? 0;
+        const best = plain >= 0 ? plain : crystals.map((_, i) => i).sort((a, b) => life(b) - life(a))[0] ?? 0;
         return options.find((a) => a.option === pending.options[best]) ?? options[0] ?? legal[0]!;
       }
       // A creature type to spare (Kindred Judgment): the one most of its own creatures have.

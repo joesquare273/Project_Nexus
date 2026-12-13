@@ -462,9 +462,11 @@ connection was lost).
   different opponents, the dying creature's controller chooses which one
   exiles it (rule 616.1), asked before the action that kills it, which is
   then applied again with the answer (`chooseOption` with `darkness`,
-  `GameState.darknessChoices`). Still approximate: Hades, a finality counter
-  and unearth are applied before a Crystal rather than in the order the
-  affected player chooses.
+  `GameState.darknessChoices`). Fixed 2026-12-13 (part 45): a Crystal with
+  another "exile it instead" (Hades, a finality counter, unearth, Garruk,
+  Veiled Butcher, a spell's "if it would die this turn, exile it instead") is
+  also the creature's controller's choice. Several that only exile it are
+  applied without asking, since the result is the same.
 
 ## 2026-11-02: Gilgamesh's attachment
 

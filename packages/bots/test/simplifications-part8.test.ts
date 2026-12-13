@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleCards, type Action, type GameState } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
-import { act, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
+import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
   it('Torrential Gearhulk on an opponent’s turn: you may cast the instant right away, and only then', () => {
@@ -2648,5 +2648,97 @@ describe('rules simplifications, part 44: choices made at the right moment', () 
     s = untilAsked(act(s, choice));
     expect(s.players.P3!.life).toBe(32);
     expect(Object.values(s.cards).some((c) => c.exiledWith?.source === theirs)).toBe(true);
+  });
+});
+
+describe('rules simplifications, part 45: which "exile it instead" applies, a Darkness Crystal or another', () => {
+  type Option = Extract<GameState['pending'], { kind: 'chooseOption' }>;
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+  const untilAsked = (s: GameState) => {
+    for (let i = 0; i < 12 && s.stack.length > 0 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+  /** P1 controls a Darkness Crystal; P2's Coeurl (with `extra`) is one damage from dying and P1 casts Poison the Waters. */
+  function dying(extra: Parameters<typeof put>[4] = {}, before?: (s: GameState) => void, players = 2) {
+    let s = newGame(players);
+    const crystal = put(s, 'P1', 'the-darkness-crystal');
+    const victim = put(s, 'P2', 'coeurl', 'battlefield', extra);
+    before?.(s);
+    s.cards[victim]!.damage = toughnessOf(s, s.cards[victim]!) - 1;
+    const wipe = put(s, 'P1', 'poison-the-waters', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: wipe, mode: 0 } as Action));
+    return { s, crystal, victim };
+  }
+
+  it('a finality counter and an opponent’s Darkness Crystal: the creature’s controller chooses; the counter exiles it with no life gained', () => {
+    let { s, crystal, victim } = dying({ namedCounters: { finality: 1 } });
+    const asked = s.pending as Option;
+    expect([asked.kind, asked.player, asked.card, asked.options, asked.darkness?.crystals]).toEqual(['chooseOption', 'P2', victim, ['Its finality counter: exile it', 'The Darkness Crystal (P1)'], [null, crystal]]);
+    expect(s.cards[victim]!.zone).toBe('battlefield');
+    const played = actWithEvents(s, { type: 'ChooseOption', player: 'P2', option: 'Its finality counter: exile it' });
+    s = untilAsked(played.state);
+    expect([s.cards[victim]!.zone, s.cards[victim]!.exiledWith, s.players.P1!.life]).toEqual(['exile', undefined, 20]);
+    // It didn't die: no "dies" event.
+    expect(played.events.some((e) => e.type === 'CreatureDied')).toBe(false);
+    expect(s.darknessChoices).toBeUndefined();
+  });
+
+  it('choosing the Crystal instead: exiled with it, and its controller gains 2', () => {
+    let { s, crystal, victim } = dying({ namedCounters: { finality: 1 } });
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P2', option: 'The Darkness Crystal (P1)' }));
+    expect([s.cards[victim]!.zone, s.cards[victim]!.exiledWith?.source, s.players.P1!.life]).toEqual(['exile', crystal, 22]);
+  });
+
+  it('the computer picks the plain exile over the Crystal', () => {
+    const { s } = dying({ namedCounters: { finality: 1 } });
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual({ type: 'ChooseOption', player: 'P2', option: 'Its finality counter: exile it' });
+  });
+
+  it('unearth, Hades, and Garruk, Veiled Butcher are offered too, by name', () => {
+    expect((dying({ unearthed: true }).s.pending as Option).options).toEqual(['Unearth: exile it', 'The Darkness Crystal (P1)']);
+    const hades = dying({}, (s) => { put(s, 'P2', 'emet-selch-unsundered-hades-sorcerer-of-eld', 'battlefield', { transformed: true }); });
+    expect((hades.s.pending as Option).options).toEqual(['Hades, Sorcerer of Eld: exile it', 'The Darkness Crystal (P1)']);
+    const garruk = dying({}, (s) => { put(s, 'P3', 'garruk-veiled-butcher', 'battlefield', { namedCounters: { loyalty: 5 } }); }, 3);
+    expect((garruk.s.pending as Option).options).toEqual(['Garruk, Veiled Butcher: exile it', 'The Darkness Crystal (P1)']);
+    let s = garruk.s;
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P2', option: 'Garruk, Veiled Butcher: exile it' }));
+    expect([s.cards[garruk.victim]!.zone, s.players.P1!.life]).toEqual(['exile', 20]);
+  });
+
+  it('a spell’s "if it would die this turn, exile it instead" is offered by the spell’s name', () => {
+    let s = newGame();
+    put(s, 'P2', 'the-darkness-crystal');
+    const victim = put(s, 'P1', 'rank-rat');
+    const burn = put(s, 'P1', 'essence-burn', 'hand');
+    mana(s, 'P1', { R: 2, C: 4 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: burn, targets: [card(victim)] }));
+    expect(s.pending.kind).toBe('chooseOption');
+    expect((s.pending as Option).options).toEqual(['Essence Burn: exile it', 'The Darkness Crystal (P2)']);
+    s = untilAsked(act(s, { type: 'ChooseOption', player: 'P1', option: 'Essence Burn: exile it' }));
+    expect([s.cards[victim]!.zone, s.players.P2!.life]).toEqual(['exile', 20]);
+  });
+
+  it('only one "exile it instead", or several that are all plain: nothing to choose', () => {
+    // Hades and a finality counter both just exile it.
+    let s = newGame();
+    put(s, 'P2', 'emet-selch-unsundered-hades-sorcerer-of-eld', 'battlefield', { transformed: true });
+    const victim = put(s, 'P2', 'coeurl', 'battlefield', { namedCounters: { finality: 1 } });
+    s.cards[victim]!.damage = toughnessOf(s, s.cards[victim]!) - 1;
+    const wipe = put(s, 'P1', 'poison-the-waters', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wipe, mode: 0 } as Action).state;
+    expect([s.pending.kind, s.cards[victim]!.zone]).toEqual(['priority', 'exile']);
+  });
+
+  it('Hades: cards milled into exile aren’t counted as put into a graveyard from a library', () => {
+    let s = newGame();
+    put(s, 'P1', 'emet-selch-unsundered-hades-sorcerer-of-eld', 'battlefield', { transformed: true });
+    const top = s.players.P1!.library.slice(0, 3);
+    const freeze = put(s, 'P1', 'brain-freeze', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: freeze, targets: [{ kind: 'player', player: 'P1' }] }).state;
+    expect(top.map((id) => s.cards[id]!.zone)).toEqual(['exile', 'exile', 'exile']);
+    expect(s.players.P1!.libraryToGraveyard).toBeUndefined();
   });
 });

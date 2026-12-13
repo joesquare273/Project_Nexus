@@ -4,7 +4,7 @@ import type { ManaRestriction } from './types.ts';
 // clones the input first, so callers never see partial mutations.
 
 import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, faceDownCharacteristics, lostAllAbilitiesAt } from './cardface.ts';
-import { allCounters, characteristics, countOf, countersOf, hasFlag, hasKeyword, isModified, KEYWORD_COUNTERS, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
+import { allCounters, characteristics, countOf, countersOf, effectLasts, hasFlag, hasKeyword, isModified, KEYWORD_COUNTERS, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
 import { entersTapped, objectManaValue } from './typerules.ts';
 import {
@@ -69,18 +69,21 @@ export class RuleError extends Error {}
  * permanent instead. applyAction catches this, asks the player, and applies the action again with the answer.
  */
 /**
- * The Darkness Crystal, two or more of them: "If a nontoken creature an opponent controls would die, instead exile it
- * and you gain 2 life." The creature's controller chooses which one applies (rule 616.1). applyAction catches this,
- * asks them, and applies the action again with the answer (`GameState.darknessChoices`).
+ * The Darkness Crystal ("If a nontoken creature an opponent controls would die, instead exile it and you gain 2 life")
+ * with another effect that would exile the creature instead: a second Crystal, Hades, a finality counter, unearth,
+ * Garruk, Veiled Butcher or a spell's "if it would die this turn, exile it instead". The creature's controller chooses
+ * which one applies (rule 616.1). applyAction catches this, asks them, and applies the action again with the answer
+ * (`GameState.darknessChoices`).
  */
 export class DarknessQuestion extends Error {
   readonly player: PlayerId;
   readonly creature: InstanceId;
-  /** The creature's object number as it dies (its zone-change count after this move). */
+  /** The creature's object number as it would die (its zone-change count before this move). */
   readonly object: number;
-  readonly crystals: InstanceId[];
+  /** Each option's Crystal, or null for the other effects (exile it, nothing more). */
+  readonly crystals: (InstanceId | null)[];
   readonly options: string[];
-  constructor(player: PlayerId, creature: InstanceId, object: number, crystals: InstanceId[], options: string[]) {
+  constructor(player: PlayerId, creature: InstanceId, object: number, crystals: (InstanceId | null)[], options: string[]) {
     super('The Darkness Crystal: ask first');
     this.player = player;
     this.creature = creature;
@@ -265,7 +268,7 @@ function zoneList(s: GameState, owner: PlayerId, zone: ZoneName): InstanceId[] |
  * A card that changes zones becomes a new object, so its per-object state
  * resets. Emits CardMoved unless `silent` is set (draws emit CardDrawn).
  */
-export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?: boolean; sacrificed?: boolean; controller?: PlayerId; transformed?: boolean; /** A permanent spell resolving: what it paid, for its "enters with" rules. */ cast?: EntryCast } = {}): void {
+export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?: boolean; sacrificed?: boolean; controller?: PlayerId; transformed?: boolean; /** A permanent spell resolving: what it paid, for its "enters with" rules. */ cast?: EntryCast; /** Already decided by `exileInstead` (putIntoGraveyard): null if nothing replaces the move. */ instead?: ExileInstead | null } = {}): void {
   const s = ctx.s;
   const c = card(s, id);
   const from = c.zone;
@@ -300,6 +303,11 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
     to = 'void';
     opts = { ...opts, silent: true };
   }
+  // "Exile it instead" (Hades, unearth, a finality counter, the Darkness Crystal): one applies, chosen by the affected
+  // permanent's controller when there's a real difference (rule 616.1), before anything counts it as going to a graveyard.
+  const instead = opts.instead !== undefined ? opts.instead : exileInstead(ctx, c, to);
+  const darkness = instead?.crystal ? s.cards[instead.crystal] : undefined;
+  if (instead) to = 'exile';
   // "Cards put into a graveyard from a library this turn" (milled, surveiled, discarded from the top...).
   if (from === 'library' && to === 'graveyard' && s.players[c.owner]) {
     const p = s.players[c.owner]!;
@@ -316,32 +324,6 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   // A double-faced card is front face up everywhere but where it was transformed (rule 712.14).
   delete c.transformed;
   c.zoneChanges = (c.zoneChanges ?? 0) + 1;
-  // Hades: "If a card or token would be put into your graveyard from anywhere, exile it instead."
-  if (to === 'graveyard' && battlefield(s).some((x) => x.controller === c.owner && !x.phasedOut && (defOf(s, x).statics ?? []).some((st) => st.exileInsteadOfYourGraveyard))) to = 'exile';
-  // Unearth: "exile it if it would leave the battlefield" (rule 702.84a).
-  if (from === 'battlefield' && c.unearthed && to !== 'exile') to = 'exile';
-  // A finality counter: "if it would be put into a graveyard from the battlefield, exile it instead" (rule 122.1h).
-  if (from === 'battlefield' && to === 'graveyard' && (c.namedCounters?.finality ?? 0) > 0) to = 'exile';
-  // The Darkness Crystal: an opponent's nontoken creature that would die is exiled instead, linked to it.
-  let darkness: CardInstance | undefined;
-  if (from === 'battlefield' && to === 'graveyard' && !c.isToken && defOf(s, c).types.includes('creature')) {
-    const crystals = battlefield(s).filter((x) => x.controller !== c.controller && !x.phasedOut && defOf(s, x).statics?.some((st) => st.exileOpponentCreaturesThatDie));
-    darkness = crystals[0];
-    if (crystals.length > 1) {
-      // Two or more apply: the creature's controller chooses which (rule 616.1). Without anyone to ask, the first does.
-      const object = c.zoneChanges ?? 0;
-      const answer = s.darknessChoices?.find((a) => a.creature === id && a.object === object && crystals.some((x) => x.id === a.crystal));
-      if (answer) {
-        darkness = crystals.find((x) => x.id === answer.crystal)!;
-        s.darknessChoices = s.darknessChoices!.filter((a) => a !== answer);
-        if (!s.darknessChoices.length) delete s.darknessChoices;
-      } else if (ctx.ask) {
-        const options = crystals.map((x, i) => `${defOf(s, x).name} (${x.controller})${crystals.slice(0, i).some((y) => y.controller === x.controller) ? ` ${i + 1}` : ''}`);
-        throw new DarknessQuestion(c.controller, id, object, crystals.map((x) => x.id), options);
-      }
-    }
-    if (darkness) to = 'exile';
-  }
   if (c.phasedOut) phaseIn(ctx, c, true);
   const fromList = zoneList(s, c.owner, from);
   if (fromList) {
@@ -907,6 +889,49 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
   if (hasKeyword(s, source, 'Lifelink')) changeLife(ctx, source.controller, amount);
 }
 
+/** An "exile it instead" replacement that applies to a move: exiled, and by which Darkness Crystal if one. */
+export interface ExileInstead { crystal?: InstanceId }
+
+/**
+ * The replacement effects that would exile a card instead of moving it to `to` (rule 614), and which one applies.
+ * Only a Darkness Crystal does more than exile ("and you gain 2 life", and the card is linked to it), so when one
+ * applies with another, the affected permanent's controller chooses (rule 616.1): asked with a DarknessQuestion,
+ * or the answer the replayed action carries. Without anyone to ask, the others come before a Crystal.
+ * `extra`: the ones only a death has (Garruk, Veiled Butcher; a spell's "if it would die this turn, exile it instead").
+ */
+export function exileInstead(ctx: Ctx, c: CardInstance, to: ZoneName, extra: string[] = []): ExileInstead | undefined {
+  const s = ctx.s;
+  const from = c.zone;
+  if (to === 'exile' || to === 'void') return undefined;
+  const others = [...extra];
+  // Hades: "If a card or token would be put into your graveyard from anywhere, exile it instead."
+  const hades = to === 'graveyard' ? battlefield(s).find((x) => x.controller === c.owner && !x.phasedOut && (defOf(s, x).statics ?? []).some((st) => st.exileInsteadOfYourGraveyard)) : undefined;
+  if (hades) others.push(defOf(s, hades).name);
+  // Unearth: "exile it if it would leave the battlefield" (rule 702.84a).
+  if (from === 'battlefield' && c.unearthed) others.push('Unearth');
+  // A finality counter: "if it would be put into a graveyard from the battlefield, exile it instead" (rule 122.1h).
+  if (from === 'battlefield' && to === 'graveyard' && (c.namedCounters?.finality ?? 0) > 0) others.push('Its finality counter');
+  // The Darkness Crystal: an opponent's nontoken creature that would die is exiled instead, linked to it.
+  const crystals = from === 'battlefield' && to === 'graveyard' && !c.isToken && defOf(s, c).types.includes('creature')
+    ? battlefield(s).filter((x) => x.controller !== c.controller && !x.phasedOut && defOf(s, x).statics?.some((st) => st.exileOpponentCreaturesThatDie))
+    : [];
+  if (!others.length && !crystals.length) return undefined;
+  // All the same ("exile it instead"): nothing to choose.
+  if (!crystals.length) return {};
+  if (others.length + crystals.length === 1) return { crystal: crystals[0]!.id };
+  const object = c.zoneChanges ?? 0;
+  const answer = s.darknessChoices?.find((a) => a.creature === c.id && a.object === object && (a.crystal === null ? others.length > 0 : crystals.some((x) => x.id === a.crystal)));
+  if (answer) {
+    s.darknessChoices = s.darknessChoices!.filter((a) => a !== answer);
+    if (!s.darknessChoices.length) delete s.darknessChoices;
+    return answer.crystal ? { crystal: answer.crystal } : {};
+  }
+  if (!ctx.ask) return others.length ? {} : { crystal: crystals[0]!.id };
+  const named = (labels: string[]) => labels.map((label, i) => (labels.indexOf(label) < i ? `${label} ${i + 1}` : label));
+  const options = named([...others.map((o) => `${o}: exile it`), ...crystals.map((x) => `${defOf(s, x).name} (${x.controller})`)]);
+  throw new DarknessQuestion(c.controller, c.id, object, [...others.map(() => null), ...crystals.map((x) => x.id)], options);
+}
+
 /**
  * Puts a permanent into its owner's graveyard from the battlefield ("dies"
  * for creatures), unless something says to exile it instead (rule 614).
@@ -916,10 +941,16 @@ export function putIntoGraveyard(ctx: Ctx, id: InstanceId, sacrificed = false): 
   const c = s.cards[id]!;
   const backToHand = hasFlag(s, c, 'returnToHandIfDies');
   const backToBattlefield = hasFlag(s, c, 'returnToBattlefieldTappedIfDies');
+  // A spell's "if that creature would die this turn, exile it instead" (Essence Burn, Wilt in the Heat).
+  const exiling = s.temporaryEffects.find((e) => e.affected === id && e.flags?.includes('exileIfWouldDie') && effectLasts(s, e));
   // Garruk, Veiled Butcher: an opponent's creature that would die is exiled instead.
-  const garruk = hasType(s, c, 'creature') && battlefield(s).some((x) => x.controller !== c.controller && !x.phasedOut && (defOf(s, x).statics ?? []).some((st) => st.opponentCreaturesExiledInsteadOfDying));
-  if (hasFlag(s, c, 'exileIfWouldDie') || c.unearthed || garruk) {
-    moveCard(ctx, id, 'exile', { sacrificed });
+  const garruk = hasType(s, c, 'creature') ? battlefield(s).find((x) => x.controller !== c.controller && !x.phasedOut && (defOf(s, x).statics ?? []).some((st) => st.opponentCreaturesExiledInsteadOfDying)) : undefined;
+  const instead = exileInstead(ctx, c, 'graveyard', [
+    ...(exiling ? [s.cards[exiling.source] ? defOf(s, s.cards[exiling.source]!).name : 'The spell'] : []),
+    ...(garruk ? [defOf(s, garruk).name] : []),
+  ]);
+  if (instead) {
+    moveCard(ctx, id, 'exile', { sacrificed, instead });
     return;
   }
   if (hasType(s, c, 'creature')) {
@@ -927,7 +958,7 @@ export function putIntoGraveyard(ctx: Ctx, id: InstanceId, sacrificed = false): 
     const granted = s.temporaryEffects.filter((t) => t.affected === id && t.trigger?.when === 'Dies').map((t) => structuredClone(t.trigger!));
     ctx.ev.push({ type: 'CreatureDied', card: id, defId: c.defId, owner: c.owner, controller: c.controller, ...(granted.length ? { grantedTriggers: granted } : {}) });
   }
-  moveCard(ctx, id, 'graveyard', { sacrificed });
+  moveCard(ctx, id, 'graveyard', { sacrificed, instead: null });
   // "When that creature dies this turn, return that card to its owner's hand."
   if (backToHand && c.zone === 'graveyard') moveCard(ctx, id, 'hand');
   // "When this creature dies, return it to the battlefield tapped under its owner's control."

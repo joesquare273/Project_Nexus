@@ -1997,7 +1997,7 @@ function PromptBar(p: PromptProps) {
     text = pending.firstTokens
       ? `${cardName(s, pending.card)}: these are the first tokens you create this turn. You may create that many copies of the enchanted permanent instead.`
       : pending.darkness
-      ? `${cardName(s, pending.card)} would die, and more than one Darkness Crystal would exile it instead. Choose which one does; its controller gains 2 life.`
+      ? `${cardName(s, pending.card)} would die, and more than one effect would exile it instead. Choose which one applies: a Darkness Crystal also gives its controller 2 life and can return it later.`
       : pending.forResolution === 'vote'
       ? `${cardName(s, pending.card)}: vote for ${pending.options.join(' or ')}.`
       : pending.forResolution === 'creatureType'
