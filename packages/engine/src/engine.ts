@@ -157,11 +157,11 @@ export function applyAction(state: GameState, action: Action): ActionResult {
         // And while choosing whether to pay to keep a spell from being countered (Syncopate).
         const payingToKeep = s.pending.kind === 'chooseCards' && s.pending.purpose === 'payToAvoidCounter';
         if ((s.pending.kind === 'decide' || s.pending.kind === 'declareAttackers' || payingToKeep) && 'player' in s.pending && s.pending.player === action.player) {
-          activateManaAbility(ctx, action.player, action.card, action.mana, action.output, action.payWith, action.tapCreature, action.grantedBy, action.sacrifice);
+          activateManaAbility(ctx, action.player, action.card, action.mana, action.output, action.payWith, action.tapCreature, action.grantedBy, action.sacrifice, action.mix);
           break;
         }
         requirePriority(s, action.player);
-        activateManaAbility(ctx, action.player, action.card, action.mana, action.output, action.payWith, action.tapCreature, action.grantedBy, action.sacrifice);
+        activateManaAbility(ctx, action.player, action.card, action.mana, action.output, action.payWith, action.tapCreature, action.grantedBy, action.sacrifice, action.mix);
         s.pending = { kind: 'priority', player: action.player, passes: 0 };
         break;
       case 'PayLifeForMana': {

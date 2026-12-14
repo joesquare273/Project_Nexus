@@ -71,6 +71,7 @@ export interface PlayerView {
 
 /** A permanent's current power, toughness, keywords and subtypes, after counters, Equipment and effects. */
 export interface PermanentStats {
+  /** Its characteristics, when they aren't its card's front face: a copy, or a transformed or melded permanent's back face (no mana cost). */
   definition?: CardDefinition;
   mustAttack?: boolean;
   types?: CardType[];
@@ -157,7 +158,8 @@ export function viewFor(s: GameState, viewer: PlayerId): GameView {
     if (c.zone === 'battlefield') {
       const ch = characteristics(s, c);
       stats[c.id] = {
-        ...(c.copy ? {definition: currentDefinition(s,c)} : {}),
+        // What it is now when that isn't its printed front face: a copy, or a transformed or melded permanent's back face.
+        ...(c.copy || c.transformed ? {definition: currentDefinition(s,c)} : {}),
         mustAttack: hasFlag(s,c,'mustAttack'),
         types: [...currentDefinition(s,c).types],
         colors: colorsOf(currentDefinition(s,c)),

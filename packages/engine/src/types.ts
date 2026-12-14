@@ -2643,12 +2643,6 @@ export interface StaticSpec {
 
 /** Immutable, shared definition of a card. */
 export interface CardDefinition {
-  /**
-   * A meld card (rule 712.4): `partner` is the other card's name, `result`
-   * the melded card's name and printing (for its image), and `manaCost` a
-   * cost whose mana value is the two front faces' total (rule 712.8g). The
-   * card with `meld` has the melded card's characteristics as its `backFace`.
-   */
   /** Partner (rule 702.124): two commanders with Partner can lead one deck together. */
   partner?: boolean;
   /**
@@ -2673,7 +2667,14 @@ export interface CardDefinition {
    */
   /** Planets (lands) have station but never become creatures: no `creatureAt`. */
   station?: { creatureAt?: number };
-  meld?: { partner: string; result: string; resultPrinting: { set: string; number: string }; manaCost?: string };
+  /**
+   * A meld card (rule 712.4): `partner` is the other card's name, `result`
+   * the melded card's name and printing (for its image). The card with
+   * `meld` has the melded card's characteristics as its `backFace`, which
+   * has no mana cost; the melded permanent's mana value is the total of the
+   * two front faces' (rule 712.8g, `objectManaValue`).
+   */
+  meld?: { partner: string; result: string; resultPrinting: { set: string; number: string } };
   /** Its controller may privately look at the top card of their library. */
   lookAtLibraryTop?: boolean;
   /** While attached to a creature, its controller may cast creature spells from their library's top. */
@@ -2753,6 +2754,13 @@ export interface CardDefinition {
     removeCounter?: AnyCounter;
     /** "Activate only once each turn" (Mana Bloom). */
     oncePerTurn?: boolean;
+    /** "Activate only during your turn" (Vivi Ornitier). */
+    yourTurnOnly?: boolean;
+    /**
+     * "Add X mana in any combination of {U} and/or {R}" (Vivi Ornitier): the amount is split among the types it makes
+     * as its controller likes (the action's `mix`); without a `mix`, all of it is the action's `mana`.
+     */
+    anyCombination?: boolean;
     /** `addCounter` happens before the mana is counted ("Put a charge counter on this artifact. Add X mana, where X is the number of charge counters"). */
     addCounterFirst?: boolean;
     /** "Add {G} for each +1/+1 counter on this creature" (none when it has no counters). */
@@ -4444,7 +4452,7 @@ export type Action =
       targetSlots?: Target[][];
     }
   /** With `output` (and `payWith`): the card's paid mana ability, adding `manaAbility.paid.outputs[output]`. */
-  | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId }
+  | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId; /** "Any combination of {U} and/or {R}" (`anyCombination`): each mana added, in order. */ mix?: ManaType[] }
   /** `costCards`: the cards discarded or the permanent sacrificed to pay the cost. */
   /** `x`: the value chosen for {X} in the ability's cost (Gogo); a "discard X cards" cost takes X from `costCards`. */
   | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[] }

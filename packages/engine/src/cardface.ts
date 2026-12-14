@@ -25,21 +25,29 @@ export function copiableDefinition(s: GameState, c: CardInstance): CardDefinitio
   if (c.prepareSpellOf && s.cardDefs[c.defId]?.prepare) return prepareDefinition(s.cardDefs[c.defId]!);
   // A face-down permanent or spell's copiable values are its face-down characteristics (rule 707.2, 708.2).
   if (c.faceDown) return faceDownCharacteristics(c);
-  let copy = c.zone === 'battlefield' ? c.copy : undefined;
-  while (copy?.untilTurn !== undefined && copy.untilTurn < s.turnNumber) copy = copy.previous;
+  const copy = activeCopy(s, c);
   if (copy) return copy.definition;
   const def = s.cardDefs[c.defId]!;
   return c.transformed && c.zone === 'battlefield' && def?.backFace ? backFaceDefinition(def) : def;
 }
 
+/** The copy effect a permanent is under now, if any (one that lasted "until end of turn" has ended). */
+export function activeCopy(s: GameState, c: CardInstance): CardInstance['copy'] {
+  let copy = c.zone === 'battlefield' ? c.copy : undefined;
+  while (copy?.untilTurn !== undefined && copy.untilTurn < s.turnNumber) copy = copy.previous;
+  return copy;
+}
+
 const backFaces = new WeakMap<CardDefinition, CardDefinition>();
-/** A transformed permanent's characteristics: the back face, with the front face's mana value (rule 712.8e). */
+/**
+ * A transformed or melded permanent's characteristics: the back face, which has no mana cost.
+ * Its mana value still comes from its front face, or both front faces for a melded permanent
+ * (rule 712.8e, 712.8g; `objectManaValue`), while a copy of a back face has mana value 0.
+ */
 export function backFaceDefinition(def: CardDefinition): CardDefinition {
   let back = backFaces.get(def);
   if (!back) {
-    // A melded permanent's mana value is the total of its front faces' (rule 712.8g).
-    const manaCost = def.meld?.manaCost ?? def.manaCost;
-    back = { id: def.id, ...def.backFace!, ...(manaCost ? { manaCost } : {}), colors: def.backFace!.colors ?? [] };
+    back = { id: def.id, ...def.backFace!, colors: def.backFace!.colors ?? [] };
     backFaces.set(def, back);
   }
   return back;
@@ -285,11 +293,12 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
   if (c.zone !== 'battlefield') return withGrantedWarp(s, c, spellDefinition(def, c.zone === 'stack' && !!c.adventureSpell));
   let out = def;
   const change = () => { if (out === def) out = { ...def }; };
-  // Purphoros: "as long as your devotion to red is less than five, Purphoros isn't a creature" (printed mana costs, rule 700.5).
+  // Purphoros: "as long as your devotion to red is less than five, Purphoros isn't a creature" (rule 700.5): the mana costs
+  // of the permanents as they are (a copy's is what it copies; a transformed, melded or face-down permanent has none).
   if (def.creatureOnlyWithDevotion) {
     const { color, atLeast } = def.creatureOnlyWithDevotion;
     const devotion = Object.values(s.cards).filter((x) => x.zone === 'battlefield' && x.controller === c.controller && !x.phasedOut)
-      .reduce((n, x) => n + ((s.cardDefs[x.defId]?.manaCost ?? '').match(new RegExp(`\\{[^}]*${color}[^}]*\\}`, 'g'))?.length ?? 0), 0);
+      .reduce((n, x) => n + ((copiableDefinition(s, x)?.manaCost ?? '').match(new RegExp(`\\{[^}]*${color}[^}]*\\}`, 'g'))?.length ?? 0), 0);
     if (devotion < atLeast) { change(); out.types = out.types.filter((t) => t !== 'creature'); }
   }
   // Impending: not a creature while it has a time counter (rule 702.176).

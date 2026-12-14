@@ -4,7 +4,7 @@ import type { ManaRestriction } from './types.ts';
 // written once instead of on every card. docs/card-types.md lists every type
 // and which of its rules are built.
 
-import { currentDefinition, lostAllAbilitiesAt, objectTimestamp } from './cardface.ts';
+import { activeCopy, currentDefinition, lostAllAbilitiesAt, objectTimestamp } from './cardface.ts';
 import { manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
 import { amountOf, powerOf } from './characteristics.ts';
@@ -37,6 +37,14 @@ export function manaValueOf(def: CardDefinition): number {
  * the chosen value, once for each X symbol (rule 202.3e): {X}{X} with X = 2 is 4.
  */
 export function objectManaValue(s: GameState, c: CardInstance): number {
+  // A transformed permanent's back face has no mana cost, but its mana value is its front face's (rule 712.8e),
+  // and a melded permanent's is the total of its two front faces' (rule 712.8g). A permanent copying a back face
+  // has mana value 0, so this applies only while the permanent isn't copying something.
+  const card = s.cardDefs[c.defId];
+  if (c.zone === 'battlefield' && c.transformed && card?.backFace && !c.faceDown && !activeCopy(s, c)) {
+    const partner = c.meldedWith ? s.cards[c.meldedWith] : undefined;
+    return manaValueOf(card) + (partner ? manaValueOf(s.cardDefs[partner.defId]!) : 0);
+  }
   const def = currentDefinition(s, c);
   const base = manaValueOf(def);
   if (c.zone !== 'stack') return base;
@@ -105,6 +113,21 @@ export function isBasicLand(def: CardDefinition): boolean {
 /** A mana ability paid by removing counters ("Remove a charge counter from this: Add one mana of any color") instead of tapping. */
 export const tapFreeManaAbility = (def: CardDefinition): boolean => !!def.manaAbility?.removeCounter || !!def.manaAbility?.noTap;
 
+/**
+ * "Add X mana in any combination of {U} and/or {R}" (Vivi Ornitier): every way to make `n` mana from these kinds, each
+ * listed in the kinds' order ({U}{U}, {U}{R}, {R}{R} for two).
+ */
+export function manaMixes(kinds: readonly ManaType[], n: number): ManaType[][] {
+  if (n <= 0) return [[]];
+  if (kinds.length === 0) return [];
+  const [first, ...rest] = kinds;
+  const out: ManaType[][] = [];
+  for (let k = n; k >= 0; k--) {
+    for (const tail of rest.length ? manaMixes(rest, n - k) : n - k === 0 ? [[]] : []) out.push([...Array.from({ length: k }, () => first!), ...tail]);
+  }
+  return out;
+}
+
 /** How many times a counter-removing mana ability can still be activated: the counters of its kind on the permanent. */
 export function manaCounters(c: CardInstance, def: CardDefinition): number {
   const kind = def.manaAbility?.removeCounter;
@@ -155,6 +178,10 @@ export function manaChoices(s: GameState, c: CardInstance): ManaType[] {
   // "Remove a charge counter: Add one mana": nothing to remove, no mana.
   if (ability?.removeCounter && manaCounters(c, def) === 0) return [];
   if (ability?.oncePerTurn && c.manaAbilityTurn === s.turnNumber) return [];
+  // "Activate only during your turn" (Vivi Ornitier).
+  if (ability?.yourTurnOnly && s.activePlayer !== c.controller) return [];
+  // "X mana, where X is its power": nothing to add at power 0 or less.
+  if (ability?.amountEqualsPower && manaAbilityAmount(c, def, s) === 0) return [];
   // "Activate only if you control five or more lands."
   if (ability?.ifLandsAtLeast && yours().filter((x) => currentDefinition(s, x).types.includes('land')).length < ability.ifLandsAtLeast) return [];
   // "Add one mana of the chosen color" (Crossroads Village): nothing until a color is chosen.

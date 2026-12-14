@@ -1,8 +1,9 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleCards, type Action, type GameState } from '@nexus/engine';
+import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, manaValue, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameState } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
+import { planTaps, tapActions } from '../src/mana.ts';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -3313,5 +3314,86 @@ describe('rules simplifications, part 51: Auras put onto the battlefield, and an
     s = settle(s).state;
     // Only the one counter it has moves.
     expect([s.cards[tester]!.counters ?? 0, s.cards[rat]!.counters, s.players.P1!.manaPool.U]).toEqual([0, 1, 0]);
+  });
+});
+
+describe('rules simplifications, part 52: Vivi Ornitier’s mana ability, and back faces with no mana cost', () => {
+  const offersFor = (s: GameState, id: string) =>
+    getLegalActions(s).filter((a) => a.type === 'ActivateManaAbility' && a.card === id).map((a) => (a as { mix?: string[] }).mix);
+
+  it('Vivi’s {0}: one mana ability offer for each mix of {U} and {R}, nothing at power 0, and no stack', () => {
+    let s = newGame();
+    const vivi = put(s, 'P1', 'vivi-ornitier');
+    // X is 0: the ability would add nothing, so it isn't offered.
+    expect(offersFor(s, vivi)).toEqual([]);
+    s.cards[vivi]!.counters = 3;
+    expect(offersFor(s, vivi)).toEqual([['U', 'U', 'U'], ['U', 'U', 'R'], ['U', 'R', 'R'], ['R', 'R', 'R']]);
+    // Any order of the same mana is accepted.
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: vivi, mana: 'R', mix: ['R', 'U', 'R'] });
+    expect([s.stack.length, s.players.P1!.manaPool.U, s.players.P1!.manaPool.R]).toEqual([0, 1, 2]);
+    expect(offersFor(s, vivi)).toEqual([]);
+  });
+
+  it('the computer pays with Vivi’s mana: one activation makes the mix a cost needs, and its spare mana pays generic', () => {
+    let s = newGame();
+    const vivi = put(s, 'P1', 'vivi-ornitier', 'battlefield', { counters: 3 });
+    const taps = planTaps(s, 'P1', '{1}{U}{R}');
+    expect(taps).toEqual([{ card: vivi, mana: 'U', mix: ['U', 'R', 'U'] }]);
+    for (const a of tapActions('P1', taps!)) s = act(s, a);
+    expect([s.players.P1!.manaPool.U, s.players.P1!.manaPool.R]).toEqual([2, 1]);
+    // Three mana is all it makes.
+    const t = newGame();
+    put(t, 'P1', 'vivi-ornitier', 'battlefield', { counters: 3 });
+    expect(planTaps(t, 'P1', '{1}{U}{U}{R}')).toBeNull();
+    expect(planTaps(t, 'P1', '{U}{U}{U}')).toEqual([expect.objectContaining({ mana: 'U' })]);
+  });
+
+  it('a transformed permanent has no mana cost but its front face’s mana value; a melded one has both front faces’', () => {
+    const s = newGame();
+    const beast = put(s, 'P1', 'vincent-valentine-galian-beast', 'battlefield', { transformed: true });
+    expect(currentDefinition(s, s.cards[beast]!)).toMatchObject({ name: 'Galian Beast' });
+    expect(currentDefinition(s, s.cards[beast]!).manaCost).toBeUndefined();
+    expect(objectManaValue(s, s.cards[beast]!)).toBe(4);
+    // The board shows the back face, with no mana cost.
+    const shown = viewFor(s, 'P2').stats[beast]!.definition!;
+    expect([shown.name, shown.manaCost]).toEqual(['Galian Beast', undefined]);
+    // Ragnarok, Divine Deliverance: Fang and Vanille melded into one permanent.
+    const fang = put(s, 'P1', 'fang-fearless-lcie', 'battlefield', { transformed: true });
+    const vanille = put(s, 'P1', 'vanille-cheerful-lcie', 'exile');
+    s.players.P1!.exile = s.players.P1!.exile.filter((id) => id !== vanille);
+    s.cards[vanille]!.zone = 'void';
+    s.cards[fang]!.meldedWith = vanille;
+    const fronts = manaValue(parseManaCost(s.cardDefs['fang-fearless-lcie']!.manaCost)) + manaValue(parseManaCost(s.cardDefs['vanille-cheerful-lcie']!.manaCost));
+    expect(fronts).toBe(7);
+    expect(currentDefinition(s, s.cards[fang]!)).toMatchObject({ name: 'Ragnarok, Divine Deliverance' });
+    expect(currentDefinition(s, s.cards[fang]!).manaCost).toBeUndefined();
+    expect(objectManaValue(s, s.cards[fang]!)).toBe(7);
+  });
+
+  it('a permanent copying a back face has mana value 0 (Altered Ego as Galian Beast)', () => {
+    let s = newGame();
+    const beast = put(s, 'P2', 'vincent-valentine-galian-beast', 'battlefield', { transformed: true });
+    const ego = put(s, 'P1', 'altered-ego', 'hand');
+    s.step = 'main1';
+    s.pending = { kind: 'priority', player: 'P1', passes: 0 };
+    mana(s, 'P1', { C: 2, G: 1, U: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: ego, targets: [], x: 0 })).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'copyOnEntry' });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [beast] });
+    expect(currentDefinition(s, s.cards[ego]!).name).toBe('Galian Beast');
+    expect(objectManaValue(s, s.cards[ego]!)).toBe(0);
+    expect(objectManaValue(s, s.cards[beast]!)).toBe(4);
+  });
+
+  it('devotion counts mana costs as they are now: a transformed Clive adds no red', () => {
+    const s = newGame();
+    const purphoros = put(s, 'P1', 'purphoros-god-of-the-forge');
+    put(s, 'P1', 'summon-esper-ramuh');
+    const clive = put(s, 'P1', 'clive-ifrits-dominant-ifrit-warden-of-inferno', 'battlefield', { transformed: true });
+    // {3}{R} and {2}{R}{R}: three red. Ifrit has no mana cost.
+    expect(currentDefinition(s, s.cards[purphoros]!).types).not.toContain('creature');
+    s.cards[clive]!.transformed = false;
+    // Clive's {4}{R}{R} makes five.
+    expect(currentDefinition(s, s.cards[purphoros]!).types).toContain('creature');
   });
 });

@@ -113,6 +113,13 @@ interface Paying {
   taps: ManaTap[];
 }
 
+/** The mana one marked or offered mana ability adds: "{G}{G}", or a chosen mix ("{U}{U}{R}": Vivi Ornitier). */
+function tapManaText(s: GameState, t: ManaTap): string {
+  if (t.mix) return t.mix.map((m) => `{${m}}`).join('');
+  const c = s.cards[t.card]!;
+  return `{${t.mana}}`.repeat(t.output === undefined && !t.grantedBy && !t.tapCreature ? manaAbilityAmount(c, defOf(c.defId), s) : 1);
+}
+
 /** A paid mana ability's menu line: "Pay {1}: add {U}{R}", or just "Add {C}{C}" when it costs no mana (repeated "for each": Elementalist's Palette, Uthros). */
 function paidManaLabel(s: GameState, c: CardInstance, def: CardDefinition, output: number, payWith: number): string {
   const ability = def.manaAbility!;
@@ -575,9 +582,9 @@ export function Game({
         ...actions.filter((a) => !a.tapCreature).map((a) => ({
           label: a.output !== undefined ? paidManaLabel(s, s.cards[id]!, def, a.output, a.payWith ?? 0)
             : a.sacrifice && def.manaAbility?.tapAnother ? `Tap ${cardName(s, a.sacrifice)}: add {${a.mana}}`
-            : a.sacrifice && def.manaAbility?.exileFromGraveyard ? `Exile ${cardName(s, a.sacrifice)} from your graveyard: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
-            : a.sacrifice ? `Sacrifice ${cardName(s, a.sacrifice)}: add ${`{${a.mana}}`.repeat(manaAbilityAmount(s.cards[id]!, def))}`
-            : `Add ${`{${a.mana}}`.repeat(a.grantedBy ? 1 : manaAbilityAmount(s.cards[id]!, def))}${a.grantedBy ? ` via ${cardName(s, a.grantedBy)}` : ''}`,
+            : a.sacrifice && def.manaAbility?.exileFromGraveyard ? `Exile ${cardName(s, a.sacrifice)} from your graveyard: add ${tapManaText(s, a)}`
+            : a.sacrifice ? `Sacrifice ${cardName(s, a.sacrifice)}: add ${tapManaText(s, a)}`
+            : `Add ${tapManaText(s, a)}${a.grantedBy ? ` via ${cardName(s, a.grantedBy)}` : ''}`,
           pick: () => choose(a),
         })),
         ...[...new Set(actions.flatMap((a) => a.tapCreature ? [a.tapCreature] : []))].map((creature) => ({
@@ -936,7 +943,7 @@ export function Game({
       return marks;
     },
     manaNote: (pid) => {
-      const choosing = pid === ME && paying ? paying.taps.map((t) => `{${t.mana}}`.repeat(t.output === undefined && !t.grantedBy ? manaAbilityAmount(s.cards[t.card]!, defOf(s.cards[t.card]!.defId)) : 1)).join('') : '';
+      const choosing = pid === ME && paying ? paying.taps.map((t) => tapManaText(s, t)).join('') : '';
       const tapped = session.manaTapped[pid];
       return { ...(choosing ? { choosing } : {}), ...(tapped ? { tapped } : {}) };
     },
@@ -944,7 +951,7 @@ export function Game({
       // Paying: the mana a chosen source will make ("+{R}").
       if (paying && markedIds.has(id)) {
         const mine = paying.taps.filter((t) => t.card === id);
-        return `+${mine.map((t) => `{${t.mana}}`.repeat(t.output === undefined && !t.grantedBy ? manaAbilityAmount(s.cards[id]!, defOf(s.cards[id]!.defId)) : 1)).join('')}`;
+        return `+${mine.map((t) => tapManaText(s, t)).join('')}`;
       }
       if (bottomPicks.includes(id)) return choosing ? 'Chosen' : `Bottom ${bottomPicks.indexOf(id) + 1}`;
       const planned = attackers.get(id);

@@ -57,7 +57,7 @@ import {
   newEvent,
 } from './state.ts';
 import { enterStep, givePriority } from './turn.ts';
-import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, paidManaTimes, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, objectManaValue, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, paidManaTimes, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, manaValueOf, objectManaValue, tapOtherManaTypes } from './typerules.ts';
 import {
   CHOSEN_TARGET_KINDS,
   COLORS,
@@ -1023,10 +1023,12 @@ export function activateManaAbility(
   tapCreature?: InstanceId,
   grantedBy?: InstanceId,
   sacrificed?: InstanceId,
+  mix?: ManaType[],
 ): void {
   const s = ctx.s;
   const c = card(s, id);
   const def = defOf(s, c);
+  if (mix !== undefined && !def.manaAbility?.anyCombination) reject('That mana ability adds only one kind of mana.');
   if (sacrificed !== undefined && !def.manaAbility?.sacrificeLand && !def.manaAbility?.exileFromGraveyard && !def.manaAbility?.tapAnother) reject('That mana ability has no sacrifice cost.');
   if (def.manaAbility?.tapAnother && output === undefined && grantedBy === undefined && tapCreature === undefined && !manaTapOthers(s, playerId, id).includes(sacrificed!)) reject('Choose another untapped permanent you control to tap.');
   if (def.manaAbility?.exileFromGraveyard && output === undefined && grantedBy === undefined && (sacrificed === undefined || !s.players[playerId]!.graveyard.includes(sacrificed))) reject('Choose a card in your graveyard to exile.');
@@ -1058,6 +1060,9 @@ export function activateManaAbility(
     activatePaidManaAbility(ctx, playerId, c, output, payWith);
     return;
   }
+  // "Activate only once each turn" (Mana Bloom, Vivi Ornitier); "only during your turn" (Vivi Ornitier).
+  if (def.manaAbility?.oncePerTurn && c.manaAbilityTurn === s.turnNumber) reject('That mana ability can be activated only once each turn.');
+  if (def.manaAbility?.yourTurnOnly && s.activePlayer !== playerId) reject('That mana ability can be activated only during your turn.');
   const produced = manaChoices(s, c);
   if (produced.length === 0) reject('That permanent has no mana ability.');
   if (!produced.includes(mana)) reject(`That permanent can't produce {${mana}}.`);
@@ -1072,11 +1077,15 @@ export function activateManaAbility(
     kinnanBonus(ctx, playerId, c, mana);
     return;
   }
-  // Eldrazi Spawn: "Sacrifice this creature: Add {C}" has no {T}.
+  // Eldrazi Spawn: "Sacrifice this creature: Add {C}" has no {T}. Vivi Ornitier: "{0}: Add X mana in any combination of
+  // {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn."
   if (ability?.noTap) {
     const n = manaAbilityAmount(c, def, s);
+    const each = mix ?? Array.from({ length: n }, () => mana);
+    if (each.length !== n || each.some((m) => !produced.includes(m))) reject(`Add ${n} mana, each of a kind it can make.`);
+    if (ability.oncePerTurn) c.manaAbilityTurn = s.turnNumber;
     if (ability.sacrifice) sacrifice(ctx, id);
-    for (let i = 0; i < n; i++) addMana(ctx, playerId, mana, id);
+    for (const m of each) addMana(ctx, playerId, m, id);
     return;
   }
   if (c.tapped) reject('That permanent is already tapped.');
@@ -3110,7 +3119,7 @@ function previousManaValue(s: GameState, r: Resolving): number {
   const at = r.item.targets.findIndex((x) => x.kind === 'card' && x.card === c.id);
   const object = at >= 0 ? r.item.targetObjects?.[at] : undefined;
   const returned = c.zone === 'battlefield' && object != null && (c.zoneChanges ?? 0) !== object;
-  return manaValue(parseManaCost((returned ? s.cardDefs[c.defId]! : defOf(s, c)).manaCost));
+  return returned ? manaValueOf(s.cardDefs[c.defId]!) : objectManaValue(s, c);
 }
 
 /** Current counter kinds, or the source object's last known count after it leaves. */
@@ -6115,7 +6124,7 @@ function continueResolving(ctx: Ctx): void {
     if (effect.ifPreviousTargetManaValueAtLeast !== undefined) {
       const t = r.previousTarget;
       const c = t?.kind === 'card' ? s.cards[t.card] : undefined;
-      if (!c || manaValue(parseManaCost(defOf(s, c).manaCost)) < effect.ifPreviousTargetManaValueAtLeast) continue;
+      if (!c || objectManaValue(s, c) < effect.ifPreviousTargetManaValueAtLeast) continue;
     }
     if (effect.subjectPowerVsSource) {
       // Compared once, before any of these effects change either creature.
@@ -6439,7 +6448,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     // Divided damage may go to a player.
     if (!s.cards[id]) continue;
     const c = s.cards[id]!;
-    r.chosenManaValue = (r.chosenManaValue ?? 0) + manaValue(parseManaCost(defOf(s, c).manaCost));
+    r.chosenManaValue = (r.chosenManaValue ?? 0) + objectManaValue(s, c);
     const kinds = r.chosenTypes ?? { creature: false, noncreature: false };
     r.chosenTypes = hasType(s, c, 'creature') ? { ...kinds, creature: true } : { ...kinds, noncreature: true };
     r.chosenSubtypes = [...new Set([...(r.chosenSubtypes ?? []), ...(defOf(s, c).subtypes ?? [])])];

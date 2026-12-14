@@ -506,8 +506,10 @@ connection was lost).
   (never sent to players). When the melded permanent leaves the
   battlefield, both cards go to the same zone, front face up.
 - Mana value of the melded permanent is the total of the fronts (rule
-  712.8g): `meld.manaCost` "{5}{B}{G}" stands in for it. Simplification:
-  the melded permanent shows that as a mana cost, where the real card has none.
+  712.8g). Fixed 2026-12-14 (part 52): it has no mana cost, as the real
+  card has none (the `meld.manaCost` stand-in is gone); `objectManaValue`
+  adds the two front faces' mana values, and the card inspector shows the
+  melded card's name and Oracle text with no cost.
 - Ragnarok, Divine Deliverance's Scryfall entry in `scryfall.json` was
   added by hand (2026-11-02, Scryfall was unreachable): the image links and
   id come from the booster data; its Oracle text was typed in.
@@ -598,10 +600,12 @@ connection was lost).
 
 ## 2026-10-30: Store cards (simplifications)
 
-- **Vivi Ornitier's {0} mana ability** is an activated ability that uses the
-  stack (the engine's mana abilities all tap), and each activation adds its
-  X mana in one chosen color (blue or red) rather than any combination. Its
-  limits (your turn, once each turn) are enforced.
+- **Vivi Ornitier's {0} mana ability**: Fixed 2026-12-14 (part 52): a real
+  mana ability (rule 605) that doesn't use the stack and adds X mana in any
+  mix of {U} and {R} (`manaAbility.anyCombination`, the action's `mix`; one
+  offer per mix). It's offered only during your turn, once each turn
+  (`yourTurnOnly`, `oncePerTurn`), and not at all while X is 0. The
+  computer's mana planner uses it too, with its spare mana paying generic.
 - **Snapcaster Mage** uses the engine's "may cast it from your graveyard
   this turn, then exile it" permission, which is what flashback until end
   of turn does (paying the card's mana cost).
@@ -645,7 +649,9 @@ connection was lost).
 
 - A transforming card's definition has a `backFace` (rule 712); a
   permanent with `transformed` set uses it as its copiable values. The
-  back face keeps the front's mana value (712.8e) and takes its colors from
+  back face has no mana cost but keeps the front's mana value (712.8e;
+  since 2026-12-14 a copy of a back face has mana value 0, and devotion
+  counts no symbols for it) and takes its colors from
   its color indicator. The `Transform` effect turns it over; a returned
   card can enter `transformed` ("return it ... transformed").
 - Anywhere but the battlefield a double-faced card is front face up, so the

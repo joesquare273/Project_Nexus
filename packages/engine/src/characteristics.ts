@@ -132,7 +132,9 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
     case 'OpponentsDealtCombatDamageThisTurn':
       return new Set((s.combatDamageHistory ?? []).map((h) => h.player).filter((p) => p !== player)).size;
     case 'DevotionToRed':
-      return yours().reduce((n, c) => n + ((s.cardDefs[c.defId]?.manaCost ?? '').match(/\{[^}]*R[^}]*\}/g)?.length ?? 0), 0);
+      // The mana costs of the permanents as they are now (rule 700.5): a copy counts what it copies, a transformed
+      // or melded permanent's back face has no mana cost, and neither has a face-down one.
+      return yours().reduce((n, c) => n + ((def(s, c).manaCost ?? '').match(/\{[^}]*R[^}]*\}/g)?.length ?? 0), 0);
     case 'CardsInYourGraveyard':
       return s.players[player]!.graveyard.length;
     case 'LandCardsInAllGraveyards':

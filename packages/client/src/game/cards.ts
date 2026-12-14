@@ -81,7 +81,15 @@ export function typeLine(def: CardDefinition): string {
 /** Rules text: Oracle text for real cards, otherwise generated from the card's data. */
 export function rulesText(def: CardDefinition): string {
   const oracle = scryfallOf(def.id)?.oracleText;
-  if (oracle !== undefined) return oracle;
+  // A transformed permanent's back face: that face's own text. A melded permanent's is on the melded card's printing.
+  if (oracle !== undefined && def.name !== defOf(def.id).name) {
+    const face = oracle.split('\n\n//\n\n').find((f) => f.split('\n')[0] === def.name);
+    if (face !== undefined) return face.split('\n').slice(1).join('\n');
+    const meld = defOf(def.id).meld;
+    if (meld?.result !== def.name) return oracle;
+    const melded = scryfallOf(def.id, meld.resultPrinting)?.oracleText;
+    if (melded) return melded;
+  } else if (oracle !== undefined) return oracle;
   return rulesSummary(def).replace(/^\d+\/\d+\s*/, '');
 }
 

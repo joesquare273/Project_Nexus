@@ -86,7 +86,7 @@ import {
 import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './state.ts';
 import { cardsToBottom } from './mulligan.ts';
 import { differentPlayersProblem, triggerModeOptions, triggerTargetOptions } from './triggers.ts';
-import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, manaMixes, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
 import { COLORS, MANA_TYPES, type Action, type ActivatedSpec, type Block, type CardDefinition, type CardInstance, type EffectSpec, type GameState, type InstanceId, type ManaCost, type PlayerId, type Target } from './types.ts';
 
 const MAX_TARGET_COMBOS = 96;
@@ -432,7 +432,7 @@ function availableMana(s: GameState, playerId: PlayerId, improvisedSpell?: CardI
     const d = currentDefinition(s,c);
     // "Remove a charge counter: Add one mana": once per counter, tapped or not.
     if (tapFreeManaAbility(d)) {
-      if (manaChoices(s, c).length > 0) available += manaCounters(c, d);
+      if (manaChoices(s, c).length > 0) available += d.manaAbility?.removeCounter ? manaCounters(c, d) : manaAbilityAmount(c, d, s);
       continue;
     }
     if (c.tapped || c.controller !== playerId) continue;
@@ -566,7 +566,11 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
     }
     // "Remove a counter: Add one mana" needs no {T}: tapped or summoning sick doesn't matter.
     if (tapFreeManaAbility(def)) {
-      for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana });
+      const kinds = manaChoices(s, c);
+      // Vivi Ornitier: "X mana in any combination of {U} and/or {R}": one action for each split.
+      if (def.manaAbility?.anyCombination && kinds.length > 1) {
+        for (const mix of manaMixes(kinds, manaAbilityAmount(c, def, s))) actions.push({ type: 'ActivateManaAbility', player, card: id, mana: mix[0]!, mix });
+      } else for (const mana of kinds) actions.push({ type: 'ActivateManaAbility', player, card: id, mana });
       continue;
     }
     if (c.tapped || c.controller !== player || sick) continue;

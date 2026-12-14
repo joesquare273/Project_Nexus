@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 52: Vivi Ornitier's mana ability, and back faces with no mana cost (2026-12-14)
+
+- **Vivi Ornitier:** "{0}: Add X mana in any combination of {U} and/or {R}"
+  is now a real mana ability (rule 605): no stack, the mana is there at once.
+  Legal actions offer one choice per mix ({U}{U}, {U}{R}, {R}{R} at power 2);
+  the action's new `mix` field says which. It's offered only during your turn
+  (`manaAbility.yourTurnOnly`), once each turn, and not while X is 0
+  (`anyCombination` marks the mix). The board's mana menu shows each mix.
+- **The computer's mana planner** now uses all the mana a multi-mana source
+  makes: Vivi's mix pays different colored symbols in one activation, and
+  the spare mana of any "Add two or more" source pays generic (it used to be
+  counted only for generic, so Vivi alone couldn't pay {1}{U}).
+- **Back faces have no mana cost:** a transformed permanent's back face
+  shows no mana cost but keeps its front face's mana value (rule 712.8e); a
+  melded permanent's mana value is the total of both front faces' (712.8g,
+  `objectManaValue`; Fang's `meld.manaCost` stand-in is gone); a permanent
+  copying a back face has mana value 0. Reanimate-style "that card's mana
+  value" and the chosen-cards totals now use the same rule.
+- **Devotion** (Purphoros, Clive) counts the mana costs permanents have now:
+  a copy counts what it copies, a back face counts nothing.
+- **Card inspector:** a transformed or melded permanent shows its back face
+  (name, its own Oracle text, no cost) instead of the front card; the view
+  sends its `definition` as it does for copies.
+- Tests: `simplifications-part8.test.ts` (part 52: five tests),
+  `client/test/back-faces.test.ts` (two). The older Vivi tests
+  (`fin-set-cards.test.ts`) expected one color per activation on the stack;
+  they now expect mixes and no stack. The Ragnarok test expected the
+  "{5}{B}{G}" stand-in cost; it now expects no cost and mana value 7.
+
 ### Rules simplifications, part 51: Auras put onto the battlefield, and any X for Tester of the Tangential (2026-12-14)
 
 - **Animate Dead without being cast:** an Aura put onto the battlefield

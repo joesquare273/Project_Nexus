@@ -3,7 +3,7 @@
 // text says it does.
 
 import { describe, expect, it } from 'vitest';
-import { type Target, type GameEvent, targetSlotEffects, spellOptions, AliasBook, playerUpdate, canAttack, activatedAbilities, canBlock, countersOf, currentDefinition, getLegalActions, viewFor, hasKeyword, manaValue, parseManaCost, powerOf, toughnessOf, type GameState } from '@nexus/engine';
+import { type Target, type GameEvent, targetSlotEffects, spellOptions, AliasBook, playerUpdate, canAttack, activatedAbilities, canBlock, countersOf, currentDefinition, getLegalActions, viewFor, hasKeyword, manaValue, objectManaValue, parseManaCost, powerOf, toughnessOf, type GameState } from '@nexus/engine';
 import { dealDamage } from '../../engine/src/state.ts';
 import { act, actWithEvents, card, cast, fight, goTo, mana, newGame, nextStep, player, put, rejected, settle } from './kit-helpers.ts';
 
@@ -916,15 +916,18 @@ describe('Store cards: Vivi, Yuna, A Realm Reborn, Stiltzkin, Snapcaster Mage', 
     return { s: cast(s, { type: 'CastSpell', player: 'P1', card: spell }).state, spell };
   };
 
-  it('Vivi Ornitier: {0} adds X blue or red mana (X = his power), once each turn on your turn; noncreature spells grow him and ping', () => {
+  it('Vivi Ornitier: {0} adds X mana in any combination of blue and red (X = his power), once each turn on your turn; noncreature spells grow him and ping', () => {
     let s = newGame(3);
     const vivi = put(s, 'P1', 'vivi-ornitier', 'battlefield', { counters: 2 });
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: vivi, ability: 0 }).state;
-    expect(s.pending.kind).toBe('chooseMana');
-    expect(rejected(s, { type: 'ChooseMana', player: 'P1', mana: 'G' })).toMatch(/U, R/);
-    s = settle(act(s, { type: 'ChooseMana', player: 'P1', mana: 'R' })).state;
-    expect(s.players.P1!.manaPool.R).toBe(2);
-    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: vivi, ability: 0 })).toMatch(/once each turn/);
+    // A mana ability (rule 605): one choice for each split of the two mana.
+    const offers = getLegalActions(s).filter((a) => a.type === 'ActivateManaAbility' && a.card === vivi).map((a) => (a as { mix?: string[] }).mix);
+    expect(offers).toEqual([['U', 'U'], ['U', 'R'], ['R', 'R']]);
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P1', card: vivi, mana: 'U', mix: ['U', 'G'] })).toMatch(/each of a kind it can make/);
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P1', card: vivi, mana: 'U', mix: ['U'] })).toMatch(/Add 2 mana/);
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: vivi, mana: 'U', mix: ['U', 'R'] });
+    // No stack: the mana is there at once.
+    expect([s.stack.length, s.players.P1!.manaPool.U, s.players.P1!.manaPool.R]).toEqual([0, 1, 1]);
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P1', card: vivi, mana: 'R' })).toMatch(/once each turn/);
     // A noncreature spell (Night's Whisper, its {1} paid with Vivi's red): a counter and 1 damage to each opponent.
     s = castIt(s, 'nights-whisper', { B: 1 }).s;
     expect(countersOf(s.cards[vivi]!, '+1/+1')).toBe(3);
@@ -935,7 +938,8 @@ describe('Store cards: Vivi, Yuna, A Realm Reborn, Stiltzkin, Snapcaster Mage', 
     let s = newGame();
     const vivi = put(s, 'P2', 'vivi-ornitier', 'battlefield', { counters: 1 });
     s = act(s, { type: 'PassPriority', player: 'P1' });
-    expect(rejected(s, { type: 'ActivateAbility', player: 'P2', card: vivi, ability: 0 })).toMatch(/during your turn/);
+    expect(getLegalActions(s).some((a) => a.type === 'ActivateManaAbility' && a.card === vivi)).toBe(false);
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P2', card: vivi, mana: 'U' })).toMatch(/during your turn/);
   });
 
   it('Yuna gives herself and your enchantment creatures trample, lifelink and ward 2 on your turn', () => {
@@ -1730,7 +1734,9 @@ describe('Meld: Fang, Fearless l’Cie and Vanille, Cheerful l’Cie', () => {
     expect(currentDefinition(s, r).name).toBe('Ragnarok, Divine Deliverance');
     expect(stats(s, fang)).toEqual([7, 6]);
     for (const k of ['Vigilance', 'Menace', 'Trample', 'Reach', 'Haste'] as const) expect(hasKeyword(s, r, k)).toBe(true);
-    expect(manaValue(parseManaCost(currentDefinition(s, r).manaCost))).toBe(7);
+    // The melded card has no mana cost; its mana value is the total of both front faces' (rule 712.8g).
+    expect(currentDefinition(s, r).manaCost).toBeUndefined();
+    expect(objectManaValue(s, r)).toBe(7);
     // Vanille is part of the melded permanent, in no zone.
     expect(s.cards[vanille]!.zone).toBe('void');
     expect(Object.values(s.players.P1!).flat().includes(vanille)).toBe(false);

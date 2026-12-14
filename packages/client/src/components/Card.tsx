@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { FACE_DOWN_IDS, type CardDefinition, type CardFinish } from '@nexus/engine';
+import { backFaceDefinition, FACE_DOWN_IDS, type CardDefinition, type CardFinish } from '@nexus/engine';
 import { costSymbols, defOf, frameClass, isCreature, meldedPrinting, rulesText, scryfallOf, symbolUrl, typeLine } from '../game/cards.ts';
 
 /** One mana symbol: a gray circle with the number (or X) for generic mana, Scryfall's symbol for the rest (a colored letter if it can't load). */
@@ -120,7 +120,8 @@ export function CardFace({
   if (!info || !src || failedSrc === src)
     return (
       <>
-        <DrawnCard def={backFace && def.backFace ? { ...def, ...def.backFace } : def} />
+        {/* A back face has no mana cost (rule 712.8e). */}
+        <DrawnCard def={backFace && def.backFace ? backFaceDefinition(def) : def} />
         {shine}
       </>
     );

@@ -45,6 +45,8 @@ export interface ManaTap {
   /** Relic of Legends: the creature tapped as the cost, instead of the source. */
   tapCreature?: InstanceId;
   grantedBy?: InstanceId;
+  /** Vivi Ornitier's "X mana in any combination of {U} and/or {R}": the mana it adds, one entry per mana. */
+  mix?: ManaType[];
 }
 
 export interface TapOptions {
@@ -63,8 +65,8 @@ export function manaSources(s: GameState, playerId: PlayerId, opts: TapOptions =
   return Object.values(s.cards).filter((c) => c.zone === 'battlefield' && !c.phasedOut && c.controller === playerId)
     .filter((c) => {
       const def = currentDefinition(s,c);
-      // "Remove a counter: Add one mana" needs no {T}.
-      const tapFree = !!def.manaAbility?.removeCounter;
+      // "Remove a counter: Add one mana" and Vivi Ornitier's "{0}: Add X mana" need no {T}.
+      const tapFree = !!def.manaAbility?.removeCounter || (!!def.manaAbility?.noTap && !def.manaAbility.sacrifice);
       if (opts.exclude?.includes(c.id) || manaChoices(s, c).length === 0 || (c.tapped && !tapFree) || c.controller !== playerId) return false;
       if (def.manaAbility?.onlyForEquipment && !opts.forEquipment) return false;
       // "{T}, Sacrifice a land" needs a land chosen: never used to pay automatically.
@@ -91,7 +93,7 @@ function reluctance(s: GameState, c: CardInstance): number {
 /** Mana a source makes for a symbol: colorless if it can (no pain), otherwise the wanted color. */
 function amountFrom(s: GameState, c: CardInstance & { grantedBy?: InstanceId }): number {
   if (c.grantedBy) return 1;
-  return manaAbilityAmount(c, currentDefinition(s, c));
+  return manaAbilityAmount(c, currentDefinition(s, c), s);
 }
 
 /** Untapped permanents with a paid mana ability ("{1}, {T}: Add {R}{G}") this player can use. */
@@ -180,7 +182,10 @@ function planWith(
       if (!first) continue;
       // The pool once those taps are made and the ability's cost is paid (the engine pays the same way).
       const after = { ...pool };
-      for (const t of first) after[t.mana] += (t.tapCreature || t.grantedBy) ? 1 : amountFrom(s, s.cards[t.card]!);
+      for (const t of first) {
+        if (t.mix) for (const m of t.mix) after[m] += 1;
+        else after[t.mana] += (t.tapCreature || t.grantedBy) ? 1 : amountFrom(s, s.cards[t.card]!);
+      }
       const spent = planPayment(after, cost);
       if (!spent) continue;
       for (const t of MANA_TYPES) after[t] -= spent[t] ?? 0;
@@ -213,29 +218,43 @@ function planDirect(s: GameState, need: ManaCost, startPool: ManaPool, sources: 
   const leftoverInPool = MANA_TYPES.reduce((n, t) => n + pool[t], 0);
   let generic = Math.max(0, need.generic - leftoverInPool);
 
-  const used = new Set<InstanceId>();
-  const taps: ManaTap[] = [];
+  // Each source used, with the mana it's planned to make. A source that makes more than one mana
+  // ("Add {C}{C}", Vivi Ornitier's X mana) makes that many of the chosen kind, or for Vivi any mix of its kinds.
+  const used = new Map<InstanceId, { src: TapSource; units: ManaType[]; cap: number; any: boolean }>();
+  const capOf = (src: TapSource) => (src.grantedBy || src.manaVia ? 1 : amountFrom(s, src));
+  const anyMix = (src: TapSource) => !src.grantedBy && !src.manaVia && !!currentDefinition(s, src).manaAbility?.anyCombination;
 
-  // Depth-first search assigning a source to each colored symbol.
+  // Depth-first search assigning a source to each colored symbol: first the spare mana of a source already used.
   const assign = (i: number): boolean => {
     if (i === colored.length) return true;
     const want = colored[i]!;
+    for (const u of used.values()) {
+      if (u.units.length >= u.cap || (u.any ? !sourceChoices(s, u.src).includes(want) : u.units[0] !== want)) continue;
+      u.units.push(want);
+      if (assign(i + 1)) return true;
+      u.units.pop();
+    }
     for (const src of sources) {
       if (used.has(src.id) || !sourceChoices(s, src).includes(want)) continue;
-      used.add(src.id);
-      taps.push(sourceTap(src, want));
+      used.set(src.id, { src, units: [want], cap: capOf(src), any: anyMix(src) });
       if (assign(i + 1)) return true;
       used.delete(src.id);
-      taps.pop();
     }
     return false;
   };
   if (!assign(0)) return null;
+  // The rest of what those sources make pays generic mana.
+  for (const u of used.values()) generic -= u.cap - u.units.length;
 
+  const taps: ManaTap[] = [...used.values()].map((u) => {
+    const tap = sourceTap(u.src, u.units[0]!);
+    if (!u.any || u.cap < 2 || u.units.every((m) => m === u.units[0])) return tap;
+    return { ...tap, mix: [...u.units, ...Array.from({ length: u.cap - u.units.length }, () => u.units[0]!)] };
+  });
   for (const src of sources) {
     if (generic <= 0) break;
     if (used.has(src.id)) continue;
-    used.add(src.id);
+    used.set(src.id, { src, units: [], cap: 0, any: false });
     // For generic mana, prefer a type that doesn't hurt (a pain land's {C}).
     const choices = sourceChoices(s, src);
     const ability = currentDefinition(s, src).manaAbility;
@@ -255,5 +274,6 @@ export function tapActions(playerId: PlayerId, taps: ManaTap[]): Action[] {
     ...(t.grantedBy ? { grantedBy: t.grantedBy } : {}),
     ...(t.tapCreature ? { tapCreature: t.tapCreature } : {}),
     ...(t.output !== undefined ? { output: t.output, payWith: t.payWith ?? 0 } : {}),
+    ...(t.mix ? { mix: t.mix } : {}),
   }));
 }
