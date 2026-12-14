@@ -339,7 +339,7 @@ export function cleanupDamage(ctx: Ctx): void {
     c.deathtouched = false;
   }
   // "Until end of turn" effects end at the same time (rule 514.2); "for as long as" effects go on.
-  ctx.s.temporaryEffects = ctx.s.temporaryEffects.filter((e) => (e.whileControlledBy && effectLasts(ctx.s, e)) || e.untilNextTurnOf);
+  ctx.s.temporaryEffects = ctx.s.temporaryEffects.filter((e) => (e.whileControlledBy && effectLasts(ctx.s, e)) || e.untilNextTurnOf || e.indefinite);
   if (ctx.s.delayedTriggers?.length) ctx.s.delayedTriggers = ctx.s.delayedTriggers.filter((d) => d.emblem || d.turn > ctx.s.turnNumber);
   ctx.s.combat = null;
   // "Until end of turn" mana (Rousing Refrain) is lost now too.

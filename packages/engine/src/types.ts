@@ -3849,6 +3849,11 @@ export interface TemporaryEffect {
   untilNextTurnOf?: PlayerId;
   /** Lasts for as long as this player controls the source instead of until end of turn. */
   whileControlledBy?: PlayerId;
+  /**
+   * No duration: lasts for as long as the object stays on the battlefield. Choreographed Sparks: "The copy gains haste
+   * and 'At the beginning of the end step, sacrifice this token.'" (an effect, not copiable values; rule 400.7a).
+   */
+  indefinite?: boolean;
 }
 
 /** A spell or ability partway through resolving, waiting on a choice (surveil). */

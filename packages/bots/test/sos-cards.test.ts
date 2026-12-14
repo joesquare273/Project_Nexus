@@ -1598,8 +1598,11 @@ describe('SOS6d: red', () => {
     const writers = onField(u, 'sneering-shadewriter');
     expect(writers.length).toBe(2);
     const token = writers.find((c) => c.isToken)!;
-    // Haste and "At the beginning of the end step, sacrifice this token" are its own abilities.
-    expect([hasKeyword(u, token, 'Haste'), currentDefinition(u, token).triggers?.some((tr) => tr.when === 'EndStep')]).toEqual([true, true]);
+    // The copy gains haste and "At the beginning of the end step, sacrifice this token" (an effect of the spell that
+    // carries over to the token, rule 400.7a; not part of its copiable values).
+    expect(hasKeyword(u, token, 'Haste')).toBe(true);
+    expect(u.temporaryEffects.some((e) => e.affected === token.id && e.indefinite && e.trigger?.when === 'EndStep')).toBe(true);
+    expect(currentDefinition(u, token).triggers?.some((tr) => tr.when === 'EndStep') ?? false).toBe(false);
     // The two Shadewriters each drained 2.
     expect(u.players.P2!.life).toBe(16);
     u = settle(goTo(u, 'end')).state;

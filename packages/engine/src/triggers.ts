@@ -699,10 +699,11 @@ export function detectTriggers(ctx: Ctx, raw: readonly GameEvent[], offset = 0):
       if (m?.entered !== undefined && eventOf[m.entered]! > eventOf[o.at]!) continue;
       consider(c, c.controller, 'battlefield', o);
     }
-    // "Until end of turn, it gains 'Whenever this creature attacks, ...'" (backup: Guardian Scalelord).
-    if (o.when === 'Attacks') {
+    // "Until end of turn, it gains 'Whenever this creature attacks, ...'" (backup: Guardian Scalelord); "The copy gains
+    // ... 'At the beginning of the end step, sacrifice this token'" (Choreographed Sparks).
+    if (o.when === 'Attacks' || o.when === 'EndStep') {
       for (const t of s.temporaryEffects) {
-        if (t.trigger?.when !== 'Attacks') continue;
+        if (t.trigger?.when !== o.when) continue;
         const c = s.cards[t.affected];
         if (!c || c.zone !== 'battlefield' || c.phasedOut || s.players[c.controller]!.eliminated || (t.timestamp ?? 0) < lostAllAbilitiesAt(s, c) || !triggersOn(t.trigger, o, s, c.id, c.controller)) continue;
         found.push({ spec: structuredClone(t.trigger), source: c.id, sourceObject: c.zoneChanges ?? 0, ability: -1, controller: c.controller, sourceZone: 'battlefield',

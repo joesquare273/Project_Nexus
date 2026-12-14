@@ -3179,3 +3179,57 @@ describe('rules simplifications, part 49: Library of Leng’s replacement and De
     expect([s.players.P1!.life, s.players.P2!.life]).toEqual([20, 17]);
   });
 });
+
+describe('rules simplifications, part 50: Choreographed Sparks’ copy and the computer foretelling', () => {
+  const card = (id: string) => ({ kind: 'card' as const, card: id });
+
+  it('Choreographed Sparks: haste and the end-step sacrifice aren’t copiable, so a copy of the token has neither', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    const flier = put(s, 'P1', 'illvoi-galeblade', 'hand');
+    const sparks = put(s, 'P1', 'choreographed-sparks', 'hand');
+    const rite = put(s, 'P1', 'rite-of-replication', 'hand');
+    mana(s, 'P1', { U: 3, R: 2, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: flier, targets: [] });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: sparks, modes: [1], targets: [card(flier)] } as Action)).state;
+    const token = Object.values(s.cards).find((c) => c.isToken && c.zone === 'battlefield' && c.defId === 'illvoi-galeblade')!;
+    expect(hasKeyword(s, token, 'Haste')).toBe(true);
+    // Its copiable values are the creature spell's (rule 707.10): no haste, no end-step trigger.
+    expect(currentDefinition(s, token).keywords ?? []).not.toContain('Haste');
+    expect(currentDefinition(s, token).triggers?.some((t) => t.when === 'EndStep') ?? false).toBe(false);
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: rite, targets: [card(token.id)] })).state;
+    const copy = Object.values(s.cards).find((c) => c.isToken && c.zone === 'battlefield' && c.defId === 'illvoi-galeblade' && c.id !== token.id)!;
+    expect(copy).toBeDefined();
+    expect(hasKeyword(s, copy, 'Haste')).toBe(false);
+    // At the end step only the Sparks token is sacrificed.
+    s = settle(goTo(s, 'end')).state;
+    expect([s.cards[token.id]?.zone ?? 'gone', s.cards[copy.id]!.zone]).toEqual([expect.not.stringMatching(/^battlefield$/), 'battlefield']);
+  });
+
+  it('the computer foretells a card in its second main phase when it has nothing better to do, then casts it from exile', () => {
+    let s = newGame();
+    s.players.P1!.hand = [];
+    for (let i = 0; i < 5; i++) put(s, 'P1', 'forest');
+    put(s, 'P1', 'rank-rat');
+    const blessing = put(s, 'P1', 'lifestreams-blessing', 'hand');
+    s = goTo(s, 'main2');
+    const ai = basicAi(1);
+    for (let i = 0; i < 6 && s.pending.kind === 'priority' && s.step === 'main2'; i++) {
+      const a = ai(s, getLegalActions(s));
+      if (a.type === 'PassPriority') break;
+      s = act(s, a);
+    }
+    expect([s.cards[blessing]!.zone, s.cards[blessing]!.foretoldTurn]).toEqual(['exile', s.turnNumber]);
+    // A later turn of P1's: it casts it from exile for {4}{G}, gaining twice X life (X = the Rat's power, 1).
+    s = goTo(goTo(goTo(goTo(s, 'end'), 'main1'), 'end'), 'main1');
+    expect(s.activePlayer).toBe('P1');
+    const life = s.players.P1!.life;
+    for (let i = 0; i < 12 && s.cards[blessing]!.zone === 'exile'; i++) {
+      const p = s.pending;
+      if (p.kind !== 'priority' || p.player !== 'P1') break;
+      s = act(s, ai(s, getLegalActions(s)));
+    }
+    s = settle(s).state;
+    expect([s.cards[blessing]!.zone, s.players.P1!.life - life]).toEqual(['graveyard', 2]);
+  });
+});

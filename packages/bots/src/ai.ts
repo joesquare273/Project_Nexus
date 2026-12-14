@@ -1234,6 +1234,21 @@ export function basicAi(seed = 0): Bot {
       const untapped = lands.find((a) => !s.cardDefs[s.cards[a.card]!.defId]!.entersTapped);
       return untapped ?? lands[0]!;
     }
-    return bestPlay(s, me, legal) ?? { type: 'PassPriority', player: me };
+    return bestPlay(s, me, legal) ?? foretellPlay(s, me, legal) ?? { type: 'PassPriority', player: me };
   };
+}
+
+/**
+ * Foretell: with nothing better to do in its own second main phase, pay {2} and exile a foretell card face down to
+ * cast on a later turn (for its foretell cost, and with its "if this spell was cast from exile" bonus). The card
+ * worth the most goes first; mana is tapped for it first if the pool doesn't hold {2}.
+ */
+function foretellPlay(s: GameState, me: PlayerId, legal: Action[]): Action | null {
+  if (s.activePlayer !== me || s.step !== 'main2' || s.stack.length > 0) return null;
+  const ready = legal.filter((a): a is Extract<Action, { type: 'Foretell' }> => a.type === 'Foretell');
+  const worth = (id: InstanceId) => manaValue(parseManaCost(def(s, s.cards[id]!).manaCost));
+  if (ready.length > 0) return [...ready].sort((a, b) => worth(b.card) - worth(a.card))[0]!;
+  if (!s.players[me]!.hand.some((id) => def(s, s.cards[id]!).foretell)) return null;
+  const taps = planTaps(s, me, { generic: 2 });
+  return taps && taps.length > 0 ? tapActions(me, taps)[0]! : null;
 }

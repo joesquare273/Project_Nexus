@@ -334,14 +334,12 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (c.spellCopy && from === 'stack' && to === 'battlefield') {
     delete c.spellCopy;
     c.isToken = true;
-    // Choreographed Sparks: "The copy gains haste and 'At the beginning of the end step, sacrifice this token.'"
-    // Abilities of its own: haste for as long as it's on the battlefield, and the trigger at every end step (a copy
-    // that resolves during an end step waits for the next one).
+    // Choreographed Sparks: "The copy gains haste and 'At the beginning of the end step, sacrifice this token.'" The
+    // token keeps the spell's copiable values; haste and the trigger are an effect of the resolved spell that carries
+    // over to the permanent (rule 400.7a), so something copying the token doesn't get them (added below).
     if (c.copyHasteSacrifice) {
       delete c.copyHasteSacrifice;
       const definition = structuredClone(copiableDefinition(s, c));
-      definition.keywords = [...new Set([...(definition.keywords ?? []), 'Haste' as const])];
-      definition.triggers = [...(definition.triggers ?? []), { when: 'EndStep', turn: 'Each', effects: [{ effect: 'Sacrifice', target: 'You', amount: 1, filter: { self: true }, noChoice: true }] }];
       const look = copyLook(s, c);
       sparksCopy = { definition, artDefId: look.artDefId, copiedName: definition.name, ...(look.printing ? { printing: look.printing } : {}) };
     }
@@ -427,6 +425,12 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (to === 'battlefield') delete c.lastDefinition;
   delete c.copy;
   if (sparksCopy) c.copy = sparksCopy;
+  // ... for as long as it's on the battlefield, under anyone's control, and the trigger at every end step (a copy that
+  // resolves during an end step waits for the next one).
+  if (sparksCopy && to === 'battlefield') {
+    addTemporaryEffect(s, { source: id, affected: id, keywords: ['Haste'], indefinite: true,
+      trigger: { when: 'EndStep', turn: 'Each', effects: [{ effect: 'Sacrifice', target: 'You', amount: 1, filter: { self: true }, noChoice: true }] } });
+  }
   delete c.counters;
   delete c.namedCounters;
   delete c.vowTo;

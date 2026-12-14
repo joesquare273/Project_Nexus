@@ -144,7 +144,7 @@ choices keep opponents' hand identities hidden.
 | Reflexive "when you do" triggers (Auron) | Fixed 2026-12-07: once the counter is put, a reflexive trigger targets the creature (with less power than Auron has then) | Chosen when the reflexive trigger happens |
 | Summon: Valefor | Fixed 2026-12-07: on a tie each opponent chooses which of their creatures returns | Each opponent chooses |
 | Lifestream's Blessing | Fixed 2026-12-07: X is recorded as the spell is cast (`greatestPowerAsCast`) | As it was cast |
-| Foretell and the AI | The AI never foretells; it casts foretell cards from hand | The AI could foretell to save mana later |
+| Foretell and the AI | Fixed 2026-12-14 (part 50): with nothing better to do in its second main phase, the computer pays {2} and foretells its most expensive foretell card (tapping for it first), then casts it from exile on a later turn | The AI could foretell to save mana later |
 | Tataru Taru | Fixed 2026-12-07: the target opponent chooses whether to draw (a `mayDraw` choice) | They may choose not to |
 | "Enters from your graveyard" (Flayer of the Hatebound) | Fixed 2026-12-09: only creatures put onto the battlefield from your own graveyard (`fromYourGraveyard`); one cast from it (Timeline Culler's warp) or taken from an opponent's graveyard (Reanimate) doesn't count. Celes's "entered from a graveyard or was cast from a graveyard" still counts both | Only creatures put onto the battlefield from it |
 | Planeswalkers | Fixed: planeswalkers are a card type with loyalty abilities, can be attacked and targeted | Rule 306 |
@@ -763,10 +763,16 @@ aren't recorded again.
 
 ## 2026-11-25: Opal Palace's mana (payment choice)
 
-- Mana payment is automatic, so the player doesn't pick which mana pays a
-  cost. With Opal Palace's mana in the pool, casting a commander spends it
-  first and anything else spends other mana first, which is what its
-  controller would choose.
+- Checked 2026-12-14 (part 50). Players choose which lands and other
+  sources to tap for each payment (see "Choosing your own mana" above), but
+  mana already floating in the pool is spent by type without asking which
+  unit pays. Opal Palace's mana is tracked: casting a commander spends it
+  first, and anything else spends other mana of that type first. That's
+  what its controller would choose: the only difference between the units is
+  the commander's counters, and the mana empties at the end of the step. The
+  one choice it takes away is which of two partner commanders cast in the
+  same step gets a single floating Opal mana (the first one cast does);
+  tapping Opal Palace while paying for the other one sends it there.
 
 ## 2026-11-25: Regeneration (not in the engine)
 
@@ -832,9 +838,12 @@ storm), casualty (Silverquill's), replicate, demonstrate and "copy the next
 instant or sorcery" effects; a test checks Sparks' storm trigger makes no copy. The creature token copy's "At the beginning of
 the end step, sacrifice this token" and its haste are its own abilities (fixed
 2026-12-13, part 46): a copy that resolves after an end step has begun keeps
-haste and is sacrificed at the next end step. Still approximate: they're part
-of the token's copiable values, so something that copies the token gets them
-too.
+haste and is sacrificed at the next end step. Fixed 2026-12-14 (part 50):
+"the copy gains" them is an effect of the resolved spell that carries over to
+the token (rule 400.7a; TemporaryEffect `indefinite`), not part of its
+copiable values, so something copying the token (Rite of Replication) gets
+neither. They last as long as the token stays on the battlefield, whoever
+controls it.
 
 ## 2026-12-01: Slumbering Trudge put onto the battlefield (fixed 2026-12-11)
 

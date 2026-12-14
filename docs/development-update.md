@@ -18,6 +18,26 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 50: Choreographed Sparks' copy and the computer foretelling (2026-12-14)
+
+- **Choreographed Sparks:** "The copy gains haste and 'At the beginning of
+  the end step, sacrifice this token'" is now an effect on the token (a
+  TemporaryEffect with the new `indefinite` duration: as long as it stays on
+  the battlefield, under anyone's control), not part of its copiable values
+  (rule 400.7a). A copy of the token (Rite of Replication) has neither.
+  Granted "at the beginning of the end step" triggers now trigger like
+  granted attack triggers (`triggers.ts`).
+- **Foretell and the computer:** with nothing better to do in its second
+  main phase, the computer pays {2} and foretells its most expensive
+  foretell card (tapping for it first), then casts it from exile on a later
+  turn, with the "if this spell was cast from exile" bonus (Ultimate Magic:
+  Holy and Meteor, Lifestream's Blessing).
+- **Opal Palace:** checked; `docs/decisions.md` now says what happens (you
+  tap your own sources; floating Opal mana goes to a commander first).
+- Tests: `simplifications-part8.test.ts` (part 50: two tests). The older
+  Choreographed Sparks test (`sos-cards.test.ts`) looked for the end-step
+  trigger in the token's definition; it now checks the granted effect.
+
 ### Rules simplifications, part 49: Library of Leng's replacement and Deflecting Palm's sources (2026-12-14)
 
 - **Library of Leng:** "If an effect causes you to discard a card, discard
