@@ -444,8 +444,8 @@ async function decideYesNo(s: GameState): Promise<Action[]> {
   // "You may pay {X}": ask for X, then pay it.
   if (spec.cost?.mana && (parseManaCost(spec.cost.mana).x ?? 0) > 0) {
     const most = triggerCostMaxX(s, item);
-    const x = Number(await ask(`  X (1-${most})? `));
-    const xTaps = Number.isInteger(x) && x >= 1 && x <= most ? planTaps(s, YOU, triggerManaCost(spec.cost.mana, x)) : null;
+    const x = Number(await ask(`  X (0 or more; ${most} is what it can use)? `));
+    const xTaps = Number.isInteger(x) && x >= 0 ? planTaps(s, YOU, triggerManaCost(spec.cost.mana, x)) : null;
     if (!xTaps) return no;
     return [...tapActions(YOU, xTaps), { type: 'Decide', player: YOU, accept: true, x }];
   }

@@ -3233,3 +3233,85 @@ describe('rules simplifications, part 50: Choreographed Sparks’ copy and the c
     expect([s.cards[blessing]!.zone, s.players.P1!.life - life]).toEqual(['graveyard', 2]);
   });
 });
+
+describe('rules simplifications, part 51: Auras put onto the battlefield, and any X for Tester of the Tangential', () => {
+  const pass = (s: GameState) => act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+  const choose = (s: GameState, cards: string[]) => act(s, { type: 'ChooseCards', player: (s.pending as { player: string }).player, cards });
+  const sorted = (ids: readonly string[]) => [...ids].sort();
+
+  it('Animate Dead put onto the battlefield from your hand enchants a creature card in a graveyard, then returns it', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    s.players.P1!.hand = [];
+    const mim = put(s, 'P1', 'mind-into-matter', 'hand');
+    const animate = put(s, 'P1', 'animate-dead', 'hand');
+    const theirs = put(s, 'P2', 'slumbering-trudge', 'graveyard');
+    const mine = put(s, 'P1', 'rank-rat', 'graveyard');
+    put(s, 'P2', 'rank-rat');
+    mana(s, 'P1', { G: 1, U: 1, C: 2 });
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: mim, x: 2, targets: [] })));
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'battlefield' });
+    expect((s.pending as { cards: string[] }).cards).toContain(animate);
+    s = choose(s, [animate]);
+    // "Enchant creature card in a graveyard" (rule 303.4f): either graveyard's creature cards, not the Rat on the battlefield.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'auraHost', attachCard: animate });
+    expect(sorted((s.pending as { cards: string[] }).cards)).toEqual(sorted([mine, theirs]));
+    s = choose(s, [theirs]);
+    expect([s.cards[animate]!.zone, s.cards[animate]!.attachedTo]).toEqual(['battlefield', theirs]);
+    // Its "when this Aura enters" trigger returns the card under P1's control, still enchanted.
+    s = settle(s).state;
+    expect([s.cards[theirs]!.zone, s.cards[theirs]!.controller, s.cards[animate]!.attachedTo]).toEqual(['battlefield', 'P1', theirs]);
+  });
+
+  it('an Aura with nothing it could enchant stays in your hand; the computer picks the best creature card for Animate Dead', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    s.players.P1!.hand = [];
+    const mim = put(s, 'P1', 'mind-into-matter', 'hand');
+    const animate = put(s, 'P1', 'animate-dead', 'hand');
+    mana(s, 'P1', { G: 1, U: 1, C: 2 });
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: mim, x: 2, targets: [] })));
+    s = settle(choose(s, [animate])).state;
+    expect(s.cards[animate]!.zone).toBe('hand');
+    // With creature cards around, the computer takes the biggest.
+    const small = put(s, 'P1', 'rank-rat', 'graveyard');
+    const big = put(s, 'P2', 'slumbering-trudge', 'graveyard');
+    s.pending = { kind: 'chooseCards', player: 'P1', purpose: 'auraHost', cards: [small, big], min: 1, max: 1, attachCard: animate } as GameState['pending'];
+    const pick = basicAi(1)(s, [{ type: 'ChooseCards', player: 'P1', cards: [small] }, { type: 'ChooseCards', player: 'P1', cards: [big] }]);
+    expect(pick).toEqual({ type: 'ChooseCards', player: 'P1', cards: [big] });
+  });
+
+  it('Chaos Warp: a revealed Aura chooses what it enchants as it enters', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    const rat = put(s, 'P2', 'rank-rat');
+    const chorale = put(s, 'P2', 'chorale-of-the-void', 'battlefield', { attachedTo: rat });
+    const warp = put(s, 'P1', 'chaos-warp', 'hand');
+    s.players.P2!.library = [];
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: warp, targets: [{ kind: 'card', card: chorale }] })));
+    // Shuffled into P2's (empty) library, revealed, and put back: P2 chooses a creature they control for it.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'auraHost', cards: [rat], attachCard: chorale });
+    s = settle(choose(s, [rat])).state;
+    expect([s.cards[chorale]!.zone, s.cards[chorale]!.attachedTo]).toEqual(['battlefield', rat]);
+  });
+
+  it('Tester of the Tangential: any X may be paid, 0 included or more than its counters', () => {
+    let s = newGame();
+    const tester = put(s, 'P1', 'tester-of-the-tangential', 'battlefield', { counters: 1 });
+    const rat = put(s, 'P1', 'rank-rat');
+    const lands = [put(s, 'P1', 'island'), put(s, 'P1', 'island'), put(s, 'P1', 'island')];
+    for (let i = 0; i < 20 && s.pending.kind !== 'decide'; i++) s = pass(s);
+    const xs = (st: GameState) => getLegalActions(st).filter((a) => a.type === 'Decide' && a.accept).map((a) => (a as { x?: number }).x);
+    // X = 0 costs nothing: always listed.
+    expect(xs(s)).toEqual([0]);
+    for (const l of lands) s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: l, mana: 'U' });
+    expect(xs(s)).toEqual([0, 1, 2, 3]);
+    expect(rejected(s, { type: 'Decide', player: 'P1', accept: true, x: 4 })).toMatch(/mana/);
+    s = act(s, { type: 'Decide', player: 'P1', accept: true, x: 3 });
+    // The reflexive trigger's only legal target is the Rat.
+    s = settle(s).state;
+    // Only the one counter it has moves.
+    expect([s.cards[tester]!.counters ?? 0, s.cards[rat]!.counters, s.players.P1!.manaPool.U]).toEqual([0, 1, 0]);
+  });
+});

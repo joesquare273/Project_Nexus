@@ -505,11 +505,28 @@ export function modeProblem(def: CardDefinition, choice: SpellChoice, s?: GameSt
 export function auraHosts(s: GameState, auraId: InstanceId, controller: PlayerId): InstanceId[] {
   const aura = s.cards[auraId]!;
   const as = { ...aura, controller };
-  return battlefield(s).filter((h) => !h.phasedOut && canAttach(s, as, h)).map((h) => h.id);
+  const permanents = battlefield(s).filter((h) => !h.phasedOut && canAttach(s, as, h)).map((h) => h.id);
+  // Animate Dead: "Enchant creature card in a graveyard" (any graveyard; not one entering at the same time).
+  const inGraveyards = defOf(s, aura).enchantGraveyardCreature
+    ? alivePlayers(s).flatMap((pid) => player(s, pid).graveyard).filter((id) => id !== auraId && canAttach(s, as, s.cards[id]))
+    : [];
+  return [...permanents, ...inGraveyards];
 }
 
 function isAuraCard(s: GameState, id: InstanceId): boolean {
   return !!defOf(s, s.cards[id]!).subtypes?.includes('Aura');
+}
+
+/**
+ * Rule 303.4f for an Aura about to be put onto the battlefield without being cast: what it could enchant, chosen once
+ * it's there (`queueAuraHost`). Undefined: not an Aura. Empty: it can't enchant anything, so it stays where it is.
+ */
+function auraEntryHosts(s: GameState, id: InstanceId, controller: PlayerId): InstanceId[] | undefined {
+  return isAuraCard(s, id) ? auraHosts(s, id, controller) : undefined;
+}
+
+function queueAuraHost(r: Resolving, player: PlayerId, aura: InstanceId, hosts: InstanceId[]): void {
+  r.choiceQueue = [{ player, purpose: 'auraHost', cards: hosts, min: 1, max: 1, attachCard: aura }, ...(r.choiceQueue ?? [])];
 }
 
 /** Flow State: an instant card and a sorcery card in this player's graveyard. */
@@ -3772,11 +3789,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (top === undefined) continue;
         const revealed = s.cards[top]!;
         ctx.ev.push({ type: 'CardRevealed', player: owner, card: top, defId: revealed.defId });
-        if (isPermanentCard(defOf(s, revealed))) {
+        // An Aura chooses what it enchants; with nothing it could enchant, it stays on top (rule 303.4f).
+        const hosts = auraEntryHosts(s, top, owner);
+        if (isPermanentCard(defOf(s, revealed)) && (!hosts || hosts.length > 0)) {
           moveCard(ctx, top, 'battlefield');
           revealed.controller = owner;
           revealed.summoningSick = true;
           if (entersTapped(s, revealed)) revealed.tapped = true;
+          if (hosts) queueAuraHost(r, owner, top, hosts);
         }
       }
       return;
@@ -6272,7 +6292,7 @@ export function resolveTop(ctx: Ctx): void {
 }
 
 /** Answers the pending "you may" for the ability on top of the stack, paying its cost if accepted. */
-/** The largest X a trigger's {X} cost allows (its `costXUpTo` count). */
+/** The largest useful X for a trigger's {X} cost (its `costXUpTo` count); any X of 0 or more may be paid. */
 export function triggerCostMaxX(s: GameState, item: AbilityItem): number {
   const spec = triggerSpec(s, item);
   return spec?.costXUpTo ? countOf(s, spec.costXUpTo, item.controller, item.source) : 0;
@@ -6302,9 +6322,8 @@ export function decide(ctx: Ctx, playerId: PlayerId, accept: boolean, x?: number
     const life = triggerLifeCost(s, item);
     if (life !== undefined && player(s, playerId).life < life) reject("You don't have enough life to pay.");
     if (cost.mana && (parseManaCost(cost.mana).x ?? 0) > 0) {
-      // "You may pay {X}": X is at least 1 and at most what the ability allows.
-      const most = triggerCostMaxX(s, item);
-      if (x === undefined || !Number.isInteger(x) || x < 1 || x > most) reject(most > 0 ? `Choose X from 1 to ${most}.` : 'There is nothing to pay X for.');
+      // "You may pay {X}": any X, 0 included (rule 107.3a); only the mana limits it.
+      if (x === undefined || !Number.isInteger(x) || x < 0) reject('Choose X: 0 or more.');
       payMana(ctx, playerId, triggerManaCost(cost.mana, x));
       item.x = x;
     } else if (cost.mana) payMana(ctx, playerId, parseManaCost(cost.mana));
@@ -6805,15 +6824,21 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     const castable = cards.filter((id) => s.cards[id]?.zone === 'exile' && canEverCast(defOf(s, s.cards[id]!)));
     if (castable.length) r.choiceQueue = [{ player: pending.player, purpose: 'castFree', cards: castable, min: 0, max: 1 }, ...(r.choiceQueue ?? [])];
   } else if (pending.purpose === 'search') {
+    const toField = pending.searchTo !== 'hand' && pending.searchTo !== 'graveyard';
+    const auraChoices = new Map(toField ? cards.map((id) => [id, auraEntryHosts(s, id, pending.player)]) : []);
     for (const id of cards) {
       if (pending.searchTo === 'hand' || pending.searchTo === 'graveyard') {
         moveCard(ctx, id, pending.searchTo);
         continue;
       }
+      // An Aura chooses what it enchants; with nothing it could enchant, it stays in the library (rule 303.4f).
+      const hosts = auraChoices.get(id);
+      if (hosts && hosts.length === 0) continue;
       moveCard(ctx, id, 'battlefield');
       const c = s.cards[id]!;
       c.controller = pending.player;
       c.summoningSick = true;
+      if (hosts) queueAuraHost(r, pending.player, id, hosts);
       if ((pending.searchTo === 'battlefieldTapped' && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
       // A later effect can refer to the land it found ("then ... untap that land": Fabled Passage).
       if (cards.length === 1) r.previousTarget = { kind: 'card', card: id };
@@ -7053,11 +7078,17 @@ function applyEachPlayerChoice(ctx: Ctx, r: Resolving, pending: CardChoice, card
     return;
   }
   if (pending.purpose === 'battlefield') {
+    // Auras choose what they enchant among what's there before any of these enter (rule 303.4f); with nothing, one
+    // stays where it is.
+    const auraChoices = new Map(cards.map((id) => [id, auraEntryHosts(s, id, pending.player)]));
     for (const id of cards) {
+      const hosts = auraChoices.get(id);
+      if (hosts && hosts.length === 0) continue;
       moveCard(ctx, id, 'battlefield');
       const c = s.cards[id]!;
       c.controller = pending.player;
       c.summoningSick = true;
+      if (hosts) queueAuraHost(r, pending.player, id, hosts);
       if (((r.putTapped || pending.enterTapped) && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
       if (pending.extraCounters) addCounters(ctx, id, pending.extraCounters, pending.player);
       if (r.putTerminal) {

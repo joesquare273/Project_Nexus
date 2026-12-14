@@ -783,6 +783,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   if (p.purpose === 'auraHost') {
     if (p.min === 0 && !p.cards.length) return pick([]);
     const it = p.attachCard ? s.cards[p.attachCard] : undefined;
+    // Animate Dead: the best creature card in any graveyard (it comes back under our control).
+    if (it && def(s, it).enchantGraveyardCreature) return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
     const statics = it ? def(s, it).statics ?? [] : [];
     const harmful = statics.some((st) => (typeof st.power === 'number' && st.power < 0) || st.goaded || st.doesntUntap || st.losesAllAbilities || st.cantAttackOrBlock);
     const mine = (id: string) => s.cards[id]!.controller === me;

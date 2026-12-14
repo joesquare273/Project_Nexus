@@ -18,6 +18,29 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 51: Auras put onto the battlefield, and any X for Tester of the Tangential (2026-12-14)
+
+- **Animate Dead without being cast:** an Aura put onto the battlefield
+  chooses what it enchants among what it could legally enchant (rule
+  303.4f); for Animate Dead that's a creature card in any graveyard
+  (`auraHosts`), and its "when this Aura enters" trigger returns it. The
+  computer picks the best creature card.
+- **More ways to put an Aura onto the battlefield:** putting a permanent
+  from your hand (Mind into Matter, Anticausal Vestige), Chaos Warp's
+  revealed card, and a library search now ask what an Aura enchants (they
+  used to leave it unattached, so it went to the graveyard). With nothing it
+  could enchant, it stays where it was.
+- **Tester of the Tangential:** "you may pay {X}" takes any X, 0 included,
+  limited only by mana (legal actions list each X the pool covers; the board
+  shows a button for each X you can pay, highlighting the counters it has).
+  The computer still pays as many as it has counters.
+- **Casualty:** two instances can't happen with the cards built here
+  (Silverquill is the only source and is legendary); recorded in
+  `docs/decisions.md`.
+- Tests: `simplifications-part8.test.ts` (part 51: four tests). The older
+  Tester test (`sos-cards.test.ts`) expected X from 1 to its counters; it now
+  expects X = 0 listed, and any X the pool covers.
+
 ### Rules simplifications, part 50: Choreographed Sparks' copy and the computer foretelling (2026-12-14)
 
 - **Choreographed Sparks:** "The copy gains haste and 'At the beginning of

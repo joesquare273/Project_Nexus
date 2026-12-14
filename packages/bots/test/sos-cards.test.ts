@@ -2560,10 +2560,11 @@ describe('SOS6j: blue, Moment of Reckoning, Nita and Zaffai', () => {
       s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
     }
     expect(s.pending.kind).toBe('decide');
-    expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept)).toEqual([]);
+    // Any X may be paid (0 costs nothing); the pool limits it.
+    expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept).map((a) => (a as { x?: number }).x)).toEqual([0]);
     for (const l of lands) s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: l, mana: 'U' });
-    expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept).map((a) => (a as { x?: number }).x)).toEqual([1, 2]);
-    expect(rejected(s, { type: 'Decide', player: 'P1', accept: true, x: 3 })).toMatch(/X from 1 to 3|mana/);
+    expect(getLegalActions(s).filter((a) => a.type === 'Decide' && a.accept).map((a) => (a as { x?: number }).x)).toEqual([0, 1, 2]);
+    expect(rejected(s, { type: 'Decide', player: 'P1', accept: true, x: 3 })).toMatch(/mana/);
     s = act(s, { type: 'Decide', player: 'P1', accept: true, x: 2 });
     // "When you do": the reflexive trigger chooses its target now.
     const aim = getLegalActions(s).find((a) => a.type === 'ChooseTargets' && a.targets.some((x) => x.kind === 'card' && x.card === rat));

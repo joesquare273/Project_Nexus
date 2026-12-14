@@ -2203,7 +2203,11 @@ export interface TriggerSpec {
   oncePerTurnWhenPaid?: boolean;
   /** "Do this only once each turn" (Emet-Selch): once a spell is cast with the permission it gives, it doesn't trigger again this turn. */
   oncePerTurnWhenCast?: boolean;
-  /** A cost with {X} (Tester of the Tangential: "you may pay {X}"): X from 1 up to this count, chosen as it's paid; effects use amount `x`. */
+  /**
+   * A cost with {X} (Tester of the Tangential: "you may pay {X}"): X is any number, 0 included, chosen as it's paid
+   * (only the mana limits it); effects use amount `x`. This count (the counters it has) is the X that's useful, offered
+   * first and paid by the computer.
+   */
   costXUpTo?: CountKind;
   /** Dies: only if it was cast for its blitz cost (rule 702.152). */
   ifBlitzed?: boolean;

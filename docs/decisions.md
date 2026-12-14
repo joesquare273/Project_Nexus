@@ -810,10 +810,13 @@ in a graveyard"), and its trigger (`ReturnEnchantedCard`) returns the card
 under your control and attaches the Aura. Players can respond in between: if
 the card leaves the graveyard, the Aura goes to the graveyard and nothing
 returns. Once the card is back, the Aura enchants only that creature
-(`enchantsReturned`). Still approximate: an Animate Dead put onto the
-battlefield without being cast can't be attached to a card in a graveyard
-(the "choose what it enchants" step lists permanents only), so it goes to the
-graveyard.
+(`enchantsReturned`). Fixed 2026-12-14 (part 51): an Animate Dead put onto
+the battlefield without being cast chooses a creature card in any graveyard
+to enchant (rule 303.4f), and its trigger returns it; with none, it stays
+where it was. Putting a permanent from your hand (Mind into Matter,
+Anticausal Vestige), Chaos Warp's revealed card and a library search onto
+the battlefield now let any Aura choose what it enchants that way too (they
+used to leave it unattached, so it went to the graveyard).
 
 ## 2026-11-26: Battles and player counters (Final Act)
 
@@ -863,9 +866,10 @@ counters from this creature onto another target creature" is a reflexive
 trigger: the target is chosen after paying. Fixed: X is chosen and paid as
 the beginning-of-combat trigger resolves, then a reflexive trigger targets
 another creature and moves X counters (the X paid, fixed as it's created).
-Still approximate: X is chosen from 1 up to the counters on it as it's paid;
-the rules allow any X (0, or more than it has, which matters only if counters
-are added before the reflexive trigger resolves).
+Fixed 2026-12-14 (part 51): any X may be paid, 0 included, as far as the
+mana goes (rule 107.3a); the board offers a button for each X it can pay and
+highlights the counters it has. X past its counters moves only what it has
+when the reflexive trigger resolves.
 
 ## 2026-12-02: Miracle and casualty from the Elder Dragons (fixed 2026-12-13)
 
@@ -879,8 +883,11 @@ Fixed 2026-12-13 (rules simplifications, part 48):
   or greater (CastSpell `casualty`; legal actions list `casualtyPool`). It's
   gone before anyone can respond, and the spell's own "when you cast this
   spell, if a casualty cost was paid for it, copy it" trigger copies it.
-  Approximation: two sources of casualty (two Silverquills, one of them not
-  legendary) give one casualty choice, not one per instance.
+  Two instances of casualty would each be paid separately (rule 702.153b);
+  the engine gives one choice (the smallest N). Checked 2026-12-14 (part
+  51): no card here can give a player two instances. Silverquill is the only
+  source, it's legendary, and nothing makes a nonlegendary copy, so this
+  can't come up until such a card is built.
 - Miracle (rule 702.94a): as the first card you draw each turn is drawn, if
   it's an instant or sorcery and you control Lorehold, you choose whether to
   reveal it (asked mid-action, the action then applied again with the

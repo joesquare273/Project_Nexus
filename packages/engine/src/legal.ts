@@ -81,7 +81,6 @@ import {
   expandAbilityTargets,
   freeCastSources,
   weftwalkingFree,
-  triggerCostMaxX,
   triggerManaCost,
 } from './stack.ts';
 import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './state.ts';
@@ -707,9 +706,9 @@ export function getLegalActions(s: GameState): Action[] {
       const hasX = !!cost?.mana && (parseManaCost(cost.mana).x ?? 0) > 0;
       const affordable = p.hand.length >= (cost?.discard ?? 0) && p.graveyard.length >= (cost?.exileGraveyard ?? 0) && (life === undefined || p.life >= life) && (!cost?.mana || hasX || canPay(p.manaPool, parseManaCost(cost.mana)));
       const actions: Action[] = [{ type: 'Decide', player, accept: false }];
-      // "You may pay {X}": one action for each X the pool covers.
+      // "You may pay {X}": one action for each X the pool covers, 0 included (any X may be chosen, rule 107.3a).
       if (affordable && hasX && item.kind === 'ability') {
-        for (let x = 1; x <= triggerCostMaxX(s, item); x++) if (canPay(p.manaPool, triggerManaCost(cost!.mana!, x))) actions.push({ type: 'Decide', player, accept: true, x });
+        for (let x = 0; x <= 1000 && canPay(p.manaPool, triggerManaCost(cost!.mana!, x)); x++) actions.push({ type: 'Decide', player, accept: true, x });
       } else if (affordable) actions.push({ type: 'Decide', player, accept: true });
       // While paying, lands can be tapped for mana.
       if (cost?.mana) actions.push(...manaAbilities(s, player));

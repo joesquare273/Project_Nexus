@@ -26,6 +26,7 @@ import {
   spellDefinition,
   triggerSpec,
   triggerCostMaxX,
+  triggerManaCost,
   queuedTriggerSpec,
   targetSlotEffects,
   actionDivision,
@@ -1911,7 +1912,9 @@ function PromptBar(p: PromptProps) {
             : c.purpose === 'link'
               ? 'creature to choose'
             : c.purpose === 'auraHost'
-              ? `permanent for ${c.attachCard ? cardName(s, c.attachCard) : 'it'} to ${c.min === 0 ? 'be attached to (or none)' : c.attachCard && s.cardDefs[s.cards[c.attachCard]?.defId ?? '']?.subtypes?.includes('Equipment') ? 'be attached to' : 'enchant'}`
+              ? c.attachCard && s.cardDefs[s.cards[c.attachCard]?.defId ?? '']?.enchantGraveyardCreature
+                ? `creature card in a graveyard for ${cardName(s, c.attachCard)} to enchant`
+                : `permanent for ${c.attachCard ? cardName(s, c.attachCard) : 'it'} to ${c.min === 0 ? 'be attached to (or none)' : c.attachCard && s.cardDefs[s.cards[c.attachCard]?.defId ?? '']?.subtypes?.includes('Equipment') ? 'be attached to' : 'enchant'}`
             : c.purpose === 'battlefieldElseHand'
               ? 'to put onto the battlefield (choose none to put it into your hand)'
             : c.purpose === 'attachToTarget'
@@ -2188,14 +2191,19 @@ function PromptBar(p: PromptProps) {
     text = `${cardName(s, source)}: ${spec ? triggerText(spec) : ''}`;
     const yes: Action = { type: 'Decide', player: ME, accept: true };
     const mana = spec?.cost?.mana;
-    // "You may pay {X}" (Tester of the Tangential): one button for each X.
-    const maxX = mana && /\{X\}/.test(mana) && item.kind === 'ability' ? triggerCostMaxX(s, item) : 0;
+    // "You may pay {X}" (Tester of the Tangential): any X, 0 included, as far as your mana goes; one button for each.
+    // The useful X (the counters it has) is the highlighted one.
+    const useful = mana && /\{X\}/.test(mana) && item.kind === 'ability' ? triggerCostMaxX(s, item) : 0;
+    let affordable = 0;
+    if (mana && /\{X\}/.test(mana)) while (affordable < 1000 && planTaps(s, ME, triggerManaCost(mana, affordable + 1))) affordable++;
     if (mana && /\{X\}/.test(mana)) buttons = [
       { label: 'No', onClick: () => p.submit([{ type: 'Decide', player: ME, accept: false }]) },
-      ...Array.from({ length: maxX }, (_, i) => i + 1).map((x) => ({
+      ...Array.from({ length: affordable + 1 }, (_, x) => x).map((x) => ({
         label: `Pay {${x}}`,
-        onClick: () => p.onPay(`${cardName(s, source)}: pay {${x}}`, { type: 'Decide', player: ME, accept: true, x } as Action, `{${x}}`),
-        primary: x === maxX,
+        onClick: () => (x === 0
+          ? p.submit([{ type: 'Decide', player: ME, accept: true, x: 0 }])
+          : p.onPay(`${cardName(s, source)}: pay {${x}}`, { type: 'Decide', player: ME, accept: true, x } as Action, `{${x}}`)),
+        primary: useful > 0 && x === Math.min(useful, affordable),
       })),
     ];
     else buttons = [
