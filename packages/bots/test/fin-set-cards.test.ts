@@ -1273,22 +1273,24 @@ describe('Secret Lair: Umezawa’s Jitte', () => {
     const blocker = put(s, 'P2', 'coeurl');
     s = fight(s, [{ attacker: body, defender: 'P2' }], { P2: [{ blocker, attacker: body }] }).state;
     expect(countersOf(s.cards[gear]!, 'charge')).toBe(2);
-    expect(activatedAbilities(currentDefinition(s, s.cards[gear]!))).toHaveLength(4); // three modes and equip
+    // One "choose one" ability with three modes, and equip.
+    expect(activatedAbilities(currentDefinition(s, s.cards[gear]!))).toHaveLength(2);
+    expect(activatedAbilities(currentDefinition(s, s.cards[gear]!))[0]!.modes).toHaveLength(3);
     const target = put(s, 'P2', 'stiltzkin-moogle-merchant');
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 1, targets: [card(target)] }).state;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0, mode: 1, targets: [card(target)] }).state;
     expect(s.cards[target]!.zone).toBe('battlefield');
     expect(stats(s, target)).toEqual([0, 1]);
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 2 }).state;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0, mode: 2 }).state;
     expect(s.players.P1!.life).toBe(22);
     expect(countersOf(s.cards[gear]!, 'charge')).toBe(0);
-    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0 })).toBeTruthy();
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0, mode: 0 })).toBeTruthy();
   });
 
   it('+2/+2 goes to the equipped creature', () => {
     let s = newGame();
     const { body, gear } = equipped(s, 'umezawas-jitte', 'hill-gigas');
     s.cards[gear]!.namedCounters = { charge: 1 };
-    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0 }).state;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0, mode: 0 }).state;
     expect(stats(s, body)).toEqual([7, 6]);
   });
 });

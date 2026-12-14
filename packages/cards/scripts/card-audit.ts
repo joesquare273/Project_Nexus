@@ -24,7 +24,8 @@ for (const c of Object.values(CARD_DEFS) as any[]) {
   const abilities: [string, any[], any][] = [];
   const add = (d: any, p: string) => {
     (d.triggers ?? []).forEach((t: any, i: number) => abilities.push([`${p}trigger ${t.when}`, t.effects ?? [], t]));
-    (d.activated ?? []).forEach((a: any, i: number) => abilities.push([`${p}activated ${i}`, a.effects ?? [], a]));
+    // A modal activated ability (Umezawa's Jitte) keeps its effects in `modes`.
+    (d.activated ?? []).forEach((a: any, i: number) => abilities.push([`${p}activated ${i}`, [...(a.effects ?? []), ...(a.modes ?? []).flat()], a]));
     if (d.effects) abilities.push([`${p}spell`, d.effects, d]);
     if (d.adventure) abilities.push([`${p}adventure`, d.adventure.effects, d.adventure]);
     if (d.alternativeCost?.effects) abilities.push([`${p}alt cost`, d.alternativeCost.effects, d.alternativeCost]);

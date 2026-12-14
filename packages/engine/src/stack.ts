@@ -132,7 +132,7 @@ export function targetSlotEffects(s: GameState, action: Action): EffectSpec[] {
   if (action.type === 'ActivateAbility') {
     const c = s.cards[action.card];
     const spec = c ? activatedAbilities(defOf(s, c))[action.ability] : undefined;
-    return spec ? choosingEffects(spec.effects) : [];
+    return spec ? choosingEffects(activatedMode(spec, action.mode).effects) : [];
   }
   if (action.type === 'ChooseTargets' && s.pending.kind === 'chooseCopyTargets') {
     const copy = s.pending.copy;
@@ -168,6 +168,11 @@ export function choosingEffects(effects: readonly EffectSpec[] | undefined): Eff
 }
 
 /** A card's activated abilities, including the ones its equip cost and landcycling stand for. */
+/** A modal activated ability ("Choose one —", Umezawa's Jitte) with the chosen mode's effects (rules 602.2b, 601.2b). */
+export function activatedMode(spec: ActivatedSpec, mode: number | undefined): ActivatedSpec {
+  return spec.modes ? { ...spec, effects: spec.modes[mode ?? -1] ?? [] } : spec;
+}
+
 export function activatedAbilities(def: CardDefinition): ActivatedSpec[] {
   const out = [...(def.activated ?? [])];
   if (def.crew !== undefined) out.push({ cost: { crew: def.crew }, effects: [{ effect: 'AnimateVehicle', target: 'This', sameObject: true }] });
@@ -2568,13 +2573,18 @@ export function activateAbility(
   xChosen?: number,
   counterKind?: AnyCounter,
   counterRemovals?: CounterRemoval[],
+  mode?: number,
 ): void {
   const s = ctx.s;
   const c = card(s, id);
   const sourceObject = c.zoneChanges ?? 0;
-  const printed = activatedAbilities(defOf(s, c))[index];
-  const spec = printed ? expandAbilityTargets(s, printed, playerId, id) : printed;
-  if (!spec) reject('That card has no such ability.');
+  const raw = activatedAbilities(defOf(s, c))[index];
+  if (!raw) reject('That card has no such ability.');
+  // "Choose one —": the mode is chosen as it's activated (rules 602.2b, 601.2b).
+  if (raw.modes && (mode === undefined || !Number.isInteger(mode) || !raw.modes[mode])) reject('Choose a mode for that ability.');
+  if (!raw.modes && mode !== undefined) reject('That ability has no modes.');
+  const printed = activatedMode(raw, mode);
+  const spec = expandAbilityTargets(s, printed, playerId, id);
   const problem = activationProblem(s, playerId, c, spec, index);
   if (problem) reject(problem);
   checkTargets(s, spec.effects, targets, playerId, id);

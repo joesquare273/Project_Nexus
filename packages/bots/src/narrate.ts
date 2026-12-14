@@ -676,6 +676,8 @@ export function activatedText(a: ActivatedSpec): string {
   if (a.cost.crew !== undefined) return `Crew ${a.cost.crew} — tap other creatures with total power ${a.cost.crew} or more`;
   if (a.cost.station) return 'Station — tap another creature you control: put charge counters equal to its power on this (as a sorcery)';
   if (a.effects[0]?.unearth) return `Unearth ${a.cost.mana}`;
+  const rc = a.cost.removeCounter;
+  const counters = rc && (rc.amountX ? 'X' : (rc.amount ?? 1) === 1 ? 'a' : String(rc.amount));
   const cost = [
     // A loyalty ability: "+1", "0", "−3".
     a.loyalty !== undefined && (a.loyalty > 0 ? `+${a.loyalty}` : a.loyalty < 0 ? `−${-a.loyalty}` : '0'),
@@ -688,10 +690,14 @@ export function activatedText(a: ActivatedSpec): string {
     a.cost.sacrifice && `sacrifice ${a.cost.sacrifice.types?.includes('land') ? 'a land' : 'a permanent'}`,
     a.cost.discardThis && 'discard this card',
     a.cost.exileThis && 'exile this',
+    // "Remove a charge counter from this" (Umezawa's Jitte).
+    rc && `remove ${counters} ${rc.counter ? `${rc.counter} ` : ''}counter${counters === 'a' ? '' : 's'} from ${rc.from ? 'a permanent you control' : 'this'}`,
     // The Dominion Bracelet's ability on the equipped creature.
     a.cost.exileGranter && 'exile the Equipment that gives this ability',
   ].filter(Boolean).join(', ');
-  const body = (a.stationLevel ? `(${a.stationLevel}+ charge) ` : '') + (a.equip ? 'Equip' : a.effects.map(effectText).join(' and '));
+  // "Choose one —" (Umezawa's Jitte): the mode chosen, or every mode before one is.
+  const effects = a.modes && a.effects.length === 0 ? a.modes.map((m) => m.map(effectText).join(' and ')).join(' • ') : a.effects.map(effectText).join(' and ');
+  const body = (a.stationLevel ? `(${a.stationLevel}+ charge) ` : '') + (a.modes ? 'Choose one — ' : '') + (a.equip ? 'Equip' : effects);
   return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}`;
 }
 

@@ -494,6 +494,13 @@ function validateActivated(a: ActivatedSpec, err: Err): void {
     const others = [a.cost.sacrifice, a.cost.discard].filter((x) => x !== undefined).length;
     if (rc.from && others > 0) e('a cost removes a counter from a chosen permanent or discards or sacrifices, not more than one.');
   }
+  if (a.modes) {
+    // "Choose one —": each mode has its effects; `effects` stays empty.
+    if (!Array.isArray(a.modes) || a.modes.length < 2 || a.modes.some((m) => !Array.isArray(m) || m.length === 0)) e('modes needs two or more modes, each with an effect.');
+    if (a.effects?.length) e('a modal ability keeps its effects in modes.');
+    for (const effect of a.modes.flat()) validateEffect(effect, true, e);
+    return;
+  }
   if (!Array.isArray(a.effects) || a.effects.length === 0) e('needs at least one effect.');
   for (const effect of a.effects ?? []) validateEffect(effect, true, e);
 }
@@ -568,7 +575,7 @@ export function validateCardList(cards: readonly unknown[]): string[] {
       ...(c.modes ?? []).flat(),
       ...(c.alternativeCost?.effects ?? []),
       ...(c.triggers ?? []).flatMap((t) => [...(t.effects ?? []), ...(t.randomModes ?? []).flat(), ...(t.modes ?? []).flat()]),
-      ...(c.activated ?? []).flatMap((a) => a.effects ?? []),
+      ...(c.activated ?? []).flatMap((a) => [...(a.effects ?? []), ...(a.modes ?? []).flat()]),
       ...(c.backFace?.triggers ?? []).flatMap((t) => t.effects ?? []),
       ...(c.backFace?.activated ?? []).flatMap((a) => a.effects ?? []),
     ];

@@ -18,6 +18,7 @@ import {
   CHOSEN_TARGET_KINDS,
   abilityOptions,
   activatedAbilities,
+  activatedMode,
   allCounters,
   amountOf,
   blockProblem,
@@ -285,7 +286,7 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
     }
     effects = spellEffects(d, a);
   } else {
-    effects = activatedAbilities(d)[a.ability]!.effects;
+    effects = activatedMode(activatedAbilities(d)[a.ability]!, a.mode).effects;
     if (effects.some(e=>e.effect==='AnimateVehicle')) {
       if(card.crewed || card.tapped) return -100;
       const attacking=s.activePlayer===me && ['main1','beginCombat'].includes(s.step) && (!card.summoningSick || has(s,card,'Haste'));
@@ -984,7 +985,8 @@ function scoreForController(s: GameState, boss: PlayerId, o: CostedOption): numb
   const card = s.cards[a.card]!;
   const d = spellDefinition(def(s, card), a.type === 'CastSpell' && a.adventure);
   if (a.type === 'CastSpell' && d.types.some((t) => (PERMANENT_TYPES as readonly string[]).includes(t))) return -1;
-  const effects = a.type === 'CastSpell' ? spellEffects(d, a) : activatedAbilities(d)[a.ability]?.effects ?? [];
+  const ability = a.type === 'ActivateAbility' ? activatedAbilities(d)[a.ability] : undefined;
+  const effects = a.type === 'CastSpell' ? spellEffects(d, a) : ability ? activatedMode(ability, a.mode).effects : [];
   if (effects.length === 0 || effects.some((e) => e.effect === 'AddMana' || e.effect === 'ControlPlayerNextTurn' || e.effect === 'Attach' || e.effect === 'AnimateVehicle')) return -1;
   const targets = a.targets ?? [];
   let score = 0;

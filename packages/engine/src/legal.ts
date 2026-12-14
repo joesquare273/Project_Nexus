@@ -18,6 +18,7 @@ import {
   canChooseCopy,
   abilityCost,
   activatedAbilities,
+  activatedMode,
   activationProblem,
   alternativeCostProblem,
   spellManaRestrictions,
@@ -515,9 +516,11 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
   // Unearth works from the graveyard.
   const cards = [...battlefield(s).filter(c=>c.controller===playerId), ...[...p.hand,...p.graveyard,...p.command].map(id=>s.cards[id]!)];
   for (const c of cards) {
-    activatedAbilities(currentDefinition(s, c)).forEach((printed, ability) => {
-      if (activationProblem(s, playerId, c, printed, ability)) return;
-      const spec = expandAbilityTargets(s, printed, playerId, c.id);
+    activatedAbilities(currentDefinition(s, c)).forEach((raw, ability) => {
+      if (activationProblem(s, playerId, c, raw, ability)) return;
+      // "Choose one —" (Umezawa's Jitte): each mode is its own way to activate it.
+      for (const mode of raw.modes ? raw.modes.map((_, i) => i) : [undefined]) {
+      const spec = expandAbilityTargets(s, activatedMode(raw, mode), playerId, c.id);
       for (const targets of targetCombos(s, spec.effects, playerId, c.id)) {
         // "Any number of target players": each one at most once.
         if (groupProblem(s, choosingEffects(spec.effects), targets)) continue;
@@ -532,7 +535,7 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
          const removal = pool.length > 1 ? { counterRemovals: defaultCounterRemovals(pool, removing!), counterPool: pool } : {};
          for (const counterKind of kinds.length ? kinds : [undefined]) {
           out.push({
-            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal },
+            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, ...(mode !== undefined ? { mode } : {}), targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal },
             cost: abilityCost(s, spec, targets, c, x ?? 0),
             forEquipment: spec.equip ?? false,
             forArtifact: hasType(s, c, 'artifact'),
@@ -541,6 +544,7 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
          }
          }
         }
+      }
       }
     });
   }

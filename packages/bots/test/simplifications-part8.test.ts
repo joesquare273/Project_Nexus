@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, manaValue, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameState } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
+import { playableCards } from '../src/index.ts';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -3395,5 +3396,75 @@ describe('rules simplifications, part 52: Vivi Ornitier’s mana ability, and ba
     s.cards[clive]!.transformed = false;
     // Clive's {4}{R}{R} makes five.
     expect(currentDefinition(s, s.cards[purphoros]!).types).toContain('creature');
+  });
+});
+
+describe('rules simplifications, part 53: Umezawa’s Jitte’s “choose one”, and the computer’s paid mana abilities', () => {
+  const jitteOn = (s: GameState, charge: number) => {
+    const body = put(s, 'P1', 'hill-gigas');
+    const gear = put(s, 'P1', 'umezawas-jitte', 'battlefield', { attachedTo: body, namedCounters: { charge } });
+    return { body, gear };
+  };
+
+  it('Jitte has one activated ability with three modes, chosen as it’s activated', () => {
+    let s = newGame();
+    const { body, gear } = jitteOn(s, 2);
+    const rat = put(s, 'P2', 'rank-rat');
+    const abilities = currentDefinition(s, s.cards[gear]!).activated!;
+    expect(abilities).toHaveLength(1);
+    expect(abilities[0]!.modes).toHaveLength(3);
+    // One legal action per mode (the -1/-1 mode once per creature it can target), all the same ability.
+    const offers = getLegalActions(s).filter((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && a.card === gear && a.ability === 0);
+    expect([...new Set(offers.map((a) => a.mode))]).toEqual([0, 1, 2]);
+    expect(offers.filter((a) => a.mode === 1).map((a) => a.targets?.[0])).toEqual(expect.arrayContaining([{ kind: 'card', card: rat }, { kind: 'card', card: body }]));
+    // The mode is required, and only for a modal ability.
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0 })).toMatch(/Choose a mode/);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0, mode: 3 })).toMatch(/Choose a mode/);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 1, mode: 0, targets: [{ kind: 'card', card: body }] })).toMatch(/no modes/);
+    // On the stack it's the chosen mode; it resolves as that mode.
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0, mode: 1, targets: [{ kind: 'card', card: rat }] });
+    expect(s.cards[gear]!.namedCounters?.charge).toBe(1);
+    s = settle(s).state;
+    expect(s.cards[rat]!.zone).toBe('graveyard');
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: gear, ability: 0, mode: 2 })).state;
+    expect(s.players.P1!.life).toBe(22);
+  });
+
+  it('the terminal and board list each mode as its own choice, under the one ability', () => {
+    const s = newGame();
+    const { gear } = jitteOn(s, 1);
+    const labels = playableCards(s, 'P1').filter((p) => p.card === gear && p.ability === 0).map((p) => p.label);
+    expect(labels).toEqual([
+      'remove a charge counter from this: Choose one — equipped creature gets +2/+2 until end of turn',
+      'remove a charge counter from this: Choose one — target creature gets -1/-1 until end of turn',
+      'remove a charge counter from this: Choose one — you gain 2 life',
+    ]);
+  });
+
+  it('the computer chains three paid mana abilities: one Island pays a Signet, whose mana pays the next', () => {
+    let s = newGame();
+    const island = put(s, 'P1', 'island');
+    const signets = ['azorius-signet', 'dimir-signet', 'rakdos-signet'].map((id) => put(s, 'P1', id));
+    // {W}{U}{B}{R} takes all three, in an order that works (the engine spends {C}, then W, U, B, R, G on a {1}):
+    // Island's {U} → Dimir ({U}{B}); that {U} → Rakdos ({B}{R}); a {B} → Azorius ({W}{U}).
+    // (The planner used to stop at two.)
+    const taps = planTaps(s, 'P1', '{W}{U}{B}{R}');
+    expect(taps).not.toBeNull();
+    expect(taps![0]!.card).toBe(island);
+    expect(new Set(taps!.map((t) => t.card))).toEqual(new Set([island, ...signets]));
+    for (const a of tapActions('P1', taps!)) s = act(s, a);
+    const pool = s.players.P1!.manaPool;
+    expect([pool.W, pool.U, pool.B, pool.R]).toEqual([1, 1, 1, 1]);
+  });
+
+  it('with many paid mana abilities and a cost they can’t pay, the planner gives up quickly', () => {
+    const s = newGame();
+    for (const id of ['fire-lit-thicket', 'graven-cairns', 'rugged-prairie', 'sunken-ruins', 'mystic-gate', 'fetid-heath', 'flooded-grove', 'twilight-mire']) put(s, 'P1', id);
+    for (const id of ['azorius-signet', 'dimir-signet', 'izzet-signet', 'rakdos-signet']) put(s, 'P1', id);
+    const started = Date.now();
+    expect(planTaps(s, 'P1', '{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{5}')).toBeNull();
+    expect(Date.now() - started).toBeLessThan(5000);
+    // What they can pay, they do: eight lands' {C} and four Signets' two mana for one each.
+    expect(planTaps(s, 'P1', '{W}{U}{B}{R}{G}{3}')).not.toBeNull();
   });
 });

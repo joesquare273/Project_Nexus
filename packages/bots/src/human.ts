@@ -8,6 +8,7 @@ import {
   abilityOptions,
   currentDefinition,
   activatedAbilities,
+  activatedMode,
   getLegalActions,
   spellOptions,
   type Action,
@@ -110,7 +111,7 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const sacX = !isAbility && !!s.cardDefs[card.defId]!.additionalCost?.sacrificeX;
     const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${escalateNames}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
     const key = isAbility
-      ? `${a.card}#${a.ability}${x !== undefined ? `#x${x}` : ''}${a.counterKind ? `#ck${a.counterKind}` : ''}`
+      ? `${a.card}#${a.ability}${a.mode !== undefined ? `#m${a.mode}` : ''}${x !== undefined ? `#x${x}` : ''}${a.counterKind ? `#ck${a.counterKind}` : ''}`
       : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${payNormally ? '#pay' : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}`;
     let play = grouped.get(key);
     if (!play) {
@@ -120,7 +121,8 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
             card: a.card,
             kind: 'ability',
             ability: a.ability,
-            label: activatedText(activatedAbilities(def)[a.ability]!),
+            // "Choose one —" (Umezawa's Jitte): each mode is its own entry.
+            label: activatedText(activatedMode(activatedAbilities(def)[a.ability]!, a.mode)),
             ...(x !== undefined || a.counterKind ? { detail: `${x !== undefined ? ` with X = ${x}` : ''}${a.counterKind ? `, removing a ${a.counterKind} counter` : ''}` } : {}),
             choices: [],
           }

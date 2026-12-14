@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 53: Umezawa's Jitte's "choose one", and the computer's paid mana abilities (2026-12-14)
+
+- **Modal activated abilities:** "Remove a charge counter from Umezawa's
+  Jitte: Choose one —" is one ability with three modes
+  (`ActivatedSpec.modes`; `effects` stays empty). The mode is chosen as it's
+  activated (rule 602.2b): `ActivateAbility` has a `mode`, legal actions list
+  each mode (with its own targets), and the engine rejects a missing mode or
+  a mode on an ability that has none. The stack item keeps the chosen mode's
+  effects. The board and terminal show each mode as its own entry
+  ("remove a charge counter from this: Choose one — you gain 2 life"); the
+  ability text now names "remove a counter" costs. Card validation checks
+  modes.
+- **The computer's paid mana abilities:** the mana planner chains any number
+  of paid mana abilities (filter lands, Signets) in any order, each paid
+  from plain taps, the pool or an earlier one's mana. It remembers the board
+  states it has tried, so a cost it can't pay gives up quickly (a budget of
+  600 states). It used to stop at two.
+- **Recorded, not changed:** the engine chooses which floating mana pays a
+  generic cost (colorless, then W, U, B, R, G); the rules let the player
+  choose (rule 601.2h). A new row in `docs/decisions.md`.
+- Tests: `simplifications-part8.test.ts` (part 53: four tests). The older
+  Jitte tests (`fin-set-cards.test.ts`) used three separate abilities; they
+  now use ability 0 with modes 0-2.
+
 ### Rules simplifications, part 52: Vivi Ornitier's mana ability, and back faces with no mana cost (2026-12-14)
 
 - **Vivi Ornitier:** "{0}: Add X mana in any combination of {U} and/or {R}"

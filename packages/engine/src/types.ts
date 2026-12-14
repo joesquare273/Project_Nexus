@@ -2359,6 +2359,12 @@ export interface ActivatedSpec {
   yourTurn?: boolean;
   /** "Activate only if an opponent was dealt combat damage by a legendary creature this turn" (Blitzball). */
   ifOpponentHitByLegendary?: boolean;
+  /**
+   * "Remove a charge counter: Choose one —" (Umezawa's Jitte): a modal activated ability. The mode is
+   * chosen as it's activated (rules 602.2b, 601.2b; the action's `mode`), and its effects are used
+   * instead of `effects` (which stays empty).
+   */
+  modes?: EffectSpec[][];
   effects: EffectSpec[];
 }
 
@@ -4455,7 +4461,7 @@ export type Action =
   | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId; /** "Any combination of {U} and/or {R}" (`anyCombination`): each mana added, in order. */ mix?: ManaType[] }
   /** `costCards`: the cards discarded or the permanent sacrificed to pay the cost. */
   /** `x`: the value chosen for {X} in the ability's cost (Gogo); a "discard X cards" cost takes X from `costCards`. */
-  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[] }
+  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; /** A modal ability's chosen mode ("Choose one —", Umezawa's Jitte). */ mode?: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[] }
   /** Foretell: pay {2} and exile a card from your hand face down (a special action during your turn). */
   | { type: 'Foretell'; player: PlayerId; card: InstanceId }
   /** Suspend: pay the suspend cost and exile the card from your hand with time counters (a special action, rule 116.2f). */

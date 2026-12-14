@@ -136,7 +136,8 @@ choices keep opponents' hand identities hidden.
 | Scholar of New Horizons | Fixed 2026-12-07: the Plains goes to your hand, then (if an opponent controls more lands) you may put it onto the battlefield tapped | Optional ("you may") |
 | Yuna, Grand Summoner's mana | Fixed 2026-12-07: casting the next creature spell this turn triggers (on the stack above the spell); two activations make one trigger for the total | A delayed triggered ability |
 | Demolition Field | Fixed (verified 2026-12-07): each search is a choice that may take nothing | Each search is optional ("may") |
-| Computer players' mana with paid mana abilities | Their planner works in at most two of them, and only when plain taps can't pay (players choose their own mana: there is no auto-pay) | Any combination |
+| Computer players' mana with paid mana abilities | Fixed 2026-12-14 (part 53): their planner chains any number of them in any order (Island → Signet → Signet → Signet), each one's cost paid from plain taps or earlier mana; it tries each board state once, so a hopeless cost gives up quickly. It still prefers plain taps when they can pay (players choose their own mana: there is no auto-pay) | Any combination |
+| Which mana pays a cost | The player picks which sources to tap, but floating mana that pays generic costs is chosen by the engine: colorless first, then W, U, B, R, G (a {1} Signet cost with {W}{U} floating spends the {W}) | The player chooses which mana to spend (rule 601.2h) |
 | Partner with (Alphinaud, Alisaie) | Fixed 2026-12-07: the trigger targets a player, who searches their own library and may take the partner | Any target player may |
 | Cut a Deal | Fixed 2026-12-07: you draw one card for each opponent who actually drew | One for each opponent who actually drew |
 | Yuna's Whistle | Fixed 2026-12-07: a reflexive trigger once a creature card is revealed chooses the creature (none revealed: no trigger) | It's chosen when the card is revealed (a reflexive trigger) |
@@ -611,8 +612,10 @@ connection was lost).
   of turn does (paying the card's mana cost).
 - **Finality counters** exile a permanent instead of putting it into a
   graveyard from the battlefield (rule 122.1h).
-- **Umezawa's Jitte's "choose one"** is three activated abilities, each
-  costing a charge counter, which plays the same way.
+- **Umezawa's Jitte's "choose one"**: Fixed 2026-12-14 (part 53): one
+  modal activated ability (`ActivatedSpec.modes`), the mode chosen as it's
+  activated (the action's `mode`, rule 602.2b); each mode is its own entry in
+  the card's menu.
 - **Sword of Truth and Justice:** fixed 2026-12-10 (checked; it already
   worked this way): "a creature you control" is chosen as the trigger
   resolves, not targeted, so hexproof or protection doesn't stop it.

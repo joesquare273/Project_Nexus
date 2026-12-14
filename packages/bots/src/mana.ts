@@ -157,22 +157,38 @@ export function planTaps(
   const paid = opts.forEquipment ? [] : paidManaSources(s, playerId).filter((c) => !opts.exclude?.includes(c.id));
   // Hybrid symbols: try each way of paying them.
   for (const option of hybridResolutions(need)) {
-    const plan = planWith(s, option, pool, sources, paid, 2);
+    const plan = planWith(s, option, pool, sources, paid, { left: PLAN_BUDGET, tried: new Set() });
     if (plan) return plan;
   }
   return null;
 }
 
+/**
+ * How many board states the planner looks at for one cost. Paid mana abilities (filter lands, Signets)
+ * can be used in any number and order, but the same remaining sources and pool are tried only once,
+ * so this is only reached on a board with very many of them.
+ */
+const PLAN_BUDGET = 600;
+
+/**
+ * Plain taps first; when they can't pay, use paid mana abilities ("{1}, {T}: Add {R}{G}"), any number
+ * of them in any order, each one's cost paid from the pool and plain taps (or an earlier one's mana).
+ */
 function planWith(
   s: GameState,
   need: ManaCost,
   pool: ManaPool,
   sources: TapSource[],
   paid: CardInstance[],
-  depth: number,
+  search: { left: number; tried: Set<string> },
 ): ManaTap[] | null {
   const direct = planDirect(s, need, pool, sources);
-  if (direct || depth === 0) return direct;
+  if (direct || paid.length === 0 || search.left <= 0) return direct;
+  // The same paid abilities, plain sources and pool left: already tried another way.
+  const key = `${paid.map((c) => c.id).join(',')}|${sources.map((c) => `${c.id}${c.grantedBy ? `/${c.grantedBy}` : ''}`).join(',')}|${MANA_TYPES.map((t) => pool[t]).join(',')}`;
+  if (search.tried.has(key)) return null;
+  search.tried.add(key);
+  search.left -= 1;
   for (const conv of paid) {
     const ability = currentDefinition(s, conv).manaAbility!.paid!;
     const others = paid.filter((c) => c !== conv);
@@ -195,7 +211,7 @@ function planWith(
         const made = parseManaCost(ability.outputs[output]);
         const pool2 = { ...after };
         for (const t of MANA_TYPES) pool2[t] += (made[t] ?? 0) * paidManaTimes(s, conv);
-        const tail = planWith(s, need, pool2, rest, others.filter((c) => !used.has(c.id)), depth - 1);
+        const tail = planWith(s, need, pool2, rest, others.filter((c) => !used.has(c.id)), search);
         if (!tail) continue;
         const mana = MANA_TYPES.find((t) => (made[t] ?? 0) > 0)!;
         return [...first, { card: conv.id, mana, output, payWith }, ...tail];

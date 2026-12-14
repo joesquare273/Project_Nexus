@@ -11,6 +11,7 @@ export { completeRequiredAttacks, attackRequirementProblem, goadedBy, requiredAt
 export {
   abilitySpec,
   activatedAbilities,
+  activatedMode,
   canEverCast,
   castsAtInstantSpeed,
   canPayFromPool,
