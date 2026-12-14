@@ -115,6 +115,24 @@ export class MiracleQuestion extends Error {
   }
 }
 
+/**
+ * Library of Leng: a card an effect makes its owner discard may go on top of their library instead of into their
+ * graveyard. applyAction catches this, asks the owner, and applies the action again with the answer (`GameState.lengChoices`).
+ */
+export class LengQuestion extends Error {
+  readonly player: PlayerId;
+  readonly card: InstanceId;
+  /** The card's object number in hand. */
+  readonly object: number;
+  readonly options = ['Into your graveyard', 'On top of your library'];
+  constructor(player: PlayerId, card: InstanceId, object: number) {
+    super('Library of Leng: ask first');
+    this.player = player;
+    this.card = card;
+    this.object = object;
+  }
+}
+
 export class FirstTokensQuestion extends Error {
   readonly player: PlayerId;
   readonly auras: InstanceId[];
@@ -855,7 +873,8 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     const shield = (hurtBy.deflections ?? []).find((d) => d.turn === s.turnNumber && d.source === sourceId);
     if (shield) {
       hurtBy.deflections = hurtBy.deflections!.filter((d) => d !== shield);
-      const back = source.controller;
+      // A source that has left the battlefield or the stack: its controller as it last existed there, else its owner (rule 108.4a).
+      const back = source.zone === 'battlefield' || source.zone === 'stack' ? source.controller : (frozen?.card.controller ?? source.owner);
       if (back && s.players[back] && !s.players[back]!.eliminated) dealDamage(ctx, shield.by, { kind: 'player', player: back }, amount, false);
       return;
     }
@@ -1341,20 +1360,46 @@ export function emptyAllManaPools(s: GameState): void {
   }
 }
 
-/** Discards a card from its owner's hand (rule 701.8). */
-export function discard(ctx: Ctx, id: InstanceId): void {
+/**
+ * Discards a card from its owner's hand (rule 701.8). `asCost`: discarded to pay a cost (an additional cost,
+ * an activated ability's cost, ward, or a triggered ability's "you may pay ... and discard"; rule 118.12), not
+ * because an effect says so.
+ */
+export function discard(ctx: Ctx, id: InstanceId, asCost = false): void {
   const c = ctx.s.cards[id]!;
-  moveCard(ctx, id, 'graveyard');
-  // Library of Leng: discarded by an effect (as a spell or ability resolves), it may go on top of its owner's library instead.
+  // Library of Leng: discarded because an effect says so (as a spell or ability resolves; not a cost), it may go on top of
+  // its owner's library instead of into the graveyard. A replacement (rule 614.1a): it never reaches the graveyard.
   const r = ctx.s.resolving;
-  if (r && c.zone === 'graveyard' && battlefield(ctx.s).some((x) => x.controller === c.owner && !x.phasedOut && defOf(ctx.s, x).statics?.some((st) => st.discardToLibraryTopInstead))) {
-    const queued = (r.choiceQueue ?? []).find((q) => q.purpose === 'libraryTopInstead' && q.player === c.owner);
-    if (queued) { queued.cards = [...queued.cards, id]; queued.max = queued.cards.length; }
-    else r.choiceQueue = [...(r.choiceQueue ?? []), { player: c.owner, purpose: 'libraryTopInstead', cards: [id], min: 0, max: 1 }];
-  }
+  if (!asCost && r && c.zone === 'hand' && lengPutsOnTop(ctx, c)) {
+    moveCard(ctx, id, 'library');
+    const library = player(ctx.s, c.owner).library;
+    if (library.includes(id)) {
+      library.splice(library.indexOf(id), 1);
+      library.unshift(id);
+      // Cards put on top at the same time (one effect's discards): their owner orders them (rule 401.4).
+      const queued = (r.choiceQueue ?? []).find((q) => q.purpose === 'topOrder' && q.player === c.owner);
+      if (queued) queued.cards = [...queued.cards, id];
+      else r.choiceQueue = [...(r.choiceQueue ?? []), { player: c.owner, purpose: 'topOrder', cards: [id], min: 1, max: 1 }];
+    }
+  } else moveCard(ctx, id, 'graveyard');
   const p = ctx.s.players[c.owner];
   if (p) p.discardedThisTurn = { turn: ctx.s.turnNumber, count: (p.discardedThisTurn?.turn === ctx.s.turnNumber ? p.discardedThisTurn.count : 0) + 1 };
   ctx.ev.push({ type: 'Discarded', player: c.owner, card: id });
+}
+
+/** Library of Leng: whether the discarded card goes on top of its owner's library (their answer, asked as it's discarded). */
+function lengPutsOnTop(ctx: Ctx, c: CardInstance): boolean {
+  const s = ctx.s;
+  if (!battlefield(s).some((x) => x.controller === c.owner && !x.phasedOut && defOf(s, x).statics?.some((st) => st.discardToLibraryTopInstead))) return false;
+  const object = c.zoneChanges ?? 0;
+  const answer = s.lengChoices?.find((a) => a.card === c.id && a.object === object);
+  if (answer) {
+    s.lengChoices = s.lengChoices!.filter((a) => a !== answer);
+    if (!s.lengChoices.length) delete s.lengChoices;
+    return answer.top;
+  }
+  if (ctx.ask) throw new LengQuestion(c.owner, c.id, object);
+  return false;
 }
 
 /** An object leaving combat never rejoins merely by returning or becoming a creature again. */

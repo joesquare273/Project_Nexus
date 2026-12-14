@@ -441,7 +441,7 @@ export function effectsOf(s: GameState, item: StackItem): EffectSpec[] {
     if (item.accepted === false && item.from === 'trigger' && (spec as TriggerSpec).ifDeclined) return (spec as TriggerSpec).ifDeclined!;
     const cost = item.from === 'trigger' ? (spec as TriggerSpec).cost : undefined;
     const paid: EffectSpec[] = [
-      ...(cost?.discard ? [{ effect: 'Discard', target: 'You', amount: cost.discard } as EffectSpec] : []),
+      ...(cost?.discard ? [{ effect: 'Discard', target: 'You', amount: cost.discard, paidAsCost: true } as EffectSpec] : []),
       ...(cost?.exileGraveyard ? [{ effect: 'ExileFromYourGraveyard', target: 'You', amount: cost.exileGraveyard } as EffectSpec] : []),
     ];
     return paid.length ? [...paid, ...spec.effects] : spec.effects;
@@ -1825,7 +1825,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     else if (def.additionalCost?.sacrificeX) sacrifice(ctx, paid);
     else if (sacrificing && def.kickerReturnsToHand && kicks > 0 && !def.additionalCost?.sacrifice) moveCard(ctx, paid, 'hand');
     else if (sacrificing) sacrifice(ctx, paid);
-    else discard(ctx, paid);
+    else discard(ctx, paid, true);
   }
   if (casualty !== undefined) sacrifice(ctx, casualty);
   for (const k of convoked) tap(ctx, k);
@@ -2646,7 +2646,7 @@ export function activateAbility(
   if (spec.cost.returnUnblockedAttacker) moveCard(ctx, costCards[0]!, 'hand');
   else if (spec.cost.returnToHand) for (const k of costCards) moveCard(ctx, k, 'hand');
   else if (spec.cost.sacrifice) for (const k of costCards) sacrifice(ctx, k);
-  else if (!rc?.from && !spec.cost.returnToHand && !spec.cost.exileGraveyard && spec.cost.crew === undefined && !spec.cost.tapUntapped && !spec.cost.station) for (const discarded of costCards) discard(ctx, discarded);
+  else if (!rc?.from && !spec.cost.returnToHand && !spec.cost.exileGraveyard && spec.cost.crew === undefined && !spec.cost.tapUntapped && !spec.cost.station) for (const discarded of costCards) discard(ctx, discarded, true);
   const sacrificedPower = spec.cost.sacrifice && costCards[0] ? Math.max(0, s.cards[costCards[0]]!.lastPower ?? 0) : undefined;
   const sacrificedManaValue = spec.cost.sacrifice && costCards[0] ? objectManaValue(s, s.cards[costCards[0]]!) : undefined;
   if (spec.cost.sacrificeThis) sacrifice(ctx, id);
@@ -2981,7 +2981,7 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
         const max = effect.halfOfMatching ? Math.floor(hand.length / 2) : effect.anyNumber ? hand.length : Math.min(amount, hand.length);
         if (max === 0) continue;
         const min = effect.anyNumber || effect.optional ? 0 : effect.orOneMatching ? Math.min(1, max) : max;
-        r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'discard', cards: [...hand], min, max, ...(effect.orOneMatching ? { orOneMatching: effect.orOneMatching } : {}), ...(effect.exileToPlayTaxed ? { exileToPlayTaxed: true } : {}) }];
+        r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'discard', cards: [...hand], min, max, ...(effect.orOneMatching ? { orOneMatching: effect.orOneMatching } : {}), ...(effect.exileToPlayTaxed ? { exileToPlayTaxed: true } : {}), ...(effect.paidAsCost ? { asCost: true } : {}) }];
       }
       continue;
     }
@@ -5856,8 +5856,18 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'DeflectNextDamageFromChosenSource': {
-      // Deflecting Palm: a source of your choice (a permanent or a spell on the stack).
-      const sources = [...battlefield(s).map((c) => c.id), ...s.stack.filter((x) => x.kind === 'spell' && x.card !== source).map((x) => (x as SpellItem).card)];
+      // Deflecting Palm: "a source of your choice" (rule 609.7a): a permanent, a spell on the stack, or an object a spell or
+      // ability on the stack refers to (an ability's source in a graveyard, say, or a target) or a delayed trigger waiting
+      // to trigger refers to.
+      const found = new Set<InstanceId>(battlefield(s).map((c) => c.id));
+      for (const x of s.stack) {
+        found.add(x.kind === 'spell' ? x.card : x.source);
+        for (const t of x.targets) if (t.kind === 'card') found.add(t.card);
+      }
+      for (const d of s.delayedTriggers ?? []) found.add(d.source);
+      found.delete(source);
+      // (Not a card in a library or a hand: nothing hidden there is dealing damage.)
+      const sources = [...found].filter((id) => s.cards[id] && s.cards[id]!.zone !== 'library' && s.cards[id]!.zone !== 'hand');
       if (sources.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'damageSource', cards: sources, min: 1, max: 1 }];
       return;
     }
@@ -5947,6 +5957,16 @@ function continueResolving(ctx: Ctx): void {
         continue;
       }
       r.choiceQueue![0] = { ...dig, cards: left, max: left.length };
+    }
+    // Library of Leng: cards put on top together are ordered only when two or more of them are still there.
+    const order = r.choiceQueue?.[0];
+    if (order?.purpose === 'topOrder') {
+      const left = order.cards.filter((id) => s.cards[id]?.zone === 'library');
+      if (left.length < 2) {
+        r.choiceQueue = r.choiceQueue!.slice(1);
+        continue;
+      }
+      r.choiceQueue![0] = { ...order, cards: left };
     }
     // A search that finds nothing to choose: just the shuffle.
     const empty = r.choiceQueue?.[0];
@@ -6592,7 +6612,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     else if (pending.wardTarget) counterStackObject(ctx, pending.wardTarget, sourceOf(r.item));
   } else if (pending.purpose === 'wardDiscard') {
     // Ward—Discard a card: discard one to keep the spell or ability, or let it be countered.
-    if (cards.length) for (const id of cards) discard(ctx, id);
+    if (cards.length) for (const id of cards) discard(ctx, id, true);
     else if (pending.wardTarget) counterStackObject(ctx, pending.wardTarget, sourceOf(r.item));
   } else if (pending.purpose === 'separatePiles') {
     // The chosen cards are one pile, the rest the other; the caster takes one.
@@ -6820,15 +6840,17 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       library.splice(library.indexOf(id), 1);
       library.unshift(id);
     }
-  } else if (pending.purpose === 'libraryTopInstead') {
-    // Library of Leng: these discarded cards go on top of their owner's library instead.
+  } else if (pending.purpose === 'topOrder') {
+    // Library of Leng: cards put on top of a library at the same time are arranged by their owner (rule 401.4). The chosen
+    // one goes under the others still to be ordered (above the ones chosen before it), so the last one ends on top.
+    const library = player(s, pending.player).library;
+    const left = pending.cards.filter((id) => !cards.includes(id) && library.includes(id));
     for (const id of cards) {
-      if (s.cards[id]?.zone !== 'graveyard') continue;
-      moveCard(ctx, id, 'library');
-      const library = player(s, s.cards[id]!.owner).library;
+      if (!library.includes(id)) continue;
       library.splice(library.indexOf(id), 1);
-      library.unshift(id);
+      library.splice(Math.max(-1, ...left.map((x) => library.indexOf(x))) + 1, 0, id);
     }
+    if (left.length > 1) r.choiceQueue = [{ player: pending.player, purpose: 'topOrder', cards: left, min: 1, max: 1 }, ...(r.choiceQueue ?? [])];
   } else if (pending.purpose === 'damageSource') {
     const p = player(s, pending.player);
     p.deflections = [...(p.deflections ?? []).filter((d) => d.turn === s.turnNumber), ...cards.map((id) => ({ turn: s.turnNumber, source: id, by: sourceOf(r.item) }))];
@@ -7023,7 +7045,7 @@ function applyEachPlayerChoice(ctx: Ctx, r: Resolving, pending: CardChoice, card
     r.discardedThisWay = (r.discardedThisWay ?? 0) + cards.length;
     r.discardedCards = [...(r.discardedCards ?? []), ...cards];
     r.nonlandDiscarded = { ...r.nonlandDiscarded, [pending.player]: (r.nonlandDiscarded?.[pending.player] ?? 0) + nonland };
-    for (const id of cards) discard(ctx, id);
+    for (const id of cards) discard(ctx, id, pending.asCost);
     // Connive: "If you discarded a nonland card this way, put a +1/+1 counter on" that permanent, then the next connives.
     const conniver = pending.conniver && s.cards[pending.conniver.card];
     if (pending.conniver && nonland > 0 && conniver?.zone === 'battlefield' && (conniver.zoneChanges ?? 0) === pending.conniver.object) addCounters(ctx, conniver.id, 1, pending.player);

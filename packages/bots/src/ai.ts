@@ -885,8 +885,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     const life = s.players[me]!.life;
     return pick([...byValue].reverse().slice(0, Math.min(p.max, Math.max(0, Math.floor((life - 12) / (p.lifeEach ?? 4))))));
   }
-  // Library of Leng: keep discarded cards in the graveyard (it's an effect we chose to resolve).
-  if (p.purpose === 'libraryTopInstead') return pick([]);
+  // Library of Leng: cards put on top together; the least valuable goes in first (deepest), so the best ends on top.
+  if (p.purpose === 'topOrder') return pick(byValue.slice(0, 1));
   // Deflecting Palm: the opponent's creature with the greatest power, else any opposing source.
   if (p.purpose === 'damageSource') {
     const theirs = p.cards.filter((id) => s.cards[id]!.controller !== me);
@@ -1123,6 +1123,14 @@ export function basicAi(seed = 0): Bot {
       const options = legal.filter((a): a is Extract<Action, { type: 'ChooseOption' }> => a.type === 'ChooseOption');
       // Moonlit Meditation: copies of the enchanted permanent (the first option) rather than the usual tokens.
       if (pending.firstTokens) return options[0] ?? legal[0]!;
+      // Library of Leng: a discarded spell worth drawing again (mana value 3 or more) goes on top; lands only while we're short of them.
+      if (pending.leng) {
+        const c = s.cards[pending.card]!;
+        const land = def(s, c).types.includes('land');
+        const lands = s.players[pending.player]!.battlefield.filter((id) => def(s, s.cards[id]!).types.includes('land')).length;
+        const top = land ? lands < 3 : manaValue(parseManaCost(def(s, c).manaCost)) >= 3;
+        return options[top ? 1 : 0] ?? legal[0]!;
+      }
       // Miracle: reveal the drawn card only if we can pay its miracle cost (otherwise it stays hidden).
       if (pending.miracle) return options[planTaps(s, pending.player, parseManaCost(pending.miracle.cost)) ? 0 : 1] ?? legal[0]!;
       // A Darkness Crystal or another "exile it instead": the other one (no life for an opponent, and the Crystal can't

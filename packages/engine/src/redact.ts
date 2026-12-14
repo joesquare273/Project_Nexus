@@ -437,6 +437,7 @@ const GAME_FIELDS = {
   replayAfterChoice: 'drop',
   darknessChoices: 'drop',
   miracleChoices: 'drop',
+  lengChoices: 'drop',
   combat: 'refs',
   pending: 'refs',
   winner: 'copy',

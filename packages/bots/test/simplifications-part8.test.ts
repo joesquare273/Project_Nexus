@@ -3063,3 +3063,119 @@ describe('rules simplifications, part 48: casualty paid as you cast, and miracle
     expect([s.pending.kind, s.stack.length, s.cards[big]!.revealedInHand ?? false]).toEqual(['priority', 0, false]);
   });
 });
+
+describe('rules simplifications, part 49: Library of Leng’s replacement and Deflecting Palm’s sources', () => {
+  const pass = (s: GameState) => act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+  const answerLeng = (s: GameState, top: boolean): Action => ({ type: 'ChooseOption', player: (s.pending as { player: string }).player, option: top ? 'On top of your library' : 'Into your graveyard' });
+
+  it('Library of Leng: asked as an effect discards each card; put on top, the cards never reach the graveyard and are still discarded', () => {
+    let s = newGame();
+    put(s, 'P1', 'library-of-leng');
+    s = goTo(s, 'main1');
+    s.players.P1!.hand = [];
+    const looting = put(s, 'P1', 'faithless-looting', 'hand');
+    const [a, b] = s.players.P1!.library.slice(0, 2) as [string, string];
+    mana(s, 'P1', { R: 1 });
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: looting, targets: [] })));
+    // "Then discard two cards": the two drawn.
+    if (s.pending.kind === 'chooseCards') s = act(s, { type: 'ChooseCards', player: 'P1', cards: [a, b] });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: a, leng: {}, options: ['Into your graveyard', 'On top of your library'] });
+    s = act(s, answerLeng(s, true));
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: b, leng: {} });
+    const done = actWithEvents(s, answerLeng(s, true));
+    s = done.state;
+    // Both are discarded (the discard triggers see them), and neither moves to the graveyard on the way.
+    expect(done.events.filter((e) => e.type === 'Discarded').map((e) => (e as { card: string }).card)).toEqual([a, b]);
+    expect(done.events.some((e) => e.type === 'CardMoved' && (e.card === a || e.card === b) && e.to === 'graveyard')).toBe(false);
+    // Both went on top at once: P1 arranges them (rule 401.4). The first chosen goes under the other.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'topOrder' });
+    expect([...(s.pending as { cards: string[] }).cards].sort()).toEqual([a, b].sort());
+    const r = actWithEvents(s, { type: 'ChooseCards', player: 'P1', cards: [a] });
+    s = r.state;
+    expect(s.players.P1!.library.slice(0, 2)).toEqual([b, a]);
+    expect(s.players.P1!.graveyard).toEqual([looting]);
+    expect(s.players.P1!.discardedThisTurn).toMatchObject({ count: 2 });
+    expect(s.lengChoices).toBeUndefined();
+  });
+
+  it('Library of Leng: each discarded card is its own choice, and one put into the graveyard goes there', () => {
+    let s = newGame();
+    put(s, 'P1', 'library-of-leng');
+    s = goTo(s, 'main1');
+    s.players.P1!.hand = [];
+    const looting = put(s, 'P1', 'faithless-looting', 'hand');
+    const [a, b] = s.players.P1!.library.slice(0, 2) as [string, string];
+    const below = s.players.P1!.library[2];
+    mana(s, 'P1', { R: 1 });
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: looting, targets: [] })));
+    if (s.pending.kind === 'chooseCards') s = act(s, { type: 'ChooseCards', player: 'P1', cards: [a, b] });
+    s = act(s, answerLeng(s, false));
+    s = act(s, answerLeng(s, true));
+    // Only one card went on top: nothing to arrange.
+    expect(s.pending).toMatchObject({ kind: 'priority' });
+    expect([s.cards[a]!.zone, s.players.P1!.library[0], s.players.P1!.library[1]]).toEqual(['graveyard', b, below]);
+  });
+
+  it('Library of Leng: a discard paid as a cost isn’t replaced (an activated ability’s cost and an additional cost)', () => {
+    let s = newGame();
+    put(s, 'P1', 'library-of-leng');
+    const golem = put(s, 'P1', 'mindless-automaton', 'battlefield', { counters: 2 });
+    s = goTo(s, 'main1');
+    const fodder = put(s, 'P1', 'giant-growth', 'hand');
+    const fodder2 = put(s, 'P1', 'lightning-bolt', 'hand');
+    const score = put(s, 'P1', 'big-score', 'hand');
+    mana(s, 'P1', { R: 1, C: 4 });
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: golem, ability: 0, costCards: [fodder] });
+    expect([s.cards[fodder]!.zone, s.pending.kind]).toEqual(['graveyard', 'priority']);
+    s = settle(s).state;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: score, targets: [], costCards: [fodder2] });
+    expect([s.cards[fodder2]!.zone, s.pending.kind]).toEqual(['graveyard', 'priority']);
+  });
+
+  it('Library of Leng: the computer keeps a big spell on top, and the other players never learn which card it was', () => {
+    let s = newGame();
+    put(s, 'P1', 'library-of-leng');
+    s = goTo(s, 'main1');
+    s.players.P1!.hand = [];
+    const big = put(s, 'P1', 'eldrazi-conscription', 'hand');
+    const smallpox = put(s, 'P1', 'smallpox', 'hand');
+    mana(s, 'P1', { B: 2 });
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: smallpox, targets: [] })));
+    for (let i = 0; i < 8 && s.pending.kind === 'chooseCards'; i++) {
+      const p = s.pending as { player: string; cards: string[]; min: number };
+      s = act(s, { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, p.min) });
+    }
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: big, leng: {} });
+    const answer = basicAi(1)(s, getLegalActions(s));
+    expect(answer).toEqual(answerLeng(s, true));
+    const r = actWithEvents(s, answer);
+    s = r.state;
+    expect(s.players.P1!.library[0]).toBe(big);
+    // Discarded, but put into a hidden zone: P2 sees the discard, not the card.
+    expect(visibleCards(s, 'P2').has(big)).toBe(false);
+    let n = 0;
+    const update = playerUpdate(s, 'P2', new AliasBook(() => `a${n++}`), r.events);
+    expect(update.events.some((e) => e.type === 'Discarded' && e.player === 'P1')).toBe(true);
+    expect(JSON.stringify(update)).not.toContain('eldrazi-conscription');
+  });
+
+  it('Deflecting Palm: the source can be a card in a graveyard (a dies trigger’s damage), dealt back to its last controller', () => {
+    let s = newGame();
+    const juri = put(s, 'P2', 'juri-master-of-the-revue', 'battlefield', { counters: 2 });
+    const palm = put(s, 'P1', 'deflecting-palm', 'hand');
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 2, W: 1 });
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [{ kind: 'card', card: juri }] })));
+    // Juri dies; its trigger targets P1.
+    expect(s.cards[juri]!.zone).toBe('graveyard');
+    if (s.pending.kind === 'chooseTargets') s = act(s, { type: 'ChooseTargets', player: 'P2', targets: [{ kind: 'player', player: 'P1' }] });
+    expect(s.stack.map((x) => (x.kind === 'ability' ? x.source : x.card))).toEqual([juri]);
+    s = pass(pass(act(s, { type: 'CastSpell', player: 'P1', card: palm, targets: [] })));
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'damageSource' });
+    expect((s.pending as { cards: string[] }).cards).toContain(juri);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [juri] })).state;
+    // Juri's 3 damage (its last known power) is prevented and dealt to P2, who controlled it.
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([20, 17]);
+  });
+});

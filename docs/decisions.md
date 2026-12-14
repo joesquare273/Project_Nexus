@@ -883,15 +883,21 @@ Fixed 2026-12-13 (rules simplifications, part 48):
 
 ## 2026-12-04: Library of Leng and Deflecting Palm (simplifications)
 
-Library of Leng's "discard it, but you may put it on top of your library
-instead of into your graveyard" is offered right after the discard: the card
-reaches the graveyard first and is then moved to the top of the library if
-its owner chooses. Anything that looks at the graveyard in between (within
-the same spell or ability) sees it there. It applies to discards while a
-spell or ability resolves (effects); discards paid as costs aren't offered,
-as the card's rulings say. Deflecting Palm's "source of your choice" is
-chosen among permanents and spells on the stack (not, for example, a card in
-a graveyard or an emblem).
+Fixed 2026-12-14 (rules simplifications, part 49). Library of Leng's
+"discard it, but you may put it on top of your library instead of into your
+graveyard" is now a replacement (rule 614.1a): as an effect makes its
+controller discard a card, they're asked first, and a card put on top never
+reaches the graveyard (it is still discarded, so "whenever you discard"
+triggers see it, and nobody else learns which card it was). Cards put on top
+together are arranged by their owner. Discards paid as costs (additional
+costs, activated abilities' costs, ward, a triggered ability's "pay ... and
+discard") aren't replaced, as the card's rulings say. Deflecting Palm's
+"source of your choice" (rule 609.7a) now also offers objects a spell or
+ability on the stack refers to (an ability's source in a graveyard, such as
+a dies trigger's creature, and card targets) and the sources of waiting
+delayed triggers; damage is dealt back to a source's last controller, or
+its owner (rule 108.4a). Still not offered: an emblem (no engine object), or
+a source that isn't referred to anywhere yet.
 
 ## 2026-12-11: Running games survive restarts
 

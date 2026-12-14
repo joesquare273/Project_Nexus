@@ -18,6 +18,31 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 49: Library of Leng's replacement and Deflecting Palm's sources (2026-12-14)
+
+- **Library of Leng:** "If an effect causes you to discard a card, discard
+  it, but you may put it on top of your library instead of into your
+  graveyard" is now asked as the card is discarded (`chooseOption` with
+  `leng`; the action is applied again with the answer, saved in
+  `GameState.lengChoices`, redacted as `drop`). A card put on top goes
+  straight there: it never reaches the graveyard, the `Discarded` event still
+  happens, and other players don't see which card it was. Two or more put on
+  top at once are arranged by their owner (choice purpose `topOrder`, which
+  replaces `libraryTopInstead`). `discard()` takes `asCost`: additional costs,
+  activated abilities' costs, ward and a triggered ability's discard cost
+  (EffectSpec `paidAsCost`, CardChoice `asCost`) aren't replaced. The AI puts
+  a nonland card with mana value 3 or more on top, or a land while it has
+  fewer than three.
+- **Deflecting Palm:** "a source of your choice" also offers what a spell or
+  ability on the stack refers to (an ability's source in a graveyard, card
+  targets) and waiting delayed triggers' sources. The prevented damage is
+  dealt back to the source's last controller, or its owner (rule 108.4a).
+- Tests: `simplifications-part8.test.ts` (part 49: five tests, including
+  the computer's answer and the card staying hidden online). The older
+  Library of Leng test (`sos-cards.test.ts`) expected the card to reach the
+  graveyard first; it now answers the question as the card is discarded. The
+  test helper `settle` answers "into your graveyard" unless told to accept.
+
 ### Rules simplifications, part 48: casualty paid as you cast, and miracle as the card's own trigger (2026-12-13)
 
 - **Casualty (Silverquill, the Disputant):** "Each instant and sorcery spell

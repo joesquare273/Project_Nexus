@@ -3536,11 +3536,12 @@ describe('SOA6: the last Mystical Archive cards and the Special Guests', () => {
     mana(s, 'P1', { B: 2 });
     s = act(s, { type: 'CastSpell', player: 'P1', card: smallpox, targets: [] });
     s = settle(s).state;
-    for (let i = 0; i < 8 && s.pending.kind === 'chooseCards' && (s.pending as { purpose: string }).purpose !== 'libraryTopInstead'; i++) {
-      s = settle(choose(s, (s.pending as { cards: string[]; min: number }).cards.slice(0, (s.pending as { min: number }).min))).state;
+    for (let i = 0; i < 8 && s.pending.kind === 'chooseCards'; i++) {
+      s = choose(s, (s.pending as { cards: string[]; min: number }).cards.slice(0, (s.pending as { min: number }).min));
     }
-    expect([(s.pending as { purpose?: string }).purpose, (s.pending as { cards?: string[] }).cards]).toEqual(['libraryTopInstead', [victim]]);
-    s = settle(choose(s, [victim])).state;
+    // Asked as it's discarded: it goes straight on top of the library, never into the graveyard.
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: victim, leng: {} });
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: 'On top of your library' })).state;
     expect(s.players.P1!.library[0]).toBe(victim);
     void P1;
   });

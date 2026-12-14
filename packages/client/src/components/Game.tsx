@@ -1888,8 +1888,8 @@ function PromptBar(p: PromptProps) {
             ? 'drawn this turn: for each, you then pay 4 life or put it on top of your library'
           : c.purpose === 'payLifeToKeep'
             ? `to keep by paying ${c.lifeEach ?? 4} life each (the others go on top of your library)`
-          : c.purpose === 'libraryTopInstead'
-            ? 'to put on top of your library instead of into your graveyard (or none)'
+          : c.purpose === 'topOrder'
+            ? 'to put on top of your library next: each goes above the ones before it, so the last one ends on top'
           : c.purpose === 'damageSource'
             ? 'as the source: the next damage it would deal to you this turn is prevented and dealt to its controller'
             : c.purpose === 'wheel'
@@ -2014,6 +2014,8 @@ function PromptBar(p: PromptProps) {
   } else if (pending.kind === 'chooseOption') {
     text = pending.firstTokens
       ? `${cardName(s, pending.card)}: these are the first tokens you create this turn. You may create that many copies of the enchanted permanent instead.`
+      : pending.leng
+      ? `${cardName(s, pending.card)} is being discarded. Library of Leng: you may put it on top of your library instead of into your graveyard.`
       : pending.miracle
       ? `${cardName(s, pending.card)}: miracle ${pending.miracle.cost}. It’s the first card you drew this turn: you may reveal it, and then you may cast it for ${pending.miracle.cost}.`
       : pending.darkness

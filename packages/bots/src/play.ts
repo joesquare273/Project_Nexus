@@ -505,8 +505,8 @@ async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind
             ? p.wardTarget
               ? `pay for (ward: ${p.payGeneric ? `{${p.payGeneric}}` : p.discardRandom ? 'discard a card at random' : `${p.payLife ?? 0} life`}; choose none to let it be countered)`
               : `pay {${p.payGeneric ?? 0}} for (choose none to let it be countered)`
-          : p.purpose === 'libraryTopInstead'
-            ? 'put on top of your library instead'
+          : p.purpose === 'topOrder'
+            ? 'put on top of your library next (each goes above the ones before it; the last ends on top)'
           : p.purpose === 'damageSource'
             ? 'choose as the damage source'
         : p.purpose === 'battlefield'
@@ -630,6 +630,8 @@ async function playOneGame(gameSeed: number): Promise<void> {
       // A named choice (Moonlit Meditation: copies of the enchanted permanent, or the tokens as usual).
       console.log(pending.myriad
         ? `\n  ${cardName(s, pending.card)}'s myriad: a token copy attacking ${pending.myriad.opponent} or a planeswalker they control?`
+        : pending.leng
+        ? `\n  ${cardName(s, pending.card)} is discarded (Library of Leng): into your graveyard, or on top of your library?`
         : pending.miracle
         ? `\n  You drew ${cardName(s, pending.card)} (miracle ${pending.miracle.cost}): reveal it? Then you may cast it for ${pending.miracle.cost}.`
         : pending.darkness

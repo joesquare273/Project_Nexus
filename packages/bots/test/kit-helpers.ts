@@ -154,6 +154,9 @@ export function settle(
     } else if (p.kind === 'chooseOption' && p.firstTokens) {
       // Moonlit Meditation's "you may": copies, unless the test declines.
       action = { type: 'ChooseOption', player: p.player, option: (opts.accept ?? true) ? p.options[0]! : p.options.at(-1)! };
+    } else if (p.kind === 'chooseOption' && p.leng) {
+      // Library of Leng's "you may put it on top of your library": the graveyard, unless the test accepts.
+      action = { type: 'ChooseOption', player: p.player, option: opts.accept === true ? p.options[1]! : p.options[0]! };
     } else if (p.kind === 'chooseOption' && p.miracle) {
       // Miracle's "you may reveal it": revealed, unless the test declines.
       action = { type: 'ChooseOption', player: p.player, option: (opts.accept ?? true) ? p.options[0]! : p.options[1]! };
