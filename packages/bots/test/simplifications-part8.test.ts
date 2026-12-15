@@ -1,10 +1,11 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, definitionSubtypes, getLegalActions, hasKeyword, isEveryCreatureType, manaValue, matchesObject, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameState } from '@nexus/engine';
+import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, definitionSubtypes, getLegalActions, hasKeyword, isEveryCreatureType, manaValue, matchesObject, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameState, type Target } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
 import { playableCards } from '../src/index.ts';
+import { activatedText, rulesSummary } from '../src/narrate.ts';
 import { CARD_DEFS, validateCardDefinition } from '@nexus/cards';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
@@ -3599,5 +3600,90 @@ describe('rules simplifications, part 55: the Kindred card type, and changeling'
     expect(validateCardDefinition({ ...genesis, types: ['kindred'] }).join()).toMatch(/another card type/);
     expect(validateCardDefinition({ ...genesis, everyCreatureType: true }).join()).toMatch(/Changeling keyword/);
     expect(validateCardDefinition({ ...genesis, subtypes: ['Aura'] }).join()).toMatch(/not a kindred or sorcery subtype/);
+  });
+});
+
+describe('rules simplifications, part 56: “any number of target” permanents and cards are targets', () => {
+  const card = (id: string): Target => ({ kind: 'card', card: id });
+  const pass = (s: GameState) => { while (s.pending.kind === 'priority') s = act(s, { type: 'PassPriority', player: s.pending.player }); return s; };
+
+  it('Armory Automaton: the Equipment are chosen as the trigger goes on the stack; you may still decline; no Equipment, no question', () => {
+    let s = newGame();
+    const sword = put(s, 'P1', 'buster-sword');
+    const knife = put(s, 'P2', 'thiefs-knife');
+    const armory = put(s, 'P1', 'armory-automaton', 'hand');
+    mana(s, 'P1', { C: 3 });
+    s = pass(act(s, { type: 'CastSpell', player: 'P1', card: armory }));
+    expect(s.pending.kind).toBe('chooseTargets');
+    const offered = getLegalActions(s).flatMap((a) => (a.type === 'ChooseTargets' ? a.targets : []));
+    expect(offered).toEqual(expect.arrayContaining([card(sword), card(knife)]));
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(sword), card(knife)] });
+    expect(s.stack.at(-1)?.targets).toEqual([card(sword), card(knife)]);
+    // The Knife leaves before it resolves: the Sword is still attached.
+    s.cards[knife]!.zone = 'graveyard';
+    s.players.P2!.battlefield = s.players.P2!.battlefield.filter((id) => id !== knife);
+    s.players.P2!.graveyard.push(knife);
+    s = pass(s);
+    expect(s.pending).toMatchObject({ kind: 'decide', player: 'P1' });
+    s = settle(s, { accept: true }).state;
+    expect(s.cards[sword]!.attachedTo).toBe(armory);
+    // Declining the "you may" attaches nothing, even with targets chosen.
+    const axe = put(s, 'P1', 'thiefs-knife');
+    s = goTo(s, 'declareAttackers');
+    s.cards[armory]!.summoningSick = false;
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: armory, defender: 'P2' }] });
+    s = settle(s, { accept: false, targets: (opts) => opts.find((ts) => ts.some((t) => t.kind === 'card' && t.card === axe))! }).state;
+    expect(s.cards[axe]!.attachedTo).toBeUndefined();
+  });
+
+  it('Armory Automaton with no Equipment anywhere: the trigger resolves without asking', () => {
+    let s = newGame();
+    const armory = put(s, 'P1', 'armory-automaton', 'hand');
+    mana(s, 'P1', { C: 3 });
+    s = pass(act(s, { type: 'CastSpell', player: 'P1', card: armory }));
+    if (s.pending.kind === 'chooseTargets') s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [] });
+    s = pass(s);
+    expect(s.pending.kind).not.toBe('decide');
+    expect(s.stack).toHaveLength(0);
+  });
+
+  it('Guardian of Faith: phasing out the creature an opponent’s removal targets makes it fizzle; the computer does that, and nothing else', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    const rat = put(s, 'P1', 'rank-rat');
+    const other = put(s, 'P1', 'coeurl');
+    const grasp = put(s, 'P2', 'infernal-grasp', 'hand');
+    const guardian = put(s, 'P1', 'guardian-of-faith', 'hand');
+    // P1 passes; P2 casts Infernal Grasp on the Rat in P1's main phase.
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { B: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: grasp, targets: [card(rat)] });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    mana(s, 'P1', { W: 2, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: guardian });
+    s = pass(s);
+    expect(s.pending.kind).toBe('chooseTargets');
+    const choice = basicAi(1)(s, getLegalActions(s));
+    expect(choice.type === 'ChooseTargets' && choice.targets.filter((t) => t.kind === 'card')).toEqual([card(rat)]);
+    s = settle(act(s, choice)).state;
+    expect(s.cards[rat]!.phasedOut).toBe(true);
+    expect(s.cards[other]!.phasedOut).toBeFalsy();
+    expect([s.cards[rat]!.zone, s.cards[grasp]!.zone]).toEqual(['battlefield', 'graveyard']);
+  });
+
+  it('Deepglow Skate and Perpetual Timepiece read as printed; the computer keeps its Timepiece while its library is full', () => {
+    const skate = CARD_DEFS['deepglow-skate']!;
+    expect(rulesSummary(skate)).toContain('double the number of each kind of counter on any number of target permanents');
+    const piece = CARD_DEFS['perpetual-timepiece']!;
+    expect(activatedText(piece.activated![1]!)).toContain('shuffle any number of target cards from your graveyard into your library');
+    let s = newGame();
+    s = goTo(s, 'main1');
+    const timepiece = put(s, 'P1', 'perpetual-timepiece');
+    put(s, 'P1', 'rank-rat', 'graveyard');
+    mana(s, 'P1', { C: 2 });
+    const legal = getLegalActions(s);
+    expect(legal.some((a) => a.type === 'ActivateAbility' && a.card === timepiece && a.ability === 1)).toBe(true);
+    const choice = basicAi(1)(s, legal);
+    expect(choice.type === 'ActivateAbility' && choice.card === timepiece && choice.ability === 1).toBe(false);
   });
 });

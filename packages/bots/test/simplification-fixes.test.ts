@@ -81,15 +81,14 @@ describe('fixed simplifications', () => {
     }
   });
 
-  it('Armory Automaton: attaches any number of Equipment, an opponent’s too (they keep control)', () => {
+  it('Armory Automaton: attaches any number of target Equipment, an opponent’s too (they keep control)', () => {
     let s = newGame();
     const mine = [put(s, 'P1', 'buster-sword'), put(s, 'P1', 'thiefs-knife')];
     const theirs = put(s, 'P2', 'thiefs-knife');
     const armory = put(s, 'P1', 'armory-automaton', 'hand');
     mana(s, 'P1', { C: 3 });
-    s = cast(s, { type: 'CastSpell', player: 'P1', card: armory }).state;
-    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'attachToSource', min: 0, max: 3 });
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [...mine, theirs] })).state;
+    // Since 2026-12-15 the Equipment are targets, chosen as the trigger goes on the stack (rules simplifications, part 56).
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: armory }, { accept: true, targets: () => [...mine, theirs].map((card) => ({ kind: 'card' as const, card })) }).state;
     for (const e of [...mine, theirs]) expect(s.cards[e]!.attachedTo).toBe(armory);
     expect(s.cards[theirs]!.controller).toBe('P2');
   });

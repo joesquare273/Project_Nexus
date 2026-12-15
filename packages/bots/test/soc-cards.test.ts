@@ -408,15 +408,16 @@ describe('SOC1d: Lorehold Spirit (discard, exile and graveyard tricks)', () => {
     expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === bolt)).toBe(true);
   });
 
-  it('Perpetual Timepiece mills two, and shuffles chosen graveyard cards back', () => {
+  it('Perpetual Timepiece mills two, and shuffles any number of target graveyard cards back', () => {
     let s = newGame();
     const piece = put(s, 'P1', 'perpetual-timepiece');
     s = cast(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === piece && (a as { ability: number }).ability === 0)!).state;
     const milled = [...s.players.P1!.graveyard];
     expect(milled).toHaveLength(2);
     mana(s, 'P1', { C: 2 });
-    s = settle(act(s, getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === piece && (a as { ability: number }).ability === 1)!)).state;
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: milled })).state;
+    // The cards are targets, chosen as the ability is activated (rules simplifications, part 56).
+    const both = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === piece && a.ability === 1 && (a.targets ?? []).filter((t) => t.kind === 'card').length === 2)!;
+    s = settle(act(s, both)).state;
     expect([s.cards[piece]!.zone, ...milled.map((id) => s.cards[id]!.zone)]).toEqual(['exile', 'library', 'library']);
   });
 

@@ -684,8 +684,9 @@ New:
   Conflict). It counts the cards you own, so a stolen creature counts for
   its owner.
 
-Guardian of Faith's "any number of other target creatures" is chosen as the
-trigger resolves rather than targeted.
+Guardian of Faith's "any number of other target creatures" was chosen as the
+trigger resolved; fixed 2026-12-15 (rules simplifications, part 56): they're
+targets, chosen as the trigger goes on the stack.
 
 ## SOC1c: Lorehold Spirit, part three (built 2026-11-23)
 
@@ -721,7 +722,8 @@ New:
 - The count `CommanderCastsFromCommandZone` (Vanguard of the Restless).
 
 Simplifications:
-- Perpetual Timepiece's "target cards" are chosen as it resolves.
+- Perpetual Timepiece's "target cards" were chosen as it resolved; fixed
+  2026-12-15 (rules simplifications, part 56): they're targets.
 - Conspiracy Theorist's "exile one of them" takes the first nonland card of
   the discarded batch.
 

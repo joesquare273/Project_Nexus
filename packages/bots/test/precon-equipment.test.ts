@@ -190,9 +190,8 @@ describe('Equipment and creatures with triggers', () => {
     const plate = put(s, 'P1', id('Darksteel Plate'));
     const automaton = put(s, 'P1', id('Armory Automaton'), 'hand');
     mana(s, 'P1', { C: 3 });
-    s = cast(s, castSpell(automaton)).state;
-    // Any number of them: both are chosen here.
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [sledge, plate] })).state;
+    // Any number of target Equipment, chosen as the trigger goes on the stack (rules simplifications, part 56): both here.
+    s = cast(s, castSpell(automaton), { accept: true, targets: () => [sledge, plate].map((card) => ({ kind: 'card' as const, card })) }).state;
     expect([s.cards[sledge]!.attachedTo, s.cards[plate]!.attachedTo]).toEqual([automaton, automaton]);
     expect(stats(s, automaton)).toEqual([4, 4]);
   });

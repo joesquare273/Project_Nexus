@@ -1,4 +1,31 @@
-# Card audit (2026-11-04; rerun 2026-11-12 and 2026-11-20)
+# Card audit (2026-11-04; rerun 2026-11-12, 2026-11-20 and 2026-12-15)
+
+## 2026-12-15: the targets check reads the whole card
+
+The "missing targets" check now reads every place a card keeps a target:
+modes of triggered and activated abilities, saga chapters, prepare and
+adventure spells, kicked effects, reflexive and delayed triggers, abilities
+granted by statics, emblems, and the abilities of tokens the card quotes. It
+uses the engine's own list of chosen target kinds (`CHOSEN_TARGET_KINDS`),
+leaves out "target" in rules about targeting ("choose new targets", "costs
+less if it targets", "for each target beyond the first", "change the target
+of", "could target"), counts "a second target" in one group as its own
+target, and counts once a target the data repeats in alternatives (tiers,
+"your choice of", a kicked version with the same target). It went from 95
+flags to 4, and those were read by hand:
+
+- **Fixed (rules simplifications, part 56):** Armory Automaton, Depthshaker
+  Titan, Deepglow Skate, Guardian of Faith and Perpetual Timepiece chose
+  their "any number of target" objects as the ability resolved; they're
+  targets now.
+- **Still chosen as it resolves** (recorded in docs/decisions.md): Phoenix,
+  Warden of Fire's chapter III and Scout for Survivors (targets under a total
+  mana value), Loamcrafter Faun and Seasoned Cryomancer ("up to that many"
+  in a reflexive trigger).
+
+The "too many targets" flags are the known false positives listed below,
+plus Armory Automaton (one sentence for its enters and attack triggers, like
+Sun Titan).
 
 ## 2026-11-20: with Reality Fracture
 

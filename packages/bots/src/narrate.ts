@@ -113,6 +113,9 @@ export function targetDescription(e: EffectSpec): string {
 
 function targetText(e: EffectSpec): string {
   if (e.target === 'AllPermanents' && e.filter) return `all ${subjectText(e.filter, 'permanent', true)}`;
+  // "Any number of target Equipment" (Armory Automaton, Deepglow Skate, Perpetual Timepiece).
+  if (e.anyNumberOfTargets && e.target === 'TargetPermanent' && e.filter) return `any number of ${e.filter.other ? 'other ' : ''}target ${subjectText(e.filter, 'permanent', true)}`;
+  if (e.anyNumberOfTargets && e.target === 'TargetCardInGraveyard' && e.filter) return `any number of target ${subjectText({ ...e.filter, controller: undefined }, 'card', true)} from ${e.filter.controller === 'You' ? 'your' : 'a'} graveyard`;
   if (e.target === 'TargetPermanent' && e.filter) return `${e.upTo ? 'up to one ' : ''}${e.filter.other ? 'other ' : ''}target ${subjectText(e.filter, 'permanent')}`;
   if (e.target === 'TargetSpellOrAbility' && e.filter) return `target activated ability, triggered ability, or ${subjectText(e.filter, 'spell')}`;
   if (e.target === 'TargetCardInGraveyard' && e.filter) {
@@ -250,7 +253,7 @@ function effectText(e: EffectSpec): string {
       return `${who} keeps ${kept} and sacrifices the rest`;
     }
     case 'ShuffleIntoLibrary':
-      return `the owner of ${who} shuffles it into their library`;
+      return e.anyNumberOfTargets ? `shuffle ${who} into your library` : `the owner of ${who} shuffles it into their library`;
     case 'ShuffleIntoLibraryReveal':
       return `the owner of ${who} shuffles it into their library, then reveals the top card; if it's a permanent card, they put it onto the battlefield`;
     case 'DrawCards':
@@ -332,10 +335,12 @@ function effectText(e: EffectSpec): string {
       return `counter ${who} unless its controller pays ${n}`;
     case 'RemoveCounters':
       return `remove ${plural(`${e.counter ?? '+1/+1'} counter`)} from ${who}`;
-    case 'BecomeCreature':
-      return `${who} ${e.target === 'AllPermanents' ? 'become' : 'becomes a'} ${e.becomes?.power}/${e.becomes?.toughness} creature${e.target === 'AllPermanents' ? 's' : ''}${e.becomes?.untilEndOfTurn ? ' until end of turn' : ''}`;
+    case 'BecomeCreature': {
+      const many = e.target === 'AllPermanents' || !!e.anyNumberOfTargets;
+      return `${who} ${many ? 'become' : 'becomes a'} ${e.becomes?.power}/${e.becomes?.toughness} creature${many ? 's' : ''}${e.becomes?.untilEndOfTurn ? ' until end of turn' : ''}${e.sacrificeAtEndStep ? `; sacrifice ${many ? 'them' : 'it'} at the beginning of the next end step` : ''}`;
+    }
     case 'DoubleCounters':
-      return 'double the counters on any number of permanents';
+      return `double the number of each kind of counter on ${who}`;
     case 'BecomeCopy':
       return `this becomes a copy of ${who}`;
     case 'CopySpell':

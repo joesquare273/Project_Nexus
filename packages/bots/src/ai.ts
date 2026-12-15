@@ -238,6 +238,20 @@ function scoreTarget(s: GameState, me: PlayerId, effect: EffectSpec, target: Tar
   // Espers to Magicite: an artifact copy of the best creature card exiled this way.
   if (effect.effect === 'CreateTokenCopy' || effect.effect === 'ExileGraveyardsCopyCreature') return value(s, c);
   if (effect.effect === 'ReturnToBattlefield') return mine ? value(s, c) : -5;
+  // Armory Automaton: any Equipment is worth taking, an opponent's too (it comes off their creature).
+  if (effect.effect === 'AttachToThis') return Math.max(1, value(s, c));
+  // Deepglow Skate: more of the good counters on your permanents, more of the bad ones on opponents'.
+  if (effect.effect === 'DoubleCounters') {
+    return allCounters(c).reduce((n, [kind, k]) => n + ((kind === 'stun' || kind === '-1/-1') === mine ? -k : k), 0);
+  }
+  // Guardian of Faith: phase out your creatures only to save them from an opponent's spell or ability.
+  if (effect.effect === 'PhaseOut' && mine) {
+    return s.stack.some((i) => i.controller !== me && i.targets.some((t) => t.kind === 'card' && t.card === c.id)) ? value(s, c) : -1;
+  }
+  // Depthshaker Titan: animated artifacts are sacrificed at the end step, so only tokens are worth it.
+  if (effect.effect === 'BecomeCreature' && effect.sacrificeAtEndStep) return c.isToken ? 0.5 : -1;
+  // Perpetual Timepiece: shuffle your graveyard back only when the library runs low.
+  if (effect.effect === 'ShuffleIntoLibrary' && effect.anyNumberOfTargets) return mine && s.players[me]!.library.length < 10 ? value(s, c) : -0.1;
   if (!harmful) return mine ? value(s, c) : -value(s, c);
   if (mine) return -2 * value(s, c);
   if (effect.effect === 'DealDamage') {

@@ -4,7 +4,7 @@
 // groups follow below (E2-E5, docs/commander.md).
 
 import { describe, expect, it } from 'vitest';
-import { activatedAbilities, applyAction, currentDefinition, getLegalActions, hasFlag, hasKeyword, powerOf, type CardInstance, type GameState } from '@nexus/engine';
+import { activatedAbilities, applyAction, currentDefinition, getLegalActions, hasFlag, hasKeyword, powerOf, type CardInstance, type GameState, type Target } from '@nexus/engine';
 import { viewFor } from '../../engine/src/view.ts';
 
 const hasType = (s: GameState, c: CardInstance, t: string) => (currentDefinition(s, c).types as string[]).includes(t);
@@ -1158,18 +1158,22 @@ describe('E9: artifact creatures, counters and crimes', () => {
     expect(gnomes()).toHaveLength(2);
   });
 
-  it('Deepglow Skate doubles the counters on your permanents (and stun counters on theirs)', () => {
+  it('Deepglow Skate doubles each kind of counter on any number of target permanents', () => {
     let s = newGame();
     const mine = put(s, 'P1', 'coeurl', 'battlefield', { counters: 2 });
     const rock = put(s, 'P1', 'sol-ring', 'battlefield', { namedCounters: { charge: 3 } });
     const theirs = put(s, 'P2', 'coeurl', 'battlefield', { counters: 1, namedCounters: { stun: 1 } });
+    const skipped = put(s, 'P1', 'coeurl', 'battlefield', { counters: 1 });
     const skate = put(s, 'P1', 'deepglow-skate', 'hand');
     mana(s, 'P1', { U: 1, C: 4 });
-    s = cast(s, { type: 'CastSpell', player: 'P1', card: skate }).state;
+    // Since 2026-12-15 the permanents are targets (rules simplifications, part 56); every kind on each target doubles.
+    const pick = (opts: Target[][]): Target[] => [...[mine, rock, theirs].map((id) => card(id)), ...Array<Target>(opts[0]!.length - 3).fill({ kind: 'none' })];
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: skate }, { targets: pick }).state;
     expect(s.cards[mine]!.counters).toBe(4);
     expect(s.cards[rock]!.namedCounters?.charge).toBe(6);
-    expect(s.cards[theirs]!.counters).toBe(1);
+    expect(s.cards[theirs]!.counters).toBe(2);
     expect(s.cards[theirs]!.namedCounters?.stun).toBe(2);
+    expect(s.cards[skipped]!.counters).toBe(1);
   });
 
   it('Patrolling Peacemaker: enters with two counters; proliferates whenever an opponent commits a crime, not for your own', () => {
@@ -1204,12 +1208,11 @@ describe('E10: any number of permanents, and X', () => {
     const [ringA, ringB] = [put(s, 'P1', 'sol-ring'), put(s, 'P1', 'sol-ring')];
     const titan = put(s, 'P1', 'depthshaker-titan', 'hand');
     mana(s, 'P1', { R: 2, C: 5 });
-    s = cast(s, { type: 'CastSpell', player: 'P1', card: titan }).state;
-    expect(s.pending.kind).toBe('chooseCards');
-    if (s.pending.kind !== 'chooseCards') return;
-    expect([...s.pending.cards].sort()).toEqual([ringA, ringB].sort());
-    expect(getLegalActions(s).some((a) => a.type === 'ChooseCards' && a.cards.length === 0)).toBe(true);
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [ringA] })).state;
+    // Since 2026-12-15 they're targets (rules simplifications, part 56): any number, none included.
+    let offered: Target[][] = [];
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: titan }, { targets: (opts) => ((offered = opts), [card(ringA), { kind: 'none' }]) }).state;
+    expect(offered.some((ts) => ts.every((t) => t.kind === 'none'))).toBe(true);
+    expect(offered.some((ts) => ts.filter((t) => t.kind === 'card').length === 2)).toBe(true);
     expect(isCreature(s, ringA)).toBe(true);
     expect(powerOf(s, s.cards[ringA]!)).toBe(3);
     expect(hasKeyword(s, s.cards[ringA]!, 'Haste') && hasKeyword(s, s.cards[ringA]!, 'Trample')).toBe(true);
@@ -1228,9 +1231,12 @@ describe('E10: any number of permanents, and X', () => {
     put(s, 'P1', 'sol-ring');
     const titan = put(s, 'P1', 'depthshaker-titan', 'hand');
     mana(s, 'P1', { R: 2, C: 5 });
-    s = cast(s, { type: 'CastSpell', player: 'P1', card: titan }).state;
+    s = act(s, { type: 'CastSpell', player: 'P1', card: titan });
+    while (s.pending.kind === 'priority') s = act(s, { type: 'PassPriority', player: s.pending.player });
+    expect(s.pending.kind).toBe('chooseTargets');
     const choice = basicAi(1)(s, getLegalActions(s));
-    expect(choice).toEqual({ type: 'ChooseCards', player: 'P1', cards: [] });
+    expect(choice).toMatchObject({ type: 'ChooseTargets', player: 'P1' });
+    expect(choice.type === 'ChooseTargets' && choice.targets.every((t) => t.kind === 'none')).toBe(true);
   });
 
   it('Ripples of Potential: proliferate, then phase out any of your permanents that got a counter this way', () => {

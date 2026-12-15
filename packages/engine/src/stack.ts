@@ -4486,13 +4486,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'DoubleCounters':
-      // The engine chooses (as for Proliferate): helpful kinds on your own permanents, harmful ones on opponents'.
-      for (const c of battlefield(s)) {
-        if (c.phasedOut) continue;
-        for (const [kind, n] of allCounters(c)) {
-          const harmful = kind === 'stun' || kind === '-1/-1';
-          if (n > 0 && (c.controller === item.controller ? !harmful : harmful)) addCounters(ctx, c.id, n, item.controller, kind);
-        }
+      // Deepglow Skate: "double the number of each kind of counter on any number of target permanents" (each target
+      // gets as many more of each kind as it has).
+      for (const id of onBattlefield) {
+        for (const [kind, n] of allCounters(s.cards[id]!)) if (n > 0) addCounters(ctx, id, n, item.controller, kind);
       }
       return;
     case 'ShuffleLibrary':
@@ -5224,7 +5221,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'MayAttachEquipmentToThis': {
       const host = s.cards[source]!;
       if (host.zone !== 'battlefield' || (host.zoneChanges ?? 0) !== ((item.kind === 'ability' ? item.sourceObject : undefined) ?? 0) || !isCreatureOnBattlefield(s, host)) return;
-      // Armory Automaton (`anyNumber`): "any number of target Equipment", anyone's (control doesn't change).
+      // `anyNumber`: anyone's Equipment, any number (Armory Automaton before it targeted; kept for saved games).
       const equipment = battlefield(s)
         .filter((e) => (effect.anyNumber || e.controller === item.controller) && !e.phasedOut && e.attachedTo !== source && currentDefinition(s, e).subtypes?.includes('Equipment') && !hasType(s, e, 'creature'))
         .map((e) => e.id);
@@ -5697,8 +5694,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'AttachToThis':
-      // The ability's source must still be a creature on the battlefield.
-      if (!isCreatureOnBattlefield(s, s.cards[source])) return;
+      // Armory Automaton: "attach any number of target Equipment to it". The ability's source must still be the same
+      // creature on the battlefield.
+      if (!isCreatureOnBattlefield(s, s.cards[source]) || (item.kind === 'ability' && (s.cards[source]!.zoneChanges ?? 0) !== (item.sourceObject ?? 0))) return;
       for (const id of onBattlefield) attach(ctx, id, source);
       return;
     case 'Untap': {
@@ -5727,6 +5725,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'ShuffleChosenFromGraveyard': {
+      // No card uses this since Perpetual Timepiece targets its cards (2026-12-15); kept for saved games.
       const yard = player(s, item.controller).graveyard.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: item.controller, source }));
       if (yard.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'shuffleIntoLibrary', cards: yard, min: 0, max: yard.length }];
       return;
@@ -6311,7 +6310,9 @@ export function resolveTop(ctx: Ctx): void {
   }
 
   const trigger = triggerSpec(s, item);
-  if (!fizzled && trigger && (trigger.optional || trigger.cost) && item.accepted === undefined) {
+  // "You may attach any number of target Equipment" (Armory Automaton) with no targets chosen: nothing to decide.
+  const nothingChosen = !!trigger && !trigger.cost && !trigger.ifDeclined && choosingEffects(trigger.effects).length === trigger.effects.length && (item.targets ?? []).every((t) => t.kind === 'none');
+  if (!fizzled && trigger && (trigger.optional || trigger.cost) && item.accepted === undefined && !nothingChosen) {
     const decider = trigger.decidedBySubjectController && item.subjectController && !s.players[item.subjectController]!.eliminated ? item.subjectController : item.controller;
     s.pending = { kind: 'decide', player: decider, item: item.id };
     return;

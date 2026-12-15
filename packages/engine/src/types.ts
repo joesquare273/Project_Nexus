@@ -503,7 +503,7 @@ export const EFFECT_KINDS = [
   'Attach',
   /** Attach every Equipment you control to the target creature. */
   'AttachAllEquipment',
-  /** Attach the target Equipment to the ability's source creature (Cloud, Ex-SOLDIER). */
+  /** Attach the target Equipment to the ability's source creature, if it's still the same object (Cloud, Ex-SOLDIER; Armory Automaton's any number of target Equipment). */
   'AttachToThis',
   'Untap',
   /** Look at the top card of your library; if it's a land card, put it onto the battlefield (tapped with `entersTapped`). */
@@ -673,7 +673,7 @@ export const EFFECT_KINDS = [
   'ExiledCardOwnersCreateSizedToken',
   /** Exile the triggering card from its graveyard; its owner may play it this turn (`castOnly`: only cast it). Containment Construct, Conspiracy Theorist. */
   'ExileSubjectToPlay',
-  /** Shuffle any number of cards chosen from your graveyard into your library (Perpetual Timepiece). */
+  /** Shuffle any number of cards chosen from your graveyard into your library. No card uses it since Perpetual Timepiece targets its cards (2026-12-15); kept for saved games. */
   'ShuffleChosenFromGraveyard',
   /** Echo was paid: it's no longer due. */
   'ClearEcho',
@@ -825,9 +825,8 @@ export const EFFECT_KINDS = [
   /** The permanent becomes a creature (`becomes`), in addition to its other types, from now on (Ride the Shoopuf), or until end of turn (`becomes.untilEndOfTurn`: Cyberdrive Awakener). */
   'BecomeCreature',
   /**
-   * Double the number of each kind of counter on target permanents (Deepglow
-   * Skate). The engine chooses, as for Proliferate: helpful counters on your
-   * own permanents, stun and -1/-1 counters on opponents'.
+   * Double the number of each kind of counter on each target permanent (Deepglow Skate: "any number of target
+   * permanents", with `anyNumberOfTargets`): every kind, whoever controls it.
    */
   'DoubleCounters',
   /**

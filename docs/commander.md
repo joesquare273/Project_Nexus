@@ -196,19 +196,20 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   longer follows a card to a new zone (rule 400.7), `DoubleCounters`, and the
   `OpponentCommitsCrime` trigger (rule 700.13: an opponent's spell or
   ability targeting another player, their permanent or their graveyard).
-  Simplification: Deepglow Skate's "any number of target permanents" is
-  chosen by the engine, as Proliferate is (helpful counters on yours, stun
-  and -1/-1 on opponents'). Depthshaker Titan and Ripples of Potential wait
-  for a real "any number of targets" choice.
+  Fixed 2026-12-15 (rules simplifications, part 56): Deepglow Skate's "any
+  number of target permanents" are targets you choose, and every kind of
+  counter on each one doubles (the engine used to choose, as for
+  Proliferate).
 
 - **E10 (2026-11-05): any number of permanents, and X.** Depthshaker Titan,
   Ripples of Potential, Gaze of Granite. Engine: ChoosePermanent `anyNumber`
   with `choiceThen: 'mark'` and the `ChosenCards` target (later effects act
   on what was chosen), `fromProliferated` (only what this ability's
   Proliferate put counters on), BecomeCreature `sacrificeAtEndStep`, and the
-  `manaValueAtMostX` filter. Simplifications: Depthshaker Titan's and Ripples
-  of Potential's "any number of target" permanents (your own) are chosen as
-  the ability resolves, not targeted; Depthshaker's melee, which it gives
+  `manaValueAtMostX` filter. Depthshaker Titan's "any number of target"
+  artifacts are targets since 2026-12-15 (rules simplifications, part 56);
+  Ripples of Potential's permanents are chosen as it resolves, as printed (no
+  target). Simplification: Depthshaker's melee, which it gives
   your artifact creatures, is its own attack trigger (+1/+1 per opponent
   attacked, the same result). The computer chooses none of them.
 

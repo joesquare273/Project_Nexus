@@ -18,6 +18,57 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 56: "any number of target" objects are targets (2026-12-15)
+
+- **The card audit reads the whole card.** Its "missing targets" check now
+  looks inside modes, saga chapters, prepare and adventure spells, kicked
+  effects, reflexive and delayed triggers, granted abilities, emblems and
+  quoted token abilities. It uses the engine's `CHOSEN_TARGET_KINDS`, skips
+  "target" in rules about targeting, counts "a second target" as its own,
+  and counts a target repeated across alternatives once. 95 flags became 4.
+  docs/card-audit.md has the details.
+- **Fixed: the cards it found.** Five cards chose their "any number of
+  target" objects as the ability resolved. They now use `anyNumberOfTargets`,
+  so the objects are chosen as the ability goes on the stack. Hexproof, ward,
+  protection and "becomes the target" now apply, and a target that's gone by
+  then is skipped.
+  - Armory Automaton targets any Equipment, anyone's. Its "you may" is still
+    asked as the trigger resolves, but not when it has no targets.
+  - Depthshaker Titan targets your noncreature artifacts.
+  - Deepglow Skate targets any permanents and doubles every kind of counter
+    on each. The engine used to choose for you, as for Proliferate.
+  - Guardian of Faith targets your other creatures.
+  - Perpetual Timepiece's exile ability targets cards in your graveyard.
+- **Engine:**
+  - `DoubleCounters` works on its targets.
+  - `AttachToThis` also checks that its source is still the same object.
+  - An optional trigger whose targets were all left out resolves without
+    asking.
+  - The old resolve-time paths stay, for games saved mid-ability.
+- **Computer players:**
+  - They take any Equipment.
+  - They double good counters on their own permanents and bad ones on
+    opponents'.
+  - They phase out only creatures that an opponent's spell or ability
+    targets.
+  - They animate only token artifacts.
+  - They shuffle the graveyard back only when their library has fewer than 10
+    cards.
+- **Still chosen as it resolves** (docs/decisions.md):
+  - Phoenix, Warden of Fire's chapter III and Scout for Survivors (targets
+    under a total mana value).
+  - Loamcrafter Faun and Seasoned Cryomancer ("up to that many" in a
+    reflexive trigger).
+- **Tests:**
+  - Part 56:
+    - Armory Automaton: targets, a target that left, declining, and no
+      question without Equipment.
+    - Guardian of Faith saves a creature from removal (the computer too).
+    - Deepglow Skate and Perpetual Timepiece narration, and the computer
+      keeping its Timepiece.
+  - Older tests changed to the targeting rule: Armory Automaton,
+    Depthshaker Titan (two tests), Deepglow Skate and Perpetual Timepiece.
+
 ### Rules simplifications, part 55: the Kindred card type, and changeling (2026-12-15)
 
 - **Kindred (rule 308):** `CARD_TYPES` has `kindred`. Its subtypes are
