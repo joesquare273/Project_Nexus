@@ -18,6 +18,29 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 54: you choose which floating mana pays a cost (2026-12-15)
+
+- **The rule (601.2h):** the player chooses which mana in their pool pays a
+  cost. Every action that pays mana (casting, activating, a paid mana
+  ability, a "pay {X}" decision, an attack tax, ward's generic payment,
+  foretell, suspend) can carry `keepMana`: the floating mana to keep. The
+  cost is paid from the rest, and the action is refused when the rest can't
+  pay it, when you'd keep mana you don't have, or when the amounts aren't
+  whole numbers of {W}, {U}, {B}, {R}, {G} or {C}. With nothing kept the
+  engine pays as before (colorless first, then W, U, B, R, G). The engine
+  reads it in one place (`ctx.keepMana`, used by `payMana`).
+- **Board:** while paying, the payment bar shows your floating mana (with
+  what the marked sources will add) as chips; click one to keep it floating,
+  click again to spend it ("Keeping {W} floating"). Clear resets it. A paid
+  mana ability (Signet, filter land) with a choice asks "pay {1} with which
+  mana?" and lists every way.
+- **Computer:** its planner tries each way of paying a paid mana ability's
+  cost, so Island → Azorius Signet → Dimir Signet → Rakdos Signet now pays
+  {W}{B}{B}{R} by keeping the {W} (`paymentChoices`, shared with the board).
+- The terminal client still pays the default way.
+- Tests: `simplifications-part8.test.ts` (part 54: four tests),
+  `client/test/keep-mana.test.ts` (four).
+
 ### Rules simplifications, part 53: Umezawa's Jitte's "choose one", and the computer's paid mana abilities (2026-12-14)
 
 - **Modal activated abilities:** "Remove a charge counter from Umezawa's

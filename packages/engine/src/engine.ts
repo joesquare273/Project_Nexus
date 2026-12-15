@@ -9,7 +9,7 @@ import { chooseDredge, discardToHandSize, passPriority } from './turn.ts';
 import { bottomCards, mulligan } from './mulligan.ts';
 import { changeLife, cloneState, DarknessQuestion, dealDamage, FirstTokensQuestion, LengQuestion, MiracleQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
 import { randomInt } from './rng.ts';
-import type { Action, ActionResult, GameState } from './types.ts';
+import { MANA_TYPES, type Action, type ActionResult, type GameState, type ManaPool, type ManaType } from './types.ts';
 
 function requirePriority(s: GameState, playerId: string): void {
   if (s.pending.kind !== 'priority' || s.pending.player !== playerId) reject('You do not have priority.');
@@ -64,6 +64,17 @@ function putOnBottomAmong(ctx: Ctx, id: string, among: number): void {
   library.splice(library.length - randomInt(s, Math.min(among, library.length) + 1), 0, id);
 }
 
+/** A `keepMana` amount: whole numbers of W, U, B, R, G or C. */
+function keepManaAmounts(keep: unknown): Partial<ManaPool> {
+  if (!keep || typeof keep !== 'object' || Array.isArray(keep)) reject('Choose the mana to keep as amounts of {W}, {U}, {B}, {R}, {G} or {C}.');
+  const out: Partial<ManaPool> = {};
+  for (const [k, n] of Object.entries(keep)) {
+    if (!(MANA_TYPES as readonly string[]).includes(k) || !Number.isInteger(n) || (n as number) < 0) reject('Choose the mana to keep as amounts of {W}, {U}, {B}, {R}, {G} or {C}.');
+    out[k as ManaType] = n as number;
+  }
+  return out;
+}
+
 export function applyAction(state: GameState, action: Action): ActionResult {
   if (state.pending.kind === 'gameOver') return { ok: false, error: 'The game is over.' };
   const asked = state.pending;
@@ -103,6 +114,13 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     }
 
     dropImmediatePermissions(ctx, action);
+
+    // "Keep this mana floating": what the action pays for is paid from the rest (rule 601.2h).
+    const keep = (action as { keepMana?: unknown }).keepMana;
+    if (keep !== undefined) {
+      ctx.keepMana = keepManaAmounts(keep);
+      ctx.keepManaPlayer = action.player;
+    }
 
     switch (action.type) {
       case 'CopyCreature':

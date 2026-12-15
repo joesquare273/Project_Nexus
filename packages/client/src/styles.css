@@ -4742,3 +4742,25 @@ button.danger { background: #8e2b2b; border-color: #b84040; color: #fff; }
   .combat-line.attack { animation: none; }
   .game .bf-card.attacking .bf-inner, .game .bf-card.blocking .bf-inner { transition: box-shadow 0.15s; }
 }
+
+/* Paying: the floating mana, each one clickable to keep it rather than spend it (rule 601.2h). */
+.keep-mana {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.keep-mana-label {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.keep-unit {
+  padding: 2px 4px;
+  min-width: 0;
+  line-height: 1;
+}
+.keep-unit.kept {
+  opacity: 0.45;
+  outline: 1px dashed currentColor;
+}

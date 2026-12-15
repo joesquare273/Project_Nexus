@@ -3468,3 +3468,60 @@ describe('rules simplifications, part 53: Umezawa’s Jitte’s “choose one”
     expect(planTaps(s, 'P1', '{W}{U}{B}{R}{G}{3}')).not.toBeNull();
   });
 });
+
+describe('rules simplifications, part 54: you choose which floating mana pays a cost', () => {
+  const withPool = (s: GameState, pool: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G' | 'C', number>>) => {
+    s.players.P1!.manaPool = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0, ...pool };
+    return s;
+  };
+  const poolOf = (s: GameState) => ({ ...s.players.P1!.manaPool });
+
+  it('casting a spell: the mana you keep floating stays, the rest pays', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    const stone = put(s, 'P1', 'mind-stone', 'hand');
+    // Without a choice the engine spends {W} then {U} on {2}; keeping the {W} spends {U} and {R}.
+    s = act(withPool(s, { W: 1, U: 1, R: 1 }), { type: 'CastSpell', player: 'P1', card: stone, keepMana: { W: 1 } });
+    expect(poolOf(s)).toMatchObject({ W: 1, U: 0, R: 0 });
+    const other = put(s, 'P1', 'mind-stone', 'hand');
+    s = settle(s).state;
+    const t = act(withPool(s, { W: 1, U: 1, R: 1 }), { type: 'CastSpell', player: 'P1', card: other });
+    expect(poolOf(t)).toMatchObject({ W: 0, U: 0, R: 1 });
+  });
+
+  it('keeping too much, mana you don’t have, or a malformed amount is refused', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    const stone = put(s, 'P1', 'mind-stone', 'hand');
+    withPool(s, { W: 1, U: 1, R: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: stone, keepMana: { W: 1, U: 1 } })).toMatch(/aren’t keeping doesn’t pay/);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: stone, keepMana: { B: 1 } })).toMatch(/don't have 1 \{B\}/);
+    for (const bad of [{ W: -1 }, { W: 1.5 }, { X: 1 }, [1]] as unknown as Partial<Record<'W', number>>[]) {
+      expect(rejected(s, { type: 'CastSpell', player: 'P1', card: stone, keepMana: bad })).toMatch(/amounts of/);
+    }
+  });
+
+  it('a paid mana ability: the kept mana stays floating', () => {
+    let s = newGame();
+    s = goTo(s, 'main1');
+    const signet = put(s, 'P1', 'dimir-signet');
+    // Dimir Signet's {1} paid with the {U}, keeping the {W}: {W}{U}{B} left.
+    s = act(withPool(s, { W: 1, U: 1 }), { type: 'ActivateManaAbility', player: 'P1', card: signet, mana: 'U', output: 0, payWith: 0, keepMana: { W: 1 } });
+    expect(poolOf(s)).toMatchObject({ W: 1, U: 1, B: 1 });
+  });
+
+  it('the computer chooses too: its paid mana abilities keep the mana it still needs', () => {
+    let s = newGame();
+    const island = put(s, 'P1', 'island');
+    const signets = ['azorius-signet', 'dimir-signet', 'rakdos-signet'].map((id) => put(s, 'P1', id));
+    // {W}{B}{B}{R}: Island's {U} → Azorius ({W}{U}); that {U} (keeping the {W}) → Dimir; its {U} → Rakdos.
+    // With the engine's own order the {W} paid for Dimir, so this couldn't be paid before.
+    const taps = planTaps(s, 'P1', '{W}{B}{B}{R}');
+    expect(taps).not.toBeNull();
+    expect(new Set(taps!.map((t) => t.card))).toEqual(new Set([island, ...signets]));
+    expect(taps!.some((t) => t.keepMana?.W === 1)).toBe(true);
+    for (const a of tapActions('P1', taps!)) s = act(s, a);
+    const pool = s.players.P1!.manaPool;
+    expect([pool.W, pool.B, pool.R]).toEqual([1, 2, 1]);
+  });
+});

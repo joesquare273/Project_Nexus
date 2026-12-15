@@ -148,3 +148,30 @@ export function withCounterRemovals<C extends { action: { type: string } }>(choi
     return { ...c, action: { ...rest, counterRemovals: [...chosen] } };
   });
 }
+
+/** Mana amounts by kind ({W}, {U}, {B}, {R}, {G}, {C}), as in a mana pool. */
+type ManaAmounts = Partial<Record<'W' | 'U' | 'B' | 'R' | 'G' | 'C', number>>;
+const KEEP_ORDER = ['W', 'U', 'B', 'R', 'G', 'C'] as const;
+
+/**
+ * Paying a cost (rule 601.2h): the floating mana in the pool, one entry per mana, the first
+ * `keep[kind]` of each kind marked as kept (not spent on this cost).
+ */
+export function keepUnits(pool: ManaAmounts, keep: ManaAmounts): { mana: (typeof KEEP_ORDER)[number]; kept: boolean }[] {
+  return KEEP_ORDER.flatMap((mana) => Array.from({ length: pool[mana] ?? 0 }, (_, i) => ({ mana, kept: i < Math.min(keep[mana] ?? 0, pool[mana] ?? 0) })));
+}
+
+/** Clicking one floating mana: keep one more of that kind, or spend one more. */
+export function toggleKeep(keep: ManaAmounts, mana: (typeof KEEP_ORDER)[number], kept: boolean): ManaAmounts {
+  return { ...keep, [mana]: Math.max(0, (keep[mana] ?? 0) + (kept ? -1 : 1)) };
+}
+
+/** The paying action with the mana kept floating (no more than the pool has), or as it was when nothing is kept. */
+export function withKeptMana<A extends object>(action: A, keep: ManaAmounts, pool: ManaAmounts): A & { keepMana?: ManaAmounts } {
+  const keepMana: ManaAmounts = {};
+  for (const mana of KEEP_ORDER) {
+    const n = Math.min(keep[mana] ?? 0, pool[mana] ?? 0);
+    if (n > 0) keepMana[mana] = n;
+  }
+  return Object.keys(keepMana).length ? { ...action, keepMana } : action;
+}

@@ -856,6 +856,8 @@ export interface ManaUse {
   spentOut?: Partial<Record<ManaType, number>>;
   /** How many {B} to pay with 2 life each ({B/P}, K'rrik), as the player chose; unset: only what mana can't cover. */
   lifeForB?: number;
+  /** Floating mana the player keeps instead of spending on this cost (the action's `keepMana`, rule 601.2h). */
+  keep?: Partial<ManaPool>;
 }
 
 function poolFor(s: GameState, playerId: PlayerId, use: ManaUse) {
@@ -865,6 +867,8 @@ function poolFor(s: GameState, playerId: PlayerId, use: ManaUse) {
   if (use.noncreatureSpell) for (const t of MANA_TYPES) pool[t] += p.noncreatureSpellMana[t];
   if (use.artifact && p.artifactMana) for (const t of MANA_TYPES) pool[t] += p.artifactMana[t];
   for (const kind of use.restricted ?? []) if (p.restrictedMana?.[kind]) for (const t of MANA_TYPES) pool[t] += p.restrictedMana[kind]![t];
+  // What the player keeps floating can't pay this.
+  if (use.keep) for (const t of MANA_TYPES) pool[t] = Math.max(0, pool[t] - (use.keep[t] ?? 0));
   return pool;
 }
 
@@ -930,6 +934,13 @@ function lifeForBlack(s: GameState, playerId: PlayerId, cost: ManaCost, use: Man
 
 export function payMana(ctx: Ctx, playerId: PlayerId, cost: ManaCost, use: ManaUse = {}, spentScryMana?: CreatureScryMana[]): number {
   const p = player(ctx.s, playerId);
+  // The player chooses which mana pays (rule 601.2h): mana they keep floating isn't spent; the rest pays,
+  // colorless first, then W, U, B, R and G for generic mana.
+  if (ctx.keepMana && playerId === ctx.keepManaPlayer) {
+    const all = poolFor(ctx.s, playerId, { ...use, keep: {} });
+    for (const t of MANA_TYPES) if ((ctx.keepMana[t] ?? 0) > all[t]) reject(`You don't have ${ctx.keepMana[t]} {${t}} to keep.`);
+    use.keep = ctx.keepMana;
+  }
   const withLife = lifeForBlack(ctx.s, playerId, cost, use);
   if (use.lifeForB && !withLife) reject("You can't pay life for that many {B} here.");
   if (withLife && withLife.life > 0) {
@@ -937,7 +948,7 @@ export function payMana(ctx: Ctx, playerId: PlayerId, cost: ManaCost, use: ManaU
     cost = withLife.cost;
   }
   const spent = planPayment(poolFor(ctx.s, playerId, use), cost);
-  if (!spent) reject('Not enough mana in your mana pool.');
+  if (!spent) reject(use.keep && Object.values(use.keep).some((n) => (n ?? 0) > 0) ? 'The mana you aren’t keeping doesn’t pay that cost.' : 'Not enough mana in your mana pool.');
   for (const t of MANA_TYPES) {
     let n = spent[t] ?? 0;
     for (const [allowed, pool] of [[use.equipment, p.equipmentMana], [use.noncreatureSpell, p.noncreatureSpellMana], [use.artifact, p.artifactMana ?? emptyManaPool()], ...(use.restricted ?? []).map((kind) => [true, p.restrictedMana?.[kind] ?? emptyManaPool()] as const)] as const) {

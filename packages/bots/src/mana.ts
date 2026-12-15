@@ -47,6 +47,8 @@ export interface ManaTap {
   grantedBy?: InstanceId;
   /** Vivi Ornitier's "X mana in any combination of {U} and/or {R}": the mana it adds, one entry per mana. */
   mix?: ManaType[];
+  /** A paid mana ability: the floating mana kept rather than spent on its cost (rule 601.2h). */
+  keepMana?: Partial<ManaPool>;
 }
 
 export interface TapOptions {
@@ -155,9 +157,12 @@ export function planTaps(
   const sources: TapSource[] = [...manaSources(s, playerId, opts), ...legendarySources(s, playerId, opts), ...grantedSources(s, playerId, opts)].sort((a, b) => reluctance(s, a) - reluctance(s, b));
   // Paid abilities spend the normal pool, so they're left out when Equipment-only mana is in play.
   const paid = opts.forEquipment ? [] : paidManaSources(s, playerId).filter((c) => !opts.exclude?.includes(c.id));
+  // Which floating mana pays a paid ability's cost is chosen only when the planner's pool is the real one
+  // (no Equipment-only or other restricted mana counted in it).
+  const exact = MANA_TYPES.every((t) => pool[t] === p.manaPool[t]);
   // Hybrid symbols: try each way of paying them.
   for (const option of hybridResolutions(need)) {
-    const plan = planWith(s, option, pool, sources, paid, { left: PLAN_BUDGET, tried: new Set() });
+    const plan = planWith(s, option, pool, sources, paid, { left: PLAN_BUDGET, tried: new Set(), exact });
     if (plan) return plan;
   }
   return null;
@@ -180,7 +185,7 @@ function planWith(
   pool: ManaPool,
   sources: TapSource[],
   paid: CardInstance[],
-  search: { left: number; tried: Set<string> },
+  search: { left: number; tried: Set<string>; exact: boolean },
 ): ManaTap[] | null {
   const direct = planDirect(s, need, pool, sources);
   if (direct || paid.length === 0 || search.left <= 0) return direct;
@@ -202,23 +207,61 @@ function planWith(
         if (t.mix) for (const m of t.mix) after[m] += 1;
         else after[t.mana] += (t.tapCreature || t.grantedBy) ? 1 : amountFrom(s, s.cards[t.card]!);
       }
-      const spent = planPayment(after, cost);
-      if (!spent) continue;
-      for (const t of MANA_TYPES) after[t] -= spent[t] ?? 0;
       const used = new Set(first.map((t) => t.tapCreature ?? t.card));
       const rest = sources.filter((c) => c.id !== conv.id && !used.has(c.id));
-      for (let output = 0; output < ability.outputs.length; output++) {
-        const made = parseManaCost(ability.outputs[output]);
-        const pool2 = { ...after };
-        for (const t of MANA_TYPES) pool2[t] += (made[t] ?? 0) * paidManaTimes(s, conv);
-        const tail = planWith(s, need, pool2, rest, others.filter((c) => !used.has(c.id)), search);
-        if (!tail) continue;
-        const mana = MANA_TYPES.find((t) => (made[t] ?? 0) > 0)!;
-        return [...first, { card: conv.id, mana, output, payWith }, ...tail];
+      // Which mana pays its cost: the engine's own way first, then (keeping the rest floating) each other way.
+      const ways = search.exact ? paymentChoices(after, cost, 32) : [planPayment(after, cost)].filter((w) => w !== null);
+      for (const [way, spent] of ways.entries()) {
+        const left = { ...after };
+        for (const t of MANA_TYPES) left[t] -= spent[t] ?? 0;
+        const keepMana = way === 0 ? undefined : Object.fromEntries(MANA_TYPES.filter((t) => left[t] > 0).map((t) => [t, left[t]])) as Partial<ManaPool>;
+        for (let output = 0; output < ability.outputs.length; output++) {
+          const made = parseManaCost(ability.outputs[output]);
+          const pool2 = { ...left };
+          for (const t of MANA_TYPES) pool2[t] += (made[t] ?? 0) * paidManaTimes(s, conv);
+          const tail = planWith(s, need, pool2, rest, others.filter((c) => !used.has(c.id)), search);
+          if (!tail) continue;
+          const mana = MANA_TYPES.find((t) => (made[t] ?? 0) > 0)!;
+          return [...first, { card: conv.id, mana, output, payWith, ...(keepMana ? { keepMana } : {}) }, ...tail];
+        }
       }
     }
   }
   return null;
+}
+
+/** Every distinct way a pool pays a cost (which mana pays the generic part), the engine's own way first; at most `limit`. */
+export function paymentChoices(pool: ManaPool, cost: ManaCost, limit = Infinity): Partial<ManaPool>[] {
+  const first = planPayment(pool, cost);
+  if (!first) return [];
+  const out: Partial<ManaPool>[] = [first];
+  const key = (spent: Partial<ManaPool>) => MANA_TYPES.map((t) => spent[t] ?? 0).join(',');
+  const seen = new Set([key(first)]);
+  for (const option of hybridResolutions(cost)) {
+    const left = { ...pool };
+    const colored: Partial<ManaPool> = {};
+    if (MANA_TYPES.some((t) => left[t] < (option[t] ?? 0))) continue;
+    for (const t of MANA_TYPES) {
+      left[t] -= option[t] ?? 0;
+      colored[t] = option[t] ?? 0;
+    }
+    const kinds = MANA_TYPES.filter((t) => left[t] > 0);
+    const pick = (i: number, generic: number, spent: Partial<ManaPool>): void => {
+      if (out.length >= limit) return;
+      if (generic === 0) {
+        if (!seen.has(key(spent))) {
+          seen.add(key(spent));
+          out.push(spent);
+        }
+        return;
+      }
+      if (i === kinds.length) return;
+      const t = kinds[i]!;
+      for (let n = Math.min(generic, left[t]); n >= 0; n--) pick(i + 1, generic - n, { ...spent, [t]: (spent[t] ?? 0) + n });
+    };
+    pick(0, option.generic, colored);
+  }
+  return out;
 }
 
 /** Plain taps only: one mana ability per source. */
@@ -291,5 +334,6 @@ export function tapActions(playerId: PlayerId, taps: ManaTap[]): Action[] {
     ...(t.tapCreature ? { tapCreature: t.tapCreature } : {}),
     ...(t.output !== undefined ? { output: t.output, payWith: t.payWith ?? 0 } : {}),
     ...(t.mix ? { mix: t.mix } : {}),
+    ...(t.keepMana ? { keepMana: t.keepMana } : {}),
   }));
 }

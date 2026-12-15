@@ -137,7 +137,7 @@ choices keep opponents' hand identities hidden.
 | Yuna, Grand Summoner's mana | Fixed 2026-12-07: casting the next creature spell this turn triggers (on the stack above the spell); two activations make one trigger for the total | A delayed triggered ability |
 | Demolition Field | Fixed (verified 2026-12-07): each search is a choice that may take nothing | Each search is optional ("may") |
 | Computer players' mana with paid mana abilities | Fixed 2026-12-14 (part 53): their planner chains any number of them in any order (Island → Signet → Signet → Signet), each one's cost paid from plain taps or earlier mana; it tries each board state once, so a hopeless cost gives up quickly. It still prefers plain taps when they can pay (players choose their own mana: there is no auto-pay) | Any combination |
-| Which mana pays a cost | The player picks which sources to tap, but floating mana that pays generic costs is chosen by the engine: colorless first, then W, U, B, R, G (a {1} Signet cost with {W}{U} floating spends the {W}) | The player chooses which mana to spend (rule 601.2h) |
+| Which mana pays a cost | Fixed 2026-12-15 (part 54): the player chooses. Any action that pays mana can carry `keepMana`, the floating mana to keep; the rest pays (when nothing is kept, colorless first, then W, U, B, R, G). The board's payment bar shows the floating mana as chips: click one to keep it. A paid mana ability (Signet, filter land) asks which mana pays its cost when there's a choice. The computer chooses too, for its paid mana abilities. The terminal client still pays the default way | The player chooses which mana to spend (rule 601.2h) |
 | Partner with (Alphinaud, Alisaie) | Fixed 2026-12-07: the trigger targets a player, who searches their own library and may take the partner | Any target player may |
 | Cut a Deal | Fixed 2026-12-07: you draw one card for each opponent who actually drew | One for each opponent who actually drew |
 | Yuna's Whistle | Fixed 2026-12-07: a reflexive trigger once a creature card is revealed chooses the creature (none revealed: no trigger) | It's chosen when the card is revealed (a reflexive trigger) |
@@ -197,8 +197,9 @@ current visible commander and the spell on the stack.
 
 The existing automatic payment system still selects mana types. Within the
 same type, scry-bearing mana is spent first, including on noncreature spells
-and activated abilities. Choosing individual floating mana units is not yet
-a separate player control; tap sources accordingly when saving this mana.
+and activated abilities. Since 2026-12-15 the player chooses which kinds of
+floating mana pay (`keepMana`, part 54); choosing between two units of the
+same kind (scry-bearing or not) is still not a separate control.
 
 ## Monarch and exile-cost identity (2026-10-23)
 

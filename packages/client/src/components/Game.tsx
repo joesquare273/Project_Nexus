@@ -15,6 +15,8 @@ import {
   getLegalActions,
   completeRequiredAttacks,
   manaAbilityActions,
+  MANA_TYPES,
+  parseManaCost,
   manaChoices,
   manaAbilityAmount,
   paidManaTimes,
@@ -43,12 +45,12 @@ import {
   type Target,
   type CounterRemoval,
 } from '@nexus/engine';
-import { planTaps, tapActions } from '@nexus/bots';
+import { paymentChoices, planTaps, tapActions } from '@nexus/bots';
 import { activatedText, cardName, modeText, stepName, targetDescription, triggerText } from '@nexus/bots/narrate';
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, needsOffBoardPanel, playWithX, withCasualty, withChosenCreatures, withConvokePays, withCounterRemovals } from '../game/choices.ts';
+import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
 import { CenterHub, seatColor } from './LifeTotals.tsx';
 import { PHASE_GROUPS, moveChip, stepState, turnBanner } from '../game/turnSteps.ts';
 import { CardFace, ManaText } from './Card.tsx';
@@ -111,6 +113,8 @@ interface Paying {
   /** The cost as shown ("{2}{R}"). */
   cost: string;
   taps: ManaTap[];
+  /** Floating mana you chose to keep rather than spend on this (rule 601.2h). */
+  keep?: Partial<Record<ManaType, number>>;
 }
 
 /** The mana one marked or offered mana ability adds: "{G}{G}", or a chosen mix ("{U}{U}{R}": Vivi Ornitier). */
@@ -534,7 +538,9 @@ export function Game({
   /** The game as it would be after the marked taps (they aren't made until you confirm). */
   const planned = paying ? applyAll(s, paying.taps) : null;
   const planState = planned && !('error' in planned) ? planned.state : s;
-  const canConfirm = !!paying && session.canSubmit([...paying.taps, paying.action]);
+  /** The payment as it goes to the engine: with the floating mana you're keeping. */
+  const payingAction = paying ? withKeptMana(paying.action, paying.keep ?? {}, planState.players[ME]!.manaPool) as Action : null;
+  const canConfirm = !!paying && session.canSubmit([...paying.taps, payingAction!]);
 
   /** Marks a mana ability to use for the payment. */
   const markTap = (tap: ManaTap) => {
@@ -569,13 +575,29 @@ export function Game({
     const actions = (paying ? manaAbilityActions(planState, ME) : getLegalActions(s)).filter((a): a is ManaTap => a.type === 'ActivateManaAbility' && a.card === id
       && !(paying?.action.type === 'CastSpell' && [...(paying.action.tapCreatures ?? []), ...(paying.action.convoke ?? [])].some((t) => t === id || t === a.sacrifice || t === a.tapCreature)));
     if (actions.length === 0) return showError(paying ? 'That source has no mana left to give for this.' : 'That source can’t make mana right now.');
-    const choose = (a: ManaTap) => {
+    const def = defOf(s.cards[id]!.defId);
+    const go = (a: ManaTap) => {
       setMenu(null);
       if (paying) markTap(a);
       else tapForMana(a);
     };
+    // A paid mana ability ("{1}, {T}: Add {U}{B}"): you choose which floating mana pays its cost (rule 601.2h).
+    const choose = (a: ManaTap) => {
+      const cost = a.output !== undefined ? def.manaAbility?.paid?.costs[a.payWith ?? 0] : undefined;
+      const pool = (paying ? planState : s).players[ME]!.manaPool;
+      const ways = cost ? paymentChoices(pool, parseManaCost(cost)) : [];
+      if (ways.length < 2) return go(a);
+      const symbols = (m: Partial<Record<ManaType, number>>) => MANA_TYPES.flatMap((t) => Array.from({ length: m[t] ?? 0 }, () => `{${t}}`)).join('');
+      setMenu({
+        title: `${cardName(s, id)}: pay ${cost} with which mana?`,
+        options: ways.map((spent, i) => ({
+          label: `Spend ${symbols(spent)}`,
+          // The first way is the engine's own; any other keeps the rest floating.
+          pick: () => go(i === 0 ? a : { ...a, keepMana: Object.fromEntries(MANA_TYPES.filter((t) => pool[t] - (spent[t] ?? 0) > 0).map((t) => [t, pool[t] - (spent[t] ?? 0)])) }),
+        })),
+      });
+    };
     if (actions.length === 1) return choose(actions[0]!);
-    const def = defOf(s.cards[id]!.defId);
     setMenu({
       title: `${cardName(s, id)}: add which mana?`,
       options: [
@@ -602,8 +624,8 @@ export function Game({
 
   /** Taps the marked sources and makes the play, all at once. */
   const confirmPayment = () => {
-    if (!paying) return;
-    const actions = [...paying.taps, paying.action];
+    if (!paying || !payingAction) return;
+    const actions = [...paying.taps, payingAction];
     stopPaying();
     submit(actions);
   };
@@ -1299,7 +1321,8 @@ export function Game({
           planState={planState}
           canConfirm={canConfirm}
           onConfirmPayment={confirmPayment}
-          onClearPayment={() => paying && setPaying({ ...paying, taps: [] })}
+          onClearPayment={() => paying && setPaying({ ...paying, taps: [], keep: {} })}
+          onToggleKeep={(mana, kept) => paying && setPaying({ ...paying, keep: toggleKeep(paying.keep ?? {}, mana, kept) })}
           onPay={(title, action, cost) => startPaying({ title, action, cost, taps: [] })}
           confirmingTargets={confirmingTargets !== null}
           onConfirmTargets={confirmTargets}
@@ -1711,6 +1734,8 @@ interface PromptProps {
   canConfirm: boolean;
   onConfirmPayment: () => void;
   onClearPayment: () => void;
+  /** Click a floating mana while paying: keep it (not spent on this), or spend it again. */
+  onToggleKeep: (mana: ManaType, kept: boolean) => void;
   /** Start paying for something that costs mana outside casting (a "pay {1}" choice, an attack tax). */
   onPay: (title: string, action: Action, cost: string) => void;
   canSkipTarget: boolean;
@@ -1773,13 +1798,15 @@ function PromptBar(p: PromptProps) {
     const counts = new Map<string, number>();
     for (const m of symbols) counts.set(m, (counts.get(m) ?? 0) + 1);
     const ready = symbols.length > 12 ? [...counts].map(([m, n]) => `${n} ${m}`).join(', ') : symbols.join('');
+    const kept = keepUnits(pl.manaPool, p.paying.keep ?? {}).filter((u) => u.kept).map((u) => `{${u.mana}}`).join('');
     text =
       `${p.paying.title}: pay ${p.paying.cost}. Click your lands and other mana sources to choose them (click again to unchoose). ` +
       (ready ? `Mana ready: ${ready}. ` : '') +
-      (p.canConfirm ? 'Press Confirm to tap them and go ahead.' : 'Choose enough mana, then Confirm.');
+      (kept ? `Keeping ${kept} floating. ` : '') +
+      (p.canConfirm ? 'Press Confirm to tap them and go ahead.' : kept ? 'The mana you aren’t keeping doesn’t pay it yet.' : 'Choose enough mana, then Confirm.');
     buttons = [
       { label: 'Cancel', onClick: p.onCancel },
-      ...(p.paying.taps.length ? [{ label: 'Clear', onClick: p.onClearPayment }] : []),
+      ...(p.paying.taps.length || kept ? [{ label: 'Clear', onClick: p.onClearPayment }] : []),
       { label: 'Confirm', onClick: p.onConfirmPayment, primary: true, disabled: !p.canConfirm },
     ];
   } else if (p.targeting && p.confirmingTargets) {
@@ -2271,6 +2298,15 @@ function PromptBar(p: PromptProps) {
         </span>
       )}
       <div className="prompt-text"><ManaText text={text} size={17} /></div>
+      {/* Paying (rule 601.2h): you choose which floating mana pays; click one to keep it floating instead. */}
+      {p.yourMove && p.paying && !p.menu && keepUnits(p.planState.players[ME]!.manaPool, p.paying.keep ?? {}).length > 0 && <div className="keep-mana" role="group" aria-label="Floating mana: click one to keep it">
+        <span className="keep-mana-label">Floating mana (click to keep):</span>
+        {keepUnits(p.planState.players[ME]!.manaPool, p.paying.keep ?? {}).map((u, i) => (
+          <button key={`${i}:${u.mana}`} className={`keep-unit ${u.kept ? 'kept' : ''}`} aria-pressed={u.kept} onClick={() => p.onToggleKeep(u.mana, u.kept)} title={u.kept ? 'Kept floating: click to spend it' : 'Click to keep this mana floating'}>
+            <ManaText text={`{${u.mana}}`} />
+          </button>
+        ))}
+      </div>}
       {p.yourMove && p.menu?.modes && <fieldset className="mode-options">
         <legend>Choose modes</legend>
         {p.menu.modes.labels.map((label, index) => <label key={index}>

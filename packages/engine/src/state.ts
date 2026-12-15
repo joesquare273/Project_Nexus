@@ -35,6 +35,9 @@ export interface Ctx {
   ev: GameEvent[];
   /** applyAction can stop to ask a question before the action (Moonlit Meditation's "you may"), then apply it again. */
   ask?: boolean;
+  /** The action's `keepMana`: floating mana its player keeps rather than spend on what it pays for (rule 601.2h). */
+  keepMana?: Partial<ManaPool>;
+  keepManaPlayer?: PlayerId;
   /**
    * Where each separate event begins in `ev` (rule 603.2c): a "one or more" ability triggers once per event, and
    * leaves-the-battlefield abilities look back only to the event their source left in (rule 603.10a). An action

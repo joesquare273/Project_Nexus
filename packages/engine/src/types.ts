@@ -4390,6 +4390,8 @@ export type Action =
    */
   | {
       type: 'CastSpell';
+      /** Floating mana to keep rather than spend on this spell (rule 601.2h); the rest pays. */
+      keepMana?: Partial<ManaPool>;
       /** Magma Opus, Grove's Bounty: how much each target gets (rule 601.2d); one amount per target slot, 0 outside the division. Without it, the default split. */
       division?: number[];
       /** Cast the Adventure rather than the creature. */
@@ -4458,18 +4460,18 @@ export type Action =
       targetSlots?: Target[][];
     }
   /** With `output` (and `payWith`): the card's paid mana ability, adding `manaAbility.paid.outputs[output]`. */
-  | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId; /** "Any combination of {U} and/or {R}" (`anyCombination`): each mana added, in order. */ mix?: ManaType[] }
+  | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool>; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId; /** "Any combination of {U} and/or {R}" (`anyCombination`): each mana added, in order. */ mix?: ManaType[] }
   /** `costCards`: the cards discarded or the permanent sacrificed to pay the cost. */
   /** `x`: the value chosen for {X} in the ability's cost (Gogo); a "discard X cards" cost takes X from `costCards`. */
-  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; /** A modal ability's chosen mode ("Choose one —", Umezawa's Jitte). */ mode?: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[] }
+  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool>; /** A modal ability's chosen mode ("Choose one —", Umezawa's Jitte). */ mode?: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[] }
   /** Foretell: pay {2} and exile a card from your hand face down (a special action during your turn). */
-  | { type: 'Foretell'; player: PlayerId; card: InstanceId }
+  | { type: 'Foretell'; player: PlayerId; card: InstanceId; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool> }
   /** Suspend: pay the suspend cost and exile the card from your hand with time counters (a special action, rule 116.2f). */
-  | { type: 'Suspend'; player: PlayerId; card: InstanceId }
+  | { type: 'Suspend'; player: PlayerId; card: InstanceId; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool> }
   /** Channel: pay 1 life, add {C} (any time you could activate a mana ability this turn). */
   | { type: 'PayLifeForMana'; player: PlayerId }
   | { type: 'PassPriority'; player: PlayerId }
-  | { type: 'DeclareAttackers'; player: PlayerId; attacks: Attack[] }
+  | { type: 'DeclareAttackers'; player: PlayerId; attacks: Attack[]; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool> }
   | { type: 'DeclareBlockers'; player: PlayerId; blocks: Block[] }
   /**
    * Divides an attacker's combat damage (`assignCombatDamage`): `amounts` to each blocker in the pending's order,
@@ -4490,7 +4492,7 @@ export type Action =
    * first `count` queued) in the order they should resolve, first to last.
    */
   | { type: 'OrderTriggers'; player: PlayerId; order: number[] }
-  | { type: 'Decide'; player: PlayerId; accept: boolean; /** A trigger cost with {X} (Tester of the Tangential): the X paid. */ x?: number }
+  | { type: 'Decide'; player: PlayerId; accept: boolean; /** A trigger cost with {X} (Tester of the Tangential): the X paid. */ x?: number; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool> }
   | { type: 'ChooseMana'; player: PlayerId; mana: Color }
   | { type: 'ExileTop'; player: PlayerId; exile: boolean }
   | { type: 'Surveil'; player: PlayerId; toGraveyard: boolean }
@@ -4501,7 +4503,7 @@ export type Action =
   /** After keeping a mulliganed hand: the cards to put on the bottom, top one first. */
   | { type: 'BottomCards'; player: PlayerId; cards: InstanceId[] }
   /** The cards chosen for a pending `chooseCards`. */
-  | { type: 'ChooseCards'; player: PlayerId; cards: InstanceId[] }
+  | { type: 'ChooseCards'; player: PlayerId; cards: InstanceId[]; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool> }
   | { type: 'Concede'; player: PlayerId };
 
 // ---------------------------------------------------------------------------
