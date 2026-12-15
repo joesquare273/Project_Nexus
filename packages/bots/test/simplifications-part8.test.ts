@@ -8,6 +8,7 @@ import { playableCards } from '../src/index.ts';
 import { activatedText, rulesSummary } from '../src/narrate.ts';
 import { CARD_DEFS, validateCardDefinition } from '@nexus/cards';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
+import { moveCard } from '../../engine/src/state.ts';
 
 describe('rules simplifications, part 8', () => {
   it('Torrential Gearhulk on an opponent’s turn: you may cast the instant right away, and only then', () => {
@@ -3685,5 +3686,129 @@ describe('rules simplifications, part 56: “any number of target” permanents 
     expect(legal.some((a) => a.type === 'ActivateAbility' && a.card === timepiece && a.ability === 1)).toBe(true);
     const choice = basicAi(1)(s, legal);
     expect(choice.type === 'ActivateAbility' && choice.card === timepiece && choice.ability === 1).toBe(false);
+  });
+});
+
+describe('rules simplifications, part 57: targets under a total mana value cap, and “up to that many” reflexive targets', () => {
+  const none: Target = { kind: 'none' };
+  const card = (id: string): Target => ({ kind: 'card', card: id });
+  const chosen = (ts: readonly Target[]) => ts.flatMap((t) => (t.kind === 'card' ? [t.card] : []));
+  const targetLists = (s: GameState) => getLegalActions(s).flatMap((a) => (a.type === 'ChooseTargets' ? [a.targets] : []));
+  /** Passes priority (nobody attacks or blocks) until `kind` is pending. */
+  const until = (s: GameState, kind: GameState['pending']['kind']): GameState => {
+    for (let i = 0; i < 300 && s.pending.kind !== kind; i++) {
+      const p = s.pending;
+      if (p.kind === 'declareAttackers') s = act(s, { type: 'DeclareAttackers', player: p.player, attacks: [] });
+      else if (p.kind === 'declareBlockers') s = act(s, { type: 'DeclareBlockers', player: p.player, blocks: [] });
+      else if (p.kind === 'priority') s = act(s, { type: 'PassPriority', player: p.player });
+      else throw new Error(`stuck at ${p.kind}`);
+    }
+    expect(s.pending.kind).toBe(kind);
+    return s;
+  };
+
+  it('Scout for Survivors targets up to three creature cards with total mana value 3 or less, and each returns with a +1/+1 counter', () => {
+    let s = newGame();
+    const scout = put(s, 'P1', 'scout-for-survivors', 'hand');
+    const [a, b, c] = [put(s, 'P1', 'starport-security', 'graveyard'), put(s, 'P1', 'starport-security', 'graveyard'), put(s, 'P1', 'starport-security', 'graveyard')];
+    const cat = put(s, 'P1', 'coeurl', 'graveyard');
+    const theirs = put(s, 'P2', 'starport-security', 'graveyard');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { W: 1, C: 2 });
+    const casts = getLegalActions(s).flatMap((x) => (x.type === 'CastSpell' && x.card === scout ? [x.targets ?? []] : []));
+    expect(casts.length).toBeGreaterThan(0);
+    expect(casts.every((ts) => ts.length === 3 && chosen(ts).reduce((n, id) => n + objectManaValue(s, s.cards[id]!), 0) <= 3)).toBe(true);
+    expect(casts.some((ts) => chosen(ts).includes(theirs))).toBe(false);
+    expect(casts.some((ts) => [a, b, c].every((id) => chosen(ts).includes(id)))).toBe(true);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: scout, targets: [card(a), card(b), card(cat)] })).toMatch(/total mana value/);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: scout, targets: [card(a), card(a), none] })).toBeTruthy();
+    s = act(s, { type: 'CastSpell', player: 'P1', card: scout, targets: [card(cat), card(a), none] });
+    // A target gone by the time it resolves: the other one still returns.
+    moveCard({ s, ev: [] }, cat, 'exile');
+    s = settle(s).state;
+    expect([s.cards[a]!.zone, s.cards[a]!.counters, s.cards[cat]!.zone, s.cards[b]!.zone]).toEqual(['battlefield', 1, 'exile', 'graveyard']);
+    expect(rulesSummary(CARD_DEFS['scout-for-survivors']!)).toContain('Return up to three target creature cards with total mana value 3 or less from your graveyard to the battlefield with a +1/+1 counter on each of them');
+  });
+
+  it("Phoenix, Warden of Fire's chapter III targets any number of your creature cards with total mana value 6 or less as it triggers", () => {
+    let s = newGame();
+    const phoenix = put(s, 'P1', 'joshua-phoenixs-dominant-phoenix-warden-of-fire', 'battlefield', { transformed: true, namedCounters: { lore: 2 } });
+    const big = put(s, 'P1', 'clive-ifrits-dominant-ifrit-warden-of-inferno', 'graveyard');
+    const cat = put(s, 'P1', 'coeurl', 'graveyard');
+    const tiny = put(s, 'P1', 'coeurl', 'graveyard');
+    const theirs = put(s, 'P2', 'coeurl', 'graveyard');
+    s = until(s, 'chooseTargets');
+    const lists = targetLists(s);
+    // One "up to one" slot per creature card it could target: your three.
+    expect(lists.every((ts) => ts.length === 3)).toBe(true);
+    expect(lists.some((ts) => chosen(ts).includes(theirs))).toBe(false);
+    expect(lists.some((ts) => chosen(ts).includes(big) && chosen(ts).length > 1)).toBe(false);
+    expect(lists.some((ts) => chosen(ts).length === 2 && chosen(ts).includes(cat) && chosen(ts).includes(tiny))).toBe(true);
+    expect(rejected(s, { type: 'ChooseTargets', player: 'P1', targets: [card(big), card(cat), none] })).toMatch(/total mana value/);
+    s = settle(act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(cat), card(tiny), none] })).state;
+    expect([s.cards[cat]!.zone, s.cards[tiny]!.zone, s.cards[big]!.zone]).toEqual(['battlefield', 'battlefield', 'graveyard']);
+    expect(s.cards[phoenix]!.zone === 'battlefield' || s.players.P1!.battlefield.some((id) => s.cards[id]!.defId === 'joshua-phoenixs-dominant-phoenix-warden-of-fire')).toBe(true);
+  });
+
+  it('Loamcrafter Faun: one land discarded gives up to one target; none discarded gives no reflexive trigger', () => {
+    let s = newGame();
+    const faun = put(s, 'P1', 'loamcrafter-faun', 'hand');
+    const land = put(s, 'P1', 'forest', 'hand');
+    const ring = put(s, 'P1', 'sol-ring', 'graveyard');
+    const cat = put(s, 'P1', 'coeurl', 'graveyard');
+    put(s, 'P1', 'forest', 'graveyard');
+    mana(s, 'P1', { G: 1, C: 2 });
+    s = until(act(s, { type: 'CastSpell', player: 'P1', card: faun }), 'chooseCards');
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [land] });
+    expect(s.pending.kind).toBe('chooseTargets');
+    expect(targetLists(s).every((ts) => ts.length === 1)).toBe(true);
+    expect(rejected(s, { type: 'ChooseTargets', player: 'P1', targets: [card(ring), card(cat)] })).toBeTruthy();
+    s = settle(act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(cat)] })).state;
+    expect([s.cards[cat]!.zone, s.cards[ring]!.zone, s.cards[land]!.zone]).toEqual(['hand', 'graveyard', 'graveyard']);
+
+    let t = newGame();
+    const faun2 = put(t, 'P1', 'loamcrafter-faun', 'hand');
+    put(t, 'P1', 'forest', 'hand');
+    const ring2 = put(t, 'P1', 'sol-ring', 'graveyard');
+    mana(t, 'P1', { G: 1, C: 2 });
+    t = until(act(t, { type: 'CastSpell', player: 'P1', card: faun2 }), 'chooseCards');
+    t = act(t, { type: 'ChooseCards', player: 'P1', cards: [] });
+    expect(t.pending.kind).toBe('priority');
+    expect([t.stack.length, t.triggerQueue.length, t.cards[ring2]!.zone]).toEqual([0, 0, 'graveyard']);
+    expect(rulesSummary(CARD_DEFS['loamcrafter-faun']!)).toContain('When this enters, discard any number of land cards and when you do, return up to that many target nonland permanent cards from your graveyard to your hand');
+  });
+
+  it('Seasoned Cryomancer: up to one target per nonland card discarded; a target gone by resolution doesn’t move its stun counter', () => {
+    let s = newGame();
+    const [bear1, bear2] = [put(s, 'P2', 'coeurl'), put(s, 'P2', 'coeurl')];
+    const cryo = put(s, 'P1', 'seasoned-cryomancer', 'hand');
+    const spells = [put(s, 'P1', 'unsummon', 'hand'), put(s, 'P1', 'unsummon', 'hand')];
+    mana(s, 'P1', { U: 2, C: 1 });
+    s = until(act(s, { type: 'CastSpell', player: 'P1', card: cryo }), 'chooseCards');
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: spells });
+    expect(s.pending.kind).toBe('chooseTargets');
+    expect(targetLists(s).every((ts) => ts.length === 2)).toBe(true);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(bear2), card(bear1)] });
+    // The second target leaves first: its tap and stun counter don't go to the first one again.
+    moveCard({ s, ev: [] }, bear1, 'hand');
+    s = settle(s).state;
+    expect([s.cards[bear2]!.tapped, s.cards[bear2]!.namedCounters?.stun, s.cards[bear1]!.zone]).toEqual([true, 1, 'hand']);
+    expect(rulesSummary(CARD_DEFS['seasoned-cryomancer']!)).toContain('when you do, tap up to that many target creatures and put a stun counter on each of them');
+  });
+
+  it('the computer taps and stuns an opponent’s creature with Seasoned Cryomancer, not its own', () => {
+    let s = newGame();
+    const mine = put(s, 'P1', 'coeurl');
+    const theirs = put(s, 'P2', 'coeurl');
+    const cryo = put(s, 'P1', 'seasoned-cryomancer', 'hand');
+    const spell = put(s, 'P1', 'unsummon', 'hand');
+    const land = put(s, 'P1', 'plains', 'hand');
+    mana(s, 'P1', { U: 2, C: 1 });
+    s = until(act(s, { type: 'CastSpell', player: 'P1', card: cryo }), 'chooseCards');
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [spell, land] });
+    expect(s.pending.kind).toBe('chooseTargets');
+    const choice = basicAi(1)(s, getLegalActions(s));
+    expect(choice.type === 'ChooseTargets' && chosen(choice.targets)).toEqual([theirs]);
+    expect(mine).toBeDefined();
   });
 });

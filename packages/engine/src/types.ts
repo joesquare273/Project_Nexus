@@ -1254,6 +1254,15 @@ export interface EffectSpec {
   attackingEachOpponent?: boolean;
   /** "Up to X targets" (Pest Infestation): the effect is repeated once per X chosen, each an "up to one" target of one group. */
   repeatX?: boolean;
+  /**
+   * "Up to that many target ..." in a reflexive trigger (Loamcrafter Faun: "return up to that many target nonland
+   * permanent cards"; Seasoned Cryomancer: "tap up to that many target creatures"): as the reflexive trigger is
+   * created, the effect becomes that many "up to one" target slots of one group, each followed by the `perAnyTarget`
+   * effects after it. With none, the "when you do" didn't happen and there's no reflexive trigger.
+   */
+  repeatSlots?: Amount;
+  /** The targets of this effect's `group` have total mana value N or less (Scout for Survivors: 3; Phoenix, Warden of Fire: 6). */
+  groupManaValueAtMost?: number;
   /** With `repeatX`: exactly X targets, not up to X (Immoral Bargain). */
   exactX?: boolean;
   /** "Any number of target ..." (Twinflame): the caster chooses how many targets; this effect stands for one slot per target chosen (`spellEffects` with the target count). */
@@ -1682,7 +1691,7 @@ export interface EffectSpec {
   handOrGraveyard?: boolean;
   /** Mill: "You may play that card this turn" (Tablet of Discovery). */
   mayPlayMilledThisTurn?: boolean;
-  /** With an `anyNumberOfTargets` effect just before it: repeated after each of that effect's targets, for that target (Rabid Attack's "each get +1/+0 and gain ..."). */
+  /** With an `anyNumberOfTargets` or `repeatSlots` effect just before it: repeated after each of that effect's targets, for that target (Rabid Attack's "each get +1/+0 and gain ..."; Seasoned Cryomancer's stun counter). */
   perAnyTarget?: boolean;
   /** CreateDelayedTrigger with `next`: it waits until it triggers, on a later turn if need be. */
   untilFires?: boolean;

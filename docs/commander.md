@@ -269,9 +269,10 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   a Discard `filter` ("discard one or more land cards"), PutFromHand
   `alsoFromGraveyard` (tapped), `PutIntoLibraryNthFromTop`, and the
   LeavesBattlefield trigger's `leavesTo` ("is put into exile from the
-  battlefield"). Simplifications: Loamcrafter Faun's "return up to that
-  many target" cards are chosen as the ability resolves rather than by a
-  reflexive trigger with targets; the computer never sacrifices for Braids or
+  battlefield"). Loamcrafter Faun's "return up to that many target" cards
+  were chosen as the ability resolved; fixed 2026-12-15 (rules
+  simplifications, part 57), they're a reflexive trigger's targets.
+  Simplifications: the computer never sacrifices for Braids or
   Bontu. Evendo Brushrazer waits (its exiled cards are playable only while
   you've sacrificed a nontoken permanent this turn).
 

@@ -18,10 +18,11 @@ flags to 4, and those were read by hand:
   Titan, Deepglow Skate, Guardian of Faith and Perpetual Timepiece chose
   their "any number of target" objects as the ability resolved; they're
   targets now.
-- **Still chosen as it resolves** (recorded in docs/decisions.md): Phoenix,
-  Warden of Fire's chapter III and Scout for Survivors (targets under a total
-  mana value), Loamcrafter Faun and Seasoned Cryomancer ("up to that many"
-  in a reflexive trigger).
+- **Fixed (rules simplifications, part 57):** Phoenix, Warden of Fire's
+  chapter III and Scout for Survivors (targets under a total mana value),
+  Loamcrafter Faun and Seasoned Cryomancer ("up to that many" in a reflexive
+  trigger) chose as they resolved; they're targets now, and the "missing
+  targets" check reports none.
 
 The "too many targets" flags are the known false positives listed below,
 plus Armory Automaton (one sentence for its enters and attack triggers, like
@@ -160,9 +161,9 @@ own group in `fin-set-cards.test.ts`):
 
 ### Kept, with the reason
 
-- Phoenix, Warden of Fire chapter III chooses the cards as it resolves rather
-  than targeting them: "any number of target cards with total mana value 6 or
-  less" would be too many target combinations to list.
+- Phoenix, Warden of Fire chapter III chose the cards as it resolved rather
+  than targeting them. Fixed 2026-12-15 (rules simplifications, part 57): its
+  targets are listed up to the usual cap, and any legal set can be chosen.
 - Mizzix's Mastery casts the exiled card itself rather than a copy (it ends in
   exile either way).
 - Omega has three "one per opponent" slots (a pod has at most three opponents).

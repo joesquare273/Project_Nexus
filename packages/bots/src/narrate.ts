@@ -111,28 +111,64 @@ export function targetDescription(e: EffectSpec): string {
   return targetText(e);
 }
 
-function targetText(e: EffectSpec): string {
+const SLOT_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+/**
+ * How to read one effect in a list: `slots` "up to one" slots of one group read as one
+ * ("up to three target creature cards"; Scout for Survivors), and `each` makes a
+ * follow-up on the previous targets read "each of them" (Seasoned Cryomancer's stun counters).
+ */
+interface Reading { slots?: number; each?: boolean }
+
+function targetText(e: EffectSpec, read: Reading = {}): string {
+  if (e.target === 'PreviousTarget' && read.each) return 'each of them';
   if (e.target === 'AllPermanents' && e.filter) return `all ${subjectText(e.filter, 'permanent', true)}`;
-  // "Any number of target Equipment" (Armory Automaton, Deepglow Skate, Perpetual Timepiece).
-  if (e.anyNumberOfTargets && e.target === 'TargetPermanent' && e.filter) return `any number of ${e.filter.other ? 'other ' : ''}target ${subjectText(e.filter, 'permanent', true)}`;
-  if (e.anyNumberOfTargets && e.target === 'TargetCardInGraveyard' && e.filter) return `any number of target ${subjectText({ ...e.filter, controller: undefined }, 'card', true)} from ${e.filter.controller === 'You' ? 'your' : 'a'} graveyard`;
-  if (e.target === 'TargetPermanent' && e.filter) return `${e.upTo ? 'up to one ' : ''}${e.filter.other ? 'other ' : ''}target ${subjectText(e.filter, 'permanent')}`;
+  // "Any number of target Equipment" (Armory Automaton, Deepglow Skate, Perpetual Timepiece);
+  // "up to that many target ..." (Loamcrafter Faun, Seasoned Cryomancer); "up to three target ..." (Scout for Survivors).
+  const slots = read.slots ?? 1;
+  const many = e.repeatSlots !== undefined ? 'up to that many' : slots > 1 ? `up to ${SLOT_WORDS[slots] ?? slots}` : e.anyNumberOfTargets ? 'any number of' : undefined;
+  const lead = many ? `${many} ` : e.upTo ? 'up to one ' : '';
+  // "with total mana value 6 or less" (Phoenix, Warden of Fire; Scout for Survivors).
+  const total = e.groupManaValueAtMost !== undefined ? ` with total mana value ${e.groupManaValueAtMost} or less` : '';
+  if (e.target === 'TargetPermanent' && e.filter) return `${lead}${e.filter.other ? 'other ' : ''}target ${subjectText(e.filter, 'permanent', !!many)}${total}`;
   if (e.target === 'TargetSpellOrAbility' && e.filter) return `target activated ability, triggered ability, or ${subjectText(e.filter, 'spell')}`;
   if (e.target === 'TargetCardInGraveyard' && e.filter) {
-    return `target ${subjectText({ ...e.filter, controller: undefined }, 'card')} from ${e.filter.controller === 'You' ? 'your' : 'a'} graveyard`;
+    const cards = subjectText({ ...e.filter, controller: undefined }, 'card', !!many, true);
+    return `${lead}target ${cards}${total} from ${e.filter.controller === 'You' ? 'your' : 'a'} graveyard`;
   }
+  if (many && e.target === 'TargetCreature') return `${many} target creatures${total}`;
   return TARGET_TEXT[e.target];
 }
 
-function effectText(e: EffectSpec): string {
+/** The texts of a list of effects, reading repeated "up to one" slots of one group together. */
+function effectTexts(effects: readonly EffectSpec[]): string[] {
+  const out: string[] = [];
+  let several = false;
+  for (let i = 0; i < effects.length; i++) {
+    const e = effects[i]!;
+    let n = 1;
+    if (e.upTo && e.group) while (i + n < effects.length && JSON.stringify(effects[i + n]) === JSON.stringify(e)) n++;
+    if (e.perAnyTarget && e.target === 'PreviousTarget') {
+      out.push(effectText(e, { each: several }));
+      continue;
+    }
+    out.push(effectText(e, { slots: n }));
+    several = n > 1 || !!e.anyNumberOfTargets || e.repeatSlots !== undefined;
+    i += n - 1;
+  }
+  return out;
+}
+
+function effectText(e: EffectSpec, read: Reading = {}): string {
   if (e.effect === 'DistributeCounters') return 'Move any number of +1/+1 counters from this creature onto other creatures';
   if (e.effect === 'ChooseCounterRecipients') return `Put a +1/+1 counter on each of up to ${typeof e.amount === 'number' ? e.amount : 'the chosen number of'} matching permanents you choose`;
   if (e.effect === 'ChooseGraveyardCards') return 'Each opponent chooses a different creature card from your graveyard';
   if (e.effect === 'ReturnChosenToBattlefield') return 'Return the chosen cards to the battlefield under your control';
   if (e.effect === 'PutIntoLibrary') return "Its owner puts it on the top or bottom of their library";
   if (e.effect === 'OfferDrawOrMillDamage') return 'Target opponent may let you draw three cards; otherwise mill three and deal their total mana value in damage to that player';
-  const who = targetText(e);
+  const who = targetText(e, read);
   const you = who === 'you';
+  const several = (read.slots ?? 1) > 1 || !!e.anyNumberOfTargets || e.repeatSlots !== undefined;
   const n = amountText(e.amount);
   const plural = (word: string) => (n === '1' ? `a ${word}` : `${n} ${word}s`);
   switch (e.effect) {
@@ -207,7 +243,7 @@ function effectText(e: EffectSpec): string {
     case 'Discard':
       if (e.wholeHand) return `${who} may discard their hand`;
       if (e.entireHand) return `${you ? 'discard your' : `${who} discards their`} hand`;
-      return `${you ? 'discard' : `${who} discards`} ${e.anyNumber ? 'any number of cards' : (e.optional ? 'up to ' : '') + plural('card')}`;
+      return `${you ? 'discard' : `${who} discards`} ${e.anyNumber ? `any number of ${e.filter ? subjectText(e.filter, 'card', true, true) : 'cards'}` : (e.optional ? 'up to ' : '') + plural('card')}`;
     case 'Sacrifice': {
       const what = subjectText({ ...e.filter, controller: undefined }, 'permanent');
       return `${you ? (e.optional ? 'you may sacrifice' : 'sacrifice') : `${who} ${e.optional ? 'may sacrifice' : 'sacrifices'}`} a ${what}`;
@@ -274,7 +310,7 @@ function effectText(e: EffectSpec): string {
     case 'TapOrUntap':
       return `tap or untap ${who}`;
     case 'ReturnToHand':
-      return `return ${who} to ${e.target === 'This' ? 'your' : "its owner's"} hand`;
+      return `return ${who} to ${e.target === 'This' || (e.target === 'TargetCardInGraveyard' && e.filter?.controller === 'You') ? 'your' : "its owner's"} hand`;
     case 'ReboundCast':
       return 'you may cast this card from exile without paying its mana cost (rebound)';
     case 'ParadigmCast':
@@ -554,9 +590,10 @@ function effectText(e: EffectSpec): string {
     case 'RevealTopToHandLoseLife': return 'reveal the top card of your library and put it into your hand; you lose life equal to its mana value';
     case 'ReturnFromGraveyardToHand': return `return ${e.amount === undefined || e.amount === 1 ? 'a' : e.amount} ${subjectText(e.filter ?? {}, 'card')} from your graveyard to your hand`;
     case 'FlipCoin': return 'flip a coin';
-    case 'ReflexiveTrigger': return 'when you do, return a target creature card from your graveyard';
+    case 'ReflexiveTrigger':
+      return `when you do, ${e.trigger?.effects.length ? effectTexts(e.trigger.effects).join(' and ') : 'return a target creature card from your graveyard'}`;
     case 'ReturnToBattlefield':
-      return `return ${who} to the battlefield${e.attachToReturnedTarget !== undefined ? ' attached to the returned creature if able' : ''}${e.counters ? ` with ${countersText(e.counters, e.counter)} on it` : ''}`;
+      return `return ${who} to the battlefield${e.attachToReturnedTarget !== undefined ? ' attached to the returned creature if able' : ''}${e.counters ? ` with ${countersText(e.counters, e.counter)} on ${several ? 'each of them' : 'it'}` : ''}`;
     case 'Attach':
       return `attach this to ${who}`;
     case 'AttachAllEquipment':
@@ -701,7 +738,7 @@ export function activatedText(a: ActivatedSpec): string {
     a.cost.exileGranter && 'exile the Equipment that gives this ability',
   ].filter(Boolean).join(', ');
   // "Choose one —" (Umezawa's Jitte): the mode chosen, or every mode before one is.
-  const effects = a.modes && a.effects.length === 0 ? a.modes.map((m) => m.map(effectText).join(' and ')).join(' • ') : a.effects.map(effectText).join(' and ');
+  const effects = a.modes && a.effects.length === 0 ? a.modes.map((m) => effectTexts(m).join(' and ')).join(' • ') : effectTexts(a.effects).join(' and ');
   const body = (a.stationLevel ? `(${a.stationLevel}+ charge) ` : '') + (a.modes ? 'Choose one — ' : '') + (a.equip ? 'Equip' : effects);
   return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}`;
 }
@@ -714,7 +751,7 @@ const COLOR_NAMES: Record<string, string> = { W: 'white', U: 'blue', B: 'black',
  * "creature or artifact you control", "noncreature spell", "nonblack creature",
  * "creatures with power 4 or greater", "non-Dragon creatures", ...
  */
-function subjectText(f: ObjectFilter, noun: string, plural = false): string {
+function subjectText(f: ObjectFilter, noun: string, plural = false, cards = false): string {
   const s = plural ? 's' : '';
   const prefix = [
     // One color is a prefix ("red creature"); several read as a clause ("creature that's blue or red").
@@ -730,7 +767,9 @@ function subjectText(f: ObjectFilter, noun: string, plural = false): string {
   // "anyOf: [{types: [creature]}, {types: [planeswalker]}]" names its types too: "creature or planeswalker".
   const anyTypes = !f.types?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.types?.length === 1) ? f.anyOf.map((x) => x.types![0]!) : undefined;
   const types = f.types?.length ? f.types : anyTypes;
-  const nouns = types?.length ? types.map((t) => `${prefix}${t}${s}`).join(' or ') : `${prefix}${base}${s}`;
+  // `cards`: "creature cards", "nonland permanent cards" (graveyard targets).
+  const card = cards && base !== 'card' ? ' card' : '';
+  const nouns = types?.length ? types.map((t) => `${prefix}${t}${cards ? ' card' : ''}${s}`).join(' or ') : `${prefix}${base}${card}${s}`;
   const owner = f.controller === 'You' ? ' you control' : f.controller === 'Opponent' ? (plural ? ' your opponents control' : ' an opponent controls') : '';
   const qualities = [
     f.powerAtLeast !== undefined && `power ${f.powerAtLeast} or greater`,
@@ -825,6 +864,8 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'SpellCast' && t.fromZone) return 'Whenever you cast a spell from ' + t.fromZone;
   if (t.when === 'DealtDamage' && !t.what) return 'Whenever this creature is dealt damage';
   if (!t.what) return `When this ${verb}`;
+  // "Only the card itself" (Loamcrafter Faun: "When this creature enters").
+  if (t.what.self && t.when !== 'SpellCast') return `When this ${verb}`;
   if (t.when === 'SpellCast') return `Whenever ${t.what.controller === 'You' ? 'you cast' : 'a player casts'} a ${subjectText({ ...t.what, controller: undefined }, 'spell')}`;
   if (t.oneOrMore) {
     const plural = verb === 'dies' ? 'die' : verb === 'enters' ? 'enter' : verb === 'attacks' ? 'attack' : verb.replace('deals', 'deal');
@@ -836,16 +877,16 @@ function triggerCondition(t: TriggerSpec): string {
 /** A plain summary of one triggered ability. */
 /** One mode of a modal spell or ability, as a sentence ("Put two charge counters on up to one target ..."). */
 export function modeText(effects: readonly EffectSpec[]): string {
-  const text = effects.map(effectText).join(' and ');
+  const text = effectTexts(effects).join(' and ');
   return text ? text[0]!.toUpperCase() + text.slice(1) : '';
 }
 
 export function triggerText(t: TriggerSpec): string {
   if (t.supportX) return "When this artifact enters, support X (up to X target creatures each get a +1/+1 counter).";
   const effects = t.randomModes
-    ? `choose one at random: ${t.randomModes.map((m) => m.map(effectText).join(' and ')).join('; or ')}`
-    : t.modes ? `choose one${t.bothIfCommander ? ' or both if you control a commander' : ''}: ${t.modes.map((m) => m.map(effectText).join(' and ')).join('; or ')}`
-    : t.effects.map(effectText).join(t.effects.some(e => e.effect === 'AddCounters' && e.optional) ? '. Then ' : ' and ');
+    ? `choose one at random: ${t.randomModes.map((m) => effectTexts(m).join(' and ')).join('; or ')}`
+    : t.modes ? `choose one${t.bothIfCommander ? ' or both if you control a commander' : ''}: ${t.modes.map((m) => effectTexts(m).join(' and ')).join('; or ')}`
+    : effectTexts(t.effects).join(t.effects.some(e => e.effect === 'AddCounters' && e.optional) ? '. Then ' : ' and ');
   const body = t.cost
     ? `you may pay ${[t.cost.mana, t.cost.life && `${t.cost.life} life`, t.cost.lifeOf && "life equal to that spell's mana value", t.cost.discard && `discard ${t.cost.discard} card${t.cost.discard === 1 ? '' : 's'}`].filter(Boolean).join(' and ')}. If you do, ${effects}`
     : t.optional
@@ -871,17 +912,17 @@ export function rulesSummary(def: CardDefinition): string {
     if (st.basePowerToughness) parts.push('Base power/toughness ' + st.basePowerToughness.join('/'));
     if (st.goaded) parts.push('Enchanted creature is goaded');
   }
-  for (const e of def.effects ?? []) parts.push(capitalize(effectText(e)));
+  for (const text of effectTexts(def.effects ?? [])) parts.push(capitalize(text));
   if (def.modes && def.chooseModes) {
     const { min, max } = def.chooseModes;
     parts.push(min === max ? `Choose ${min}` : max === def.modes.length ? `Choose ${min} or more` : `Choose ${min} to ${max}`);
   }
-  for (const [i, mode] of (def.modes ?? []).entries()) parts.push(`Mode ${i + 1}: ${mode.map(effectText).join(' and ')}`);
+  for (const [i, mode] of (def.modes ?? []).entries()) parts.push(`Mode ${i + 1}: ${effectTexts(mode).join(' and ')}`);
   if (def.alternativeCost) {
     const alt = def.alternativeCost;
     const pay = [alt.mana, alt.life && `${alt.life} life`].filter(Boolean).join(' and ');
     const condition = alt.ifControls ? ` if you control a ${subjectText(alt.ifControls, 'permanent')}` : '';
-    const instead = alt.effects ? `: ${alt.effects.map(effectText).join(' and ')}` : ' instead of its mana cost';
+    const instead = alt.effects ? `: ${effectTexts(alt.effects).join(' and ')}` : ' instead of its mana cost';
     parts.push(`${alt.label}: pay ${pay}${condition}${instead}`);
   }
   for (const t of def.triggers ?? []) parts.push(triggerText(t).replace(/\.$/, ''));

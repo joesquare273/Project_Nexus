@@ -1743,7 +1743,15 @@ describe('E15: World Shaper sacrifice, X targets and lands from the graveyard', 
     const g3 = put(s, 'P1', 'forest', 'graveyard');
     mana(s, 'P1', { G: 1, C: 2 });
     s = act(s, { type: 'CastSpell', player: 'P1', card: faun });
-    s = answer(s, (o) => { expect(o).not.toContain(spell); return [l1, l2]; }, (o) => { expect(o).not.toContain(g3); expect(o).toHaveLength(2); return [g1, g2]; });
+    for (let i = 0; i < 30 && s.pending.kind !== 'chooseCards'; i++) s = act(s, getLegalActions(s).find((a) => a.type === 'PassPriority') ?? getLegalActions(s)[0]!);
+    expect(s.pending.kind === 'chooseCards' && s.pending.cards).not.toContain(spell);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [l1, l2] });
+    // "When you do": a reflexive trigger with up to two targets, chosen as it goes on the stack (part 57).
+    expect(s.pending.kind).toBe('chooseTargets');
+    const combos = getLegalActions(s).flatMap((a) => (a.type === 'ChooseTargets' ? [a.targets] : []));
+    expect(combos.flat().some((t) => t.kind === 'card' && t.card === g3)).toBe(false);
+    expect(Math.max(...combos.map((ts) => ts.filter((t) => t.kind !== 'none').length))).toBe(2);
+    s = settle(act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(g1), card(g2)] })).state;
     expect([g1, g2].map((id) => s.cards[id]!.zone)).toEqual(['hand', 'hand']);
     expect([l1, l2].map((id) => s.cards[id]!.zone)).toEqual(['graveyard', 'graveyard']);
   });

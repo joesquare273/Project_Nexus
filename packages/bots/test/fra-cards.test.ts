@@ -536,8 +536,11 @@ describe('F6: blue', () => {
     for (let i = 0; i < 6 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
     expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'discard' });
     s = act(s, { type: 'ChooseCards', player: 'P1', cards: [spell1, land] });
-    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'mark', max: 1 });
-    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [theirs] });
+    // One nonland card discarded: a reflexive trigger with up to one target, chosen as it goes on the stack (part 57).
+    expect(s.pending.kind).toBe('chooseTargets');
+    expect(getLegalActions(s).every((a) => a.type !== 'ChooseTargets' || a.targets.length === 1)).toBe(true);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [card(theirs)] });
+    for (let i = 0; i < 6 && s.stack.length > 0 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
     expect([s.cards[theirs]!.tapped, s.cards[theirs]!.namedCounters?.stun]).toEqual([true, 1]);
   });
 

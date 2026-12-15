@@ -789,6 +789,17 @@ export function groupProblem(s: GameState, needs: readonly EffectSpec[], targets
     g.owners.add(owner);
     seen.set(group, g);
   }
+  // "Any number of target creature cards with total mana value 6 or less" (Phoenix, Warden of Fire; Scout for Survivors).
+  const totals = new Map<string, { at: number; most: number }>();
+  for (let i = 0; i < needs.length; i++) {
+    const { group, groupManaValueAtMost: most } = needs[i]!;
+    const t = targets[i];
+    if (!group || most === undefined || t?.kind !== 'card' || !s.cards[t.card]) continue;
+    const g = totals.get(group) ?? { at: 0, most };
+    g.at += objectManaValue(s, s.cards[t.card]!);
+    if (g.at > g.most) return `Those targets’ total mana value is more than ${g.most}.`;
+    totals.set(group, g);
+  }
   return null;
 }
 
@@ -4985,6 +4996,24 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'x') e.amount = resolvedAmount(s, e, r);
       // Forum Filibuster: "attached to that token".
       for (const e of spec.effects) if (e.attachToCreatedToken) { const token = r.createdTokens.at(-1); if (!token) return; e.attachToCard = token; }
+      // "Up to that many target ...": that many "up to one" slots, each with the effects that follow it (Seasoned
+      // Cryomancer's stun counter), fixed now. None: the "when you do" didn't happen (Loamcrafter Faun discarding no land).
+      if (spec.effects.some((e) => e.repeatSlots !== undefined)) {
+        const effects = spec.effects;
+        const followers = (i: number): EffectSpec[] => { const out: EffectSpec[] = []; for (let j = i + 1; j < effects.length && effects[j]!.perAnyTarget; j++) out.push(effects[j]!); return out; };
+        const repeated = new Set<number>();
+        let none = false;
+        spec.effects = effects.flatMap((e, i) => {
+          if (e.repeatSlots === undefined) return repeated.has(i) ? [] : [e];
+          const n = resolvedAmount(s, { ...e, amount: e.repeatSlots }, r);
+          if (n <= 0) none = true;
+          const after = followers(i);
+          after.forEach((_, k) => repeated.add(i + 1 + k));
+          const { repeatSlots: _, ...slot } = e;
+          return Array.from({ length: Math.max(0, n) }, () => [{ ...slot, upTo: true, group: e.group ?? 'repeat' }, ...after]).flat();
+        });
+        if (none) return;
+      }
       // An attack trigger's "defending player" carries over to its reflexive trigger (Auron).
       s.triggerQueue.push({source,ability:-1,controller:item.controller,sourceZone:item.kind==='ability'?item.sourceZone:'stack',sourceObject:item.kind==='ability'?item.sourceObject:c.zoneChanges,spec,...(item.kind==='ability'&&item.defender?{defender:item.defender}:{})});
       return;
@@ -6052,7 +6081,12 @@ function continueResolving(ctx: Ctx): void {
     // target artifact", one slot per target) are one.
     if (effects[r.next - 2]?.effect !== effect.effect) newEvent(ctx);
     let chosen = CHOSEN_TARGET_KINDS.includes(effect.target) ? item.targets[r.chosenUsed++] : undefined;
-    if (chosen && !sameTargetObject(s, item, r.chosenUsed - 1)) continue;
+    if (chosen && !sameTargetObject(s, item, r.chosenUsed - 1)) {
+      // A target that's gone isn't "it" for what follows either (rule 608.2b): Seasoned Cryomancer's stun counter for
+      // that slot doesn't go on the creature before it.
+      if (effect.damageSource !== 'PreviousTarget') r.previousTarget = { kind: 'none' };
+      continue;
+    }
     // "Among one or two targets": with only one, it gets this part too.
     if (chosen?.kind === 'none' && effect.elseFirstTarget && item.targets[0] && sameTargetObject(s, item, 0)) chosen = item.targets[0];
     // "Target creature you control deals damage to any other target": the damage comes from the earlier target, so it stays the previous one.

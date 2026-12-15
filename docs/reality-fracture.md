@@ -84,7 +84,7 @@ Tests: `packages/bots/test/fra-cards.test.ts`.
 
 - Countersculpt, Cruel Calculations, Cryotheory Adept, Divining Duelist, Icy Reception, Perfected Theory, Precise Redaction, Seasoned Cryomancer, Sphinx of False Conclusions, Sphinx's Approach, Surveillance Phantasm, Undulating Witness and Unsummon.
 - Engine: behold as an additional cost (`additionalCost.behold`: reveal a card of that type from hand or choose one you control), "up to X" choices counted from the cards already chosen (`upToCount`, `chosenNonlandCount`), cards put from a player's library into their graveyard this turn (`PlayerState.libraryToGraveyard`), "if you've scried or surveilled this turn" (`PlayerState.scriedOrSurveiledTurn`, `attacksDespiteDefenderIfScried`), and Sphinx's Approach's "exile four cards named ... from your graveyard to search" (`ExileNamedToSearch`).
-- Simplifications: Seasoned Cryomancer chooses the creatures as it resolves rather than targeting them, and Sphinx's Approach always exiles the four cards and searches when it can (the "you may" is taken).
+- Simplifications: Seasoned Cryomancer chose the creatures as it resolved rather than targeting them (fixed 2026-12-15, rules simplifications part 57: a reflexive trigger with up to one target per nonland card discarded), and Sphinx's Approach always exiles the four cards and searches when it can (the "you may" is taken).
 
 ### F7 (2026-11-20)
 

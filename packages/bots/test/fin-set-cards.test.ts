@@ -4869,11 +4869,15 @@ describe('S4 group 45: Kefka, Clive, Joshua, Najeela', () => {
     s = nextTurnOfP1(s);
     expect(s.players.P2!.life).toBe(life - 4);
     const turn = s.turnNumber;
-    for (let guard = 0; guard < 8 && s.pending.kind !== 'chooseCards'; guard++) s = goTo(answerFirst(settle(goTo(s, 'end')).state), 'main1');
+    // Chapter III targets creature cards with total mana value 6 or less as it triggers (part 57).
+    const chosen = (ts: Target[]) => ts.flatMap((t) => (t.kind === 'card' ? [t.card] : [])).sort();
+    let offered: Target[][] = [];
+    const rebirth = { targets: (o: Target[][]) => { offered = o; return o.find((ts) => chosen(ts).join() === [cat, tiny].sort().join())!; } };
+    for (let guard = 0; guard < 8 && s.cards[cat]!.zone === 'graveyard'; guard++) s = goTo(answerFirst(settle(goTo(s, 'end', rebirth), rebirth).state), 'main1', rebirth);
     expect(s.turnNumber).toBeGreaterThan(turn);
-    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'battlefield', maxTotalManaValue: 6 });
-    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: [big, cat] })).toMatch(/total mana value 6/);
-    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [cat, tiny] })).state;
+    expect(offered.length).toBeGreaterThan(0);
+    expect(offered.some((ts) => chosen(ts).includes(big) && chosen(ts).length > 1)).toBe(false);
+    s = settle(s).state;
     expect([s.cards[cat]!.zone, s.cards[tiny]!.zone, s.cards[big]!.zone]).toEqual(['battlefield', 'battlefield', 'graveyard']);
     expect(s.cards[r.c]!.transformed ?? false).toBe(false);
   });

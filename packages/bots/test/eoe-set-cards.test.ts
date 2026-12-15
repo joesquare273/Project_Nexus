@@ -2053,10 +2053,9 @@ describe('M14: one-off designs', () => {
     const big = put(t, 'P1', 'quantum-riddler', 'graveyard');
     t = goTo(t, 'main1');
     mana(t, 'P1', { W: 1, C: 2 });
-    t = cast(t, { type: 'CastSpell', player: 'P1', card: scout }).state;
-    expect(rejected(t, { type: 'ChooseCards', player: 'P1', cards: [big] })).toBeTruthy();
-    t = settle(act(t, { type: 'ChooseCards', player: 'P1', cards: [a, b] })).state;
-    for (let i = 0; i < 4 && t.pending.kind === 'chooseCards'; i++) t = settle(act(t, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    // Up to three targets with total mana value 3 or less, chosen as it's cast (part 57).
+    expect(rejected(t, { type: 'CastSpell', player: 'P1', card: scout, targets: [card(a), card(big), { kind: 'none' }] })).toMatch(/total mana value/);
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: scout, targets: [card(a), card(b), { kind: 'none' }] }).state;
     expect([zone(t, a), zone(t, b), t.cards[a]!.counters, t.cards[b]!.counters]).toEqual(['battlefield', 'battlefield', 1, 1]);
   });
 });

@@ -18,6 +18,54 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 57: targets under a total mana value cap, and "up to that many" reflexive targets (2026-12-15)
+
+- **Fixed: the last four cards that chose as they resolved.** Each now
+  chooses targets as the spell is cast or the ability goes on the stack, so
+  hexproof, ward and "becomes the target" apply and a target that's gone is
+  skipped.
+  - Scout for Survivors targets up to three creature cards in your
+    graveyard with total mana value 3 or less. Each returns with a +1/+1
+    counter.
+  - Phoenix, Warden of Fire's chapter III targets any number of your
+    creature cards with total mana value 6 or less.
+  - Loamcrafter Faun: discard any number of land cards, and a reflexive
+    trigger targets up to that many nonland permanent cards in your
+    graveyard. Discarding none makes no trigger.
+  - Seasoned Cryomancer: a reflexive trigger taps up to one target creature
+    per nonland card discarded and puts a stun counter on each.
+- **Engine:**
+  - `groupManaValueAtMost` on a target group caps the total mana value of
+    its targets. The legal-action list leaves out combinations over the cap,
+    and a chosen set over it is rejected.
+  - `repeatSlots` on a reflexive trigger's effect gives it that many "up to
+    one" target slots, each followed by its `perAnyTarget` effects. The
+    number is fixed as the trigger is created.
+  - A follow-up on a target that's gone (Cryomancer's stun counter) is no
+    longer put on the previous target instead.
+  - The old resolve-time paths stay, for games saved mid-ability.
+- **Narration:**
+  - "When you do" reads the reflexive trigger's own effects; it used to say
+    "return a target creature card" for every card.
+  - Repeated "up to one" slots read together ("up to three target creature
+    cards"), and follow-ups on them read "each of them".
+  - Graveyard targets read "creature card", and a Discard filter reads
+    "land cards".
+  - A self-only enters trigger reads "When this enters" (it said "this or
+    another").
+- **Card audit:** "missing targets" is now 0.
+- **Tests:**
+  - Part 57:
+    - Scout for Survivors: the cap, the listed choices, a target that left,
+      and narration.
+    - Phoenix's chapter III: the cap and the listed choices.
+    - Loamcrafter Faun: one land gives one target, none gives no trigger.
+    - Seasoned Cryomancer: a target that left keeps its stun counter off the
+      other target.
+    - The computer taps an opponent's creature, not its own.
+  - Older tests changed to the targeting rule: Scout for Survivors, Phoenix,
+    Loamcrafter Faun and Seasoned Cryomancer.
+
 ### Rules simplifications, part 56: "any number of target" objects are targets (2026-12-15)
 
 - **The card audit reads the whole card.** Its "missing targets" check now
