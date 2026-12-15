@@ -1443,7 +1443,7 @@ export function playLand(ctx: Ctx, playerId: PlayerId, id: InstanceId, reveal?: 
   }
   const exileTapped = from === 'exile' && !!c.playableFromExile?.landEntersTapped;
   ctx.ev.push({ type: 'LandPlayed', player: playerId, card: id, from });
-  moveCard(ctx, id, 'battlefield');
+  moveCard(ctx, id, 'battlefield', { landPlay: true });
   if (paragonLand) c.paragonRider = true;
   if (exileTapped) c.tapped = true;
   c.controller = playerId;
@@ -3557,15 +3557,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       return;
     case 'ExileNamedToSearch': {
-      // Sphinx's Approach: only if there are enough named cards to exile (you may; the engine always does when it can).
+      // Sphinx's Approach: "Then you may exile this spell and four cards named Sphinx's Approach from your graveyard. If
+      // you do, search ...": asked when there are enough to exile; you choose which four, or none.
       const spell = item.kind === 'spell' ? s.cards[item.card] : undefined;
       if (!spell) return;
       const name = defOf(s, spell).name;
       const yard = player(s, item.controller).graveyard.filter((id) => s.cards[id] && defOf(s, s.cards[id]!).name === name);
       if (yard.length < amount) return;
-      (item as SpellItem).exileAfter = true;
-      for (const id of yard.slice(0, amount)) moveCard(ctx, id, 'exile');
-      queueSearch(s, r, item.controller, { ...effect, amount: 1 }, 1, 'battlefield');
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'exileNamedToSearch', cards: yard, min: 0, max: amount, noneOrMax: true }];
       return;
     }
     case 'ChooseCreatureType': {
@@ -4282,7 +4281,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'ReturnAllFromGraveyard': {
       const yard = player(s, item.controller).graveyard.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: item.controller, source }));
       for (const id of yard) {
-        moveCard(ctx, id, 'battlefield', { controller: item.controller });
+        moveCard(ctx, id, 'battlefield', { controller: item.controller, putTapped: !!effect.entersTapped });
         const c = s.cards[id]!;
         if (c.zone !== 'battlefield') continue;
         c.controller = item.controller;
@@ -5672,7 +5671,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           return;
         }
         const defender = r.attackingDefender ?? defenders[0];
-        moveCard(ctx, id, 'battlefield', { transformed: effect.transformed ?? false });
+        moveCard(ctx, id, 'battlefield', { transformed: effect.transformed ?? false, putTapped: !!effect.entersTapped });
         r.returnedObjects ??= {};
         r.returnedObjects[id] = c.zoneChanges ?? 0;
         if (effect.underYourControl) c.controller = item.controller;
@@ -5892,7 +5891,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           moveCard(ctx, top, 'hand');
           continue;
         }
-        moveCard(ctx, top, 'battlefield');
+        moveCard(ctx, top, 'battlefield', { controller: pid, putTapped: !!effect.entersTapped });
         c.controller = pid;
         if ((effect.entersTapped && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
       }
@@ -6591,7 +6590,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       const toField = pending.lookTo === 'battlefield' || (pending.lookTo === 'landsToBattlefield' && hasType(s, s.cards[id]!, 'land'));
       const hosts = toField && isAuraCard(s, id) ? auraHosts(s, id, pending.player) : undefined;
       if (hosts && hosts.length === 0) continue;
-      moveCard(ctx, id, toField ? 'battlefield' : 'hand');
+      moveCard(ctx, id, toField ? 'battlefield' : 'hand', toField ? { controller: pending.player, putTapped: !!pending.lookTapped } : {});
       if (hosts) attachChoices.push({ player: pending.player, purpose: 'auraHost', cards: hosts, min: 1, max: 1, attachCard: id });
       // Armored Skyhunter: "If an Equipment is put onto the battlefield this way, you may attach it to a creature you control."
       if (pending.attachEquipment && s.cards[id]!.zone === 'battlefield' && isEquipment(s, s.cards[id]!)) {
@@ -6675,6 +6674,15 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     }
     const owner = pending.libraryOf ?? pending.player;
     shuffleInPlace(s, player(s, owner).library);
+  } else if (pending.purpose === 'exileNamedToSearch') {
+    // Sphinx's Approach: exile this spell (as it finishes resolving) and the chosen cards, then search.
+    const spell = r.item.kind === 'spell' ? r.item : undefined;
+    const effect = spell && s.cards[spell.card] ? (defOf(s, s.cards[spell.card]!).effects ?? []).find((e) => e.effect === 'ExileNamedToSearch') : undefined;
+    if (cards.length > 0 && spell && effect) {
+      spell.exileAfter = true;
+      for (const id of cards) moveCard(ctx, id, 'exile');
+      queueSearch(s, r, pending.player, { ...effect, amount: 1 }, 1, 'battlefield');
+    }
   } else if (pending.purpose === 'revealOutside') {
     // Revealed from outside the game; an opponent (the next in turn order) chooses the one that goes to your hand.
     if (cards.length === 2) {
@@ -6899,7 +6907,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       // An Aura chooses what it enchants; with nothing it could enchant, it stays in the library (rule 303.4f).
       const hosts = auraChoices.get(id);
       if (hosts && hosts.length === 0) continue;
-      moveCard(ctx, id, 'battlefield');
+      moveCard(ctx, id, 'battlefield', { controller: pending.player, putTapped: pending.searchTo === 'battlefieldTapped' });
       const c = s.cards[id]!;
       c.controller = pending.player;
       c.summoningSick = true;
@@ -7149,7 +7157,7 @@ function applyEachPlayerChoice(ctx: Ctx, r: Resolving, pending: CardChoice, card
     for (const id of cards) {
       const hosts = auraChoices.get(id);
       if (hosts && hosts.length === 0) continue;
-      moveCard(ctx, id, 'battlefield');
+      moveCard(ctx, id, 'battlefield', { controller: pending.player, putTapped: !!(r.putTapped || pending.enterTapped) });
       const c = s.cards[id]!;
       c.controller = pending.player;
       c.summoningSick = true;

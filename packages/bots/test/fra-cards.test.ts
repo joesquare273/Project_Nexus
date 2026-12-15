@@ -546,7 +546,7 @@ describe('F6: blue', () => {
 
   it("Sphinx's Approach: with four more in the graveyard, it exiles them and itself to put a Sphinx onto the battlefield", () => {
     let s = newGame();
-    for (let i = 0; i < 4; i++) put(s, 'P1', 'sphinxs-approach', 'graveyard');
+    const four = Array.from({ length: 4 }, () => put(s, 'P1', 'sphinxs-approach', 'graveyard'));
     const sphinx = put(s, 'P1', 'sphinx-of-false-conclusions', 'library');
     put(s, 'P1', 'island', 'library'); // the two cards it draws first
     put(s, 'P1', 'island', 'library');
@@ -554,6 +554,9 @@ describe('F6: blue', () => {
     mana(s, 'P1', { U: 2, C: 1 });
     s = act(s, { type: 'CastSpell', player: 'P1', card: spell });
     s = act(act(s, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+    // "You may exile this spell and four cards named Sphinx's Approach": exactly four, or none (part 58).
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'exileNamedToSearch', max: 4 });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: four });
     expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'search' });
     s = act(s, { type: 'ChooseCards', player: 'P1', cards: [sphinx] });
     expect([zone(s, sphinx), zone(s, spell), s.players.P1!.graveyard.length]).toEqual(['battlefield', 'exile', 0]);

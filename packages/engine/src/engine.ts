@@ -7,7 +7,7 @@ import { chooseCopy, chooseResolutionOption, chooseEntryCopy, chooseEntryCounter
 import { chooseTriggerModes, chooseTriggerTargets, orderTriggers, placeTriggers } from './triggers.ts';
 import { chooseDredge, discardToHandSize, passPriority } from './turn.ts';
 import { bottomCards, mulligan } from './mulligan.ts';
-import { changeLife, cloneState, DarknessQuestion, dealDamage, FirstTokensQuestion, LengQuestion, MiracleQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
+import { changeLife, cloneState, DarknessQuestion, dealDamage, FirstTokensQuestion, LandEntryQuestion, LengQuestion, MiracleQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
 import { randomInt } from './rng.ts';
 import { MANA_TYPES, type Action, type ActionResult, type GameState, type ManaPool, type ManaType } from './types.ts';
 
@@ -78,7 +78,7 @@ function keepManaAmounts(keep: unknown): Partial<ManaPool> {
 export function applyAction(state: GameState, action: Action): ActionResult {
   if (state.pending.kind === 'gameOver') return { ok: false, error: 'The game is over.' };
   const asked = state.pending;
-  if (action.type === 'ChooseOption' && asked.kind === 'chooseOption' && (asked.firstTokens || asked.darkness || asked.miracle || asked.leng) && state.replayAfterChoice) {
+  if (action.type === 'ChooseOption' && asked.kind === 'chooseOption' && (asked.firstTokens || asked.darkness || asked.miracle || asked.leng || asked.landEntry) && state.replayAfterChoice) {
     // Moonlit Meditation's or the Darkness Crystals' answer: remember it, then apply again the action it was asked in.
     if (asked.player !== action.player) return { ok: false, error: 'You are not choosing an option right now.' };
     const at = asked.options.indexOf(action.option);
@@ -90,6 +90,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     if (asked.darkness) s.darknessChoices = [...(s.darknessChoices ?? []), { creature: asked.darkness.creature, object: asked.darkness.object, crystal: asked.darkness.crystals[at] ?? null }];
     if (asked.miracle) s.miracleChoices = [...(s.miracleChoices ?? []), { card: asked.card, object: asked.miracle.object, reveal: at === 0 }];
     if (asked.leng) s.lengChoices = [...(s.lengChoices ?? []), { card: asked.card, object: asked.leng.object, top: at === 1 }];
+    if (asked.landEntry) s.landEntryChoices = [...(s.landEntryChoices ?? []), { card: asked.card, object: asked.landEntry.object, accept: at === 0 }];
     s.pending = structuredClone(asked.resume);
     const chosen = { type: 'OptionChosen' as const, player: action.player, card: asked.card, option: action.option };
     const again = applyAction(s, replay);
@@ -297,6 +298,13 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       // Asked as the card is discarded, before anything of the action is applied; earlier answers in the same action stay.
       const s = cloneState(state);
       s.pending = { kind: 'chooseOption', player: e.player, card: e.card, options: [...e.options], resume: structuredClone(state.pending), leng: { object: e.object } };
+      s.replayAfterChoice = action;
+      return { ok: true, state: s, events: [] };
+    }
+    if (e instanceof LandEntryQuestion) {
+      // Asked as the land is put onto the battlefield, before anything of the action is applied; earlier answers in the same action stay.
+      const s = cloneState(state);
+      s.pending = { kind: 'chooseOption', player: e.player, card: e.card, options: [...e.options], resume: structuredClone(state.pending), landEntry: { object: e.object } };
       s.replayAfterChoice = action;
       return { ok: true, state: s, events: [] };
     }

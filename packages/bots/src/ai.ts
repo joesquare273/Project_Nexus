@@ -722,6 +722,11 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   // Ward—Sacrifice N permanents: pay with the least valuable only with plenty to spare.
   if (p.purpose === 'wardSacrifice') return pick(p.cards.length >= p.max * 2 ? [...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, p.max) : []);
   if (p.purpose === 'wardDiscard') return pick([...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, 1));
+  // Sphinx's Approach: exile the four and search for a Sphinx whenever one is left in the library.
+  if (p.purpose === 'exileNamedToSearch') {
+    const sphinx = s.players[me]!.library.some((id) => def(s, s.cards[id]!).types.includes('creature') && !!def(s, s.cards[id]!).subtypes?.includes('Sphinx'));
+    return pick(sphinx ? p.cards.slice(0, p.max) : []);
+  }
   // Extrapolate the Impossible: reveal the two best cards with different names; an opponent gives us the weaker one.
   if (p.purpose === 'revealOutside') {
     const best: InstanceId[] = [];
@@ -1148,6 +1153,12 @@ export function basicAi(seed = 0): Bot {
         const lands = s.players[pending.player]!.battlefield.filter((id) => def(s, s.cards[id]!).types.includes('land')).length;
         const top = land ? lands < 3 : manaValue(parseManaCost(def(s, c).manaCost)) >= 3;
         return options[top ? 1 : 0] ?? legal[0]!;
+      }
+      // "As this land enters, you may pay 2 life / reveal": always reveal; pay life only on our own turn with life to spare.
+      if (pending.landEntry) {
+        const pays = /^Pay /.test(pending.options[0] ?? '');
+        const accept = !pays || (s.activePlayer === pending.player && s.players[pending.player]!.life >= 10);
+        return options[accept ? 0 : 1] ?? legal[0]!;
       }
       // Miracle: reveal the drawn card only if we can pay its miracle cost (otherwise it stays hidden).
       if (pending.miracle) return options[planTaps(s, pending.player, parseManaCost(pending.miracle.cost)) ? 0 : 1] ?? legal[0]!;

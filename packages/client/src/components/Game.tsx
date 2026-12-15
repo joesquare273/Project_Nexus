@@ -1905,6 +1905,8 @@ function PromptBar(p: PromptProps) {
             ? `to sacrifice for ward: exactly ${c.max}, or none and your spell or ability is countered`
           : c.purpose === 'wardDiscard'
             ? 'to discard for ward (or none, and your spell or ability is countered)'
+          : c.purpose === 'exileNamedToSearch'
+            ? `to exile with this spell: exactly ${c.max}, then search your library for a Sphinx creature card to put onto the battlefield; or none`
           : c.purpose === 'revealOutside'
             ? 'from your sideboard to reveal: exactly two with different names, or none; an opponent chooses one to put into your hand'
           : c.purpose === 'pickOutside'
@@ -2053,6 +2055,8 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: these are the first tokens you create this turn. You may create that many copies of the enchanted permanent instead.`
       : pending.leng
       ? `${cardName(s, pending.card)} is being discarded. Library of Leng: you may put it on top of your library instead of into your graveyard.`
+      : pending.landEntry
+      ? `${cardName(s, pending.card)} is being put onto the battlefield. As it enters, you may ${/^Pay /.test(pending.options[0] ?? '') ? 'pay the life' : 'reveal or behold the card'}; if you don’t, it enters tapped.`
       : pending.miracle
       ? `${cardName(s, pending.card)}: miracle ${pending.miracle.cost}. It’s the first card you drew this turn: you may reveal it, and then you may cast it for ${pending.miracle.cost}.`
       : pending.darkness

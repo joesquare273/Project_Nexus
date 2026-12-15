@@ -21,6 +21,18 @@ const NOT_A_TARGET = /\bnew targets?\b|\bchange the target\b|\ba single target\b
 // Effects that put their own targeted reflexive trigger on the stack (Espers to Magicite's "when you do, choose up to
 // one target creature card exiled this way").
 const OWN_REFLEXIVE_TARGETS: Record<string, number> = { ExileGraveyardsCopyCreature: 1 };
+// "You may" built into the mechanism: the choice it asks can take nothing (look at the top cards and take none; reveal
+// two from outside the game or none; Sphinx's Approach's four or none; stop revealing; no token model; no counter; leave
+// the Aura or Equipment where it is; no Saga's lore counter; Rhystic Study's "you may draw"), or it's a mana ability.
+// Reviewed by hand (docs/card-audit.md, 2026-12-15).
+const OPTIONAL_EFFECTS = new Set(['LookAtTopPutMatching', 'RevealFromOutsideGame', 'ExileNamedToSearch', 'RevealTopLoseLifeRepeat', 'OtherTokensBecomeCopy', 'ChooseCounterRecipients', 'AttachSubjectToCreatedToken', 'LifeForColorlessThisTurn', 'AttachAllEquipment', 'MayAttachEquipmentToPreviousTarget', 'DigForLands', 'RemoveLoreFromSagas', 'DrawUnlessPays']);
+const optionalEffect = (e: any) => OPTIONAL_EFFECTS.has(e.effect) || (e.effect === 'Discard' && e.wholeHand) || (e.effect === 'RevealUntil' && e.mayBattlefieldElseHand);
+// Card-level "you may": "as this land enters, you may pay 2 life / reveal / behold" (asked as it enters), an
+// alternative cost or an optional additional cost (chosen as it's cast), replacement effects that ask as they apply
+// (Library of Leng, Moonlit Meditation), and K'rrik's life for {B} (chosen as you pay).
+const optionalCard = (c: any) =>
+  !!(c.entersTappedUnless?.payLife || c.entersTappedUnless?.revealSubtypes || c.entersTappedUnless?.beholdSubtype || c.alternativeCost || c.additionalCost?.sacrificeX) ||
+  !!c.statics?.some((st: any) => st.discardToLibraryTopInstead || st.firstTokensBecomeCopies || st.payLifeForBlack);
 const isEffectList = (v: unknown): v is any[] => Array.isArray(v) && v.length > 0 && v.every((e) => e && typeof e === 'object' && typeof e.effect === 'string');
 let total = 0;
 for (const c of Object.values(CARD_DEFS) as any[]) {
@@ -88,12 +100,12 @@ for (const c of Object.values(CARD_DEFS) as any[]) {
     const n = groups.size + effects.reduce((m: number, e: any) => m + (OWN_REFLEXIVE_TARGETS[e.effect] ?? 0), 0);
     if (alt) altCounts.set(alt, Math.max(altCounts.get(alt) ?? 0, n));
     else chosenTotal += n;
-    if (holder.optional || effects.some((e: any) => e.optional || e.upTo || e.anyNumber || e.upToChoice) || holder.cost) optionalAny = true;
+    if (holder.optional || effects.some((e: any) => e.optional || e.upTo || e.anyNumber || e.upToChoice || optionalEffect(e)) || holder.cost) optionalAny = true;
     const first = chosen.findIndex(({ e }: any) => !e.upTo);
     if (first > 0) flags.optionalFirst.push(`${label} — ${where.trim()}`);
   }
   for (const n of altCounts.values()) chosenTotal += n;
-  if (c.chooseModes || c.modes) optionalAny = true;
+  if (c.chooseModes || c.modes || optionalCard(c)) optionalAny = true;
   const words = (oracle.match(/\btargets?\b/gi) ?? []).length - (oracle.match(NOT_A_TARGET) ?? []).length;
   if (chosenTotal > words && !/for each opponent/i.test(oracle)) flags.tooManyTargets.push(`${label} — asks ${chosenTotal}, text says "target" ${words}x`);
   if (words > chosenTotal) flags.missingTargets.push(`${label} — text says "target" ${words}x, asks ${chosenTotal}`);

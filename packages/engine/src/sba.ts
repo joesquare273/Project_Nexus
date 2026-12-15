@@ -356,6 +356,7 @@ function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
         delete s.darknessChoices;
         delete s.miracleChoices;
         delete s.lengChoices;
+        delete s.landEntryChoices;
         repairPending(ctx, left);
       } else if (pending.forResolution) {
         // Chosen as a spell or ability resolves: it left with its controller (rule 800.4a),

@@ -632,6 +632,8 @@ async function playOneGame(gameSeed: number): Promise<void> {
         ? `\n  ${cardName(s, pending.card)}'s myriad: a token copy attacking ${pending.myriad.opponent} or a planeswalker they control?`
         : pending.leng
         ? `\n  ${cardName(s, pending.card)} is discarded (Library of Leng): into your graveyard, or on top of your library?`
+        : pending.landEntry
+        ? `\n  ${cardName(s, pending.card)} enters the battlefield: pay or reveal so it enters untapped?`
         : pending.miracle
         ? `\n  You drew ${cardName(s, pending.card)} (miracle ${pending.miracle.cost}): reveal it? Then you may cast it for ${pending.miracle.cost}.`
         : pending.darkness

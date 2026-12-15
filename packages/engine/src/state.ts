@@ -3,10 +3,10 @@ import type { BattlefieldCopy, ManaRestriction } from './types.ts';
 // of the state (`ctx.s`) and record events in order (`ctx.ev`). applyAction
 // clones the input first, so callers never see partial mutations.
 
-import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, faceDownCharacteristics, lostAllAbilitiesAt } from './cardface.ts';
+import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, definitionHasSubtype, faceDownCharacteristics, lostAllAbilitiesAt } from './cardface.ts';
 import { allCounters, characteristics, countOf, countersOf, effectLasts, hasFlag, hasKeyword, isModified, KEYWORD_COUNTERS, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
-import { entersTapped, objectManaValue } from './typerules.ts';
+import { canReveal, entersTapped, objectManaValue } from './typerules.ts';
 import {
   MANA_TYPES,
   type AnyCounter,
@@ -134,6 +134,57 @@ export class LengQuestion extends Error {
     this.card = card;
     this.object = object;
   }
+}
+
+/**
+ * "As this land enters, you may pay 2 life" (shock lands), "you may reveal a ... card from your hand" (snarls and the
+ * reveal lands) or "you may behold a ...": asked as a spell or ability puts the land onto the battlefield (playing it
+ * answers with the PlayLand action). applyAction catches this, asks the player it enters under, and applies the action
+ * again with the answer (`GameState.landEntryChoices`). The first option pays or reveals; the second doesn't.
+ */
+export class LandEntryQuestion extends Error {
+  readonly player: PlayerId;
+  readonly card: InstanceId;
+  /** The land's object number before it enters. */
+  readonly object: number;
+  readonly options: string[];
+  constructor(player: PlayerId, card: InstanceId, object: number, options: string[]) {
+    super('Land entry: ask first');
+    this.player = player;
+    this.card = card;
+    this.object = object;
+    this.options = options;
+  }
+}
+
+/**
+ * Whether the player a land enters under pays or reveals for it ("as this land enters, you may ..."), asked once it
+ * matters: undefined when there's no such choice, nothing to pay or reveal with, it enters untapped or tapped anyway,
+ * or nobody can be asked (the old rule then applies: snarls reveal when they can, shock lands enter tapped).
+ */
+function landEntryChoice(ctx: Ctx, c: CardInstance, controller: PlayerId, object: number, putTapped: boolean): boolean | undefined {
+  const s = ctx.s;
+  const d = defOf(s, c);
+  const unless = d.types.includes('land') ? d.entersTappedUnless : undefined;
+  if (!unless || !(unless.payLife || unless.revealSubtypes || unless.beholdSubtype) || putTapped || !ctx.ask || !s.players[controller]) return undefined;
+  const mine = battlefield(s).filter((x) => x.controller === controller && !x.phasedOut && x.id !== c.id);
+  // Wandering Minstrel: it enters untapped anyway. Behold: a permanent of that subtype you control is beheld by itself.
+  if (mine.some((x) => !!defOf(s, x).statics?.some((st) => st.yourLandsEnterUntapped))) return undefined;
+  if (unless.beholdSubtype && mine.some((x) => definitionHasSubtype(defOf(s, x), unless.beholdSubtype!))) return undefined;
+  if (!canReveal(s, c, controller)) return undefined;
+  const answer = s.landEntryChoices?.find((a) => a.card === c.id && a.object === object);
+  if (answer) {
+    s.landEntryChoices = s.landEntryChoices!.filter((a) => a !== answer);
+    if (!s.landEntryChoices.length) delete s.landEntryChoices;
+    if (answer.accept && unless.payLife) changeLife(ctx, controller, -unless.payLife);
+    return answer.accept;
+  }
+  const options = unless.payLife
+    ? [`Pay ${unless.payLife} life`, 'Don’t pay (it enters tapped)']
+    : unless.revealSubtypes
+    ? [`Reveal ${/^[AEIOU]/.test(unless.revealSubtypes[0]!) ? 'an' : 'a'} ${unless.revealSubtypes.join(' or ')} card`, 'Don’t reveal (it enters tapped)']
+    : [`Behold a ${unless.beholdSubtype}`, 'Don’t behold (it enters tapped)'];
+  throw new LandEntryQuestion(controller, c.id, object, options);
 }
 
 export class FirstTokensQuestion extends Error {
@@ -311,10 +362,12 @@ function zoneList(s: GameState, owner: PlayerId, zone: ZoneName): InstanceId[] |
  * A card that changes zones becomes a new object, so its per-object state
  * resets. Emits CardMoved unless `silent` is set (draws emit CardDrawn).
  */
-export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?: boolean; sacrificed?: boolean; controller?: PlayerId; transformed?: boolean; /** A permanent spell resolving: what it paid, for its "enters with" rules. */ cast?: EntryCast; /** Already decided by `exileInstead` (putIntoGraveyard): null if nothing replaces the move. */ instead?: ExileInstead | null } = {}): void {
+export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?: boolean; sacrificed?: boolean; controller?: PlayerId; transformed?: boolean; /** A permanent spell resolving: what it paid, for its "enters with" rules. */ cast?: EntryCast; /** Already decided by `exileInstead` (putIntoGraveyard): null if nothing replaces the move. */ instead?: ExileInstead | null; /** Put onto the battlefield tapped by the effect: a land's "you may pay or reveal to enter untapped" isn't asked. */ putTapped?: boolean; /** Played as a land: PlayLand's `reveal` answers its "as this land enters" choice. */ landPlay?: boolean } = {}): void {
   const s = ctx.s;
   const c = card(s, id);
   const from = c.zone;
+  // "As this land enters, you may pay 2 life / reveal / behold" (rule 614.12): chosen by the player it enters under.
+  const entryReveal = to === 'battlefield' && from !== 'battlefield' && !opts.landPlay ? landEntryChoice(ctx, c, opts.controller ?? c.owner, c.zoneChanges ?? 0, !!opts.putTapped) : undefined;
   const lastDefinition = from === 'battlefield' && (c.copy || c.transformed || c.addedSubtypes) ? defOf(s,c) : undefined;
   // Myriad: the tokens copy the creature as it last existed on the battlefield (rule 608.2h), so its copiable values
   // are kept for its triggers waiting to resolve.
@@ -361,6 +414,8 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
     p.libraryToGraveyard = { turn: s.turnNumber, count: (p.libraryToGraveyard?.turn === s.turnNumber ? p.libraryToGraveyard.count : 0) + 1 };
   }
   delete c.graveyardCastTurn;
+  delete c.entryReveal;
+  if (entryReveal !== undefined) c.entryReveal = entryReveal;
   delete c.flashbackTurn;
   delete c.lostAbilitiesTurn;
   delete c.lostAbilitiesTimestamp;

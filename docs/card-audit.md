@@ -1,5 +1,34 @@
 # Card audit (2026-11-04; rerun 2026-11-12, 2026-11-20 and 2026-12-15)
 
+## 2026-12-15: every "you may" read by hand
+
+The "you may with nothing optional" check flagged 48 cards. Each was read
+against the engine:
+
+- **Fixed (rules simplifications, part 58):**
+  - Sphinx's Approach always exiled the four cards and searched when it
+    could. It now asks: exactly four (your choice which) or none.
+  - Shock lands, snarls, the reveal lands and Theorist's Sanctum put onto the
+    battlefield by a spell or ability (Nature's Lore, Skyshroud Claim, Eureka
+    Moment) now ask whether to pay 2 life, reveal or behold. Shock lands used
+    to enter tapped; the others revealed whenever they could. Playing the
+    land already asked.
+- **Already optional, by the choice itself:** looking at the top cards and
+  taking none (Satyr Wayfinder, Pulsar Squadron Ace, Follow the Lumarets,
+  Zimone's Experiment, Paradox Surveyor, Quandrix Apprentice, Armored
+  Skyhunter), discarding your hand or not (Vaultguard Trooper), revealing
+  from outside the game or not (Extrapolate the Impossible), stopping (Ad
+  Nauseam), no token model (Brudiclad), no counter (Zimone's Hypothesis),
+  leaving the Aura or Equipment unattached (Ajani's Chosen, Beatrix,
+  Unexpected Request), the revealed Aura to your hand (Songbirds' Blessing),
+  no lore counters (Garnet), Rhystic Study's draw, Choco's card, and the
+  alternative and optional additional costs (Daze, Force of Will, Snuff Out,
+  Plumb the Forbidden, K'rrik). Library of Leng and Moonlit Meditation ask
+  as they apply; Channel is a mana ability.
+
+The script now knows these mechanisms (`OPTIONAL_EFFECTS`, `optionalCard`),
+so the check reports 0 and a new card with an unhandled "you may" stands out.
+
 ## 2026-12-15: the targets check reads the whole card
 
 The "missing targets" check now reads every place a card keeps a target:

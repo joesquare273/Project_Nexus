@@ -3812,3 +3812,159 @@ describe('rules simplifications, part 57: targets under a total mana value cap, 
     expect(mine).toBeDefined();
   });
 });
+
+describe('rules simplifications, part 58: “you may” as lands enter, and Sphinx’s Approach', () => {
+  const option = (s: GameState, i: number): Action => {
+    if (s.pending.kind !== 'chooseOption') throw new Error(`no option pending (${s.pending.kind})`);
+    return { type: 'ChooseOption', player: s.pending.player, option: s.pending.options[i]! };
+  };
+  /** Casts `spell` and lets both players pass, so it resolves up to its first choice. */
+  const resolveTo = (s: GameState, spell: string): GameState => {
+    s = act(s, { type: 'CastSpell', player: 'P1', card: spell });
+    for (let i = 0; i < 6 && s.pending.kind === 'priority' && s.stack.length > 0; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    return s;
+  };
+
+  it('a shock land put onto the battlefield by Nature’s Lore asks whether to pay 2 life', () => {
+    const setup = () => {
+      const s = newGame();
+      const lore = put(s, 'P1', 'natures-lore', 'hand');
+      const pool = put(s, 'P1', 'breeding-pool', 'library');
+      mana(s, 'P1', { G: 1, C: 1 });
+      return { s: resolveTo(s, lore), pool };
+    };
+    let { s, pool } = setup();
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'search' });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [pool] });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: pool, options: ['Pay 2 life', 'Don’t pay (it enters tapped)'] });
+    // The player choosing sees the land (it's still in their library); the opponent doesn't yet.
+    expect([visibleCards(s, 'P1').has(pool), visibleCards(s, 'P2').has(pool)]).toEqual([true, false]);
+    expect(s.cards[pool]!.zone).toBe('library');
+    s = settle(act(s, option(s, 0))).state;
+    expect([s.cards[pool]!.zone, s.cards[pool]!.tapped, s.players.P1!.life]).toEqual(['battlefield', false, 18]);
+
+    ({ s, pool } = setup());
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [pool] });
+    s = settle(act(s, option(s, 1))).state;
+    expect([s.cards[pool]!.zone, s.cards[pool]!.tapped, s.players.P1!.life]).toEqual(['battlefield', true, 20]);
+
+    // Not enough life to pay: no question, and it enters tapped.
+    ({ s, pool } = setup());
+    s.players.P1!.life = 1;
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [pool] });
+    expect(s.pending.kind).not.toBe('chooseOption');
+    s = settle(s).state;
+    expect([s.cards[pool]!.tapped, s.players.P1!.life]).toEqual([true, 1]);
+  });
+
+  it('Skyshroud Claim with two shock lands asks for each one', () => {
+    let s = newGame();
+    const claim = put(s, 'P1', 'skyshroud-claim', 'hand');
+    const pool = put(s, 'P1', 'breeding-pool', 'library');
+    const ground = put(s, 'P1', 'stomping-ground', 'library');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = resolveTo(s, claim);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [pool, ground] });
+    const first = s.pending.kind === 'chooseOption' ? s.pending.card : undefined;
+    s = act(s, option(s, 0));
+    expect(s.pending.kind === 'chooseOption' && s.pending.card).toBe(first === pool ? ground : pool);
+    s = settle(act(s, option(s, 1))).state;
+    const paid = first === pool ? pool : ground;
+    const other = paid === pool ? ground : pool;
+    expect([s.cards[paid]!.tapped, s.cards[other]!.tapped, s.cards[paid]!.zone, s.cards[other]!.zone, s.players.P1!.life]).toEqual([false, true, 'battlefield', 'battlefield', 18]);
+  });
+
+  it('a snarl or a behold land put onto the battlefield from your hand asks whether to reveal or behold', () => {
+    const setup = (land: string, extra: string) => {
+      const s = newGame();
+      // Eureka Moment draws these two first.
+      put(s, 'P1', 'swamp', 'library');
+      put(s, 'P1', 'swamp', 'library');
+      const eureka = put(s, 'P1', 'eureka-moment', 'hand');
+      const id = put(s, 'P1', land, 'hand');
+      put(s, 'P1', extra, 'hand');
+      mana(s, 'P1', { G: 1, U: 1, C: 2 });
+      let t = resolveTo(s, eureka);
+      expect(t.pending.kind).toBe('chooseCards');
+      t = act(t, { type: 'ChooseCards', player: 'P1', cards: [id] });
+      return { s: t, id };
+    };
+    let { s, id } = setup('frostboil-snarl', 'island');
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', options: ['Reveal an Island or Mountain card', 'Don’t reveal (it enters tapped)'] });
+    s = settle(act(s, option(s, 1))).state;
+    expect([s.cards[id]!.zone, s.cards[id]!.tapped]).toEqual(['battlefield', true]);
+    ({ s, id } = setup('frostboil-snarl', 'island'));
+    s = settle(act(s, option(s, 0))).state;
+    expect([s.cards[id]!.zone, s.cards[id]!.tapped]).toEqual(['battlefield', false]);
+
+    ({ s, id } = setup('theorists-sanctum', 'jace-reality-sculptor'));
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', options: ['Behold a Jace', 'Don’t behold (it enters tapped)'] });
+    s = settle(act(s, option(s, 1))).state;
+    expect(s.cards[id]!.tapped).toBe(true);
+
+    // Nothing to reveal: no question, and it enters tapped.
+    ({ s, id } = setup('frostboil-snarl', 'swamp'));
+    expect(s.pending.kind).not.toBe('chooseOption');
+    s = settle(s).state;
+    expect([s.cards[id]!.zone, s.cards[id]!.tapped]).toEqual(['battlefield', true]);
+  });
+
+  it('a land put onto the battlefield tapped, or played, isn’t asked about', () => {
+    // Explorer's Scope-like effects that put it tapped: the search for a tapped land (Farseek finds shock lands).
+    let s = newGame();
+    const farseek = put(s, 'P1', 'farseek', 'hand');
+    const pool = put(s, 'P1', 'breeding-pool', 'library');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = resolveTo(s, farseek);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [pool] });
+    expect(s.pending.kind).not.toBe('chooseOption');
+    s = settle(s).state;
+    expect([s.cards[pool]!.zone, s.cards[pool]!.tapped, s.players.P1!.life]).toEqual(['battlefield', true, 20]);
+
+    let t = newGame();
+    const ground = put(t, 'P1', 'stomping-ground', 'hand');
+    t = act(t, { type: 'PlayLand', player: 'P1', card: ground, reveal: true });
+    expect([t.pending.kind, t.cards[ground]!.tapped, t.players.P1!.life]).toEqual(['priority', false, 18]);
+  });
+
+  it('Sphinx’s Approach: you may exile it and four named cards to search; none, or exactly four of your choice', () => {
+    const setup = (copies: number) => {
+      const s = newGame();
+      const yard = Array.from({ length: copies }, () => put(s, 'P1', 'sphinxs-approach', 'graveyard'));
+      const sphinx = put(s, 'P1', 'sphinx-of-false-conclusions', 'library');
+      put(s, 'P1', 'island', 'library');
+      put(s, 'P1', 'island', 'library');
+      const spell = put(s, 'P1', 'sphinxs-approach', 'hand');
+      mana(s, 'P1', { U: 2, C: 1 });
+      return { s: resolveTo(s, spell), yard, sphinx, spell };
+    };
+    let { s, yard, sphinx, spell } = setup(5);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'exileNamedToSearch', min: 0, max: 4 });
+    const lists = getLegalActions(s).flatMap((a) => (a.type === 'ChooseCards' ? [a.cards] : []));
+    expect(lists.every((c) => c.length === 0 || c.length === 4)).toBe(true);
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: yard.slice(0, 2) })).toMatch(/4 of them or none/);
+    // The computer exiles them: a Sphinx is in its library.
+    const ai = basicAi(1)(s, getLegalActions(s));
+    expect(ai.type === 'ChooseCards' && ai.cards.length).toBe(4);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: yard.slice(1) });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [sphinx] })).state;
+    expect([s.cards[sphinx]!.zone, s.cards[spell]!.zone, s.cards[yard[0]!]!.zone, ...yard.slice(1).map((id) => s.cards[id]!.zone)]).toEqual(['battlefield', 'exile', 'graveyard', 'exile', 'exile', 'exile', 'exile']);
+
+    // Declining: nothing is exiled and there's no search.
+    ({ s, yard, sphinx, spell } = setup(4));
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect([s.cards[sphinx]!.zone, s.cards[spell]!.zone, ...yard.map((id) => s.cards[id]!.zone)]).toEqual(['library', 'graveyard', 'graveyard', 'graveyard', 'graveyard', 'graveyard']);
+  });
+
+  it('the computer pays for a shock land on its own turn with life to spare, and always reveals', () => {
+    let s = newGame();
+    const lore = put(s, 'P1', 'natures-lore', 'hand');
+    const pool = put(s, 'P1', 'breeding-pool', 'library');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = act(resolveTo(s, lore), { type: 'ChooseCards', player: 'P1', cards: [pool] });
+    const pay = basicAi(1)(s, getLegalActions(s));
+    expect(pay).toEqual(option(s, 0));
+    s.players.P1!.life = 6;
+    expect(basicAi(1)(s, getLegalActions(s))).toEqual(option(s, 1));
+  });
+});

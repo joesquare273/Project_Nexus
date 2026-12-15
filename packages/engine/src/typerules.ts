@@ -260,6 +260,8 @@ export function entersTapped(s: GameState, c: CardInstance, reveal?: boolean): b
   if (def.entersTapped) return true;
   const unless = def.entersTappedUnless;
   if (!unless) return false;
+  // Played: PlayLand's `reveal`. Put onto the battlefield by a spell or ability: what its controller answered then (`entryReveal`).
+  reveal = reveal ?? c.entryReveal;
   const defOf = (x: CardInstance) => currentDefinition(s, x);
   const mine = s.players[c.controller]!.battlefield.map((id) => s.cards[id]!).filter((x) => x.id !== c.id);
   if (unless.controlsSubtypes?.some((t) => mine.some((x) => definitionHasSubtype(defOf(x), t)))) return false;

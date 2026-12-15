@@ -18,6 +18,44 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 58: "you may" as lands enter, and Sphinx's Approach (2026-12-15)
+
+- **Fixed: lands put onto the battlefield by a spell or ability.** Shock
+  lands ("you may pay 2 life"), snarls and the reveal lands ("you may reveal
+  a ... card from your hand") and Theorist's Sanctum ("you may behold a
+  Jace") now ask the player they enter under. Before, shock lands always
+  entered tapped and the others revealed whenever they could. Examples:
+  Nature's Lore or Skyshroud Claim finding Breeding Pool, Eureka Moment
+  putting a snarl from your hand.
+  - Not asked when you can't pay or reveal, when the effect puts the land
+    onto the battlefield tapped (Farseek), or when it enters untapped anyway
+    (Wandering Minstrel). Playing the land already asked.
+  - The question stops the action, then applies it again with the answer,
+    like Library of Leng and miracle (`LandEntryQuestion`, `chooseOption`
+    with `landEntry`, `GameState.landEntryChoices`, the card's
+    `entryReveal`). The player asked sees the land, even while it's still in
+    their library; opponents don't until it enters.
+- **Fixed: Sphinx's Approach.** "You may exile this spell and four cards
+  named Sphinx's Approach": you choose exactly four (which ones, with more)
+  or none (`exileNamedToSearch`), and only then search.
+- **Computer players:** they always reveal; they pay 2 life for a shock land
+  only on their own turn with 10 or more life; they exile for Sphinx's
+  Approach when a Sphinx is left in their library.
+- **Card audit:** the "you may" check knows the mechanisms that are optional
+  by their choice; the rest of its 48 flags were read by hand and are listed in
+  docs/card-audit.md. It now reports 0.
+- **Tests:**
+  - Part 58:
+    - Nature's Lore with a shock land: pay, don't pay, and too little life.
+    - Skyshroud Claim with two shock lands asks for each.
+    - Eureka Moment with a snarl (reveal or not, nothing to reveal) and with
+      Theorist's Sanctum.
+    - Farseek and playing a land aren't asked.
+    - Sphinx's Approach: four of your choice or none, and the computer's
+      choice.
+    - The computer's shock land payment.
+  - Older test changed to the new rule: Sphinx's Approach.
+
 ### Rules simplifications, part 57: targets under a total mana value cap, and "up to that many" reflexive targets (2026-12-15)
 
 - **Fixed: the last four cards that chose as they resolved.** Each now

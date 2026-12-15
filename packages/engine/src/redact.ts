@@ -143,6 +143,10 @@ export function visibleCards(s: GameState, viewer: PlayerId, asController = true
         ? [...p.cards, ...(p.looked ?? [])]
         : p.kind === 'chooseLegend' && p.player === viewer
           ? p.cards
+          // "As this land enters, you may pay or reveal": the land its controller is putting onto the battlefield
+          // (perhaps still in their library, found by a search).
+          : p.kind === 'chooseOption' && p.landEntry && p.player === viewer
+            ? [p.card]
           // A commander waiting for its owner's command-zone choice (rule 903.9): everyone saw it go to that
           // library or hand, and its owner's board needs the card itself to answer.
           : p.kind === 'commanderZone'
@@ -189,6 +193,7 @@ const CARD_FIELDS = {
   attachedTimestamp: 'copy',
   graveyardArrival: 'copy',
   graveyardCastTurn: 'copy',
+  entryReveal: 'copy',
   activatedTurns: 'copy',
   zoneChanges: 'copy',
   vowTo: 'copy',
@@ -438,6 +443,7 @@ const GAME_FIELDS = {
   darknessChoices: 'drop',
   miracleChoices: 'drop',
   lengChoices: 'drop',
+  landEntryChoices: 'drop',
   combat: 'refs',
   pending: 'refs',
   winner: 'copy',
