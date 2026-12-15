@@ -787,6 +787,7 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
 function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'CoinFlipWon') return 'Whenever you win a coin flip';
   if (t.when === 'Reflexive') return 'When you do';
+  if (t.when === 'Cycled') return 'When you cycle this card';
   if (t.when === 'SecondMain') return 'At the beginning of your second main phase';
   if (t.when === 'FirstMain') return 'At the beginning of your first main phase';
   if (t.when === 'MainPhase') return 'At the beginning of your next main phase';

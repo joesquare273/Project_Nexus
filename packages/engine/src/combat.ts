@@ -301,17 +301,85 @@ export function blockProblem(s: GameState, playerId: PlayerId, blocks: Block[]):
     const need = blockersNeeded(s, s.cards[attackerId]!);
     if (count < need) return `"${attackerId}" can't be blocked except by ${need} or more creatures.`;
   }
-  // "Must be blocked this turn if able" (rule 509.1c). Simplified: it's a problem only if enough of
-  // your creatures that aren't blocking anything could legally block it (two for menace).
-  const mine = s.players[playerId]!.battlefield.map((id) => s.cards[id]!);
-  for (const a of combat.attacks) {
-    const attacker = s.cards[a.attacker]!;
-    if (a.defender !== playerId || !(hasFlag(s, attacker, 'mustBeBlocked') || staticRule(s, attacker, 'mustBeBlocked'))) continue;
-    if (blockersPerAttacker.has(a.attacker)) continue;
-    const free = mine.filter((b) => !seen.has(b.id) && canBlock(s, b, attacker));
-    if (free.length >= blockersNeeded(s, attacker)) return `"${a.attacker}" must be blocked if able.`;
+  // "Must be blocked if able" (rule 509.1c): the declaration must obey as many of these requirements as any legal
+  // declaration could, so a creature blocking something else may have to block it instead.
+  const must = mustBeBlockedAttackers(s, playerId);
+  if (must.length > 0) {
+    const obeyed = must.filter((a) => blockersPerAttacker.has(a.id)).length;
+    const most = new Set(requiredBlocks(s, playerId).map((b) => b.attacker)).size;
+    if (obeyed < most) {
+      const first = must.find((a) => !blockersPerAttacker.has(a.id))!;
+      return most > 1
+        ? `"${first.id}" must be blocked if able: ${most} of the creatures that must be blocked can be, and this blocks ${obeyed}.`
+        : `"${first.id}" must be blocked if able.`;
+    }
   }
   return null;
+}
+
+/** The creatures attacking `playerId` that must be blocked if able (Magitek Scythe, The Masamune). */
+function mustBeBlockedAttackers(s: GameState, playerId: PlayerId): CardInstance[] {
+  return (s.combat?.attacks ?? [])
+    .filter((a) => a.defender === playerId)
+    .map((a) => s.cards[a.attacker]!)
+    .filter((c) => !!c && isCreatureOnBattlefield(s, c) && (hasFlag(s, c, 'mustBeBlocked') || staticRule(s, c, 'mustBeBlocked')));
+}
+
+/** At most this many "must be blocked" attackers are weighed together; more than that is met one at a time. */
+const MAX_REQUIREMENTS = 10;
+
+/**
+ * Rule 509.1c: blocks that obey as many "must be blocked if able" requirements as any legal declaration can, for
+ * `playerId`'s creatures. Each such attacker gets the fewest blockers it can be blocked by (two for menace), each
+ * creature blocks one attacker, and an attacker that can't be blocked by more than one creature but needs two can't be
+ * blocked. Empty when there are no requirements or none can be met. The rest of a declaration is free.
+ */
+export function requiredBlocks(s: GameState, playerId: PlayerId): Block[] {
+  const one = battlefield(s).some((src) => (currentDefinition(s, src).statics ?? []).some((spec) => spec.cantBeBlockedByMoreThanOne));
+  const limitedToOne = (a: CardInstance) => one && battlefield(s).some((src) => (currentDefinition(s, src).statics ?? []).some((spec) => spec.cantBeBlockedByMoreThanOne && staticAffects(s, src, spec, a)));
+  const must = mustBeBlockedAttackers(s, playerId).filter((a) => blockersNeeded(s, a) === 1 || !limitedToOne(a));
+  if (must.length === 0) return [];
+  const mine = (s.players[playerId]?.battlefield ?? []).map((id) => s.cards[id]!);
+  const able = new Map(must.map((a) => [a.id, mine.filter((b) => canBlock(s, b, a)).map((b) => b.id)]));
+  // Fills each chosen attacker's slots (one per blocker it needs) with different creatures, by augmenting paths.
+  const assign = (chosen: CardInstance[]): Block[] | null => {
+    const slots = chosen.flatMap((a) => Array.from({ length: blockersNeeded(s, a) }, () => a.id));
+    const holder = new Map<InstanceId, number>();
+    const place = (slot: number, visited: Set<InstanceId>): boolean => {
+      for (const b of able.get(slots[slot]!)!) {
+        if (visited.has(b)) continue;
+        visited.add(b);
+        const other = holder.get(b);
+        if (other === undefined || place(other, visited)) {
+          holder.set(b, slot);
+          return true;
+        }
+      }
+      return false;
+    };
+    for (let i = 0; i < slots.length; i++) if (!place(i, new Set())) return null;
+    return [...holder].map(([blocker, slot]) => ({ blocker, attacker: slots[slot]! }));
+  };
+  if (must.length > MAX_REQUIREMENTS) {
+    // Many at once: one at a time, keeping each one that still fits.
+    let kept: CardInstance[] = [];
+    for (const a of must) if (assign([...kept, a])) kept = [...kept, a];
+    return assign(kept) ?? [];
+  }
+  // The largest set of them that can all be blocked at once (the first such set, in attack order).
+  for (let size = must.length; size > 0; size--) {
+    const pick = (from: number, chosen: CardInstance[]): Block[] | null => {
+      if (chosen.length === size) return assign(chosen);
+      for (let i = from; i <= must.length - (size - chosen.length); i++) {
+        const found = pick(i + 1, [...chosen, must[i]!]);
+        if (found) return found;
+      }
+      return null;
+    };
+    const found = pick(0, []);
+    if (found) return found;
+  }
+  return [];
 }
 
 export function declareBlockers(ctx: Ctx, playerId: PlayerId, blocks: Block[]): void {

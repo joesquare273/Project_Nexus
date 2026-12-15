@@ -18,6 +18,40 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 59: "must be blocked if able" as far as possible, and Shark Typhoon's cycle trigger (2026-12-15)
+
+Two simplifications found in engine comments, never recorded in
+docs/decisions.md; both are there now, fixed.
+
+- **Fixed: "must be blocked if able"** (Magitek Scythe, The Masamune). A
+  blocking declaration must meet as many of these requirements as any legal
+  declaration could (rule 509.1c). A creature blocking another attacker may
+  have to block the one that must be blocked instead, and a menace creature
+  that must be blocked can take two blockers away from another attacker.
+  Before, it was enough that no creature left over could block it.
+  - `requiredBlocks` (engine/src/combat.ts) finds the most requirements that
+    can be met at once, with a matching over the possible blockers (each
+    blocks one attacker; menace needs two).
+  - The legal declarations all start from those blocks. The computer keeps
+    its own blocks where they fit with them.
+  - The board shows "Must be blocked" for The Masamune's creature too (it
+    only showed Magitek Scythe's).
+- **Fixed: Shark Typhoon's "when you cycle this card".** It's now its own
+  triggered ability, put on the stack above the cycling ability, so the Shark
+  comes before the draw, players can respond between them, and it resolves
+  even if the cycling ability is countered. Its X is the X paid for cycling.
+  The cycling ability is marked `cycling`; the trigger is `Cycled`, made by
+  the engine from `cyclingEffects` (card data can't hold one of its own).
+- **Tests:**
+  - Part 59:
+    - The Masamune's creature must be blocked instead of another attacker;
+      the listed declarations, the computer and the board.
+    - Two requirements and two blockers that can each block different ones.
+    - A menace creature that must be blocked, with two blockers and with
+      one.
+    - Shark Typhoon's trigger above the cycling ability, its X, and the
+      data check.
+
 ### Rules simplifications, part 58: "you may" as lands enter, and Sphinx's Approach (2026-12-15)
 
 - **Fixed: lands put onto the battlefield by a spell or ability.** Shock

@@ -12,6 +12,7 @@ import { colorsOf } from './typerules.ts';
 import { visibleLibraryTop } from './typerules.ts';
 import { maximumHandSize } from './turn.ts';
 import { characteristics, hasFlag } from './characteristics.ts';
+import { staticRule } from './state.ts';
 import {
   PUBLIC_ZONES,
   type CardDefinition,
@@ -171,7 +172,8 @@ export function viewFor(s: GameState, viewer: PlayerId): GameView {
         // A changeling is every creature type (the rules see them all); its type line keeps the ones it has otherwise.
         subtypes: isEveryCreatureType(currentDefinition(s, c)) ? ch.subtypes.filter((t) => !CREATURE_SUBTYPES.has(t) || (currentDefinition(s, c).subtypes ?? []).includes(t)) : ch.subtypes,
         cantBeBlocked: hasFlag(s, c, 'cantBeBlocked'),
-        mustBeBlocked: hasFlag(s, c, 'mustBeBlocked'),
+        // Magitek Scythe's flag, or The Masamune's "as long as equipped creature is attacking".
+        mustBeBlocked: hasFlag(s, c, 'mustBeBlocked') || staticRule(s, c, 'mustBeBlocked'),
       };
     }
   }

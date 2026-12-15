@@ -65,7 +65,7 @@ The planned groups (R1-R5, tests in `packages/bots/test/frc-cards.test.ts`):
   - Engine: `ShieldPlayerUntilNextTurn`. `PlayerState.shielded` means nothing can target or damage that player and their life can't change. Their nonland permanents phase out, and it ends as their next turn begins.
   - Engine: `exileOnResolve` on a spell, `RevealCreaturesToBattlefield`, and delayed triggers that fix "that many" when they're created.
   - Engine: `cyclingEffects` (Shark Typhoon's X/X Shark when cycled, with X paid as part of cycling) and `tokenSizeFromAmount`.
-  - Simplifications: Fact or Fiction's opponent is the next one in turn order (the caster doesn't choose). Shark Typhoon's "when you cycle this card" resolves with the cycling draw instead of as its own trigger.
+  - Simplifications: Fact or Fiction's opponent is the next one in turn order (the caster doesn't choose). Shark Typhoon's "when you cycle this card" resolved with the cycling draw instead of as its own trigger (fixed 2026-12-15, rules simplifications part 59: its own trigger, before the draw).
 - Fatehold Charm and Plan for All Outcomes use Jace's empower, so they move to R5.
 - **R3a (done 2026-11-16): creatures.** Avacyn, Archfiend of Despair, Darksteel Angel, Overlord of the Mistmoors, Jhoira, Niv-Mizzet, Ginger, Memnarch and Archon of Cruelty, with the Insect, Myr and Gingerbrute tokens (tfrc 2, 15 and 12).
   - Engine: impending (`alternativeCost.impending`: time counters, not a creature while it has any; the `time` counter kind).

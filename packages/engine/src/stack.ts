@@ -230,8 +230,9 @@ export function activatedAbilities(def: CardDefinition): ActivatedSpec[] {
     out.push({
       cost: { mana: def.cycling, discardThis: true },
       zone: 'hand',
-      // "When you cycle this card, ..." (Shark Typhoon) resolves with the draw (simplified: not a separate trigger).
-      effects: [{ effect: 'DrawCards', amount: 1, target: 'You' }, ...(def.cyclingEffects ?? [])],
+      cycling: true,
+      // "When you cycle this card, ..." (Shark Typhoon) is its own trigger: see activateAbility.
+      effects: [{ effect: 'DrawCards', amount: 1, target: 'You' }],
     });
   }
   if (def.unearth) {
@@ -2739,6 +2740,17 @@ export function activateAbility(
   s.stack.push(item);
   ctx.ev.push({ type: 'AbilityActivated', item: item.id, card: id, ability: index, controller: playerId, targets, ...(spec.loyalty !== undefined ? { loyalty: spec.loyalty } : {}) });
   ctx.ev.push({ type: 'StackItemAdded', item: item.id, card: id });
+  // "When you cycle this card, ..." (Shark Typhoon): it triggers as the card is cycled (rule 702.29d) and goes on the
+  // stack above the cycling ability, so it resolves first, even if the cycling ability is countered. Its X is the X
+  // paid for cycling, fixed now.
+  const cycled = spec.cycling ? defOf(s, c).cyclingEffects : undefined;
+  if (cycled?.length) {
+    const fixX = (v: unknown): unknown =>
+      Array.isArray(v) ? v.map(fixX)
+      : v && typeof v === 'object' ? ((v as { of?: unknown }).of === 'x' && Object.keys(v).length === 1 ? (x ?? 0) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, fixX(w)])))
+      : v;
+    s.triggerQueue.push({ source: id, ability: -1, controller: playerId, sourceZone: c.zone, sourceObject: c.zoneChanges ?? 0, spec: { when: 'Cycled', effects: fixX(structuredClone(cycled)) as EffectSpec[] } });
+  }
 }
 
 // ---------------------------------------------------------------------------

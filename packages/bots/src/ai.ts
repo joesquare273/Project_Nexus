@@ -22,6 +22,7 @@ import {
   allCounters,
   amountOf,
   blockProblem,
+  requiredBlocks,
   damageAssignmentProblem,
   decisionMaker,
   PERMANENT_TYPES,
@@ -1111,8 +1112,14 @@ export function basicAi(seed = 0): Bot {
     }
     if (pending.kind === 'declareBlockers') {
       const blocks = chooseBlocks(s, pending.player);
-      // Fall back to a legal declaration if a "must be blocked" requirement isn't met.
       if (!blockProblem(s, pending.player, blocks)) return { type: 'DeclareBlockers', player: pending.player, blocks };
+      // "Must be blocked if able" (rule 509.1c): the blocks that meet those requirements, plus whichever of our own
+      // choices still fit with them; otherwise a legal declaration.
+      const required = requiredBlocks(s, pending.player);
+      const used = new Set(required.map((b) => b.blocker));
+      const mixed = [...required, ...blocks.filter((b) => !used.has(b.blocker))];
+      if (!blockProblem(s, pending.player, mixed)) return { type: 'DeclareBlockers', player: pending.player, blocks: mixed };
+      if (!blockProblem(s, pending.player, required)) return { type: 'DeclareBlockers', player: pending.player, blocks: required };
       return legal.at(-1)!;
     }
     // Dividing combat damage (rule 510.1c): kill the most valuable blockers it can; the rest goes past them with

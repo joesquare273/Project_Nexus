@@ -7,7 +7,7 @@ export { cardsToBottom, freeMulligans, isMulliganing } from './mulligan.ts';
 export { matchesObject } from './filters.ts';
 export { abilityOptions, getLegalActions, manaAbilityActions, spellOptions, type CostedOption } from './legal.ts';
 export { damageAssignmentProblem, defaultDamageAssignment, type DamageDivision } from './combat.ts';
-export { completeRequiredAttacks, attackRequirementProblem, goadedBy, requiredAttackDefenders, attackTax, attackTaxFor, blockProblem, canAttack, canAttackPlayer, canBlock } from './combat.ts';
+export { completeRequiredAttacks, attackRequirementProblem, goadedBy, requiredAttackDefenders, attackTax, attackTaxFor, blockProblem, requiredBlocks, canAttack, canAttackPlayer, canBlock } from './combat.ts';
 export {
   abilitySpec,
   activatedAbilities,

@@ -5,7 +5,7 @@ import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefi
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
 import { playableCards } from '../src/index.ts';
-import { activatedText, rulesSummary } from '../src/narrate.ts';
+import { activatedText, rulesSummary, triggerText } from '../src/narrate.ts';
 import { CARD_DEFS, validateCardDefinition } from '@nexus/cards';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 import { moveCard } from '../../engine/src/state.ts';
@@ -3966,5 +3966,100 @@ describe('rules simplifications, part 58: “you may” as lands enter, and Sphi
     expect(pay).toEqual(option(s, 0));
     s.players.P1!.life = 6;
     expect(basicAi(1)(s, getLegalActions(s))).toEqual(option(s, 1));
+  });
+});
+
+describe('rules simplifications, part 59: “must be blocked if able” obeyed as far as possible, and Shark Typhoon’s cycle trigger', () => {
+  /** "Must be blocked this turn if able" until end of turn (as Magitek Scythe gives it). */
+  const mustBlock = (s: GameState, id: string) => { s.temporaryEffects.push({ source: id, affected: id, flags: ['mustBeBlocked'] }); };
+  /** P1 attacks P2 with these, and P2 is to declare blockers. */
+  const attack = (s: GameState, attackers: string[]): GameState => {
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: attackers.map((attacker) => ({ attacker, defender: 'P2' })) })).state;
+    for (let i = 0; i < 6 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    expect(s.pending).toEqual({ kind: 'declareBlockers', player: 'P2' });
+    return s;
+  };
+  const declare = (blocks: { blocker: string; attacker: string }[]): Action => ({ type: 'DeclareBlockers', player: 'P2', blocks });
+
+  it('a creature that could block the Masamune’s creature must block it rather than another attacker', () => {
+    let s = newGame();
+    const masamune = put(s, 'P1', 'coeurl');
+    put(s, 'P1', 'the-masamune', 'battlefield', { attachedTo: masamune });
+    const other = put(s, 'P1', 'coeurl');
+    const guard = put(s, 'P2', 'coeurl');
+    s = attack(s, [masamune, other]);
+    // Before: blocking the other attacker was fine, since no creature was left free to block it.
+    expect(rejected(s, declare([{ blocker: guard, attacker: other }]))).toMatch(/must be blocked if able/);
+    expect(rejected(s, declare([]))).toMatch(/must be blocked if able/);
+    const listed = getLegalActions(s).filter((a) => a.type === 'DeclareBlockers');
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.every((a) => a.type === 'DeclareBlockers' && a.blocks.some((b) => b.blocker === guard && b.attacker === masamune))).toBe(true);
+    // The computer meets it too, and the board shows it.
+    const ai = basicAi(1)(s, getLegalActions(s));
+    expect(ai.type === 'DeclareBlockers' && ai.blocks.some((b) => b.attacker === masamune)).toBe(true);
+    expect(JSON.stringify(viewFor(s, 'P2'))).toContain('"mustBeBlocked":true');
+    s = act(s, declare([{ blocker: guard, attacker: masamune }]));
+    expect(s.combat!.blocks).toEqual([{ blocker: guard, attacker: masamune }]);
+  });
+
+  it('with two such attackers, the blocks must meet as many requirements as any declaration could', () => {
+    let s = newGame();
+    const ground = put(s, 'P1', 'coeurl');
+    put(s, 'P1', 'the-masamune', 'battlefield', { attachedTo: ground });
+    const flier = put(s, 'P1', 'steelswarm-operator');
+    const walker = put(s, 'P2', 'coeurl'); // can block only the ground creature
+    const reacher = put(s, 'P2', 'lashwhip-predator'); // reach: can block either
+    s = attack(s, [ground, flier]);
+    mustBlock(s, flier);
+    expect(rejected(s, declare([{ blocker: reacher, attacker: ground }]))).toMatch(/2 of the creatures that must be blocked can be, and this blocks 1/);
+    expect(rejected(s, declare([{ blocker: reacher, attacker: flier }]))).toMatch(/must be blocked if able/);
+    expect(rejected(s, declare([{ blocker: walker, attacker: ground }, { blocker: reacher, attacker: ground }]))).toMatch(/must be blocked if able/);
+    expect(getLegalActions(s).every((a) => a.type !== 'DeclareBlockers' || a.blocks.length === 2)).toBe(true);
+    s = act(s, declare([{ blocker: walker, attacker: ground }, { blocker: reacher, attacker: flier }]));
+    expect(s.combat!.blocks).toHaveLength(2);
+  });
+
+  it('a menace creature that must be blocked takes two blockers away from another attacker', () => {
+    let s = newGame();
+    const sergeant = put(s, 'P1', 'lightning-security-sergeant'); // menace
+    const other = put(s, 'P1', 'coeurl');
+    const [c1, c2] = [put(s, 'P2', 'coeurl'), put(s, 'P2', 'coeurl')];
+    s = attack(s, [sergeant, other]);
+    mustBlock(s, sergeant);
+    expect(rejected(s, declare([{ blocker: c1, attacker: other }]))).toMatch(/must be blocked if able/);
+    s = act(s, declare([{ blocker: c1, attacker: sergeant }, { blocker: c2, attacker: sergeant }]));
+    expect(s.combat!.blocks).toHaveLength(2);
+
+    // With only one creature, it can't be blocked at all, so that creature may block the other attacker.
+    let t = newGame();
+    const sergeant2 = put(t, 'P1', 'lightning-security-sergeant');
+    const other2 = put(t, 'P1', 'coeurl');
+    const lone = put(t, 'P2', 'coeurl');
+    t = attack(t, [sergeant2, other2]);
+    mustBlock(t, sergeant2);
+    t = act(t, declare([{ blocker: lone, attacker: other2 }]));
+    expect(t.combat!.blocks).toHaveLength(1);
+  });
+
+  it('Shark Typhoon: cycling it triggers on its own, above the cycling ability, so the Shark comes before the draw', () => {
+    let s = newGame();
+    const typhoon = put(s, 'P1', 'shark-typhoon', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    const cycle = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === typhoon && a.x === 2)!;
+    expect(cycle).toBeDefined();
+    s = act(s, cycle);
+    expect(s.stack).toHaveLength(2);
+    const top = s.stack.at(-1)!;
+    expect(top.kind === 'ability' && top.from === 'trigger' && top.spec?.when).toBe('Cycled');
+    expect(top.kind === 'ability' && top.spec ? triggerText(top.spec) : '').toMatch(/^When you cycle this card, create/);
+    const sharks = (t: GameState) => t.players.P1!.battlefield.map((id) => t.cards[id]!).filter((c) => c.defId === 'shark-token-frc');
+    s = act(act(s, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+    expect([sharks(s).length, s.players.P1!.hand.length, s.stack.length]).toEqual([1, 0, 1]);
+    expect([powerOf(s, sharks(s)[0]!), toughnessOf(s, sharks(s)[0]!)]).toEqual([2, 2]);
+    s = act(act(s, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+    expect([s.players.P1!.hand.length, s.stack.length]).toEqual([1, 0]);
+    // Card data can't hold a "Cycled" trigger of its own: it goes in cyclingEffects.
+    expect(validateCardDefinition({ ...CARD_DEFS['shark-typhoon']!, triggers: [{ when: 'Cycled', effects: [{ effect: 'DrawCards', amount: 1, target: 'You' }] }] }).join()).toMatch(/cyclingEffects/);
   });
 });

@@ -1808,6 +1808,8 @@ export interface EffectSpec {
 export const TRIGGER_EVENTS = [
   'CoinFlipWon',
   'Reflexive',
+  /** "When you cycle this card, ..." (rule 702.29d): made by the engine as the card is cycled, from `cyclingEffects`. */
+  'Cycled',
   /** Grouped by attacker controller after a defending player declares blockers. */
   'AttackersUnblocked',
   'SecondMain',
@@ -2254,6 +2256,8 @@ export interface TriggerSpec {
 
 /** A non-mana activated ability: "[cost]: [effect]" (rule 602). */
 export interface ActivatedSpec {
+  /** Cycling (rule 702.29): activating it is cycling the card, which its "when you cycle this card" ability (`cyclingEffects`) triggers on. */
+  cycling?: boolean;
   /** Station: can only be activated while the source has at least this many charge counters. */
   stationLevel?: number;
   /** Morph: turning this face-down permanent face up, a special action that doesn't use the stack (rule 702.37e). */
@@ -2891,7 +2895,7 @@ export interface CardDefinition {
   landcycling?: { subtype?: string; basic?: boolean; cost: string };
   /** "Cycling [cost]": discard from hand to draw a card. */
   cycling?: string;
-  /** "When you cycle this card, ...": extra effects of the cycling ability, after the draw ({X} is the X paid: Shark Typhoon). */
+  /** "When you cycle this card, ...": a triggered ability that triggers as the card is cycled (rule 702.29d), put on the stack above the cycling ability, so it resolves before the draw ({X} is the X paid for cycling: Shark Typhoon). */
   cyclingEffects?: EffectSpec[];
   /** "Exile [this spell]" as the last part of its effect (Teferi's Reproach): it goes to exile, not the graveyard. */
   exileOnResolve?: boolean;

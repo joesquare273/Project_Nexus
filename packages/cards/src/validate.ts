@@ -428,6 +428,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
 
 function validateTrigger(t: TriggerSpec, err: Err): void {
   if (!TRIGGER_EVENTS.includes(t.when)) err(`unknown trigger event "${t.when}".`);
+  if (t.when === 'Cycled') err('"When you cycle this card" goes in cyclingEffects; the engine makes the trigger.');
   const label = `trigger "${t.when}"`;
   const e: Err = (msg) => err(`${label}: ${msg}`);
   if (t.supportX) {

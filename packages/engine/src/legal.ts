@@ -10,7 +10,7 @@ import type { ManaRestriction } from './types.ts';
 import { currentDefinition, spellDefinition } from './cardface.ts';
 import { canAttackPlayer, hasAttackRequirements, completeRequiredAttacks, attackRequirementProblem } from './combat.ts';
 import { isEquipment, totalCounters } from './characteristics.ts';
-import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock, defaultDamageAssignment } from './combat.ts';
+import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock, defaultDamageAssignment, requiredBlocks } from './combat.ts';
 import { hasFlag } from './characteristics.ts';
 import { canPay, manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
@@ -611,25 +611,27 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
 }
 
 function blockActions(s: GameState, player: PlayerId): Action[] {
-  const candidates: Block[][] = [[]];
+  // "Must be blocked if able" (rule 509.1c): every declaration starts from blocks that meet as many of those
+  // requirements as can be met; each other one adds a single block with a creature left over.
+  const base = requiredBlocks(s, player);
+  const used = new Set(base.map((b) => b.blocker));
+  const candidates: Block[][] = [base];
   const attacks = s.combat?.attacks.filter((a) => a.defender === player) ?? [];
   const myCreatures = s.players[player]!.battlefield.map((id) => s.cards[id]!);
   for (const a of attacks) {
     const attacker = s.cards[a.attacker]!;
     if (attacker.zone !== 'battlefield') continue;
-    const able = myCreatures.filter((b) => canBlock(s, b, attacker));
+    const able = myCreatures.filter((b) => !used.has(b.id) && canBlock(s, b, attacker));
     if (hasKeyword(s, attacker, 'Menace')) {
-      if (able.length >= 2) candidates.push(able.slice(0, 2).map((b) => ({ blocker: b.id, attacker: a.attacker })));
+      if (able.length >= 2) candidates.push([...base, ...able.slice(0, 2).map((b) => ({ blocker: b.id, attacker: a.attacker }))]);
     } else {
-      for (const b of able) candidates.push([{ blocker: b.id, attacker: a.attacker }]);
+      for (const b of able) candidates.push([...base, { blocker: b.id, attacker: a.attacker }]);
     }
   }
-  // One declaration that blocks everything it can, "must be blocked" attackers first, so their
-  // requirements can always be met.
-  const forced: Block[] = [];
-  const live = attacks.map((a) => s.cards[a.attacker]!).filter((c) => c.zone === 'battlefield');
-  const ordered = [...live.filter((c) => hasFlag(s, c, 'mustBeBlocked')), ...live.filter((c) => !hasFlag(s, c, 'mustBeBlocked'))];
-  for (const attacker of ordered) {
+  // One declaration that blocks everything it can, after the required blocks.
+  const forced: Block[] = [...base];
+  const live = attacks.map((a) => s.cards[a.attacker]!).filter((c) => c.zone === 'battlefield' && !base.some((b) => b.attacker === c.id));
+  for (const attacker of live) {
     const free = myCreatures.filter((b) => !forced.some((f) => f.blocker === b.id) && canBlock(s, b, attacker));
     const needed = blockersNeeded(s, attacker);
     if (free.length >= needed) forced.push(...free.slice(0, needed).map((b) => ({ blocker: b.id, attacker: attacker.id })));
