@@ -791,17 +791,18 @@ regenerated" changes nothing (Winds of Rath, Damn, Pongify, Putrefy, Rapid
 Hybridization, Snuff Out). No built card makes a regeneration shield; when
 one does, these clauses need building with it.
 
-## 2026-11-25: Eldrazi Conscription's annihilator (annihilator fixed 2026-12-13)
+## 2026-11-25: Eldrazi Conscription's annihilator (annihilator fixed 2026-12-13, Kindred 2026-12-15)
 
 Annihilator fixed 2026-12-13 (rules simplifications, part 47): "has
 annihilator 2" gives the enchanted creature the keyword's own triggered
 ability (rule 702.86a: "whenever this creature attacks, defending player
 sacrifices two permanents"); the creature is its source, and a creature that
 loses all abilities after it was enchanted doesn't have it (StaticSpec
-`annihilator`). It used to be the Aura's trigger. Still not modeled: the
-engine has no Kindred card type, so the card is an Aura without the Kindred
-type or the Eldrazi subtype, which only matters for effects that look for
-Eldrazi. No built card has annihilator printed on a creature yet.
+`annihilator`). It used to be the Aura's trigger. Kindred fixed 2026-12-15
+(rules simplifications, part 55): the engine has the Kindred card type (rule
+308), so the card is a Kindred Enchantment — Eldrazi Aura: an Eldrazi for
+effects that look for one, and two card types for Tarmogoyf and similar
+counts. No built card has annihilator printed on a creature yet.
 
 ## 2026-11-25: Herald of Amity's free Aura
 

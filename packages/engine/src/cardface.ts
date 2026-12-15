@@ -370,9 +370,15 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
   // Then subtypes, in timestamp order.
   for (const { spec, becomes: b, addSubtypes } of layers) {
     if (addSubtypes) { change(); out.subtypes = [...new Set([...(out.subtypes ?? []), ...addSubtypes])]; continue; }
-    if (b) { change(); out.subtypes = [...new Set([...(b.replaceCreatureTypes ? (out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)) : (out.subtypes ?? [])), ...(b.subtypes ?? [])])]; continue; }
+    if (b) {
+      change();
+      out.subtypes = [...new Set([...(b.replaceCreatureTypes ? (out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)) : (out.subtypes ?? [])), ...(b.subtypes ?? [])])];
+      // Its creature types are replaced: no longer every creature type from changeling.
+      if (b.replaceCreatureTypes) out.everyCreatureType = false;
+      continue;
+    }
     if (!spec) continue;
-    if (spec.setCreatureTypes && out.types.includes('creature')) { change(); out.subtypes = [...(out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)), ...spec.setCreatureTypes]; }
+    if (spec.setCreatureTypes && out.types.includes('creature')) { change(); out.subtypes = [...(out.subtypes ?? []).filter((t) => !CREATURE_SUBTYPES.has(t)), ...spec.setCreatureTypes]; out.everyCreatureType = false; }
     if (spec.addSubtypes) { change(); out.subtypes = [...new Set([...(out.subtypes ?? []), ...spec.addSubtypes])]; }
   }
   // An object keeps only the subtypes of the card types it still has (rule 205.3d): a Vehicle stays a Vehicle.
@@ -395,6 +401,8 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
       for (const key of ['supertypes', 'subtypes', 'manaCost', 'colors', 'colorIdentity', 'power', 'toughness', 'printing', 'token', 'enchant'] as const) {
         if (out[key] !== undefined) (kept as unknown as Record<string, unknown>)[key] = out[key];
       }
+      // Changeling made it every creature type in layer 4, before it lost the ability in layer 6 (rule 613.1).
+      if (isEveryCreatureType(out)) kept.everyCreatureType = true;
       out = kept;
     }
   }
@@ -418,9 +426,28 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
 /** One type, color or base power and toughness effect on a permanent (layers 4, 5 and 7b), with its timestamp. */
 type TypeEffect = { timestamp: number; source?: CardInstance; spec?: StaticSpec; becomes?: BecomesCreature; addTypes?: CardType[]; addSubtypes?: string[] };
 
+/**
+ * Changeling (rule 702.73a): "This object is every creature type", in every zone (rule 604.3). An effect that later sets
+ * its creature types overrides it, and losing its abilities doesn't (`everyCreatureType`). Only creatures and kindred
+ * objects have creature types (rules 205.3d and 308).
+ */
+export function isEveryCreatureType(d: CardDefinition): boolean {
+  return (d.everyCreatureType ?? !!d.keywords?.includes('Changeling')) && (d.types.includes('creature') || d.types.includes('kindred'));
+}
+
+/** A definition's subtypes: its own, plus every creature type for a changeling. */
+export function definitionSubtypes(d: CardDefinition): string[] {
+  return isEveryCreatureType(d) ? [...new Set([...(d.subtypes ?? []), ...CREATURE_SUBTYPES])] : [...(d.subtypes ?? [])];
+}
+
+/** Whether a definition has this subtype, counting changeling's "every creature type". */
+export function definitionHasSubtype(d: CardDefinition, subtype: string): boolean {
+  return !!d.subtypes?.includes(subtype) || (CREATURE_SUBTYPES.has(subtype) && isEveryCreatureType(d));
+}
+
 /** Whether a subtype belongs to one of these card types (rule 205.3d: an object can't have a subtype of a type it doesn't have). */
 function subtypeFits(subtype: string, types: readonly CardType[]): boolean {
-  if (CREATURE_SUBTYPES.has(subtype)) return types.includes('creature');
+  if (CREATURE_SUBTYPES.has(subtype)) return types.includes('creature') || types.includes('kindred');
   if (ARTIFACT_SUBTYPES.has(subtype)) return types.includes('artifact');
   if (ENCHANTMENT_SUBTYPES.has(subtype)) return types.includes('enchantment');
   if (LAND_SUBTYPES.has(subtype)) return types.includes('land');

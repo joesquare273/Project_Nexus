@@ -7,7 +7,7 @@
 // or remove keywords; base power/toughness setters use timestamps, then additive
 // modifiers and counters apply in their own layers.
 
-import { becomesCreatureTimestamp, currentDefinition, lostAllAbilitiesAt, objectTimestamp, staticTimestamp } from './cardface.ts';
+import { becomesCreatureTimestamp, currentDefinition, definitionHasSubtype, definitionSubtypes, lostAllAbilitiesAt, objectTimestamp, staticTimestamp } from './cardface.ts';
 import { matchesObject } from './filters.ts';
 import { colorsOf, isPermanentCard } from './typerules.ts';
 import { objectManaValue } from './typerules.ts';
@@ -165,7 +165,7 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
       return name ? s.players[player]!.graveyard.filter((id) => def(s, s.cards[id]!).name === name).length : 0;
     }
     case 'ArtificersYouControlAndInYourGraveyard':
-      return yours().filter((c) => subtypesOf(s, c).includes('Artificer')).length + s.players[player]!.graveyard.filter((id) => def(s, s.cards[id]!).subtypes?.includes('Artificer')).length;
+      return yours().filter((c) => subtypesOf(s, c).includes('Artificer')).length + s.players[player]!.graveyard.filter((id) => definitionHasSubtype(def(s, s.cards[id]!), 'Artificer')).length;
     case 'CreatureCardsInYourGraveyard':
       return s.players[player]!.graveyard.filter((id) => def(s, s.cards[id]!).types.includes('creature')).length;
     case 'CountersAmongYourArtifactsAndCreatures':
@@ -206,7 +206,7 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
           battlefieldCards(s).some((c) => c.controller === pid && creature(c) && characteristics(s, c).power >= 4),
       ).length;
     case 'SoldiersYouControl':
-      return yours().filter((c) => creature(c) && (def(s, c).subtypes ?? []).includes('Soldier')).length;
+      return yours().filter((c) => creature(c) && definitionHasSubtype(def(s, c), 'Soldier')).length;
     case 'OpponentsWithMoreCreatures': {
       const creatures = (pid: PlayerId) => battlefieldCards(s).filter((c) => c.controller === pid && creature(c)).length;
       const mine = creatures(player);
@@ -337,9 +337,9 @@ function staticSources(s: GameState): CardInstance[] {
   return out;
 }
 
-/** Layer 4 subtype additions, independent of ability and power/toughness evaluation. */
+/** Layer 4 subtype additions, independent of ability and power/toughness evaluation; a changeling is every creature type. */
 export function subtypesOf(s: GameState, c: CardInstance): string[] {
-  return [...(def(s, c).subtypes ?? [])];
+  return definitionSubtypes(def(s, c));
 }
 
 /** Whether a static ability of `source` applies to `c`. */
@@ -357,7 +357,7 @@ export function staticAffects(s: GameState, source: CardInstance, spec: StaticSp
   // "As long as you control a Mountain" (printed subtypes, so this never asks for characteristics).
   if (spec.ifYouControlSubtype) {
     const yours = battlefieldCards(s).filter((x) => x.controller === source.controller);
-    if (!yours.some((x) => def(s, x).subtypes?.includes(spec.ifYouControlSubtype!))) return false;
+    if (!yours.some((x) => definitionHasSubtype(def(s, x), spec.ifYouControlSubtype!))) return false;
   }
   // "As long as you control seven or more lands" / "another artifact".
   if (spec.ifYouControlAtLeast) {
@@ -554,7 +554,7 @@ export function protectedFrom(s: GameState, c: CardInstance, source: CardInstanc
   // Yawgmoth: "Protection from Humans".
   const fromTypes = currentDefinition(s, c).protectionFromSubtypes;
   if (fromTypes && source.zone === 'battlefield' && fromTypes.some((t) => subtypesOf(s, source).includes(t))) return true;
-  if (fromTypes && source.zone !== 'battlefield' && fromTypes.some((t) => currentDefinition(s, source).subtypes?.includes(t))) return true;
+  if (fromTypes && source.zone !== 'battlefield' && fromTypes.some((t) => definitionHasSubtype(currentDefinition(s, source), t))) return true;
   // Spirit Mantle: protection from creatures (a creature permanent, a creature spell, or an ability of one).
   if (hasKeyword(s, c, 'ProtectionFromCreatures') && currentDefinition(s, source).types.includes('creature')) return true;
   if (currentDefinition(s, c).protectionFromMulticolored && colorsOf(currentDefinition(s, source)).length >= 2) return true;

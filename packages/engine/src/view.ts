@@ -6,7 +6,8 @@ import type { ManaRestriction } from './types.ts';
 // opponent: the filter takes a viewer and treats everyone else the same.
 
 import { goadedBy } from './combat.ts';
-import { currentDefinition } from './cardface.ts';
+import { currentDefinition, isEveryCreatureType } from './cardface.ts';
+import { CREATURE_SUBTYPES } from './subtypes.ts';
 import { colorsOf } from './typerules.ts';
 import { visibleLibraryTop } from './typerules.ts';
 import { maximumHandSize } from './turn.ts';
@@ -167,7 +168,8 @@ export function viewFor(s: GameState, viewer: PlayerId): GameView {
         power: ch.power,
         toughness: ch.toughness,
         keywords: [...ch.keywords],
-        subtypes: ch.subtypes,
+        // A changeling is every creature type (the rules see them all); its type line keeps the ones it has otherwise.
+        subtypes: isEveryCreatureType(currentDefinition(s, c)) ? ch.subtypes.filter((t) => !CREATURE_SUBTYPES.has(t) || (currentDefinition(s, c).subtypes ?? []).includes(t)) : ch.subtypes,
         cantBeBlocked: hasFlag(s, c, 'cantBeBlocked'),
         mustBeBlocked: hasFlag(s, c, 'mustBeBlocked'),
       };

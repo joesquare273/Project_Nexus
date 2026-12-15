@@ -1,10 +1,11 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, getLegalActions, hasKeyword, manaValue, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameState } from '@nexus/engine';
+import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, definitionSubtypes, getLegalActions, hasKeyword, isEveryCreatureType, manaValue, matchesObject, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameState } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
 import { playableCards } from '../src/index.ts';
+import { CARD_DEFS, validateCardDefinition } from '@nexus/cards';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 
 describe('rules simplifications, part 8', () => {
@@ -3523,5 +3524,80 @@ describe('rules simplifications, part 54: you choose which floating mana pays a 
     for (const a of tapActions('P1', taps!)) s = act(s, a);
     const pool = s.players.P1!.manaPool;
     expect([pool.W, pool.B, pool.R]).toEqual([1, 2, 1]);
+  });
+});
+
+describe('rules simplifications, part 55: the Kindred card type, and changeling', () => {
+  const stamp = (s: GameState) => ({ enteredTimestamp: (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1) });
+  const types = (s: GameState, id: string) => definitionSubtypes(currentDefinition(s, s.cards[id]!));
+
+  it('Eldrazi Conscription is a Kindred Enchantment — Eldrazi Aura: two card types for Tarmogoyf, and an Eldrazi', () => {
+    const s = newGame();
+    const goyf = put(s, 'P2', 'tarmogoyf', 'battlefield');
+    const aura = put(s, 'P1', 'eldrazi-conscription', 'graveyard');
+    expect(currentDefinition(s, s.cards[aura]!).types).toEqual(['kindred', 'enchantment']);
+    expect(matchesObject(s, { subtypes: ['Eldrazi'] }, s.cards[aura]!, { controller: 'P1' })).toBe(true);
+    // Kindred and enchantment are two card types among cards in all graveyards.
+    expect([powerOf(s, s.cards[goyf]!), toughnessOf(s, s.cards[goyf]!)]).toEqual([2, 3]);
+    // On the battlefield it's a Kindred Aura, not a creature, and the view shows its whole type line.
+    const rat = put(s, 'P1', 'rank-rat');
+    const onField = put(s, 'P1', 'eldrazi-conscription', 'battlefield', { attachedTo: rat });
+    expect(viewFor(s, 'P1').stats[onField]).toMatchObject({ types: ['kindred', 'enchantment'], subtypes: ['Eldrazi', 'Aura'] });
+    expect(matchesObject(s, { types: ['creature'] }, s.cards[onField]!, { controller: 'P1' })).toBe(false);
+    expect(powerOf(s, s.cards[rat]!)).toBeGreaterThanOrEqual(10);
+  });
+
+  it('Formless Genesis is a Kindred Sorcery with changeling: every creature type in the hand and the graveyard', () => {
+    const s = newGame();
+    const genesis = put(s, 'P1', 'formless-genesis', 'hand');
+    expect(currentDefinition(s, s.cards[genesis]!).types).toEqual(['kindred', 'sorcery']);
+    expect(isEveryCreatureType(currentDefinition(s, s.cards[genesis]!))).toBe(true);
+    expect(types(s, genesis)).toEqual(expect.arrayContaining(['Shapeshifter', 'Dragon', 'Elf', 'Eldrazi']));
+    // Only creature types: it isn't an Aura or a Forest.
+    expect(types(s, genesis)).not.toContain('Forest');
+    for (const zone of ['hand', 'graveyard', 'exile'] as const) {
+      s.cards[genesis]!.zone = zone;
+      expect(matchesObject(s, { subtypes: ['Dragon'] }, s.cards[genesis]!, { controller: 'P1' })).toBe(true);
+    }
+    // A card without changeling isn't every creature type.
+    const bolt = put(s, 'P1', 'lightning-bolt', 'hand');
+    expect(matchesObject(s, { subtypes: ['Dragon'] }, s.cards[bolt]!, { controller: 'P1' })).toBe(false);
+  });
+
+  it('its Shapeshifter token has changeling; the type line keeps “Shapeshifter”', () => {
+    let s = newGame();
+    const genesis = put(s, 'P1', 'formless-genesis', 'hand');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'forest', 'graveyard');
+    mana(s, 'P1', { G: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: genesis }).state;
+    const token = s.players.P1!.battlefield.find((id) => s.cards[id]!.defId === 'shapeshifter-token-eoc')!;
+    expect([hasKeyword(s, s.cards[token]!, 'Changeling'), hasKeyword(s, s.cards[token]!, 'Deathtouch')]).toEqual([true, true]);
+    expect(matchesObject(s, { types: ['creature'], subtypes: ['Goblin'] }, s.cards[token]!, { controller: 'P1' })).toBe(true);
+    expect(matchesObject(s, { types: ['creature'], nonSubtypes: ['Human'] }, s.cards[token]!, { controller: 'P1' })).toBe(false);
+    const shown = viewFor(s, 'P2').stats[token]!;
+    expect(shown.subtypes).toEqual(['Shapeshifter']);
+    expect(shown.keywords).toContain('Changeling');
+  });
+
+  it('an effect that sets its creature types overrides changeling; losing all abilities doesn’t (layer 4 before layer 6)', () => {
+    const s = newGame();
+    const stasised = put(s, 'P2', 'shapeshifter-token-eoc', 'battlefield', { isToken: true, tokenSize: 2, ...stamp(s) });
+    put(s, 'P1', 'observed-stasis', 'battlefield', { attachedTo: stasised, ...stamp(s) });
+    expect(hasKeyword(s, s.cards[stasised]!, 'Changeling')).toBe(false);
+    expect(hasKeyword(s, s.cards[stasised]!, 'Deathtouch')).toBe(false);
+    expect(types(s, stasised)).toEqual(expect.arrayContaining(['Shapeshifter', 'Elf', 'Zombie']));
+    // Darksteel Mutation: "is an Insect artifact creature ... and it loses all other ... creature types".
+    const mutated = put(s, 'P2', 'shapeshifter-token-eoc', 'battlefield', { isToken: true, tokenSize: 2, ...stamp(s) });
+    put(s, 'P1', 'darksteel-mutation', 'battlefield', { attachedTo: mutated, ...stamp(s) });
+    expect(types(s, mutated)).toEqual(['Insect']);
+    expect(matchesObject(s, { subtypes: ['Elf'] }, s.cards[mutated]!, { controller: 'P2' })).toBe(false);
+  });
+
+  it('card data: kindred needs another card type, and only the layers set “every creature type”', () => {
+    const genesis = CARD_DEFS['formless-genesis']!;
+    expect(validateCardDefinition(genesis)).toEqual([]);
+    expect(validateCardDefinition({ ...genesis, types: ['kindred'] }).join()).toMatch(/another card type/);
+    expect(validateCardDefinition({ ...genesis, everyCreatureType: true }).join()).toMatch(/Changeling keyword/);
+    expect(validateCardDefinition({ ...genesis, subtypes: ['Aura'] }).join()).toMatch(/not a kindred or sorcery subtype/);
   });
 });

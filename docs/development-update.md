@@ -18,6 +18,38 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 55: the Kindred card type, and changeling (2026-12-15)
+
+- **Kindred (rule 308):** `CARD_TYPES` has `kindred`. Its subtypes are
+  creature types, and it never makes an object a creature. Eldrazi
+  Conscription is now a Kindred Enchantment — Eldrazi Aura and Formless
+  Genesis a Kindred Sorcery — Shapeshifter, as printed. Kindred counts as a
+  card type wherever card types are counted (Tarmogoyf, "card types among
+  cards in all graveyards", chosen cards' card types). Card validation
+  accepts creature types on a kindred card and refuses a card whose only
+  type is kindred.
+- **Changeling (rule 702.73a):** the new `Changeling` keyword: "this object
+  is every creature type", in every zone (Formless Genesis in your hand or
+  graveyard is a Dragon; its Shapeshifter token is too). Only creatures and
+  kindred objects get creature types (rule 205.3d). The engine has one place
+  for it (`isEveryCreatureType`, `definitionSubtypes` and
+  `definitionHasSubtype` in cardface.ts). Subtype filters, behold, "reveal a
+  [type] card" lands, "if you control a [type]", Path of Ancestry's "shares a
+  creature type" and the chosen cards' subtypes all use it.
+- **Layers:** an effect that sets creature types overrides changeling
+  (Darksteel Mutation's token is only an Insect). Losing all abilities
+  doesn't, because changeling applied in layer 4 before the loss in layer 6
+  (Observed Stasis). `CardDefinition.everyCreatureType` carries this through
+  the layers; card data can't set it.
+- **Board:** a changeling's type line keeps the types it has otherwise ("Token
+  Creature — Shapeshifter") and lists Changeling with its keywords. The view
+  doesn't list some 300 creature types.
+- Tests (part 55): Eldrazi Conscription's types, Eldrazi subtype and Tarmogoyf
+  count; Formless Genesis is every creature type in hand, graveyard and
+  exile; the token has changeling and the short type line; Darksteel Mutation
+  overrides changeling and Observed Stasis doesn't; card validation. Client:
+  the Kindred type lines.
+
 ### Rules simplifications, part 54: you choose which floating mana pays a cost (2026-12-15)
 
 - **The rule (601.2h):** the player chooses which mana in their pool pays a

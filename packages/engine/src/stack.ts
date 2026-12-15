@@ -3,7 +3,7 @@ import type { ManaRestriction } from './types.ts';
 // Casting spells, playing lands, activating abilities, and resolving the
 // stack (PRD 7.2).
 
-import { copiableDefinition, copyLook, currentDefinition, faceDownCharacteristics, spellDefinition } from './cardface.ts';
+import { copiableDefinition, copyLook, currentDefinition, definitionHasSubtype, definitionSubtypes, faceDownCharacteristics, spellDefinition } from './cardface.ts';
 import { allCounters, amountOf, characteristics, combatPowerOf, countOf, countersOf, isEquipment, manaSpentOverPowerOrToughness, powerOf, protectedFrom, protectedFromType, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
 import { parseManaCost, planPayment, reduceGeneric, totalMana, manaValue } from './cost.ts';
 import { matchesObject } from './filters.ts';
@@ -1999,7 +1999,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   const sharesCommanderType = spentScryMana.length > 0 && def.types.includes('creature') && Object.values(s.cards).some(commander =>
     commander.isCommander && commander.owner === playerId && !commander.phasedOut &&
     !['hand', 'library'].includes(commander.zone) &&
-    subtypesOf(s, commander).some(type => def.subtypes?.includes(type)));
+    subtypesOf(s, commander).some(type => definitionHasSubtype(def, type)));
   // Casting the copy of a prepare spell unprepares its creature.
   if (c.prepareSpellOf) {
     const perm = s.cards[c.prepareSpellOf.card];
@@ -2477,7 +2477,7 @@ export function additionalManaFor(def: CardDefinition, costCards: readonly Insta
 export function beholdChoices(s: GameState, playerId: PlayerId, self: InstanceId, subtype: string): InstanceId[] {
   const p = player(s, playerId);
   const onField = p.battlefield.filter((id) => !s.cards[id]!.phasedOut && s.cards[id]!.controller === playerId && subtypesOf(s, s.cards[id]!).includes(subtype));
-  const inHand = p.hand.filter((id) => id !== self && (defOf(s, s.cards[id]!).subtypes ?? []).includes(subtype));
+  const inHand = p.hand.filter((id) => id !== self && definitionHasSubtype(defOf(s, s.cards[id]!), subtype));
   return [...onField, ...inHand];
 }
 
@@ -6472,7 +6472,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     r.chosenManaValue = (r.chosenManaValue ?? 0) + objectManaValue(s, c);
     const kinds = r.chosenTypes ?? { creature: false, noncreature: false };
     r.chosenTypes = hasType(s, c, 'creature') ? { ...kinds, creature: true } : { ...kinds, noncreature: true };
-    r.chosenSubtypes = [...new Set([...(r.chosenSubtypes ?? []), ...(defOf(s, c).subtypes ?? [])])];
+    r.chosenSubtypes = [...new Set([...(r.chosenSubtypes ?? []), ...definitionSubtypes(defOf(s, c))])];
   }
   if (pending.purpose === 'fateBottom') {
     finishFate(ctx, r, cards[0]!);

@@ -55,7 +55,11 @@ export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the
 /** What some mana can only be spent on: artifact spells (Steelswarm Operator), abilities of artifact sources, or spells cast from anywhere other than your hand (Mmmenon). */
 export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost';
 
-export const CARD_TYPES = ['land', 'creature', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery'] as const;
+/**
+ * Card types (rule 300.1). Kindred (rule 308) is always printed with another type ("Kindred Enchantment — Eldrazi
+ * Aura", "Kindred Sorcery — Shapeshifter"); its subtypes are creature types, and it never makes an object a creature.
+ */
+export const CARD_TYPES = ['land', 'creature', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'kindred'] as const;
 export type CardType = (typeof CARD_TYPES)[number];
 
 /**
@@ -132,6 +136,12 @@ export const KEYWORDS = [
    * currentDefinition; each instance triggers separately, rule 702.116b).
    */
   'Myriad',
+  /**
+   * Changeling (rule 702.73a): "This object is every creature type." A characteristic-defining ability that works in
+   * every zone (rule 604.3), so a changeling card in your hand or graveyard is a Dragon, an Elf and every other creature
+   * type too (`isEveryCreatureType` in cardface.ts). Only a creature or a kindred object has creature types (rule 205.3d).
+   */
+  'Changeling',
 ] as const;
 export type Keyword = (typeof KEYWORDS)[number];
 
@@ -2698,6 +2708,13 @@ export interface CardDefinition {
   types: CardType[];
   supertypes?: Supertype[];
   subtypes?: string[];
+  /**
+   * Set by the layer system, never by card data (card data uses the Changeling keyword): false once an effect sets its
+   * creature types (Darksteel Mutation's "is an Insect ... and loses all other creature types"), which overrides
+   * changeling; true when it has lost its abilities after changeling made it every creature type (layer 4 comes before
+   * layer 6, rule 613.1).
+   */
+  everyCreatureType?: boolean;
   /** Color indicator, for things with no mana cost (tokens). */
   colors?: Color[];
   /** Commander color identity (rule 903.4): every mana symbol in its cost and rules text. */

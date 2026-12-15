@@ -37,6 +37,8 @@ const SUBTYPES_BY_TYPE: Partial<Record<CardType, readonly string[]>> = {
   land: typeLists.land,
   instant: typeLists.spell,
   sorcery: typeLists.spell,
+  // Kindred (rule 308): its subtypes are creature types.
+  kindred: typeLists.creature,
 };
 const ALL_SUBTYPES = new Set(Object.values(SUBTYPES_BY_TYPE).flat());
 /** Subtypes of the card types only unbuilt cards may have (a planeswalker's "Tezzeret"). */
@@ -220,6 +222,9 @@ export function validateCardDefinition(raw: unknown): string[] {
     return errors;
   }
   for (const st of c.supertypes ?? []) if (!SUPERTYPES.includes(st)) err(`unknown supertype "${st}".`);
+  // Kindred (rule 308.1) is always printed with another card type.
+  if (c.types.includes('kindred') && c.types.length === 1) err('a kindred card has another card type too (Kindred Enchantment, Kindred Sorcery).');
+  if (c.everyCreatureType !== undefined) err('everyCreatureType is set by the layer system; give the card the Changeling keyword instead.');
   // Each subtype must belong to one of the card's types (rule 205.3d), per Scryfall's official lists.
   const allowed = new Set(c.types.flatMap((t) => SUBTYPES_BY_TYPE[t] ?? UNBUILT_SUBTYPES[t] ?? []));
   for (const sub of c.subtypes ?? []) {

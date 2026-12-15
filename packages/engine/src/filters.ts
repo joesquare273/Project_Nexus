@@ -2,7 +2,7 @@
 // creature you control"), targets ("target nonland permanent an opponent
 // controls") and searches ("a Plains card").
 
-import { currentDefinition } from './cardface.ts';
+import { currentDefinition, definitionSubtypes } from './cardface.ts';
 import { characteristics, powerOf, subtypesOf, isEquipped, isEnchanted, aurasOn, isModified, totalCounters } from './characteristics.ts';
 import { categoriesOf, colorsOf, objectManaValue } from './typerules.ts';
 import { parseManaCost } from './cost.ts';
@@ -75,7 +75,7 @@ export function matchesObject(
     if (!f.categories.every((c) => categories.includes(c))) return false;
   }
   if (f.subtypes) {
-    const subtypes = definition ? [...(definition.subtypes ?? [])] : subtypesOf(s, obj);
+    const subtypes = definition ? definitionSubtypes(definition) : subtypesOf(s, obj);
     if (!f.subtypes.some((t) => subtypes.includes(t))) return false;
   }
   if (f.supertypes && !f.supertypes.every((t) => def.supertypes?.includes(t))) return false;
@@ -110,7 +110,7 @@ export function matchesObject(
     if (f.nonColors?.some((c) => colors.includes(c))) return false;
   }
   if (f.nonSubtypes) {
-    const subtypes = definition ? [...(definition.subtypes ?? [])] : subtypesOf(s, obj);
+    const subtypes = definition ? definitionSubtypes(definition) : subtypesOf(s, obj);
     if (f.nonSubtypes.some((t) => subtypes.includes(t))) return false;
   }
   if (f.powerAtLeast !== undefined || f.powerAtMost !== undefined || f.toughnessAtLeast !== undefined || f.toughnessAtMost !== undefined) {

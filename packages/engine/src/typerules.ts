@@ -4,7 +4,7 @@ import type { ManaRestriction } from './types.ts';
 // written once instead of on every card. docs/card-types.md lists every type
 // and which of its rules are built.
 
-import { activeCopy, currentDefinition, lostAllAbilitiesAt, objectTimestamp } from './cardface.ts';
+import { activeCopy, currentDefinition, definitionHasSubtype, lostAllAbilitiesAt, objectTimestamp } from './cardface.ts';
 import { manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
 import { amountOf, powerOf } from './characteristics.ts';
@@ -224,7 +224,7 @@ export function canReveal(s: GameState, c: CardInstance, controller: string = c.
   const subtypes = currentDefinition(s, c).entersTappedUnless?.revealSubtypes ?? (behold ? [behold] : undefined);
   if (!subtypes) return false;
   const hand = s.players[controller]!.hand.map((id) => s.cards[id]!).filter((x) => x.id !== c.id);
-  return subtypes.some((t) => hand.some((x) => currentDefinition(s, x).subtypes?.includes(t)));
+  return subtypes.some((t) => hand.some((x) => definitionHasSubtype(currentDefinition(s, x), t)));
 }
 
 /**
@@ -262,8 +262,8 @@ export function entersTapped(s: GameState, c: CardInstance, reveal?: boolean): b
   if (!unless) return false;
   const defOf = (x: CardInstance) => currentDefinition(s, x);
   const mine = s.players[c.controller]!.battlefield.map((id) => s.cards[id]!).filter((x) => x.id !== c.id);
-  if (unless.controlsSubtypes?.some((t) => mine.some((x) => defOf(x).subtypes?.includes(t)))) return false;
-  if (unless.otherSubtypeAtLeast && mine.filter((x) => !x.phasedOut && (defOf(x).subtypes ?? []).includes(unless.otherSubtypeAtLeast!.subtype)).length >= unless.otherSubtypeAtLeast.count) return false;
+  if (unless.controlsSubtypes?.some((t) => mine.some((x) => definitionHasSubtype(defOf(x), t)))) return false;
+  if (unless.otherSubtypeAtLeast && mine.filter((x) => !x.phasedOut && definitionHasSubtype(defOf(x), unless.otherSubtypeAtLeast!.subtype)).length >= unless.otherSubtypeAtLeast.count) return false;
   if (unless.basicLands !== undefined && mine.filter((x) => isBasicLand(defOf(x))).length >= unless.basicLands) {
     return false;
   }
@@ -272,7 +272,7 @@ export function entersTapped(s: GameState, c: CardInstance, reveal?: boolean): b
   if (unless.planeswalker && mine.some((x) => !x.phasedOut && defOf(x).types.includes('planeswalker'))) return false;
   // Behold: a permanent of that subtype you control counts by itself; otherwise reveal one from your hand.
   if (unless.beholdSubtype) {
-    if (mine.some((x) => !x.phasedOut && (defOf(x).subtypes ?? []).includes(unless.beholdSubtype!))) return false;
+    if (mine.some((x) => !x.phasedOut && definitionHasSubtype(defOf(x), unless.beholdSubtype!))) return false;
     if (reveal !== false && canReveal(s, c)) return false;
   }
   // Shock lands: untapped only when the player chose to pay the life (playLand pays it).
