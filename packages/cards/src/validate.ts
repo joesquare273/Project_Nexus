@@ -397,6 +397,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.effect === 'AddCounters' && e.optional && (e.amount !== 1 || !CHOSEN_TARGET_KINDS.includes(e.target))) err('optional AddCounters needs one counter on a chosen target.');
   if ((e.revealTop || e.revealTaken) && e.effect !== 'LookAtTopPutMatching') err('revealTop and revealTaken are only for LookAtTopPutMatching.');
   if (e.revealTop && e.revealTaken) err('revealTaken is for cards only looked at; with revealTop they are all revealed already.');
+  if (e.revealFound && !['SearchLibraryToHand', 'SearchLibraryToBattlefield', 'SearchLibraryToTop'].includes(e.effect)) err('revealFound is only for SearchLibraryToHand, SearchLibraryToBattlefield and SearchLibraryToTop.');
   if (e.orCounters !== undefined) {
     // "Your choice of a +1/+1 counter or two charge counters on up to one other target artifact" (Inspirit).
     if (e.effect !== 'AddCounters') err('orCounters is only for AddCounters.');

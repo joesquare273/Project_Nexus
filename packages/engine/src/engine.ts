@@ -282,8 +282,11 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     // Abilities that trigger while you pay for something (a Treasure sacrificed for mana) wait
     // until the spell is cast, then go on the stack above it (rule 601.2i).
     stabilize(ctx, { holdTriggers: action.type === 'ActivateManaAbility' });
-    // A card revealed on its way into a hand stays known to everyone while it's there.
-    for (const e of ctx.ev) if (e.type === 'CardRevealed' && s.cards[e.card]?.zone === 'hand') s.cards[e.card]!.revealedInHand = true;
+    // A card revealed on its way into a hand stays known to everyone while it's there: revealed by this action, or
+    // earlier while the same spell or ability resolves (Satyr Wayfinder's top four, then the land chosen from them).
+    const revealedNow = ctx.ev.flatMap((e) => (e.type === 'CardRevealed' ? [e.card] : []));
+    for (const id of new Set([...(state.resolving?.revealed ?? []), ...revealedNow])) if (s.cards[id]?.zone === 'hand') s.cards[id]!.revealedInHand = true;
+    if (s.resolving && revealedNow.length) s.resolving.revealed = [...new Set([...(s.resolving.revealed ?? []), ...revealedNow.filter((id) => s.cards[id]?.zone === 'library')])];
     return { ok: true, state: s, events: ctx.ev };
   } catch (e) {
     if (e instanceof RuleError) return { ok: false, error: e.message };

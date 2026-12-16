@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, definitionSubtypes, getLegalActions, hasKeyword, isEveryCreatureType, manaValue, matchesObject, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameState, type Target } from '@nexus/engine';
+import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, definitionSubtypes, getLegalActions, hasKeyword, isEveryCreatureType, manaValue, matchesObject, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameEvent, type GameState, type Target } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
 import { playableCards } from '../src/index.ts';
@@ -4230,7 +4230,9 @@ describe('rules simplifications, part 62: revealed cards are seen by everyone (S
     expect(describeEvent(s, all.find((e) => e.type === 'CardRevealed')!, 'P1')).toBe('  You reveal Island.');
     s = act(s, { type: 'ChooseCards', player: 'P1', cards: [top[0]!] });
     expect(s.cards[top[0]!]!.zone).toBe('hand');
-    expect(visibleCards(s, 'P2').has(top[0]!)).toBe(false);
+    // Revealed on its way into the hand, the land stays known there (part 64: across the whole resolution).
+    expect(visibleCards(s, 'P2').has(top[0]!)).toBe(true);
+    expect(viewFor(s, 'P3').players.P1!.revealedHand).toEqual([top[0]!]);
     expect(triggerText(CARD_DEFS['satyr-wayfinder']!.triggers![0]!)).toMatch(/reveal the top 4 cards of your library; you may put one land into your hand, and the rest into your graveyard/);
   });
 
@@ -4301,6 +4303,7 @@ describe('rules simplifications, part 63: "you may reveal a card from among them
     expect(theirs.events.filter((e) => e.type === 'CardRevealed').map((e) => e.type === 'CardRevealed' && e.defId)).toEqual(['sol-ring']);
     expect(describeEvent(state, events.find((e) => e.type === 'CardRevealed')!, 'P3')).toBe('  P1 reveals Sol Ring.');
     expect(state.cards[ring]!.zone).toBe('hand');
+    expect(viewFor(state, 'P2').players.P1!.revealedHand).toEqual([ring]);
     expect(triggerText({ when: 'EntersBattlefield', effects: CARD_DEFS['commune-with-beavers']!.effects! })).toMatch(/you may reveal and put one/);
   });
 
@@ -4343,6 +4346,89 @@ describe('rules simplifications, part 63: "you may reveal a card from among them
       const taken = /\blook at the top\b[^\n]*\byou may reveal\b/i.test(text);
       if (!!looks[0]!.revealTop !== top) problems.push(`${c.id}: revealTop should be ${top}`);
       if (!!looks[0]!.revealTaken !== taken) problems.push(`${c.id}: revealTaken should be ${taken}`);
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+describe('rules simplifications, part 64: "search your library for a card, reveal it" reveals it', () => {
+  const revealedIn = (events: readonly GameEvent[]) => events.flatMap((e) => (e.type === 'CardRevealed' ? [e.card] : []));
+
+  it('Ranger-Captain of Eos reveals the creature card it finds to every player', () => {
+    let s = newGame(3);
+    const one = put(s, 'P1', 'magitek-infantry', 'library');
+    put(s, 'P1', 'magitek-infantry', 'library');
+    const captain = put(s, 'P1', 'ranger-captain-of-eos', 'hand');
+    mana(s, 'P1', { W: 2, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: captain });
+    for (let i = 0; i < 12 && s.pending.kind !== 'chooseCards'; i++) {
+      const p = s.pending;
+      if (p.kind === 'priority') s = act(s, { type: 'PassPriority', player: p.player });
+      else if (p.kind === 'decide') s = act(s, { type: 'Decide', player: p.player, accept: true });
+      else s = act(s, getLegalActions(s)[0]!);
+    }
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'search', revealTaken: true });
+    // The search itself is private.
+    expect(visibleCards(s, 'P2').has(one)).toBe(false);
+    const { state, events } = actWithEvents(s, { type: 'ChooseCards', player: 'P1', cards: [one] });
+    expect(revealedIn(events)).toEqual([one]);
+    let n = 0;
+    const theirs = playerUpdate(state, 'P3', new AliasBook(() => `a${n++}`), events);
+    expect(theirs.events.filter((e) => e.type === 'CardRevealed').map((e) => e.type === 'CardRevealed' && e.defId)).toEqual(['magitek-infantry']);
+    expect(describeEvent(state, events.find((e) => e.type === 'CardRevealed')!, 'P2')).toBe('  P1 reveals Magitek Infantry.');
+    // Revealed on its way into P1's hand, it stays known to everyone there (shown face up), until it leaves.
+    expect(state.cards[one]!.zone).toBe('hand');
+    expect(visibleCards(state, 'P2').has(one)).toBe(true);
+    expect(viewFor(state, 'P2').players.P1!.revealedHand).toEqual([one]);
+  });
+
+  it("landcycling reveals the land it finds; Cultivate reveals both; a search that doesn't say so reveals nothing", () => {
+    let s = newGame();
+    put(s, 'P1', 'plains', 'library');
+    const barrens = put(s, 'P1', 'ash-barrens', 'hand');
+    mana(s, 'P1', { C: 1 });
+    const cycled = cast(s, { type: 'ActivateAbility', player: 'P1', card: barrens, ability: 0, targets: [] });
+    expect(revealedIn(cycled.events).map((id) => cycled.state.cards[id]!.defId)).toEqual(['plains']);
+
+    let t = newGame();
+    put(t, 'P1', 'forest', 'library');
+    put(t, 'P1', 'plains', 'library');
+    const cultivate = put(t, 'P1', 'cultivate', 'hand');
+    mana(t, 'P1', { G: 1, C: 2 });
+    const grown = cast(t, { type: 'CastSpell', player: 'P1', card: cultivate });
+    expect(revealedIn(grown.events)).toHaveLength(2);
+
+    // Evolving Wilds' search (onto the battlefield, no "reveal") has no reveal event.
+    let u = newGame();
+    put(u, 'P1', 'forest', 'library');
+    const wilds = put(u, 'P1', 'evolving-wilds');
+    const cracked = cast(u, { type: 'ActivateAbility', player: 'P1', card: wilds, ability: 0, targets: [] });
+    expect(revealedIn(cracked.events)).toEqual([]);
+    expect(validateCardDefinition({ id: 'x', name: 'x', types: ['sorcery'], manaCost: '{1}', effects: [{ effect: 'DrawCards', amount: 1, target: 'You', revealFound: true }] }).join()).toMatch(/revealFound is only for/);
+  });
+
+  it('card data: every search that reveals says so, as its Oracle text does', () => {
+    const problems: string[] = [];
+    for (const c of Object.values(CARD_DEFS)) {
+      if (c.notBuilt) continue;
+      const searches: { effect: string; revealFound?: boolean }[] = [];
+      const stack: unknown[] = [c];
+      while (stack.length) {
+        const x = stack.pop();
+        if (Array.isArray(x)) stack.push(...x);
+        else if (x && typeof x === 'object') {
+          const e = (x as { effect?: string }).effect;
+          if (e === 'SearchLibraryToHand' || e === 'SearchLibraryToBattlefield' || e === 'SearchLibraryToTop') searches.push(x as { effect: string; revealFound?: boolean });
+          stack.push(...Object.values(x));
+        }
+      }
+      if (searches.length === 0) continue;
+      // Without the landcycling reminder text, which the engine reveals on its own.
+      const text = (SCRYFALL[c.id]?.oracleText ?? '').replace(/\([^)]*\)/g, '');
+      const reveals = text.split(/(?<=\.)\s/).some((sentence) => /search (your|their) library\b/i.test(sentence) && /\breveal (it|them|those cards|that card)\b/i.test(sentence));
+      const flagged = searches.filter((e) => e.revealFound).length;
+      if (reveals && flagged !== searches.length) problems.push(`${c.id}: ${searches.length - flagged} search(es) without revealFound`);
+      if (!reveals && flagged > 0) problems.push(`${c.id}: revealFound but its text doesn't reveal`);
     }
     expect(problems).toEqual([]);
   });

@@ -547,7 +547,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.target === 'PreviousTargetController') {
         return `its controller searches their library for a basic land card and puts it onto the battlefield${e.entersTapped ? ' tapped' : ''}`;
       }
-      return `search your library for a ${e.filter?.supertypes?.includes('Basic') ? 'basic land' : (e.filter?.subtypes?.join(' or ') ?? '')} card and put it onto the battlefield${e.entersTapped ? ' tapped' : ''}`;
+      return `search your library for a ${e.filter?.supertypes?.includes('Basic') ? 'basic land' : (e.filter?.subtypes?.join(' or ') ?? '')} card${e.revealFound ? ', reveal it,' : ''} and put it onto the battlefield${e.entersTapped ? ' tapped' : ''}`;
     case 'AnimateVehicle': return 'become an artifact creature until end of turn';
     case 'SacrificeIt': return 'sacrifice it';
     case 'ExtraTurn': return 'take an extra turn after this one';
@@ -678,11 +678,11 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'AddSubtypes':
       return `${who} becomes ${(e.addSubtypes ?? []).join(' ')} in addition to its other types`;
     case 'SearchLibraryToTop':
-      return `${who} searches their library for a card, then shuffles and puts that card on top`;
+      return `${who} searches their library for a card${e.revealFound ? ', reveals it,' : ''} then shuffles and puts that card on top`;
     case 'SearchLibraryToGraveyard':
       return `search your library for an ${e.filter?.types?.join(' or ') ?? ''} card and put it into your graveyard`;
     case 'SearchLibraryToHand':
-      return `search your library for a ${e.filter?.subtypes?.join(' or ') ?? ''} card and put it into your hand${e.toBattlefieldIfBehindOnLands ? ' (onto the battlefield tapped if an opponent controls more lands)' : ''}`;
+      return `search your library for a ${e.filter?.subtypes?.join(' or ') ?? ''} card${e.revealFound ? ', reveal it,' : ''} and put it into your hand${e.toBattlefieldIfBehindOnLands ? ' (onto the battlefield tapped if an opponent controls more lands)' : ''}`;
     case 'PhaseOut':
       return `${who} phase out`;
     case 'ShieldPlayerUntilNextTurn':

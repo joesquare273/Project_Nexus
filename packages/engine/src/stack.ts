@@ -221,6 +221,8 @@ export function activatedAbilities(def: CardDefinition): ActivatedSpec[] {
         {
           effect: 'SearchLibraryToHand',
           target: 'You',
+          // Typecycling: "search your library for a [type] card, reveal it, put it into your hand" (rule 702.29e).
+          revealFound: true,
           filter: basic ? { types: ['land'], supertypes: ['Basic'] } : { subtypes: [subtype!] },
         },
       ],
@@ -6505,6 +6507,9 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   if (problem) reject(problem);
   const r = s.resolving;
   r.choiceQueue = (r.choiceQueue ?? []).slice(1);
+  // "Search your library for a creature card, reveal it" (and landcycling), "you may reveal a land card from among
+  // them and put it into your hand": every player sees the cards chosen from the library.
+  if (pending.revealTaken) for (const id of cards) if (s.cards[id]?.zone === 'library') ctx.ev.push({ type: 'CardRevealed', player: pending.player, card: id, defId: s.cards[id]!.defId });
   // A permanent put onto the battlefield while this resolves makes its "as this enters" choice (rule 614.1c).
   if (pending.enteringCard && (pending.purpose === 'copyOnEntry' || pending.purpose === 'devourOnEntry' || pending.purpose === 'removeCountersOnEntry')) {
     const entering = s.cards[pending.enteringCard.card];
@@ -6623,8 +6628,6 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   } else if (pending.purpose === 'lookTop') {
     const library = player(s, pending.player).library;
     const attachChoices: CardChoice[] = [];
-    // "You may reveal a land card from among them and put it into your hand": every player sees the cards taken.
-    if (pending.revealTaken) for (const id of cards) if (library.includes(id)) ctx.ev.push({ type: 'CardRevealed', player: pending.player, card: id, defId: s.cards[id]!.defId });
     for (const id of cards) {
       if (!library.includes(id)) continue;
       // An Aura with nothing to enchant stays in the library (rule 303.4f), and goes to the bottom with the rest.
@@ -7390,7 +7393,7 @@ function queueSearch(s: GameState, r: Resolving, searcher: PlayerId, effect: Eff
   const source = sourceOf(r.item);
   const cards = where.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: searcher, ...(source ? { source } : {}) }));
   const max = Math.min(effect.amount === undefined ? 1 : amount, cards.length);
-  r.choiceQueue = [...(r.choiceQueue ?? []), { player: searcher, purpose: 'search', cards, min: 0, max, searchTo, ...(effect.differentNames ? { differentNames: true } : {}), ...(effect.shareLandType ? { shareLandType: true } : {}), ...(effect.handOrGraveyard ? { orGraveyard: true } : {}) }];
+  r.choiceQueue = [...(r.choiceQueue ?? []), { player: searcher, purpose: 'search', cards, min: 0, max, searchTo, ...(effect.differentNames ? { differentNames: true } : {}), ...(effect.shareLandType ? { shareLandType: true } : {}), ...(effect.handOrGraveyard ? { orGraveyard: true } : {}), ...(effect.revealFound ? { revealTaken: true } : {}) }];
 }
 
 /** The ChooseCards answer for "enter as a copy": none, or one creature still on the battlefield. */

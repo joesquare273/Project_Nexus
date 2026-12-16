@@ -18,6 +18,42 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 64: "search your library for a card, reveal it" reveals it (2026-12-16)
+
+An unrecorded simplification found while fixing part 63; it's in
+docs/decisions.md now, fixed.
+
+- **Fixed: searches that reveal.** "Search your library for a creature card,
+  reveal it, put it into your hand": the cards found are revealed to every
+  player. `revealFound` on SearchLibraryToHand, SearchLibraryToBattlefield
+  and SearchLibraryToTop puts `revealTaken` on the search choice; the
+  reveal is sent in one place for every choice with `revealTaken` (searches
+  and part 63's look-at cards). 23 cards: Archaeomancer's Map, Call the
+  Mountain Chocobo, Cloud, Cultivate, Delivery Moogle, Dina's Guidance,
+  Environmental Scientist, Fblthp Knows the Way, From Father to Son, Land
+  Tax, Loyal Tutor, Pia, Ranger-Captain of Eos, Sanar, Sazh Katzroy,
+  Scholar of New Horizons, Scour for Scrap, Sprouting Goblin, Starfield
+  Shepherd, Strixhaven Skycoach, Tezzeret, The Seriema and World Map.
+  Landcycling always reveals (rule 702.29e). Searches that don't say so
+  (Evolving Wilds) still don't.
+- **A revealed card stays known in a hand across a resolution.** The engine
+  already keeps a card revealed on its way into a hand face up to everyone
+  while it's there (`revealedInHand`), but only when the reveal and the
+  move came in the same action. Now `Resolving.revealed` remembers the
+  library cards revealed while a spell or ability resolves, so Satyr
+  Wayfinder's and Atraxa's cards, and Fact or Fiction's pile, stay known in
+  the hand too. (Part 62's log said Satyr Wayfinder's land was hidden again;
+  corrected.)
+- Validation: `revealFound` only on those three search effects. Narration
+  says "reveal it" for them.
+- Tests: rules simplifications part 64 (3 tests: Ranger-Captain of Eos in a
+  three-player game, online too, and the card face up in the hand;
+  landcycling, Cultivate's two lands, and Evolving Wilds with no reveal; a
+  card-data check that every search's `revealFound` matches its Oracle
+  text, which also found Scholar of New Horizons and Delivery Moogle). Part
+  62's Satyr Wayfinder test now expects the land to stay known in the hand,
+  and part 63's checks Commune with Beavers' card does too.
+
 ### Rules simplifications, part 63: "you may reveal a card from among them" reveals it (2026-12-16)
 
 An unrecorded simplification found while fixing part 62; it's in
@@ -50,8 +86,9 @@ Satyr Wayfinder and is fixed with it.
   Atraxa's top ten). LookAtTopPutMatching `revealTop`: a `CardRevealed`
   event for each card, and the choice that follows has `revealed`, so
   every player sees the cards while their controller chooses (redact.ts
-  `visibleCards` and the view's cards). The card taken into hand is hidden
-  again once it's there.
+  `visibleCards` and the view's cards). The card taken into hand stays
+  known there, face up to everyone (fixed in part 64; this line first said
+  it was hidden again).
 - **Fixed: "play with the top card of your library revealed"** (Oracle of
   Mul Daya). The card field `revealLibraryTop` (replacing its
   `lookAtLibraryTop`): `revealedLibraryTop` in typerules.ts; everyone's
