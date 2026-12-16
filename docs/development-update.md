@@ -18,6 +18,34 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 69: The Mycosynth Gardens targets only an artifact with mana value X (2026-12-16)
+
+A simplification noted in docs/commander.md (E13) but missing from
+docs/decisions.md; it's recorded there now, fixed.
+
+- **Fixed: "{X}, {T}: This land becomes a copy of target nontoken artifact
+  you control with mana value X".** X is chosen before the targets (rules
+  602.2b, 601.2b-c), so only an artifact with that mana value can be
+  targeted. The legal actions now pair each X with the artifacts of that
+  mana value (X = 1 with Sol Ring, X = 2 with Mind Stone), and activating
+  with another target is rejected. The card's target filter uses the
+  existing `manaValueIsX` (Entrancing Melody's); `ifManaValueX`, which
+  checked the mana value only as the ability resolved, is removed. If the
+  target's mana value is no longer X when it resolves, the target is
+  illegal and the ability does nothing (rule 608.2b).
+- **Engine:** activating an ability now checks its targets with the X
+  chosen for it (mana X, or "discard X" / "tap X" costs), and the legal
+  actions list X-dependent targets for each X.
+- **Text:** filters now say "nontoken" and "with mana value X" (or "X or
+  less"), so the ability reads as printed.
+- Tests (part 69 block in `simplifications-part8.test.ts`): the legal
+  actions pair X with the right artifacts; a mismatched target is rejected
+  and the matching one copied; a target whose mana value changes before it
+  resolves does nothing. **Changed test:** the E13 Mycosynth Gardens test
+  in `eoc-cards.test.ts` expected X = 2 aimed at Sol Ring to be allowed and
+  do nothing; it now expects the activation to be rejected, as the rules
+  say.
+
 ### Docs: Formless Genesis was already fixed (2026-12-16)
 
 Planned as rules simplifications part 68, but there was nothing left to

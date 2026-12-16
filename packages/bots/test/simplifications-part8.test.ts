@@ -4676,3 +4676,44 @@ describe('a player leaving while a land asks "pay 2 life / reveal" as it enters'
     expect(s.pending.kind).not.toBe('gameOver');
   });
 });
+
+describe('rules simplifications, part 69: The Mycosynth Gardens targets only an artifact with mana value X', () => {
+  const setup = () => {
+    const s = newGame();
+    const gardens = put(s, 'P1', 'the-mycosynth-gardens');
+    const ring = put(s, 'P1', 'sol-ring');
+    const stone = put(s, 'P1', 'mind-stone');
+    const sphere = put(s, 'P1', 'commanders-sphere');
+    return { s, gardens, ring, stone, sphere };
+  };
+  const activations = (s: GameState, gardens: string) =>
+    getLegalActions(s).filter((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && a.card === gardens);
+
+  it('the legal actions pair each X with the artifacts of that mana value', () => {
+    const { s, gardens, ring, stone, sphere } = setup();
+    mana(s, 'P1', { C: 3 });
+    const pairs = activations(s, gardens).map((a) => [a.x, (a.targets ?? []).map((t) => (t.kind === 'card' ? t.card : '?'))]);
+    expect(pairs).toEqual([[1, [ring]], [2, [stone]], [3, [sphere]]]);
+  });
+
+  it('activating checks the target against X; the matching artifact is copied', () => {
+    let { s, gardens, ring, stone } = setup();
+    mana(s, 'P1', { C: 2 });
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: gardens, ability: 0, x: 2, targets: [{ kind: 'card', card: ring }] })).toMatch(/target/i);
+    expect(s.players.P1!.manaPool.C).toBe(2);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: gardens, ability: 0, x: 2, targets: [{ kind: 'card', card: stone }] }).state;
+    expect(currentDefinition(s, s.cards[gardens]!).name).toBe('Mind Stone');
+  });
+
+  it('a target whose mana value is no longer X when it resolves: the ability does nothing (rule 608.2b)', () => {
+    let { s, gardens, stone } = setup();
+    mana(s, 'P1', { C: 2 });
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: gardens, ability: 0, x: 2, targets: [{ kind: 'card', card: stone }] });
+    // Its mana value changes in response (as a copy effect would make it): same object, mana value 3.
+    s.cards[stone]!.defId = 'commanders-sphere';
+    expect(s.cards[stone]!.zone).toBe('battlefield');
+    s = settle(s).state;
+    expect(currentDefinition(s, s.cards[gardens]!).name).toBe('The Mycosynth Gardens');
+    expect(CARD_DEFS['the-mycosynth-gardens']!.activated![0]!.effects[0]!.filter?.manaValueIsX).toBe(true);
+  });
+});

@@ -247,9 +247,10 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   mana ability that gives the next artifact spell sunburst, an equip cost of
   removing a counter (`equipRemoveCounter`; an unnamed "remove a counter"
   cost can now take any kind, charge included), and `BecomeCopy`.
-  Simplification: The Mycosynth Gardens checks the copied artifact's mana
-  value against X as the ability resolves. Moxite Refinery waits (its
-  "remove X counters" cost).
+  The Mycosynth Gardens' targets must have mana value X, chosen before
+  them (fixed 2026-12-16, rules simplifications part 69: it used to accept
+  any nontoken artifact you control and check the mana value only as the
+  ability resolved). Moxite Refinery waits (its "remove X counters" cost).
 
 - **E14 (2026-11-05): World Shaper's removal, retrace and lands.** Tear
   Asunder, Windgrace's Judgment, Binding the Old Gods, Myriad Landscape, Soul

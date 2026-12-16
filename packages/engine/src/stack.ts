@@ -2627,10 +2627,12 @@ export function activateAbility(
   const spec = expandAbilityTargets(s, printed, playerId, id);
   const problem = activationProblem(s, playerId, c, spec, index);
   if (problem) reject(problem);
-  checkTargets(s, spec.effects, targets, playerId, id);
+  const hasX = !!parseManaCost(spec.cost.mana).x || !!spec.cost.removeCounter?.amountX || !!spec.loyaltyX;
+  // X is chosen before the targets (rules 602.2b, 601.2b-c): "target ... with mana value X" (The Mycosynth Gardens) checks it.
+  const targetX = hasX ? xChosen : spec.cost.discardX || spec.cost.tapUntapped?.countX ? costCards.length : undefined;
+  checkTargets(s, spec.effects, targets, playerId, id, targetX !== undefined && Number.isInteger(targetX) ? { x: targetX } : {});
   const grouped = groupProblem(s, choosingEffects(spec.effects), targets);
   if (grouped) reject(grouped);
-  const hasX = !!parseManaCost(spec.cost.mana).x || !!spec.cost.removeCounter?.amountX || !!spec.loyaltyX;
   if (spec.loyaltyX && (xChosen ?? 0) > (c.namedCounters?.loyalty ?? 0)) reject(`That needs ${xChosen} loyalty.`);
   if (!hasX && !spec.cost.discardX && !spec.cost.tapUntapped?.countX && xChosen !== undefined && xChosen !== 0) reject('That ability has no X to choose.');
   if (hasX && (xChosen === undefined || !Number.isInteger(xChosen) || xChosen < (spec.xMin ?? 0))) reject(`Choose a value for X${spec.xMin ? ` of at least ${spec.xMin}` : ''}.`);
@@ -4524,7 +4526,6 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const self = s.cards[source];
       const target = cards[0] ? s.cards[cards[0]] : undefined;
       if (!self || self.zone !== 'battlefield' || !target || target.zone !== 'battlefield') return;
-      if (effect.ifManaValueX && objectManaValue(s, target) !== (item.kind === 'ability' ? (item.x ?? 0) : 0)) return;
       const original = copiableDefinition(s, target), definition = structuredClone(original);
       definition.id = self.defId;
       delete definition.token;

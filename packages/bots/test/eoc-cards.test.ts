@@ -1544,12 +1544,11 @@ describe('E13: card type choice, sunburst grants, equipment counters and copies'
     const gardens = put(s, 'P1', 'the-mycosynth-gardens');
     const ring = put(s, 'P1', 'sol-ring');
     expect(getLegalActions(s).some((a) => a.type === 'ActivateManaAbility' && a.card === gardens && a.mana === 'C')).toBe(true);
-    // X = 2 doesn't match Sol Ring's mana value: nothing happens.
+    // X = 2 doesn't match Sol Ring's mana value: it can't be the target (X is chosen first, rule 601.2b-c).
     mana(s, 'P1', { C: 2 });
-    let t = cast(structuredClone(s), { type: 'ActivateAbility', player: 'P1', card: gardens, ability: 0, x: 2, targets: [card(ring)] }).state;
-    expect(currentDefinition(t, t.cards[gardens]!).name).toBe('The Mycosynth Gardens');
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: gardens, ability: 0, x: 2, targets: [card(ring)] })).toBeTruthy();
     s.players.P1!.manaPool.C = 1;
-    t = cast(s, { type: 'ActivateAbility', player: 'P1', card: gardens, ability: 0, x: 1, targets: [card(ring)] }).state;
+    const t = cast(s, { type: 'ActivateAbility', player: 'P1', card: gardens, ability: 0, x: 1, targets: [card(ring)] }).state;
     expect(currentDefinition(t, t.cards[gardens]!).name).toBe('Sol Ring');
     expect((currentDefinition(t, t.cards[gardens]!).types as string[]).includes('land')).toBe(false);
   });

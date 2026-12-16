@@ -553,12 +553,16 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
       // "Choose one —" (Umezawa's Jitte): each mode is its own way to activate it.
       for (const mode of raw.modes ? raw.modes.map((_, i) => i) : [undefined]) {
       const spec = expandAbilityTargets(s, activatedMode(raw, mode), playerId, c.id);
-      for (const targets of targetCombos(s, spec.effects, playerId, c.id)) {
+      // "Target ... with mana value X" (The Mycosynth Gardens): X is chosen before the targets (rules 602.2b, 601.2b-c),
+      // so they're listed for each X; other abilities' targets are listed once.
+      const xTargets = choosingEffects(spec.effects).some((e) => e.filter?.manaValueIsX || e.filter?.manaValueAtMostX);
+      for (const listed of xTargets ? [undefined] : targetCombos(s, spec.effects, playerId, c.id)) {
         // "Any number of target players": each one at most once.
-        if (groupProblem(s, choosingEffects(spec.effects), targets)) continue;
+        if (listed && groupProblem(s, choosingEffects(spec.effects), listed)) continue;
         for (const costCards of costCardChoices(s, playerId, spec, c.id)) {
          const xs = abilityXChoices(s, playerId, spec, costCards, c);
          for (const x of xs) {
+         for (const targets of listed ? [listed] : targetCombos(s, spec.effects, playerId, c.id, x).filter((ts) => !groupProblem(s, choosingEffects(spec.effects), ts))) {
          const kinds = counterKindChoices(s, spec, c.id, costCards);
          // "Remove X counters" / "remove N counters from among": the least useful ones, and every counter the
          // player could choose instead (when there's more than one kind or permanent to take them from).
@@ -577,6 +581,7 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
             ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}),
           });
           }
+         }
          }
          }
         }

@@ -768,6 +768,7 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
     ...(f.nonSubtypes ?? []).map((t) => `non-${t} `),
     ...(f.nonTypes ?? []).map((t) => `non${t} `),
     f.tapped ? 'tapped ' : '',
+    f.token === false ? 'nontoken ' : '',
   ].join('');
   // Categories name the noun: "nonland permanent", "nonpermanent spell".
   const base = f.categories?.length ? f.categories.join(' ') : noun;
@@ -783,6 +784,8 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
     f.toughnessAtLeast !== undefined && `toughness ${f.toughnessAtLeast} or greater`,
     f.manaValueAtMost !== undefined && `mana value ${f.manaValueAtMost} or less`,
     f.manaValueAtLeast !== undefined && `mana value ${f.manaValueAtLeast} or greater`,
+    f.manaValueIsX && 'mana value X',
+    f.manaValueAtMostX && 'mana value X or less',
     f.hasCounters && `a +1/+1 counter on ${plural ? 'them' : 'it'}`,
   ].filter(Boolean);
   const withText = qualities.length ? ` with ${qualities.join(' and ')}` : '';

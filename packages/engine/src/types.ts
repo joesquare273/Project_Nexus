@@ -834,8 +834,8 @@ export const EFFECT_KINDS = [
   'DoubleCounters',
   /**
    * The source becomes a copy of the target (The Mycosynth Gardens), for as
-   * long as it stays on the battlefield; with `ifManaValueX`, only if the
-   * target's mana value equals the X paid.
+   * long as it stays on the battlefield. "With mana value X" is the target's
+   * filter (`manaValueIsX`).
    */
   'BecomeCopy',
   /** "When you next cast a creature spell this turn, that creature enters with `amount` additional +1/+1 counters" (Summon: Fenrir). */
@@ -1633,8 +1633,6 @@ export interface EffectSpec {
   anyNumber?: boolean;
   /** Discard: "may discard their hand": all of it or none. */
   wholeHand?: boolean;
-  /** BecomeCopy: only if the target's mana value equals the X paid for the ability. */
-  ifManaValueX?: boolean;
   /** EachMatchingDealsDamage: each creature deals the damage to its own controller instead of to the targets (Rakdos Charm: `amount` 1; without `amount`, its power). */
   toController?: boolean;
   /** EachMatchingDealsDamage: each creature deals damage to itself equal to its power (Wave of Reckoning). */
@@ -2018,7 +2016,7 @@ export interface ObjectFilter {
   manaValueAtLeast?: number;
   /** Mana value X or less, X being the spell's ("each nonland permanent with mana value X or less": Gaze of Granite). */
   manaValueAtMostX?: boolean;
-  /** Mana value exactly the value chosen for {X} (Entrancing Melody). */
+  /** Mana value exactly the value chosen for {X} (Entrancing Melody; The Mycosynth Gardens' ability, its targets listed for each X). */
   manaValueIsX?: boolean;
   /** Has {X} in its mana cost. */
   hasXInManaCost?: boolean;
