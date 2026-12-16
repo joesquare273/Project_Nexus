@@ -18,6 +18,32 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 65: Phyrexian mana paid with life by choice (2026-12-16)
+
+A simplification noted in docs/commander.md (E11) but missing from
+docs/decisions.md; it's recorded there now, fixed.
+
+- **Fixed: {W/P}, {U/P}, {R/P} and {G/P} may be paid with 2 life even
+  with the mana there** (rule 107.4f), as {B/P} already could (`lifeForB`).
+  CastSpell and ActivateAbility take `lifeForPhyrexian` (how many of each
+  color's symbols are paid with life; a color left out pays life only for
+  what the mana can't cover, as before). The legal actions list one way
+  per count (Tezzeret's Gambit: pay {U} or 2 life; Tekuthal's
+  {1}{U/P}{U/P}: pay none, 2 or 4 life), only with the life to pay, and
+  the menus say ", paying 2 life for {U}". The engine rejects more symbols
+  than the cost has, other colors, and life the player doesn't have. The
+  computer still prefers mana. Cards: Tezzeret's Gambit, Phyrexian
+  Metamorph, Tekuthal, Inquiry Dominus.
+- **Tekuthal's counters:** docs/commander.md still said the engine removes
+  them one at a time from the permanent with the most. That was fixed in
+  part 41 (2026-12-11, `counterRemovals`: the player chooses which); the
+  note is updated.
+- Tests (part 65 block in `simplifications-part8.test.ts`): Tezzeret's
+  Gambit pays 2 life and keeps the {U}, and both ways show in the menu;
+  too many symbols, other colors, negative or fractional counts, too little
+  life and "0 life" without the mana are rejected; Tekuthal pays 2 or 4
+  life with {U}{U} in the pool.
+
 ### Rules simplifications, part 64: "search your library for a card, reveal it" reveals it (2026-12-16)
 
 An unrecorded simplification found while fixing part 63; it's in

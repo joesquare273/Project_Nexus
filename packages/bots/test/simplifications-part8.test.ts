@@ -4433,3 +4433,61 @@ describe('rules simplifications, part 64: "search your library for a card, revea
     expect(problems).toEqual([]);
   });
 });
+
+describe('rules simplifications, part 65: Phyrexian mana may be paid with life even with the mana there', () => {
+  it("Tezzeret's Gambit: with {U} in the pool, you may still pay 2 life for {U/P} and keep the blue mana", () => {
+    let s = newGame();
+    const spell = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    const life = s.players.P1!.life;
+    mana(s, 'P1', { U: 1, C: 3 });
+    const casts = getLegalActions(s).filter((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && a.card === spell);
+    expect(casts.map((a) => a.lifeForPhyrexian ?? null)).toEqual([null, { U: 1 }]);
+    // The menu offers both ways.
+    const plays = playableCards(s, 'P1').filter((p) => p.card === spell);
+    expect(plays.map((p) => p.detail ?? '')).toEqual(['', ', paying 2 life for {U}']);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, lifeForPhyrexian: { U: 1 } }).state;
+    expect(s.players.P1!.life).toBe(life - 2);
+    expect(s.players.P1!.manaPool.U).toBe(1);
+    expect(s.players.P1!.manaPool.C).toBe(0);
+    // Without the choice, the mana pays it as before.
+    const again = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    mana(s, 'P1', { C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: again }).state;
+    expect(s.players.P1!.life).toBe(life - 2);
+    expect(s.players.P1!.manaPool.U).toBe(0);
+  });
+
+  it('only as many symbols as the cost has, of its colors, with the life to pay', () => {
+    const s = newGame();
+    const spell = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    mana(s, 'P1', { U: 2, B: 1, C: 3 });
+    for (const lifeForPhyrexian of [{ U: 2 }, { W: 1 }, { U: -1 }, { U: 0.5 }] as Record<string, number>[]) {
+      expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, lifeForPhyrexian })).toMatch(/Phyrexian/);
+    }
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, lifeForPhyrexian: { B: 1 } as Record<string, number> })).toBeTruthy();
+    s.players.P1!.life = 1;
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, lifeForPhyrexian: { U: 1 } })).toMatch(/Phyrexian/);
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === spell && a.lifeForPhyrexian)).toBe(false);
+    // Choosing 0 means the mana pays: with no blue, that can't be done.
+    s.players.P1!.life = 20;
+    s.players.P1!.manaPool.U = 0;
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, lifeForPhyrexian: { U: 0 } })).toBeTruthy();
+  });
+
+  it("Tekuthal's {1}{U/P}{U/P}: pay 2 or 4 life even with the blue mana there", () => {
+    for (const k of [1, 2] as const) {
+      let s = newGame();
+      const tek = put(s, 'P1', 'tekuthal-inquiry-dominus');
+      put(s, 'P1', 'coeurl', 'battlefield', { counters: 3 });
+      const life = s.players.P1!.life;
+      mana(s, 'P1', { U: 2, C: 1 });
+      const ways = getLegalActions(s).filter((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && a.card === tek);
+      expect(ways.map((a) => a.lifeForPhyrexian ?? null)).toEqual([null, { U: 1 }, { U: 2 }]);
+      expect(playableCards(s, 'P1').filter((p) => p.card === tek && p.kind === 'ability').map((p) => p.detail ?? '')).toEqual(['', ', paying 2 life for {U}', ', paying 4 life for {U}']);
+      s = cast(s, { type: 'ActivateAbility', player: 'P1', card: tek, ability: 0, lifeForPhyrexian: { U: k } }).state;
+      expect(s.players.P1!.life).toBe(life - 2 * k);
+      expect(s.players.P1!.manaPool.U).toBe(k);
+      expect(s.cards[tek]!.namedCounters?.indestructible).toBe(1);
+    }
+  });
+});

@@ -88,7 +88,7 @@ import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './st
 import { cardsToBottom } from './mulligan.ts';
 import { differentPlayersProblem, triggerModeOptions, triggerTargetOptions } from './triggers.ts';
 import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, manaMixes, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
-import { COLORS, MANA_TYPES, type Action, type ActivatedSpec, type Block, type CardDefinition, type CardInstance, type EffectSpec, type GameState, type InstanceId, type ManaCost, type PlayerId, type Target } from './types.ts';
+import { COLORS, MANA_TYPES, PHYREXIAN_COLORS, type PhyrexianColor, type Action, type ActivatedSpec, type Block, type CardDefinition, type CardInstance, type EffectSpec, type GameState, type InstanceId, type ManaCost, type PlayerId, type Target } from './types.ts';
 
 const MAX_TARGET_COMBOS = 96;
 const MAX_BOTTOM_CHOICES = 8;
@@ -380,8 +380,8 @@ function helpedPayments(
   c: CardInstance,
   cost: ManaCost,
   reserved: InstanceId[] = [],
-): { extra: Pick<SpellChoice, 'convoke' | 'convokePool' | 'delve' | 'improvise' | 'lifeForB'>; cost: ManaCost }[] {
-  const out: { extra: Pick<SpellChoice, 'convoke' | 'convokePool' | 'delve' | 'improvise' | 'lifeForB'>; cost: ManaCost }[] = [{ extra: {}, cost }];
+): { extra: Pick<SpellChoice, 'convoke' | 'convokePool' | 'delve' | 'improvise' | 'lifeForB' | 'lifeForPhyrexian'>; cost: ManaCost }[] {
+  const out: { extra: Pick<SpellChoice, 'convoke' | 'convokePool' | 'delve' | 'improvise' | 'lifeForB' | 'lifeForPhyrexian'>; cost: ManaCost }[] = [{ extra: {}, cost }];
   if (def.convoke) {
     // Any untapped creatures you control (rule 702.51a). The listed sets put creatures without mana
     // abilities first; `convokePool` lets the player choose any others instead.
@@ -422,7 +422,39 @@ function helpedPayments(
       }
     }
   }
+  // {W/P}, {U/P}, {R/P}, {G/P}: the same choice for the other colors.
+  for (const option of [...out]) {
+    for (const way of phyrexianLifeChoices(s, playerId, option.cost, 2 * (option.extra.lifeForB ?? 0))) {
+      out.push({ extra: { ...option.extra, lifeForPhyrexian: way.lifeForPhyrexian }, cost: way.cost });
+    }
+  }
   return out;
+}
+
+/**
+ * {W/P}, {U/P}, {R/P}, {G/P}: each symbol may be paid with 2 life even when the
+ * mana is there (rule 107.4f). One way for each number of each color's symbols
+ * paid with life (at least one in all), the life the player has allowing; the
+ * cost left is paid with mana. Without a choice, life pays only for what the
+ * mana can't cover.
+ */
+function phyrexianLifeChoices(s: GameState, playerId: PlayerId, cost: ManaCost, lifeAlready = 0): { lifeForPhyrexian: Partial<Record<PhyrexianColor, number>>; cost: ManaCost }[] {
+  let ways: { lifeForPhyrexian: Partial<Record<PhyrexianColor, number>>; cost: ManaCost; life: number }[] = [{ lifeForPhyrexian: {}, cost, life: lifeAlready }];
+  for (const color of PHYREXIAN_COLORS) {
+    const n = cost.phyrexian?.[color] ?? 0;
+    if (n <= 0) continue;
+    ways = ways.flatMap((way) => {
+      const more = [];
+      for (let k = 1; k <= n; k++) {
+        const { phyrexian: before, ...rest } = way.cost;
+        const phyrexian = { ...before };
+        delete phyrexian[color];
+        more.push({ lifeForPhyrexian: { ...way.lifeForPhyrexian, [color]: k }, cost: { ...rest, [color]: (way.cost[color] ?? 0) - k, ...(Object.keys(phyrexian).length ? { phyrexian } : {}) }, life: way.life + 2 * k });
+      }
+      return [way, ...more];
+    });
+  }
+  return ways.filter((way) => Object.keys(way.lifeForPhyrexian).length > 0 && way.life <= s.players[playerId]!.life).map(({ lifeForPhyrexian, cost }) => ({ lifeForPhyrexian, cost }));
 }
 
 /** Mana the player has in their pool plus what their untapped mana sources could make. */
@@ -534,13 +566,17 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
          const pool = removing ? counterRemovalPool(s, playerId, spec, c.id, costCards) : [];
          const removal = pool.length > 1 ? { counterRemovals: defaultCounterRemovals(pool, removing!), counterPool: pool } : {};
          for (const counterKind of kinds.length ? kinds : [undefined]) {
+          const cost = abilityCost(s, spec, targets, c, x ?? 0);
+          // {U/P} (Tekuthal): paying 2 life even with the mana there is its own way to activate it.
+          for (const pay of [{ cost }, ...phyrexianLifeChoices(s, playerId, cost)]) {
           out.push({
-            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, ...(mode !== undefined ? { mode } : {}), targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal },
-            cost: abilityCost(s, spec, targets, c, x ?? 0),
+            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, ...(mode !== undefined ? { mode } : {}), targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal, ...('lifeForPhyrexian' in pay ? { lifeForPhyrexian: pay.lifeForPhyrexian } : {}) },
+            cost: pay.cost,
             forEquipment: spec.equip ?? false,
             forArtifact: hasType(s, c, 'artifact'),
             ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}),
           });
+          }
          }
          }
         }

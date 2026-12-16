@@ -89,6 +89,8 @@ import {
   type StackItem,
   type Target,
   type TriggerSpec,
+  type PhyrexianColor,
+  PHYREXIAN_COLORS,
 } from './types.ts';
 
 
@@ -291,6 +293,8 @@ export interface SpellChoice {
   permanentType?: string;
   /** How many {B} are paid with 2 life each ({B/P}, K'rrik); unset: only those the mana can't cover. */
   lifeForB?: number;
+  /** {W/P}, {U/P}, {R/P}, {G/P}: how many of each color are paid with 2 life each; a color left out: only those the mana can't cover. */
+  lifeForPhyrexian?: Partial<Record<PhyrexianColor, number>>;
   /** The land sacrificed for a graveyard permission that needs one (Exploration Broodship). */
   sacrificeLand?: InstanceId;
   /** The value chosen for {X}. */
@@ -870,6 +874,8 @@ export interface ManaUse {
   spentOut?: Partial<Record<ManaType, number>>;
   /** How many {B} to pay with 2 life each ({B/P}, K'rrik), as the player chose; unset: only what mana can't cover. */
   lifeForB?: number;
+  /** {W/P}, {U/P}, {R/P}, {G/P}: how many of each color to pay with 2 life each, as the player chose (rule 107.4f); a color left out: only what mana can't cover. */
+  lifeForPhyrexian?: Partial<Record<PhyrexianColor, number>>;
   /** Floating mana the player keeps instead of spending on this cost (the action's `keepMana`, rule 601.2h). */
   keep?: Partial<ManaPool>;
 }
@@ -903,12 +909,18 @@ export function lifePayableBlack(s: GameState, playerId: PlayerId, cost: ManaCos
 }
 
 /**
- * {W/P}, {U/P}, {R/P}, {G/P}: the cheapest way to pay with what the pool has,
- * 2 life for each of those symbols the mana can't cover (rule 119.4: only
- * with that much life). Null if no way works.
+ * {W/P}, {U/P}, {R/P}, {G/P}: each symbol is paid with its mana or 2 life
+ * (rule 107.4f). Where the player chose how many of a color to pay with life
+ * (`chosen`), exactly that many are; for the other colors, the cheapest way to
+ * pay with what the pool has, 2 life for each symbol the mana can't cover
+ * (rule 119.4: only with that much life). Null if no way works.
  */
-function payPhyrexian(s: GameState, playerId: PlayerId, pool: ManaPool, cost: ManaCost, lifeSoFar: number): { cost: ManaCost; life: number } | null {
-  const colors = (Object.entries(cost.phyrexian ?? {}) as ['W' | 'U' | 'R' | 'G', number][]).filter(([, n]) => n > 0);
+function payPhyrexian(s: GameState, playerId: PlayerId, pool: ManaPool, cost: ManaCost, lifeSoFar: number, chosen: Partial<Record<PhyrexianColor, number>> = {}): { cost: ManaCost; life: number } | null {
+  for (const [color, k] of Object.entries(chosen) as [PhyrexianColor, number | undefined][]) {
+    if (k === undefined) continue;
+    if (!PHYREXIAN_COLORS.includes(color) || !Number.isInteger(k) || k < 0 || k > (cost.phyrexian?.[color] ?? 0)) return null;
+  }
+  const colors = (Object.entries(cost.phyrexian ?? {}) as [PhyrexianColor, number][]).filter(([, n]) => n > 0);
   let best: { cost: ManaCost; life: number } | null = null;
   const tryFrom = (i: number, current: ManaCost, life: number) => {
     if (best && life >= best.life) return;
@@ -917,7 +929,8 @@ function payPhyrexian(s: GameState, playerId: PlayerId, pool: ManaPool, cost: Ma
       return;
     }
     const [color, n] = colors[i]!;
-    for (let k = 0; k <= n; k++) tryFrom(i + 1, { ...current, [color]: (current[color] ?? 0) - k }, life + 2 * k);
+    const fixed = chosen[color];
+    for (let k = fixed ?? 0; k <= (fixed ?? n); k++) tryFrom(i + 1, { ...current, [color]: (current[color] ?? 0) - k }, life + 2 * k);
   };
   tryFrom(0, cost, 0);
   return best;
@@ -927,7 +940,7 @@ function lifeForBlack(s: GameState, playerId: PlayerId, cost: ManaCost, use: Man
   const pool = poolFor(s, playerId, use);
   // Pays the rest of the cost, other colors' Phyrexian symbols with life only where the pool falls short.
   const fit = (c: ManaCost, life: number) => {
-    const r = payPhyrexian(s, playerId, pool, c, life);
+    const r = payPhyrexian(s, playerId, pool, c, life, use.lifeForPhyrexian);
     return r ? { cost: r.cost, life: life + r.life } : null;
   };
   const able = lifePayableBlack(s, playerId, cost);
@@ -957,6 +970,7 @@ export function payMana(ctx: Ctx, playerId: PlayerId, cost: ManaCost, use: ManaU
   }
   const withLife = lifeForBlack(ctx.s, playerId, cost, use);
   if (use.lifeForB && !withLife) reject("You can't pay life for that many {B} here.");
+  if (Object.values(use.lifeForPhyrexian ?? {}).some((k) => k !== 0) && !withLife) reject("You can't pay life for that many Phyrexian mana symbols here.");
   if (withLife && withLife.life > 0) {
     changeLife(ctx, playerId, -withLife.life);
     cost = withLife.cost;
@@ -1821,7 +1835,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     // The player assigns each creature (rule 702.51a); without an assignment, the engine picks one the mana in the pool can pay.
     const helpedGeneric = (choice.improvise?.length ?? 0) + (choice.delve?.length ?? 0);
     if (choice.convokePays) cost = assignedConvokeCost(s, cost, convoked, choice.convokePays);
-    else cost = convokeCost(s, cost, convoked, (rest) => canPayFromPool(s, playerId, { ...rest, generic: Math.max(0, rest.generic - helpedGeneric) }, { lifeForB: choice.lifeForB })) ?? reject('That is more creatures than the spell needs.');
+    else cost = convokeCost(s, cost, convoked, (rest) => canPayFromPool(s, playerId, { ...rest, generic: Math.max(0, rest.generic - helpedGeneric) }, { lifeForB: choice.lifeForB, lifeForPhyrexian: choice.lifeForPhyrexian })) ?? reject('That is more creatures than the spell needs.');
   }
   const delved = choice.delve ?? [];
   const improvised = (choice.improvise ?? []).map((id) => card(s, id));
@@ -1842,7 +1856,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     cost = { ...cost, generic: cost.generic - delved.length };
   }
   const spentScryMana: CreatureScryMana[] = [];
-  const use: ManaUse = { equipment: isEquipment(s, c), noncreatureSpell: !def.types.includes('creature'), artifact: def.types.includes('artifact'), restricted: spellManaRestrictions(def, from), spentOut: {}, ...(choice.lifeForB !== undefined ? { lifeForB: choice.lifeForB } : {}) };
+  const use: ManaUse = { equipment: isEquipment(s, c), noncreatureSpell: !def.types.includes('creature'), artifact: def.types.includes('artifact'), restricted: spellManaRestrictions(def, from), spentOut: {}, ...(choice.lifeForB !== undefined ? { lifeForB: choice.lifeForB } : {}), ...(choice.lifeForPhyrexian ? { lifeForPhyrexian: choice.lifeForPhyrexian } : {}) };
   // Sunburst granted to this spell: Lux Artillery (artifact creature spells), Solar Array (your next artifact spell this turn).
   const grantedSunburst = !def.sunburst && (
     battlefield(s).some((src) => src.controller === playerId && !src.phasedOut && (defOf(s, src).statics ?? []).some((st) => st.grantSunburst && matchesObject(s, st.grantSunburst, c, { controller: playerId, source: src.id }, playerId, def)))
@@ -2599,6 +2613,7 @@ export function activateAbility(
   counterKind?: AnyCounter,
   counterRemovals?: CounterRemoval[],
   mode?: number,
+  lifeForPhyrexian?: Partial<Record<PhyrexianColor, number>>,
 ): void {
   const s = ctx.s;
   const c = card(s, id);
@@ -2658,7 +2673,7 @@ export function activateAbility(
   }
   if (rc && !rc.from && (!counterToRemove(c, rc.counter) || countersOf(c, counterToRemove(c, rc.counter)!) < (rc.amount ?? 1))) reject(`There ${rc.amount && rc.amount > 1 ? `aren't ${rc.amount} counters` : "is no counter"} to remove for that.`);
   const removalPool = counterRemovalPool(s, playerId, spec, id, costCards);
-  payMana(ctx, playerId, abilityCost(s, spec, targets, c, x ?? 0), { equipment: spec.equip ?? false, artifact: hasType(s, c, 'artifact'), ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}) });
+  payMana(ctx, playerId, abilityCost(s, spec, targets, c, x ?? 0), { equipment: spec.equip ?? false, artifact: hasType(s, c, 'artifact'), ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}), ...(lifeForPhyrexian ? { lifeForPhyrexian } : {}) });
   if (spec.equip && s.activePlayer === playerId) player(s, playerId).equipActivatedTurn = s.turnNumber;
   if (creatureTargets.some((target) => s.cards[target]!.controller === playerId)) player(s, playerId).friendlyTargetAbilityTurn = s.turnNumber;
   if (spec.cost.life) changeLife(ctx, playerId, -spec.cost.life);

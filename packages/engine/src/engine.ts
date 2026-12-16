@@ -160,6 +160,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
           ...(action.graveyardSource ? { graveyardSource: action.graveyardSource } : {}),
           ...(action.permanentType ? { permanentType: action.permanentType } : {}),
           ...(action.lifeForB !== undefined ? { lifeForB: action.lifeForB } : {}),
+          ...(action.lifeForPhyrexian ? { lifeForPhyrexian: action.lifeForPhyrexian } : {}),
           ...(action.sacrificeLand ? { sacrificeLand: action.sacrificeLand } : {}),
           ...(action.castGroup !== undefined ? { castGroup: action.castGroup } : {}),
           ...(action.freeCastSource ? { freeCastSource: action.freeCastSource } : {}),
@@ -209,7 +210,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
         break;
       case 'ActivateAbility':
         requirePriority(s, action.player);
-        activateAbility(ctx, action.player, action.card, action.ability, action.targets, action.costCards, action.x, action.counterKind, action.counterRemovals, action.mode);
+        activateAbility(ctx, action.player, action.card, action.ability, action.targets, action.costCards, action.x, action.counterKind, action.counterRemovals, action.mode, action.lifeForPhyrexian);
         s.pending = { kind: 'priority', player: action.player, passes: 0 };
         break;
       case 'ChooseMana':

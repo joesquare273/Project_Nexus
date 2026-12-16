@@ -89,6 +89,10 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const alternative = a.type === 'CastSpell' && a.alternative;
     const x = a.x;
     const lifeForB = a.type === 'CastSpell' ? a.lifeForB : undefined;
+    // {W/P}, {U/P}, {R/P}, {G/P}: how many of each color are paid with 2 life, even with the mana there.
+    const phyrexianLife = Object.entries((a.type === 'CastSpell' || isAbility ? a.lifeForPhyrexian : undefined) ?? {}).filter(([, k]) => (k ?? 0) > 0) as [string, number][];
+    const phyrexianDetail = phyrexianLife.length ? `, paying ${phyrexianLife.map(([color, k]) => `${2 * k} life for {${color}}`).join(' and ')}` : '';
+    const phyrexianKey = phyrexianLife.map(([color, k]) => `#p${color}${k}`).join('');
     // Convoke and delve: one entry per number of creatures tapped or cards exiled.
     const convoked = a.type === 'CastSpell' ? (a.convoke?.length ?? 0) : 0;
     const delved = a.type === 'CastSpell' ? (a.delve?.length ?? 0) : 0;
@@ -109,10 +113,10 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     const kicked = kicks === 0 ? '' : kicks === 1 ? ', kicked' : `, kicked ${kicks} times`;
     // "Sacrifice X creatures" (Immoral Bargain, Plumb the Forbidden): X is how many are sacrificed.
     const sacX = !isAbility && !!s.cardDefs[card.defId]!.additionalCost?.sacrificeX;
-    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${kicked}${helped}${escalateNames}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
+    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${phyrexianDetail}${kicked}${helped}${escalateNames}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
     const key = isAbility
-      ? `${a.card}#${a.ability}${a.mode !== undefined ? `#m${a.mode}` : ''}${x !== undefined ? `#x${x}` : ''}${a.counterKind ? `#ck${a.counterKind}` : ''}`
-      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${payNormally ? '#pay' : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}`;
+      ? `${a.card}#${a.ability}${a.mode !== undefined ? `#m${a.mode}` : ''}${x !== undefined ? `#x${x}` : ''}${a.counterKind ? `#ck${a.counterKind}` : ''}${phyrexianKey}`
+      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${payNormally ? '#pay' : ''}${kicks ? `#k${kicks}` : ''}${lifeForB ? `#l${lifeForB}` : ''}${phyrexianKey}`;
     let play = grouped.get(key);
     if (!play) {
       const def = currentDefinition(s,s.cards[a.card]!);
@@ -123,7 +127,7 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
             ability: a.ability,
             // "Choose one —" (Umezawa's Jitte): each mode is its own entry.
             label: activatedText(activatedMode(activatedAbilities(def)[a.ability]!, a.mode)),
-            ...(x !== undefined || a.counterKind ? { detail: `${x !== undefined ? ` with X = ${x}` : ''}${a.counterKind ? `, removing a ${a.counterKind} counter` : ''}` } : {}),
+            ...(x !== undefined || a.counterKind || phyrexianDetail ? { detail: `${x !== undefined ? ` with X = ${x}` : ''}${a.counterKind ? `, removing a ${a.counterKind} counter` : ''}${phyrexianDetail}` } : {}),
             choices: [],
           }
         : {

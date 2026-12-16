@@ -222,10 +222,11 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   the mana can't cover, only with that much life; the importer no longer
   marks them uncastable), `entersAsCopyOfArtifact` (a copy of an artifact or
   a creature, an artifact in addition), the static `proliferateTwice`, and
-  the cost `removeCountersAmong`. Simplifications: unlike {B/P}, the other
-  colors' Phyrexian symbols are paid with life only when the mana isn't
-  there (no choice to pay life while you have it); Tekuthal's counters are
-  removed by the engine, one at a time from the permanent with the most.
+  the cost `removeCountersAmong`. Both simplifications are fixed: the
+  other colors' Phyrexian symbols may be paid with life even with the mana
+  there, as {B/P} can (`lifeForPhyrexian`, 2026-12-16, rules
+  simplifications part 65), and the player chooses which counters
+  Tekuthal's cost removes (`counterRemovals`, 2026-12-11, part 41).
 
 - **E12 (2026-11-05): land creatures.** The Gitrog Monster, Multani,
   Yavimaya's Avatar, Centaur Vinecrasher, World Breaker, Augur of Autumn.
