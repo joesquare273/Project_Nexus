@@ -18,6 +18,14 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Docs: Formless Genesis was already fixed (2026-12-16)
+
+Planned as rules simplifications part 68, but there was nothing left to
+build: part 55 (2026-12-15) already made Formless Genesis a Kindred Sorcery
+— Shapeshifter with changeling and gave its Shapeshifter token changeling,
+with tests. The E14 note in docs/commander.md still listed it as a
+simplification; it's corrected. No code changed.
+
 ### Fix: a player leaving while a land asks "pay 2 life / reveal" (2026-12-16)
 
 Found while building part 66. When a player left the game while someone was

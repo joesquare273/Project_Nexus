@@ -261,9 +261,10 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   permanents must have different controllers. Soul of Windgrace chooses
   the land card as its ability resolves, without targeting (fixed
   2026-12-16, rules simplifications part 67: it used to target it).
-  Simplification: Formless Genesis is a plain sorcery
-  (no Kindred type or changeling yet) and its Shapeshifter token has no
-  changeling (deathtouch only).
+  Formless Genesis is a Kindred Sorcery — Shapeshifter with changeling, and
+  its Shapeshifter token has changeling and deathtouch (fixed 2026-12-15,
+  rules simplifications part 55: it used to be a plain sorcery, and the
+  token had deathtouch only).
 
 - **E15 (2026-11-05): sacrifice, X targets and lands from the graveyard.**
   Braids, Arisen Nightmare; God-Eternal Bontu; Loamcrafter Faun; Pest
