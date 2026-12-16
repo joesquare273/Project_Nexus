@@ -6,7 +6,7 @@ import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
 import { playableCards } from '../src/index.ts';
 import { activatedText, describe as describeEvent, rulesSummary, triggerText } from '../src/narrate.ts';
-import { CARD_DEFS, validateCardDefinition } from '@nexus/cards';
+import { CARD_DEFS, SCRYFALL, validateCardDefinition } from '@nexus/cards';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 import { moveCard } from '../../engine/src/state.ts';
 
@@ -4278,6 +4278,72 @@ describe('rules simplifications, part 62: revealed cards are seen by everyone (S
     moveCard({ s, ev: [] }, oracle, 'graveyard');
     expect(visibleCards(s, 'P2').has(second)).toBe(false);
     expect(viewFor(s, 'P2').players.P1!.revealedTop).toBeUndefined();
-    expect(validateCardDefinition({ id: 'x', name: 'x', types: ['sorcery'], manaCost: '{1}', effects: [{ effect: 'DrawCards', amount: 1, target: 'You', revealTop: true }] }).join()).toMatch(/revealTop is only for LookAtTopPutMatching/);
+    expect(validateCardDefinition({ id: 'x', name: 'x', types: ['sorcery'], manaCost: '{1}', effects: [{ effect: 'DrawCards', amount: 1, target: 'You', revealTop: true }] }).join()).toMatch(/revealTop and revealTaken are only for LookAtTopPutMatching/);
+  });
+});
+
+describe('rules simplifications, part 63: "you may reveal a card from among them and put it into your hand"', () => {
+  it('Commune with Beavers: only the card taken is revealed, to every player, and the log names it', () => {
+    let s = newGame(3);
+    const bolt = put(s, 'P1', 'lightning-bolt', 'library');
+    const ring = put(s, 'P1', 'sol-ring', 'library');
+    const bolt2 = put(s, 'P1', 'lightning-bolt', 'library');
+    const spell = put(s, 'P1', 'commune-with-beavers', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: spell })).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'lookTop', cards: [ring], revealTaken: true });
+    // Only looked at so far: the other players don't see the three cards.
+    expect([bolt, ring, bolt2].some((id) => visibleCards(s, 'P2').has(id))).toBe(false);
+    const { state, events } = actWithEvents(s, { type: 'ChooseCards', player: 'P1', cards: [ring] });
+    expect(events.filter((e) => e.type === 'CardRevealed').map((e) => e.type === 'CardRevealed' && e.card)).toEqual([ring]);
+    let n = 0;
+    const theirs = playerUpdate(state, 'P3', new AliasBook(() => `a${n++}`), events);
+    expect(theirs.events.filter((e) => e.type === 'CardRevealed').map((e) => e.type === 'CardRevealed' && e.defId)).toEqual(['sol-ring']);
+    expect(describeEvent(state, events.find((e) => e.type === 'CardRevealed')!, 'P3')).toBe('  P1 reveals Sol Ring.');
+    expect(state.cards[ring]!.zone).toBe('hand');
+    expect(triggerText({ when: 'EntersBattlefield', effects: CARD_DEFS['commune-with-beavers']!.effects! })).toMatch(/you may reveal and put one/);
+  });
+
+  it("taking nothing reveals nothing; Zimone's Experiment reveals both cards it takes", () => {
+    let s = newGame();
+    put(s, 'P1', 'sol-ring', 'library');
+    const spell = put(s, 'P1', 'commune-with-beavers', 'hand');
+    mana(s, 'P1', { G: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: spell })).state;
+    expect(actWithEvents(s, { type: 'ChooseCards', player: 'P1', cards: [] }).events.some((e) => e.type === 'CardRevealed')).toBe(false);
+
+    let t = newGame();
+    const land = put(t, 'P1', 'forest', 'library');
+    const beast = put(t, 'P1', 'rank-rat', 'library');
+    const ze = put(t, 'P1', 'zimones-experiment', 'hand');
+    mana(t, 'P1', { G: 1, C: 3 });
+    t = settle(act(t, { type: 'CastSpell', player: 'P1', card: ze, targets: [] })).state;
+    const taken = actWithEvents(t, { type: 'ChooseCards', player: 'P1', cards: [land, beast] });
+    expect(taken.events.filter((e) => e.type === 'CardRevealed').map((e) => e.type === 'CardRevealed' && e.card)).toEqual([land, beast]);
+    expect([taken.state.cards[land]!.zone, taken.state.cards[beast]!.zone]).toEqual(['battlefield', 'hand']);
+  });
+
+  it('card data: every look-at effect that reveals says so, as its Oracle text does', () => {
+    const problems: string[] = [];
+    for (const c of Object.values(CARD_DEFS)) {
+      if (c.notBuilt) continue;
+      const looks: { revealTop?: boolean; revealTaken?: boolean }[] = [];
+      const stack: unknown[] = [c];
+      while (stack.length) {
+        const x = stack.pop();
+        if (Array.isArray(x)) stack.push(...x);
+        else if (x && typeof x === 'object') {
+          if ((x as { effect?: string }).effect === 'LookAtTopPutMatching') looks.push(x as { revealTop?: boolean; revealTaken?: boolean });
+          stack.push(...Object.values(x));
+        }
+      }
+      if (looks.length !== 1) continue;
+      const text = SCRYFALL[c.id]?.oracleText ?? '';
+      const top = /\breveal the top\b/i.test(text);
+      const taken = /\blook at the top\b[^\n]*\byou may reveal\b/i.test(text);
+      if (!!looks[0]!.revealTop !== top) problems.push(`${c.id}: revealTop should be ${top}`);
+      if (!!looks[0]!.revealTaken !== taken) problems.push(`${c.id}: revealTaken should be ${taken}`);
+    }
+    expect(problems).toEqual([]);
   });
 });

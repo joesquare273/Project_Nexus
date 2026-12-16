@@ -568,7 +568,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'LookAtTopPutMatching': {
       const rest = e.restToGraveyard ? 'the rest into your graveyard' : e.restStayOnTop ? 'the rest stay on top' : `the rest on the bottom in ${e.restAnyOrder ? 'any' : 'a random'} order`;
       const what = e.onePerType ? 'for each card type, a card of that type' : `${e.anyNumber ? 'any number of' : 'one'} ${subjectText(e.filter ?? {}, 'card')}`;
-      return `${e.revealTop ? 'reveal' : 'look at'} the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library; you may put ${what} ${e.lookTo === 'battlefield' ? 'onto the battlefield' : 'into your hand'}, and ${rest}`;
+      return `${e.revealTop ? 'reveal' : 'look at'} the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library; you may ${e.revealTaken ? 'reveal and ' : ''}put ${what} ${e.lookTo === 'battlefield' ? 'onto the battlefield' : 'into your hand'}, and ${rest}`;
     }
     case 'DestroyAttachedEquipment': return 'destroy up to one Equipment attached to that creature';
     case 'ExileTopOfLibrary': return `exile the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of their library`;

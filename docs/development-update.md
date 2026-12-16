@@ -18,6 +18,28 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 63: "you may reveal a card from among them" reveals it (2026-12-16)
+
+An unrecorded simplification found while fixing part 62; it's in
+docs/decisions.md now, fixed.
+
+- **Fixed: "look at the top N cards of your library. You may reveal a land
+  card from among them and put it into your hand"** (Ashe, Princess of
+  Dalmasca; Commune with Beavers; Follow the Lumarets; Paradox Surveyor;
+  Pulsar Squadron Ace; Quandrix Apprentice; Catch a Fish; Zimone's
+  Experiment). The cards taken are revealed to every player as they're
+  taken: LookAtTopPutMatching `revealTaken` puts `revealTaken` on the
+  lookTop choice, and its handler sends a `CardRevealed` for each card
+  chosen. The cards not taken stay seen by their controller only, and
+  taking nothing reveals nothing. The game log names them (part 62).
+- Card validation: `revealTop` and `revealTaken` only on
+  LookAtTopPutMatching, and not both. The narration says "you may reveal
+  and put".
+- Tests: rules simplifications part 63 (3 tests: Commune with Beavers in a
+  three-player game, online too; taking nothing, and Zimone's Experiment's
+  two cards; a card-data check that every built LookAtTopPutMatching card
+  has `revealTop`/`revealTaken` exactly when its Oracle text reveals).
+
 ### Rules simplifications, part 62: revealed cards are seen by everyone (2026-12-16)
 
 Two more simplifications recorded only in docs/commander.md; they're in

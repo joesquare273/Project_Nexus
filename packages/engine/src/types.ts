@@ -1358,6 +1358,8 @@ export interface EffectSpec {
   maxTotalManaValue?: number;
   /** LookAtTopPutMatching: "reveal the top four cards of your library" (Satyr Wayfinder, Atraxa): every player sees them, not only their controller. */
   revealTop?: boolean;
+  /** LookAtTopPutMatching: "you may reveal a land card from among them and put it into your hand" (Commune with Beavers): the cards taken are revealed. */
+  revealTaken?: boolean;
   /** LookAtTopPutMatching: cards not taken stay on top of the library, in order ("look at the top card ... you may put it into your hand"). */
   restStayOnTop?: boolean;
   /** LookAtTopPutInHand, LookAtTopPutMatching and RevealUntil: "put the rest on the bottom of your library in any order" (not a random order). */
@@ -4185,6 +4187,8 @@ export interface CardChoice {
   looked?: InstanceId[];
   /** The cards on offer (and `looked`) were revealed (Satyr Wayfinder): every player sees them while this is chosen. */
   revealed?: boolean;
+  /** lookTop: the cards chosen are revealed as they're taken ("you may reveal a land card from among them and put it into your hand"). */
+  revealTaken?: boolean;
   /** search: where the found cards go (hand, or the battlefield, tapped or not); the library is shuffled afterwards. */
   searchTo?: 'hand' | 'battlefield' | 'battlefieldTapped' | 'exileFaceDown' | 'top' | 'graveyard' | 'exileToCastFree';
   /** search: whose library is searched, when it isn't the searcher's (Praetor's Grasp). */
