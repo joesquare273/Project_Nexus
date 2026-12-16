@@ -119,6 +119,61 @@ export class MiracleQuestion extends Error {
 }
 
 /**
+ * Dredge (rule 702.52a): "If you would draw a card, you may mill N cards instead. If you do, return this card from
+ * your graveyard to your hand." Asked before each draw while the player has a card they could dredge (`dredgeCards`).
+ * applyAction catches this, asks the player, and applies the action again with the answer (`GameState.dredgeChoices`).
+ */
+export class DredgeQuestion extends Error {
+  readonly player: PlayerId;
+  /** The cards in their graveyard they could dredge. */
+  readonly cards: InstanceId[];
+  constructor(player: PlayerId, cards: InstanceId[]) {
+    super('Dredge: ask first');
+    this.player = player;
+    this.cards = cards;
+  }
+}
+
+/** Cards in a player's graveyard they could dredge now (dredge N needs at least N cards in their library, rule 702.52b). */
+export function dredgeCards(s: GameState, playerId: PlayerId): InstanceId[] {
+  const p = s.players[playerId];
+  if (!p || p.eliminated) return [];
+  return p.graveyard.filter((id) => {
+    const n = defOf(s, s.cards[id]!).dredge;
+    return n !== undefined && p.library.length >= n;
+  });
+}
+
+/** Dredges a card: mills N, then returns it from the graveyard to its owner's hand. */
+export function dredge(ctx: Ctx, playerId: PlayerId, card: InstanceId): void {
+  const n = defOf(ctx.s, ctx.s.cards[card]!).dredge ?? 0;
+  for (const top of ctx.s.players[playerId]!.library.slice(0, n)) moveCard(ctx, top, 'graveyard');
+  moveCard(ctx, card, 'hand');
+}
+
+/**
+ * Whether this draw is replaced by dredging (rule 702.52a), asked once for each card drawn: the player's answer for
+ * the replayed action, or a question. Without anyone to ask, they draw.
+ */
+function dredgeInstead(ctx: Ctx, playerId: PlayerId): boolean {
+  const s = ctx.s;
+  const able = dredgeCards(s, playerId);
+  if (able.length === 0) return false;
+  const at = s.dredgeChoices?.findIndex((a) => a.player === playerId) ?? -1;
+  if (at < 0) {
+    if (ctx.ask) throw new DredgeQuestion(playerId, able);
+    return false;
+  }
+  const chosen = s.dredgeChoices![at]!.card;
+  // A new list: the state before the action shares the old one (cloneState copies shallowly).
+  s.dredgeChoices = s.dredgeChoices!.filter((_, i) => i !== at);
+  if (s.dredgeChoices.length === 0) delete s.dredgeChoices;
+  if (chosen === null || !able.includes(chosen)) return false;
+  dredge(ctx, playerId, chosen);
+  return true;
+}
+
+/**
  * Library of Leng: a card an effect makes its owner discard may go on top of their library instead of into their
  * graveyard. applyAction catches this, asks the owner, and applies the action again with the answer (`GameState.lengChoices`).
  */
@@ -808,6 +863,8 @@ export function drawCards(ctx: Ctx, playerId: PlayerId, count: number): void {
     }
   }
   for (let i = 0; i < count; i++) {
+    // Dredge: each draw may be replaced, one at a time (rule 121.2).
+    if (dredgeInstead(ctx, playerId)) continue;
     const top = p.library[0];
     if (top === undefined) {
       // Laboratory Maniac: "you win the game instead".

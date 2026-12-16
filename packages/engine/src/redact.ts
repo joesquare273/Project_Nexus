@@ -446,6 +446,7 @@ const GAME_FIELDS = {
   miracleChoices: 'drop',
   lengChoices: 'drop',
   landEntryChoices: 'drop',
+  dredgeChoices: 'drop',
   combat: 'refs',
   pending: 'refs',
   winner: 'copy',

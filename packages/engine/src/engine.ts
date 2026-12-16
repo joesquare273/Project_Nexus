@@ -7,7 +7,7 @@ import { chooseCopy, chooseResolutionOption, chooseEntryCopy, chooseEntryCounter
 import { chooseTriggerModes, chooseTriggerTargets, orderTriggers, placeTriggers } from './triggers.ts';
 import { chooseDredge, discardToHandSize, passPriority } from './turn.ts';
 import { bottomCards, mulligan } from './mulligan.ts';
-import { changeLife, cloneState, DarknessQuestion, dealDamage, FirstTokensQuestion, LandEntryQuestion, LengQuestion, MiracleQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
+import { changeLife, cloneState, DarknessQuestion, dealDamage, DredgeQuestion, FirstTokensQuestion, LandEntryQuestion, LengQuestion, MiracleQuestion, moveCard, reject, RuleError, type Ctx } from './state.ts';
 import { randomInt } from './rng.ts';
 import { MANA_TYPES, type Action, type ActionResult, type GameState, type ManaPool, type ManaType } from './types.ts';
 
@@ -96,6 +96,22 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     const again = applyAction(s, replay);
     // It worked before the question, so it works again; if not, the action is dropped and the game goes on from before it.
     return again.ok ? { ...again, events: [chosen, ...again.events] } : { ok: true, state: s, events: [chosen] };
+  }
+  if (action.type === 'ChooseCards' && asked.kind === 'chooseCards' && asked.purpose === 'dredge' && asked.resume && state.replayAfterChoice) {
+    // Dredge's answer for the draw it was asked in: remember it, then apply again the action that draws.
+    if (asked.player !== action.player) return { ok: false, error: 'You are not choosing whether to dredge.' };
+    const cards = Array.isArray(action.cards) ? action.cards : [];
+    if (!Array.isArray(action.cards) || cards.length > 1 || cards.some((id) => !asked.cards.includes(id))) return { ok: false, error: 'Choose one card to dredge, or none to draw.' };
+    const s = cloneState(state);
+    const replay = s.replayAfterChoice!;
+    delete s.replayAfterChoice;
+    s.dredgeChoices = [...(s.dredgeChoices ?? []), { player: action.player, card: cards[0] ?? null }];
+    s.pending = structuredClone(asked.resume);
+    const again = applyAction(s, replay);
+    // It worked before the question, so it works again; if not, the action is dropped and the game goes on from before it.
+    if (again.ok) return again;
+    delete s.dredgeChoices;
+    return { ok: true, state: s, events: [] };
   }
   const ctx: Ctx = { s: cloneState(state), ev: [], ask: true };
   const s = ctx.s;
@@ -309,6 +325,13 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       // Asked as the land is put onto the battlefield, before anything of the action is applied; earlier answers in the same action stay.
       const s = cloneState(state);
       s.pending = { kind: 'chooseOption', player: e.player, card: e.card, options: [...e.options], resume: structuredClone(state.pending), landEntry: { object: e.object } };
+      s.replayAfterChoice = action;
+      return { ok: true, state: s, events: [] };
+    }
+    if (e instanceof DredgeQuestion) {
+      // Asked as a card would be drawn, before anything of the action is applied; earlier answers in the same action stay.
+      const s = cloneState(state);
+      s.pending = { kind: 'chooseCards', purpose: 'dredge', player: e.player, cards: [...e.cards], min: 0, max: 1, resume: structuredClone(state.pending) };
       s.replayAfterChoice = action;
       return { ok: true, state: s, events: [] };
     }

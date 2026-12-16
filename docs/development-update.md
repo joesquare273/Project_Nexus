@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 66: dredge replaces any draw (2026-12-16)
+
+A simplification noted in docs/commander.md (E17) but missing from
+docs/decisions.md; it's recorded there now, fixed.
+
+- **Fixed: dredge for every draw.** "If you would draw a card, you may mill
+  N cards instead" (rule 702.52a) is now offered before each card a player
+  would draw, from spells and abilities too (Tezzeret's Gambit, Deep
+  Analysis targeting you), not only the draw step's draw. Each draw is
+  asked about on its own (rule 121.2): turning it down for the first card
+  of "draw two" asks again for the second, and dredging needs N cards in
+  the library (rule 702.52b). Card: Dakmor Salvage.
+- **How:** `drawCards` asks through the engine's existing "ask, then apply
+  the action again" path, as miracle does: a `DredgeQuestion` becomes a
+  `chooseCards` choice (purpose `dredge`) with `resume`; the answer goes in
+  `GameState.dredgeChoices` (one per draw, in order; never sent to
+  players) and the action is applied again. The draw step uses the same
+  path. A player leaving while it asks takes the game back to before that
+  action, as with the other questions. A game saved while waiting on the
+  old draw-step choice still finishes it (`chooseDredge`).
+- The test helper `settle` draws rather than dredges unless the test
+  accepts.
+- Tests (part 66 block in `simplifications-part8.test.ts`): dredging the
+  first of Tezzeret's Gambit's two draws; drawing the first and dredging
+  the second; no question when the library is too small; an opponent's
+  draw from Deep Analysis, with the held action kept from the caster's
+  view; a player leaving while it asks. The Dakmor Salvage draw-step test
+  passes unchanged.
+
 ### Rules simplifications, part 65: Phyrexian mana paid with life by choice (2026-12-16)
 
 A simplification noted in docs/commander.md (E11) but missing from

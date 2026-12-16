@@ -327,6 +327,18 @@ function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
       if (!s.resolving) givePriority(ctx, s.activePlayer);
       break;
     case 'chooseCards':
+      // Dredge's question comes before an action: a player left, so the game goes back to before it.
+      if (pending.purpose === 'dredge' && pending.resume) {
+        s.pending = pending.resume;
+        delete s.replayAfterChoice;
+        delete s.darknessChoices;
+        delete s.miracleChoices;
+        delete s.lengChoices;
+        delete s.landEntryChoices;
+        delete s.dredgeChoices;
+        repairPending(ctx, left);
+        break;
+      }
       // A player who left doesn't choose; the spell or ability carries on without them.
       // The active player left while discarding to hand size: the cleanup step goes on without them.
       if (pending.purpose === 'handSize') {
@@ -357,6 +369,7 @@ function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
         delete s.miracleChoices;
         delete s.lengChoices;
         delete s.landEntryChoices;
+        delete s.dredgeChoices;
         repairPending(ctx, left);
       } else if (pending.forResolution) {
         // Chosen as a spell or ability resolves: it left with its controller (rule 800.4a),

@@ -10,6 +10,7 @@ import {
   battlefield,
   defOf,
   drawCards,
+  dredge,
   discard,
   reject,
   emptyAllManaPools,
@@ -88,12 +89,7 @@ export function enterStep(ctx: Ctx, step: Step): void {
         givePriority(ctx, s.activePlayer);
         return;
       }
-      // Dredge (rule 702.52): "If you would draw a card, you may mill N cards instead" (offered for this draw).
-      const dredgers = dredgeCards(s, s.activePlayer);
-      if (dredgers.length > 0) {
-        s.pending = { kind: 'chooseCards', purpose: 'dredge', player: s.activePlayer, cards: dredgers, min: 0, max: 1 };
-        return;
-      }
+      // Dredge may replace this draw, as any other (drawCards asks).
       drawCards(ctx, s.activePlayer, 1);
       givePriority(ctx, s.activePlayer);
       return;
@@ -273,26 +269,17 @@ function completeCleanup(ctx: Ctx): void {
   givePriority(ctx, ctx.s.activePlayer);
 }
 
-/** Cards in a player's graveyard they could dredge now (dredge N needs N cards in their library). */
-export function dredgeCards(s: GameState, playerId: PlayerId): InstanceId[] {
-  const p = s.players[playerId]!;
-  return p.graveyard.filter((id) => {
-    const n = defOf(s, s.cards[id]!).dredge;
-    return n !== undefined && p.library.length >= n;
-  });
-}
-
-/** The draw-step choice: dredge one of the offered cards (mill N, return it to hand), or none to draw. */
+/**
+ * A game saved before 2026-12-16 waiting on the draw step's dredge choice (without `resume`): dredge one of the
+ * offered cards, or none to draw. Dredge is now asked inside every draw (`DredgeQuestion`).
+ */
 export function chooseDredge(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): void {
   const s = ctx.s, pending = s.pending;
   if (pending.kind !== 'chooseCards' || pending.purpose !== 'dredge' || pending.player !== playerId) reject('You are not choosing whether to dredge.');
   if (cards.length > 1 || cards.some((id) => !pending.cards.includes(id))) reject('Choose one card to dredge, or none to draw.');
   const chosen = cards[0];
-  if (chosen) {
-    const n = defOf(s, s.cards[chosen]!).dredge ?? 0;
-    for (const top of s.players[playerId]!.library.slice(0, n)) moveCard(ctx, top, 'graveyard');
-    moveCard(ctx, chosen, 'hand');
-  } else drawCards(ctx, playerId, 1);
+  if (chosen) dredge(ctx, playerId, chosen);
+  else drawCards(ctx, playerId, 1);
   givePriority(ctx, playerId);
 }
 

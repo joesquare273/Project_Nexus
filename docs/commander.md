@@ -302,9 +302,10 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
     of that combat, untap all creatures you control" (`untapCreatures`,
     `extraCombatUntaps`). Creatures count their attacks this turn
     (`attacksThisTurn`) for the static `powerPerAttackThisTurn`.
-  - Dredge N (rule 702.52, `dredge`): offered instead of the draw step's
-    draw (a `chooseCards` choice, purpose `dredge`). Simplification: other
-    draws (from spells and abilities) can't be dredged yet.
+  - Dredge N (rule 702.52, `dredge`): offered before each draw, the draw
+    step's and those from spells and abilities alike (a `chooseCards`
+    choice, purpose `dredge`; fixed 2026-12-16, rules simplifications part
+    66: it used to be offered for the draw step's draw only).
   - "{T}, Sacrifice a land: Add {R}{R}" (`manaAbility.sacrificeLand`, the
     action's `sacrifice`; never used by automatic payment), the player's
     `sacrificedNontokenTurn`, and cards exiled to play "during your turn, as

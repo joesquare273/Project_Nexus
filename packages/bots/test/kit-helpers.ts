@@ -137,6 +137,9 @@ export function settle(
     } else if (p.kind === 'chooseCards' && p.purpose === 'proliferate') {
       // Proliferate: as a computer player would choose.
       action = { type: 'ChooseCards', player: p.player, cards: proliferatePicks(s, p.player, p.cards) };
+    } else if (p.kind === 'chooseCards' && p.purpose === 'dredge') {
+      // Dredge's "you may mill N instead": draw, unless the test accepts.
+      action = { type: 'ChooseCards', player: p.player, cards: opts.accept === true ? p.cards.slice(0, 1) : [] };
     } else if (p.kind === 'chooseCards' && p.purpose === 'copyToken') {
       // Good King Mog XII: the first token is copied.
       action = { type: 'ChooseCards', player: p.player, cards: p.cards.slice(0, 1) };

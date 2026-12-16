@@ -4302,7 +4302,15 @@ export type Pending =
    */
   | { kind: 'bottomCards'; player: PlayerId; count: number; queue: PlayerId[]; takenBy?: Record<PlayerId, number>; nextRound?: PlayerId[] }
   /** Choose cards during resolution, or discard to maximum hand size during cleanup. */
-  | ({ kind: 'chooseCards' } & CardChoice)
+  | ({
+      kind: 'chooseCards';
+      /**
+       * Dredge (purpose `dredge`, "if you would draw a card, you may mill N cards instead"): asked inside an action
+       * as a card would be drawn; `resume` is the decision to go back to, and the action is applied again with the
+       * answer (`GameState.replayAfterChoice`, `dredgeChoices`). Choosing none draws the card.
+       */
+      resume?: Pending;
+    } & CardChoice)
   | { kind: 'gameOver' };
 
 /** One casting allowance shared by a group of card objects, independent of other permissions. */
@@ -4422,6 +4430,11 @@ export interface GameState {
   lengChoices?: { card: InstanceId; object: number; top: boolean }[];
   /** "As this land enters, you may pay 2 life / reveal / behold" answers (`chooseOption` with `landEntry`): whether the land with this object number paid or revealed as the replayed action puts it onto the battlefield. Each is used once. Server only. */
   landEntryChoices?: { card: InstanceId; object: number; accept: boolean }[];
+  /**
+   * Dredge answers (`chooseCards` with purpose `dredge` and `resume`): for each draw the replayed action makes while
+   * the player could dredge, in order, the card they dredged instead, or null to draw. Each is used once. Server only.
+   */
+  dredgeChoices?: { player: PlayerId; card: InstanceId | null }[];
   combat: CombatState | null;
   pending: Pending;
   /** Set when the game ends. null means a draw (everyone left at once). */

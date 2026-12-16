@@ -4491,3 +4491,96 @@ describe('rules simplifications, part 65: Phyrexian mana may be paid with life e
     }
   });
 });
+
+describe('rules simplifications, part 66: dredge replaces any draw', () => {
+  /** Casts P1's spell and passes priority around until it resolves (or someone is asked something). */
+  const castAndPass = (s: GameState, action: Action) => {
+    s = act(s, action);
+    for (const pid of s.turnOrder) s = act(s, { type: 'PassPriority', player: pid });
+    return s;
+  };
+  const dredgeAsk = (s: GameState) => (s.pending.kind === 'chooseCards' && s.pending.purpose === 'dredge' ? { player: s.pending.player, cards: s.pending.cards } : null);
+
+  it("Tezzeret's Gambit: dredge instead of the first draw; the second is drawn", () => {
+    let s = newGame();
+    const salvage = put(s, 'P1', 'dakmor-salvage', 'graveyard');
+    const spell = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    const top = s.players.P1!.library.slice(0, 3);
+    const [hand, drawn] = [s.players.P1!.hand.length, s.players.P1!.cardsDrawnThisTurn ?? 0];
+    s = castAndPass(s, { type: 'CastSpell', player: 'P1', card: spell });
+    // Asked before the first card is drawn: the spell is still on the stack.
+    expect(dredgeAsk(s)).toEqual({ player: 'P1', cards: [salvage] });
+    expect(s.stack.length).toBe(1);
+    expect(basicAi(1)(s, getLegalActions(s))?.type).toBe('ChooseCards');
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [salvage] })).state;
+    expect(s.cards[salvage]!.zone).toBe('hand');
+    expect(top.map((id) => s.cards[id]!.zone)).toEqual(['graveyard', 'graveyard', 'hand']);
+    expect(s.players.P1!.hand.length).toBe(hand - 1 + 2);
+    expect(s.players.P1!.cardsDrawnThisTurn ?? 0).toBe(drawn + 1);
+    expect([s.replayAfterChoice, s.dredgeChoices]).toEqual([undefined, undefined]);
+  });
+
+  it('drawing the first card asks again for the second, while the card is still there', () => {
+    let s = newGame();
+    const salvage = put(s, 'P1', 'dakmor-salvage', 'graveyard');
+    const spell = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    const top = s.players.P1!.library.slice(0, 3);
+    s = castAndPass(s, { type: 'CastSpell', player: 'P1', card: spell });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [] });
+    expect(dredgeAsk(s)).toEqual({ player: 'P1', cards: [salvage] });
+    expect(rejected(s, { type: 'ChooseCards', player: 'P2', cards: [] })).toMatch(/not choosing/);
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: [top[0]!] })).toMatch(/one card to dredge/);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [salvage] })).state;
+    expect([s.cards[salvage]!.zone, ...top.map((id) => s.cards[id]!.zone)]).toEqual(['hand', 'hand', 'graveyard', 'graveyard']);
+  });
+
+  it('dredge 2 needs two cards in the library (rule 702.52b)', () => {
+    let s = newGame();
+    const salvage = put(s, 'P1', 'dakmor-salvage', 'graveyard');
+    const spell = put(s, 'P1', 'tezzerets-gambit', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    for (const id of s.players.P1!.library.slice(2)) s.cards[id]!.zone = 'exile';
+    s.players.P1!.exile.push(...s.players.P1!.library.slice(2));
+    s.players.P1!.library = s.players.P1!.library.slice(0, 2);
+    const [a, b] = s.players.P1!.library;
+    s = castAndPass(s, { type: 'CastSpell', player: 'P1', card: spell });
+    expect(dredgeAsk(s)).toEqual({ player: 'P1', cards: [salvage] });
+    // Drawing the first leaves one card: the second draw isn't asked about.
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect([s.cards[a!]!.zone, s.cards[b!]!.zone, s.cards[salvage]!.zone]).toEqual(['hand', 'hand', 'graveyard']);
+  });
+
+  it("another player's draw from your spell (Deep Analysis): they choose; the caster never sees the held action", () => {
+    let s = newGame();
+    const salvage = put(s, 'P2', 'dakmor-salvage', 'graveyard');
+    const spell = put(s, 'P1', 'deep-analysis', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    const hand = s.players.P2!.hand.length;
+    s = castAndPass(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [{ kind: 'player', player: 'P2' }] });
+    expect(dredgeAsk(s)).toEqual({ player: 'P2', cards: [salvage] });
+    const update = playerUpdate(s, 'P1', new AliasBook((() => { let n = 0; return () => `a${n++}`; })()));
+    expect(JSON.stringify(update)).not.toContain('replayAfterChoice');
+    expect(update.view.pending.kind).toBe('chooseCards');
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [salvage] })).state;
+    expect(s.cards[salvage]!.zone).toBe('hand');
+    expect(s.players.P2!.hand.length).toBe(hand + 2);
+    expect(s.cards[spell]!.zone).toBe('graveyard');
+  });
+
+  it('a player who leaves while it asks: the game goes back to before that action, and it asks again', () => {
+    let s = newGame(3);
+    const salvage = put(s, 'P2', 'dakmor-salvage', 'graveyard');
+    const spell = put(s, 'P1', 'deep-analysis', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = castAndPass(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [{ kind: 'player', player: 'P2' }] });
+    expect(dredgeAsk(s)).toEqual({ player: 'P2', cards: [salvage] });
+    s = act(s, { type: 'Concede', player: 'P3' });
+    expect([s.pending.kind, s.replayAfterChoice, s.stack.length]).toEqual(['priority', undefined, 1]);
+    while (s.pending.kind === 'priority' && s.stack.length > 0) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    expect(dredgeAsk(s)).toEqual({ player: 'P2', cards: [salvage] });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [salvage] })).state;
+    expect(s.cards[salvage]!.zone).toBe('hand');
+  });
+});
