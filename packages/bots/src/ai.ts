@@ -1195,6 +1195,15 @@ export function basicAi(seed = 0): Bot {
         const score = (odd: boolean) => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && def(s, c).types.includes('creature') && (Math.abs(powerOf(s, c)) % 2 === 1) === odd).reduce((n, c) => n + (c.controller === pending.player ? -1 : 1), 0);
         return options.find((a) => a.option === (score(true) >= score(false) ? 'Odd' : 'Even')) ?? options[0] ?? legal[0]!;
       }
+      // Inspirit: charge counters for a Spacecraft or Planet still stationing, or an artifact that isn't a creature;
+      // a +1/+1 counter for a creature.
+      if (pending.forResolution === 'counterChoice' && pending.counterChoices) {
+        const onto = pending.onto ? s.cards[pending.onto] : undefined;
+        const d = onto ? currentDefinition(s, onto) : undefined;
+        const charge = !!d && (!!d.station || !d.types.includes('creature'));
+        const i = pending.counterChoices.findIndex((c) => (c.counter === 'charge') === charge);
+        return options.find((a) => a.option === pending.options[i]) ?? options[0] ?? legal[0]!;
+      }
       // Run Behind: our own creature goes on top to draw it again.
       if (pending.forResolution === 'topOrBottom') return options.find((a) => a.option === 'Top') ?? options[0] ?? legal[0]!;
       // Myriad: always make the token (it's exiled at end of combat anyway). Like a declared attacker, it goes after

@@ -18,6 +18,36 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 61: Inspirit's counters chosen as it resolves, and the Gingerbrute's mana cost (2026-12-16)
+
+Two more simplifications recorded only in docs/commander.md; they're in
+docs/decisions.md now, fixed. The commander.md note that explore keeps a
+nonland card on top was out of date (fixed in part 4) and now says so.
+
+- **Fixed: Inspirit, Flagship Vessel.** "Put your choice of a +1/+1 counter
+  or two charge counters on up to one other target artifact": the trigger
+  goes on the stack with only its target, and its controller chooses the
+  counters as it resolves (rule 608.2d). Before, the choice was a mode made
+  as the trigger went on the stack.
+  - AddCounters `orCounters: { counter?, amount }`, the other choice; the
+    choice is a `chooseOption` with `forResolution: 'counterChoice'`, the
+    target in `onto` and the counters of each option in `counterChoices`
+    ("A +1/+1 counter", "Two charge counters"). No target left, no choice.
+  - Card validation: `orCounters` only on AddCounters with a fixed amount
+    and one chosen target, and different from the first choice.
+  - The computer puts charge counters on a Spacecraft or Planet (or an
+    artifact that isn't a creature) and a +1/+1 counter on a creature.
+  - Narration ("put your choice of a +1/+1 counter or 2 charge counters on
+    up to one other target artifact"), board and terminal labels.
+- **Fixed: the Gingerbrute token's mana cost.** "(This token's mana cost is
+  {1}.)": the token now has that mana cost, so its mana value is 1, not 0.
+  Card validation used to reject any token with a mana cost; it now allows
+  one (without {X}), and a card-data test checks every token's mana cost
+  against its Oracle text (only the Gingerbrute has one).
+- Tests: rules simplifications part 61 (4 tests), the Inspirit test in
+  eoc-cards (it was a mode; now the choice comes as it resolves), and the
+  token mana-cost test in cards.test.ts.
+
 ### Rules simplifications, part 60: Fact or Fiction lets you choose the opponent (2026-12-16)
 
 One more simplification recorded only in docs/commander.md; it's in

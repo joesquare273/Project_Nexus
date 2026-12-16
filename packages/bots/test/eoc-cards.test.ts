@@ -58,16 +58,17 @@ describe('Inspirit, Flagship Vessel', () => {
     expect(hasKeyword(s, s.cards[ship]!, 'Indestructible')).toBe(false);
   });
 
-  it('at 1+, each combat on your turn: a +1/+1 counter or two charge counters on another artifact', () => {
+  it('at 1+, each combat on your turn: a +1/+1 counter or two charge counters on another artifact, chosen as it resolves', () => {
     let s = newGame();
     put(s, 'P1', 'inspirit-flagship-vessel', 'battlefield', { namedCounters: { charge: 1 } });
     const other = put(s, 'P1', 'uthros-research-craft');
     s = goTo(s, 'beginCombat');
-    expect(s.pending.kind).toBe('chooseModes');
-    s = act(s, { type: 'ChooseModes', player: 'P1', modes: [1] });
     s = settle(s, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && t[0].card === other)! }).state;
     for (let i = 0; i < 4 && s.pending.kind === 'priority' && s.stack.length; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', options: ['A +1/+1 counter', 'Two charge counters'], forResolution: 'counterChoice', onto: other });
+    s = act(s, { type: 'ChooseOption', player: 'P1', option: 'Two charge counters' });
     expect(charge(s, other)).toBe(2);
+    expect(s.cards[other]!.counters ?? 0).toBe(0);
   });
 
   it('without a charge counter, nothing happens at combat', () => {

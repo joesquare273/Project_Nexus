@@ -638,6 +638,8 @@ async function playOneGame(gameSeed: number): Promise<void> {
         ? `\n  You drew ${cardName(s, pending.card)} (miracle ${pending.miracle.cost}): reveal it? Then you may cast it for ${pending.miracle.cost}.`
         : pending.darkness
         ? `\n  ${cardName(s, pending.card)} would die: which effect exiles it instead (a Darkness Crystal's controller gains 2 life)?`
+        : pending.forResolution === 'counterChoice'
+        ? `\n  ${cardName(s, pending.card)}: which counters go on ${pending.onto ? cardName(s, pending.onto) : 'it'}?`
         : `\n  ${cardName(s, pending.card)}: choose one`);
       pending.options.forEach((o, i) => console.log(`    ${i + 1}) ${o}`));
       const picked = pending.options[Number(await ask('> ')) - 1] ?? pending.options[0]!;

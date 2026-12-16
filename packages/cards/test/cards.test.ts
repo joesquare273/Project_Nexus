@@ -5,6 +5,7 @@ import {
   CARD_IDS_BY_NAME,
   CARDS,
   FIN_STARTER_KITS,
+  SCRYFALL,
   starterKitDeck,
   validateCardDefinition,
   validateCardList,
@@ -44,6 +45,15 @@ describe('card data', () => {
     expect(validateCardDefinition({ ...base, types: ['creature'], subtypes: ['Equipment'] })).toEqual([
       expect.stringMatching(/not a creature subtype/),
     ]);
+  });
+
+  it("gives a token a mana cost only when its text does (the Gingerbrute's \"This token's mana cost is {1}\")", () => {
+    const tokens = CARDS.filter((c) => c.token);
+    for (const t of tokens) {
+      const printed = /This token's mana cost is (\{[^}]*\}(?:\{[^}]*\})*)\./.exec(SCRYFALL[t.id]?.oracleText ?? '')?.[1];
+      expect([t.id, t.manaCost]).toEqual([t.id, printed]);
+    }
+    expect(tokens.filter((t) => t.manaCost).map((t) => t.id)).toEqual(['gingerbrute-token-frc']);
   });
 
   it('checks tokens, filters and abilities', () => {

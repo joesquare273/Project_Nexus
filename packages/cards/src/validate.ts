@@ -238,7 +238,9 @@ export function validateCardDefinition(raw: unknown): string[] {
   // A transformed permanent keeps its front face's mana value (rule 712.8e), so a land back face carries it.
   if (isLand && c.manaCost !== undefined && !c.id?.endsWith('-back')) err('lands have no mana cost.');
   if (!isLand && !c.token && !c.uncastable && !c.noManaCost && c.manaCost === undefined && !c.id?.endsWith('-back')) err('nonland cards need a manaCost (use "{0}" for free).');
-  if (c.token && c.manaCost !== undefined) err('tokens have no mana cost.');
+  // A token has a mana cost only when the effect that makes it gives one (rule 111.3: the Gingerbrute's "This token's
+  // mana cost is {1}"); cards.test.ts checks each against its Oracle text.
+  if (c.token && c.manaCost !== undefined && /X/.test(c.manaCost)) err('a token\'s mana cost has no {X}.');
   validateCost(c.manaCost, err);
   if (c.prepare) {
     if (!c.types.includes('creature')) err('only creatures have prepare spells.');
@@ -393,6 +395,14 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   for (const f of e.flags ?? []) if (!TEMPORARY_FLAGS.includes(f)) err(`unknown flag "${f}".`);
   if (e.effect === 'SetBasePT' && !e.powerFromAmount && !e.ptFromSource && (!Number.isInteger(e.power) || !Number.isInteger(e.toughness))) err('SetBasePT needs integer power and toughness.');
   if (e.effect === 'AddCounters' && e.optional && (e.amount !== 1 || !CHOSEN_TARGET_KINDS.includes(e.target))) err('optional AddCounters needs one counter on a chosen target.');
+  if (e.orCounters !== undefined) {
+    // "Your choice of a +1/+1 counter or two charge counters on up to one other target artifact" (Inspirit).
+    if (e.effect !== 'AddCounters') err('orCounters is only for AddCounters.');
+    else if (typeof e.amount !== 'number' || !CHOSEN_TARGET_KINDS.includes(e.target) || e.optional || e.upToChoice || e.chooseOne || e.onOneOfGroup || e.anyNumberOfTargets || e.repeatSlots) err('orCounters needs a fixed amount on one chosen target.');
+    if (!Number.isInteger(e.orCounters.amount) || e.orCounters.amount < 1) err('orCounters needs a whole amount of at least 1.');
+    validateCounterKind(e.orCounters.counter, err);
+    if ((e.orCounters.counter ?? '+1/+1') === (e.counter ?? '+1/+1') && e.orCounters.amount === e.amount) err('orCounters must differ from the first choice.');
+  }
   if (e.effect === 'ModifyPT' && e.power === undefined && e.toughness === undefined && !e.powerFromAmount && !e.toughnessFromAmount && !e.multiplyPT) err('ModifyPT needs power or toughness.');
   if (ABILITY_ONLY_TARGETS.has(e.target) && !inAbility) err(`"${e.target}" can only be used in abilities.`);
   if ((e.upTo || e.group) && !CHOSEN_TARGET_KINDS.includes(e.target)) err('upTo and group are only for chosen targets.');

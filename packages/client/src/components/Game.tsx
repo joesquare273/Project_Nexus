@@ -2078,6 +2078,8 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: choose the pile that goes into its caster’s graveyard. They may cast a spell from the other pile free and keep the rest.`
       : pending.forResolution === 'counterKind'
       ? `${cardName(s, pending.card)}: choose which kind of counter to move from ${pending.moving ? cardName(s, pending.moving) : 'it'} onto ${pending.onto ? cardName(s, pending.onto) : 'the other permanent'}.`
+      : pending.forResolution === 'counterChoice'
+      ? `${cardName(s, pending.card)}: choose the counters to put on ${pending.onto ? cardName(s, pending.onto) : 'the target'}.`
       : pending.forResolution === 'revealAgain'
       ? `${cardName(s, pending.card)}: reveal the next card and put it into your hand, losing life equal to its mana value (you have ${s.players[ME]?.life ?? 0} life), or stop?`
       : pending.forResolution === 'exileMore'

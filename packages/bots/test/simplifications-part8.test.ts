@@ -4125,3 +4125,75 @@ describe('rules simplifications, part 60: Fact or Fiction lets you choose the op
     expect(after.ok && after.state.pending).toMatchObject({ kind: 'chooseCards', player: 'P3', purpose: 'separatePiles' });
   });
 });
+
+describe("rules simplifications, part 61: Inspirit's counters chosen as it resolves, and the Gingerbrute's mana cost", () => {
+  const charge = (s: GameState, id: string) => s.cards[id]!.namedCounters?.charge ?? 0;
+  function inspiritTrigger(target: string, s: GameState): GameState {
+    s = goTo(s, 'main1');
+    for (let i = 0; i < 4 && s.pending.kind === 'priority'; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    expect([s.step, s.pending.kind]).toEqual(['beginCombat', 'chooseTargets']);
+    s = act(s, { type: 'ChooseTargets', player: 'P1', targets: [{ kind: 'card', card: target }] });
+    // The trigger is on the stack with its target and no choice of counters yet.
+    expect(s.stack).toHaveLength(1);
+    expect(s.pending.kind).toBe('priority');
+    return s;
+  }
+
+  it('the trigger goes on the stack with only its target; its controller chooses the counters as it resolves', () => {
+    let s = newGame();
+    put(s, 'P1', 'inspirit-flagship-vessel', 'battlefield', { namedCounters: { charge: 1 } });
+    const brute = put(s, 'P1', 'gingerbrute-token-frc');
+    s = inspiritTrigger(brute, s);
+    const top = s.stack[0]!;
+    expect(top.kind === 'ability' && top.spec ? triggerText(top.spec) : '').toMatch(/put your choice of a \+1\/\+1 counter or 2 charge counters on up to one other target artifact/);
+    s = act(act(s, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', options: ['A +1/+1 counter', 'Two charge counters'], forResolution: 'counterChoice', onto: brute });
+    expect(getLegalActions(s).map((a) => a.type === 'ChooseOption' && a.option)).toEqual(['A +1/+1 counter', 'Two charge counters']);
+    expect(rejected(s, { type: 'ChooseOption', player: 'P1', option: 'Three charge counters' })).toMatch(/Choose one of/);
+    s = act(s, { type: 'ChooseOption', player: 'P1', option: 'A +1/+1 counter' });
+    expect([s.cards[brute]!.counters ?? 0, charge(s, brute), s.stack.length, s.pending.kind]).toEqual([1, 0, 0, 'priority']);
+    expect(powerOf(s, s.cards[brute]!)).toBe(2);
+  });
+
+  it('with its target gone, or no target chosen, there is nothing to choose', () => {
+    let s = newGame();
+    put(s, 'P1', 'inspirit-flagship-vessel', 'battlefield', { namedCounters: { charge: 1 } });
+    const brute = put(s, 'P1', 'gingerbrute-token-frc');
+    s = inspiritTrigger(brute, s);
+    moveCard({ s, ev: [] }, brute, 'exile');
+    s = act(act(s, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+    expect([s.stack.length, s.pending.kind]).toEqual([0, 'priority']);
+
+    let t = newGame();
+    put(t, 'P1', 'inspirit-flagship-vessel', 'battlefield', { namedCounters: { charge: 1 } });
+    t = goTo(t, 'beginCombat');
+    // No other artifact: the trigger has no target ("up to one"), and resolves with nothing to choose.
+    t = settle(t).state;
+    expect(t.pending.kind).not.toBe('chooseOption');
+  });
+
+  it('the computer puts charge counters on a Spacecraft and a +1/+1 counter on an artifact creature', () => {
+    const ai = basicAi(1);
+    for (const [id, want] of [['uthros-research-craft', 'Two charge counters'], ['gingerbrute-token-frc', 'A +1/+1 counter']] as const) {
+      let s = newGame();
+      put(s, 'P1', 'inspirit-flagship-vessel', 'battlefield', { namedCounters: { charge: 1 } });
+      const target = put(s, 'P1', id);
+      s = inspiritTrigger(target, s);
+      s = act(act(s, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+      expect(ai(s, getLegalActions(s))).toEqual({ type: 'ChooseOption', player: 'P1', option: want });
+    }
+    expect(validateCardDefinition({ ...CARD_DEFS['inspirit-flagship-vessel']!, triggers: [{ when: 'BeginCombat', effects: [{ effect: 'DrawCards', amount: 1, target: 'You', orCounters: { counter: 'charge', amount: 2 } }] }] }).join()).toMatch(/only for AddCounters/);
+    expect(validateCardDefinition({ ...CARD_DEFS['inspirit-flagship-vessel']!, triggers: [{ when: 'BeginCombat', effects: [{ effect: 'AddCounters', amount: 1, target: 'TargetPermanent', orCounters: { amount: 1 } }] }] }).join()).toMatch(/must differ/);
+  });
+
+  it("the Gingerbrute token's mana cost is {1}: mana value 1, still colorless", () => {
+    const s = newGame();
+    const brute = put(s, 'P1', 'gingerbrute-token-frc');
+    expect(CARD_DEFS['gingerbrute-token-frc']!.manaCost).toBe('{1}');
+    expect(objectManaValue(s, s.cards[brute]!)).toBe(1);
+    expect(matchesObject(s, { types: ['artifact'], manaValueAtMost: 0 }, s.cards[brute]!, { controller: 'P1' })).toBe(false);
+    expect(matchesObject(s, { types: ['artifact'], manaValueAtMost: 1 }, s.cards[brute]!, { controller: 'P1' })).toBe(true);
+    expect(currentDefinition(s, s.cards[brute]!).colors).toEqual([]);
+    expect(validateCardDefinition(CARD_DEFS['gingerbrute-token-frc']!)).toEqual([]);
+  });
+});

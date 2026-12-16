@@ -322,6 +322,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.monstrosity) return `monstrosity ${n}`;
       if (e.ifSourceHasNoCounters) return `adapt ${n}`;
       if (e.onOneOfGroup) return `put ${countersText(n, e.counter)} on one of them`;
+      if (e.orCounters) return `put your choice of ${countersText(n, e.counter)} or ${countersText(e.orCounters.amount, e.orCounters.counter)} on ${who}`;
       return `${e.optional ? 'you may ' : ''}put ${countersText(n, e.counter)} on ${who}${e.thenDouble ? ', then double the +1/+1 counters on it' : ''}`;
     case 'PutLastCounters':
       return `put ${e.countersOf ? "that permanent's" : "this card's"} counters on ${who}`;

@@ -3939,6 +3939,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (onBattlefield.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'addCounters', cards: onBattlefield, min: 0, max: onBattlefield.length, ...(effect.counter ? { counter: effect.counter } : {}) }];
         return;
       }
+      // Inspirit: "put your choice of a +1/+1 counter or two charge counters on up to one other target artifact": the
+      // controller chooses as it resolves, once the target is known to still be legal.
+      if (effect.orCounters) {
+        const onto = onBattlefield[0];
+        if (!onto) return;
+        const counterChoices = [{ ...(effect.counter ? { counter: effect.counter } : {}), amount }, effect.orCounters];
+        const options = counterChoices.map((c) => counterChoiceLabel(c.amount, c.counter));
+        s.pending = { kind: 'chooseOption', player: item.controller, card: source, options, resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'counterChoice', onto, counterChoices };
+        return;
+      }
       const src = s.cards[source]!;
       // Adapt: only if it has no +1/+1 counters. Monstrosity: only once.
       if (effect.ifSourceHasNoCounters && (src.counters ?? 0) > 0) return;
@@ -7643,6 +7653,13 @@ function giveControl(ctx: Ctx, id: InstanceId, receiver: PlayerId): void {
 }
 
 /** "Choose a creature type" as a spell resolves: remember it, then go on resolving. */
+const COUNT_WORDS = ['No', 'A', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
+/** "A +1/+1 counter", "Two charge counters": an option of "your choice of" counters. */
+function counterChoiceLabel(amount: number, counter: AnyCounter = '+1/+1'): string {
+  return `${COUNT_WORDS[amount] ?? String(amount)} ${counter} counter${amount === 1 ? '' : 's'}`;
+}
+
 export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: string): void {
   const s = ctx.s, pending = s.pending, r = s.resolving;
   if (pending.kind !== 'chooseOption' || !pending.forResolution || pending.player !== playerId || !r) reject('You are not choosing anything right now.');
@@ -7692,6 +7709,20 @@ export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: str
     if (from?.zone === 'battlefield' && onto?.zone === 'battlefield') {
       const moved = removeCounters(ctx, from.id, option as AnyCounter, 1);
       addCounters(ctx, onto.id, moved, r.item.controller, option as AnyCounter);
+    }
+    s.pending = pending.resume;
+    continueResolving(ctx);
+    return;
+  }
+  if (pending.forResolution === 'counterChoice') {
+    // Inspirit: the chosen counters go on the target (still on the battlefield: nothing has happened since it was checked).
+    ctx.ev.push({ type: 'OptionChosen', player: playerId, card: pending.card, option });
+    const pick = pending.counterChoices?.[pending.options.indexOf(option)];
+    const onto = pending.onto ? s.cards[pending.onto] : undefined;
+    if (pick && onto?.zone === 'battlefield') {
+      const had = countersOf(onto, pick.counter ?? '+1/+1');
+      addCounters(ctx, onto.id, pick.amount, r.item.controller, pick.counter);
+      if (countersOf(onto, pick.counter ?? '+1/+1') > had) r.countersPut = true;
     }
     s.pending = pending.resume;
     continueResolving(ctx);

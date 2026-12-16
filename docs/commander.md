@@ -55,7 +55,7 @@ The planned groups (R1-R5, tests in `packages/bots/test/frc-cards.test.ts`):
   - Engine: `entersTappedUnless.opponentsLands` ("unless your opponents control eight or more lands", counted across all opponents).
   - Engine: `BecomeCreature` animations (`Animation`) can set colors and add keywords and abilities while they last. Restless Spire's "during your turn, this creature has first strike" is only on the animated land.
   - The Signets and Mystic Gate use the paid mana abilities (`manaAbility.paid`) and Reflecting Pool `yourLandColors`.
-  - Simplification: as elsewhere, explore keeps a nonland card on top (the "put it into your graveyard" choice isn't offered).
+  - Simplification: as elsewhere, explore kept a nonland card on top (fixed 2026-12-07, rules simplifications part 4: you may put it into your graveyard).
 - **R2a (done 2026-11-16): spells.** Despark, Brainsurge, Flawless Maneuver, Secure the Wastes, Martial Coup, Sunfall, Whirlwind of Thought, Occult Epiphany, Grand Crescendo and White Sun's Twilight, with the Soldier, Citizen, Spirit, Phyrexian Mite and Incubator tokens (tfrc 3, 11, 4, 16 and 13).
   - Engine: toxic (`toxic` on a definition: combat damage to a player also gives that many poison counters, rule 702.164) and `cantBlock` on a definition.
   - Engine: the `exiledThisWay` amount (permanents exiled earlier in the resolution) and the `notCreatedThisWay` filter ("destroy all other creatures" spares the tokens the spell just made).
@@ -72,7 +72,7 @@ The planned groups (R1-R5, tests in `packages/bots/test/frc-cards.test.ts`):
   - Engine: delayed triggers that keep their triggering card (`keepSubject`: Avacyn), and the statics `opponentsCantGainLife`, `controllerCantLose` and `noMinusCountersOnYourCreatures`.
   - Engine: LoseLife `lifeLostThisTurn`, RevealUntil `fromTargetPlayer` (Jhoira), and the trigger condition `ifYouAreMonarch`.
   - Engine: LifeGained triggers carry the amount (`lifeGainedInEvent`, and the trigger cost `lifeOf: 'lifeGainedInEvent'`), and the temporary flag `onlyBlockedByHaste`.
-  - Simplification: the Gingerbrute token has no mana cost here (its {1} only gives it a mana value of 1).
+  - Simplification: the Gingerbrute token had no mana cost, so its mana value was 0 (fixed 2026-12-16, rules simplifications part 61: its mana cost is {1}, as its text says).
 - **R3b (done 2026-11-16): Serra's Emissary, The Ur-Sphinx, Omnath, Locus of the Void and Venser, Fervent Forger.**
   - Engine: protection from a chosen card type for a player and their creatures (`protectionFromChosenType`, `protectedFromType`: damage, targeting and blocking).
   - Engine: static abilities with eminence that work from the command zone (`StaticSpec.eminence`, for cost reductions), `CastMilledFree` (one free spell per player among the cards this ability milled), and casting a permitted card from another player's graveyard.
@@ -125,7 +125,8 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   triggers and activated abilities ("N+"), `AdditionalLandThisTurn`, and
   `castFromGraveyard.sacrificeLand` (CastSpell `sacrificeLand`).
   Simplification: Inspirit's choice of a +1/+1 counter or two charge counters
-  is made as the trigger goes on the stack (a mode) rather than as it resolves.
+  was made as the trigger went on the stack (a mode) rather than as it
+  resolves (fixed 2026-12-16, rules simplifications part 61).
 - **E2 (2026-11-04): lands sacrificed, and landfall.** Hammer of Purphoros,
   Uurg, Spawn of Turg, Sprouting Goblin, Baloth Prime, Harrow, Roiling
   Regrowth, Springbloom Druid, Scouring Swarm, Rampaging Baloths, Omnath,
