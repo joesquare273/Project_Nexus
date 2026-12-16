@@ -18,6 +18,28 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 60: Fact or Fiction lets you choose the opponent (2026-12-16)
+
+One more simplification recorded only in docs/commander.md; it's in
+docs/decisions.md now, fixed.
+
+- **Fixed: who separates Fact or Fiction's cards.** "An opponent separates
+  those cards into two piles": with more than one opponent, the caster now
+  chooses which one as it resolves (the five cards are revealed first). It
+  used to be the next opponent in turn order.
+  - The existing `chooseOpponent` step gets a new purpose, `separate`; the
+    revealed cards wait in `Resolving.separating` (sent with aliased card
+    references, like the rest of `resolving`). The opponents are listed
+    from the next in turn order, and the computer takes the first.
+  - With one opponent nothing changes: they separate the cards at once.
+  - Labels in the browser board and the terminal client (the terminal also
+    gets labels for Abstract Performance's and Plargg and Nassari's
+    opponent choices, which used the Fate fallback text).
+- Tests: rules simplifications part 60 (3 tests: the caster picks the
+  second opponent, who separates the piles; the computer chooses and plays
+  it out, and a two-player game skips the choice; online, only the caster
+  is asked and the aliased action comes back as the engine's).
+
 ### Rules simplifications, part 59: "must be blocked if able" as far as possible, and Shark Typhoon's cycle trigger (2026-12-15)
 
 Two simplifications found in engine comments, never recorded in

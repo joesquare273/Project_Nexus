@@ -2030,6 +2030,7 @@ function PromptBar(p: PromptProps) {
     text = pending.purpose === 'memories' ? 'Memories Returning: choose the opponent who takes turns choosing with you.'
       : pending.purpose === 'rival' ? 'Shinryu: choose an opponent. When they lose the game, you win.'
       : pending.purpose === 'piles' ? 'Abstract Performance: choose the opponent who picks a pile.'
+      : pending.purpose === 'separate' ? 'Fact or Fiction: choose the opponent who separates the revealed cards into two piles.'
       : pending.purpose === 'deny' ? 'Plargg and Nassari: choose the opponent who picks the card you can’t cast.'
       : pending.purpose === 'demonstrate' ? 'Demonstrate: choose the opponent who also copies the spell.'
       : 'Choose the opponent who will decide which exiled card goes on the bottom of your library.';

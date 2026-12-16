@@ -4737,18 +4737,21 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'RevealSeparatePiles': {
-      // Fact or Fiction: the top cards are revealed; an opponent separates them into two piles (the next opponent in turn order).
+      // Fact or Fiction: the top cards are revealed; an opponent separates them into two piles. With more than one
+      // opponent, the spell's controller chooses which one (listed from the next in turn order).
       const library = player(s, item.controller).library;
       const top = library.slice(0, amount);
       if (top.length === 0) return;
       for (const id of top) ctx.ev.push({ type: 'CardRevealed', player: item.controller, card: id, defId: s.cards[id]!.defId });
       const living = alivePlayers(s);
       const at = living.indexOf(item.controller);
-      const opponent = [...living.slice(at + 1), ...living.slice(0, at)].find((p) => p !== item.controller);
-      const pile = { cards: [...top], min: 0, max: top.length, pileOwner: item.controller };
-      r.choiceQueue = [...(r.choiceQueue ?? []), opponent
-        ? { player: opponent, purpose: 'separatePiles' as const, ...pile }
-        : { player: item.controller, purpose: 'choosePile' as const, ...pile, min: 0, max: 1, piles: [[...top], []] as [InstanceId[], InstanceId[]] }];
+      const opponents = [...living.slice(at + 1), ...living.slice(0, at)].filter((p) => p !== item.controller);
+      if (opponents.length > 1) {
+        r.separating = [...top];
+        s.pending = { kind: 'chooseOpponent', player: item.controller, opponents, purpose: 'separate' };
+        return;
+      }
+      queueSeparatePiles(r, top, item.controller, opponents[0]);
       return;
     }
     case 'Connive': {
@@ -6434,6 +6437,14 @@ function finishFate(ctx: Ctx, r: Resolving, bottom: InstanceId): void {
   }
 }
 
+/** Fact or Fiction: `opponent` separates the cards into two piles, then `owner` takes one (with no opponent, the caster just takes them). */
+function queueSeparatePiles(r: Resolving, top: InstanceId[], owner: PlayerId, opponent: PlayerId | undefined): void {
+  const pile = { cards: [...top], min: 0, max: top.length, pileOwner: owner };
+  r.choiceQueue = [...(r.choiceQueue ?? []), opponent
+    ? { player: opponent, purpose: 'separatePiles' as const, ...pile }
+    : { player: owner, purpose: 'choosePile' as const, ...pile, min: 0, max: 1, piles: [[...top], []] as [InstanceId[], InstanceId[]] }];
+}
+
 export function chooseOpponent(ctx: Ctx, playerId: PlayerId, opponent: PlayerId): void {
   const s = ctx.s, pending = s.pending;
   if (pending.kind !== 'chooseOpponent' || pending.player !== playerId || !s.resolving || !pending.opponents.includes(opponent) || s.players[opponent]!.eliminated) reject('Choose a living opponent for this decision.');
@@ -6446,6 +6457,11 @@ export function chooseOpponent(ctx: Ctx, playerId: PlayerId, opponent: PlayerId)
   } else if (pending.purpose === 'piles') {
     askPile(s, r, opponent, sourceOf(r.item));
     return;
+  } else if (pending.purpose === 'separate') {
+    // Fact or Fiction: the chosen opponent separates the revealed cards still on top of the library.
+    const top = (r.separating ?? []).filter((id) => s.cards[id]?.zone === 'library');
+    delete r.separating;
+    if (top.length) queueSeparatePiles(r, top, playerId, opponent);
   } else if (pending.purpose === 'deny') {
     s.pending = { kind: 'priority', player: playerId, passes: 0 };
     askDeny(s, r, opponent, playerId, ctx);

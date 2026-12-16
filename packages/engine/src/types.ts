@@ -4002,6 +4002,8 @@ export interface Resolving {
   exiledAsChosen?: { cards: InstanceId[]; total: number; limit: number };
   /** Abstract Performance: the face-down and face-up piles, then the one not chosen. */
   piles?: { down: InstanceId[]; up: InstanceId[]; other?: InstanceId[] };
+  /** Fact or Fiction: the revealed cards, while its controller chooses the opponent who separates them. */
+  separating?: InstanceId[];
   /** Plargg and Nassari: the cards exiled, and how many spells may be cast from among the rest. */
   denyPool?: { cards: InstanceId[]; spells: number };
   /** Animist's Awakening: the lands put onto the battlefield this way. */
@@ -4219,7 +4221,7 @@ export type Pending =
   | { kind: 'copyCreature'; player: PlayerId; source: InstanceId; target: InstanceId; sourceObject: number; targetObject: number; effect: EffectSpec }
   | { kind: 'chooseMana'; player: PlayerId; recipient: PlayerId; amount: number; options?: Color[]; /** Opal Palace's mana: tracked for the commander bonus. */ opal?: boolean; /** Each mana is chosen separately (`amount` left). */ each?: boolean }
   /** `purpose`: who decides the Fate card (default), who picks with you for Memories Returning, or Shinryu's rival. */
-  | { kind: 'chooseOpponent'; player: PlayerId; opponents: PlayerId[]; purpose?: 'fate' | 'memories' | 'rival' | 'piles' | 'deny' | 'demonstrate' }
+  | { kind: 'chooseOpponent'; player: PlayerId; opponents: PlayerId[]; purpose?: 'fate' | 'memories' | 'rival' | 'piles' | 'deny' | 'demonstrate' | 'separate' }
   /** `entered`: the creature is already on the battlefield (Winota's Human); choosing only adds it to combat. */
   | { kind: 'chooseDefender'; player: PlayerId; card: InstanceId; defenders: PlayerId[]; entered?: boolean }
   | { kind: 'chooseModes'; player: PlayerId; then: PlayerId }

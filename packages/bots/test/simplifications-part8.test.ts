@@ -4063,3 +4063,65 @@ describe('rules simplifications, part 59: “must be blocked if able” obeyed a
     expect(validateCardDefinition({ ...CARD_DEFS['shark-typhoon']!, triggers: [{ when: 'Cycled', effects: [{ effect: 'DrawCards', amount: 1, target: 'You' }] }] }).join()).toMatch(/cyclingEffects/);
   });
 });
+
+describe('rules simplifications, part 60: Fact or Fiction lets you choose the opponent', () => {
+  function castFactOrFiction(s: GameState): { s: GameState; fof: string; top: string[] } {
+    const fof = put(s, 'P1', 'fact-or-fiction', 'hand');
+    const top = ['despark', 'plains', 'island', 'brainsurge', 'sunfall'].reverse().map((id) => put(s, 'P1', id, 'library')).reverse();
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: fof });
+    for (const p of ['P1', 'P2', 'P3']) s = act(s, { type: 'PassPriority', player: p });
+    return { s, fof, top };
+  }
+
+  it('with two opponents, its controller chooses which one separates the revealed cards', () => {
+    let { s, fof, top } = castFactOrFiction(newGame(3));
+    expect(s.pending).toMatchObject({ kind: 'chooseOpponent', player: 'P1', opponents: ['P2', 'P3'], purpose: 'separate' });
+    expect(getLegalActions(s).map((a) => a.type === 'ChooseOpponent' && a.opponent)).toEqual(['P2', 'P3']);
+    expect(rejected(s, { type: 'ChooseOpponent', player: 'P1', opponent: 'P1' })).toMatch(/living opponent/);
+    // P3, not the next opponent in turn order, splits them: Despark alone.
+    s = act(s, { type: 'ChooseOpponent', player: 'P1', opponent: 'P3' });
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P3', purpose: 'separatePiles', pileOwner: 'P1' });
+    s = act(s, { type: 'ChooseCards', player: 'P3', cards: [top[0]!] });
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'choosePile' });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [top[0]!] });
+    expect(s.cards[top[0]!]!.zone).toBe('hand');
+    for (const id of top.slice(1)) expect(s.cards[id]!.zone).toBe('graveyard');
+    expect(s.cards[fof]!.zone).toBe('graveyard');
+    expect(s.resolving).toBeFalsy();
+  });
+
+  it('the computer chooses an opponent too, and with one opponent there is nothing to choose', () => {
+    let { s, top } = castFactOrFiction(newGame(3));
+    const choice = basicAi(1)(s, getLegalActions(s));
+    expect(choice).toMatchObject({ type: 'ChooseOpponent', player: 'P1' });
+    s = act(s, choice);
+    const splitter = (choice as Extract<Action, { type: 'ChooseOpponent' }>).opponent;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: splitter, purpose: 'separatePiles' });
+    const ai = basicAi(1);
+    for (let i = 0; i < 5 && s.resolving; i++) s = act(s, ai(s, getLegalActions(s)));
+    expect(s.resolving).toBeFalsy();
+    expect(top.filter((id) => s.cards[id]!.zone === 'hand').length + top.filter((id) => s.cards[id]!.zone === 'graveyard').length).toBe(5);
+
+    let t = newGame();
+    const fof = put(t, 'P1', 'fact-or-fiction', 'hand');
+    for (let i = 0; i < 5; i++) put(t, 'P1', 'island', 'library');
+    mana(t, 'P1', { U: 1, C: 3 });
+    t = act(t, { type: 'CastSpell', player: 'P1', card: fof });
+    t = act(act(t, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+    expect(t.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'separatePiles' });
+  });
+
+  it("online, only the caster is asked, and their choice comes back as the engine's action", () => {
+    const { s } = castFactOrFiction(newGame(3));
+    let n = 0;
+    const book = new AliasBook(() => `a${n++}`);
+    const update = playerUpdate(s, 'P1', book);
+    expect(update.legal.filter((a) => a.type === 'ChooseOpponent')).toHaveLength(2);
+    expect(playerUpdate(s, 'P2', new AliasBook(() => `b${n++}`)).legal).toEqual([]);
+    const sent = update.legal.find((a) => a.type === 'ChooseOpponent' && a.opponent === 'P3')!;
+    expect(resolveAction(sent, book)).toEqual({ type: 'ChooseOpponent', player: 'P1', opponent: 'P3' });
+    const after = applyAction(s, resolveAction(sent, book));
+    expect(after.ok && after.state.pending).toMatchObject({ kind: 'chooseCards', player: 'P3', purpose: 'separatePiles' });
+  });
+});
