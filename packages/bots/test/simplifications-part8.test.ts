@@ -4637,3 +4637,42 @@ describe('rules simplifications, part 67: Soul of Windgrace chooses its land car
     expect(validateCardDefinition(CARD_DEFS['soul-of-windgrace']!)).toEqual([]);
   });
 });
+
+describe('a player leaving while a land asks "pay 2 life / reveal" as it enters', () => {
+  /** P1 casts Nature's Lore in a three-player game, finds Breeding Pool and is asked whether to pay 2 life. */
+  const setup = () => {
+    let s = newGame(3);
+    const lore = put(s, 'P1', 'natures-lore', 'hand');
+    const pool = put(s, 'P1', 'breeding-pool', 'library');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: lore });
+    for (let i = 0; i < 6 && s.pending.kind === 'priority' && s.stack.length > 0; i++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [pool] });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: pool });
+    return { s, pool };
+  };
+
+  it('another player leaves: the game goes back to before that action, and it asks again', () => {
+    let { s, pool } = setup();
+    s = act(s, { type: 'Concede', player: 'P3' });
+    expect(s.players.P3!.eliminated).toBe(true);
+    expect([s.pending.kind, s.pending.kind === 'chooseCards' && s.pending.purpose, s.replayAfterChoice, s.landEntryChoices]).toEqual(['chooseCards', 'search', undefined, undefined]);
+    expect(s.cards[pool]!.zone).toBe('library');
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [pool] });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', card: pool });
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: 'Pay 2 life' })).state;
+    expect([s.cards[pool]!.zone, s.cards[pool]!.tapped, s.players.P1!.life]).toEqual(['battlefield', false, 18]);
+  });
+
+  it('the player being asked leaves: the game doesn’t wait on them', () => {
+    let { s } = setup();
+    s = act(s, { type: 'Concede', player: 'P1' });
+    expect(s.players.P1!.eliminated).toBe(true);
+    expect(s.replayAfterChoice).toBeUndefined();
+    expect('player' in s.pending && s.pending.player).not.toBe('P1');
+    expect(s.pending.kind).toBe('priority');
+    // The game goes on.
+    s = act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player });
+    expect(s.pending.kind).not.toBe('gameOver');
+  });
+});

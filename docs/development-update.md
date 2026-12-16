@@ -18,6 +18,19 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Fix: a player leaving while a land asks "pay 2 life / reveal" (2026-12-16)
+
+Found while building part 66. When a player left the game while someone was
+answering "as this land enters, you may pay 2 life / reveal / behold" (a
+shock land found by Nature's Lore, for example), the game didn't go back to
+before that action as it does for the other questions asked before an
+action (Moonlit Meditation, the Darkness Crystals, miracle, Library of Leng,
+dredge). If the player being asked was the one who left, the game waited on
+them. `repairPending` (sba.ts) now treats the land question like the
+others. Tests (in `simplifications-part8.test.ts`): another player leaving
+takes the game back to the search, which asks again; the player being asked
+leaving no longer stalls the game.
+
 ### Rules simplifications, part 67: Soul of Windgrace chooses its land as the ability resolves (2026-12-16)
 
 A simplification noted in docs/commander.md (E14) but missing from

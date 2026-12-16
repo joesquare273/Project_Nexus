@@ -361,8 +361,9 @@ function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
       if (s.players[pending.player]!.eliminated) givePriority(ctx, s.activePlayer);
       break;
     case 'chooseOption':
-      // Moonlit Meditation's question comes before an action: a player left, so the game goes back to before it.
-      if (pending.firstTokens || pending.darkness || pending.miracle || pending.leng) {
+      // A question asked before an action (Moonlit Meditation, the Darkness Crystals, miracle, Library of Leng, "as this
+      // land enters, you may pay 2 life / reveal"): a player left, so the game goes back to before it.
+      if (pending.firstTokens || pending.darkness || pending.miracle || pending.leng || pending.landEntry) {
         s.pending = pending.resume;
         delete s.replayAfterChoice;
         delete s.darknessChoices;
