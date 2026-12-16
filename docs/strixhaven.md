@@ -264,7 +264,9 @@ exiled as it resolves; the first one of each name its controller resolves is
 recorded (`PlayerState.paradigms`, public), and at the beginning of each of
 their first main phases that card may be cast as a copy, free
 (`castPermission` with `asCopy` and `exileAfter`: the card stays in exile).
-See decisions.md for the timing simplification.
+That permission used to last the turn at sorcery timing; fixed 2026-12-10,
+it's a `ParadigmCast` trigger as each first main phase begins, and the copy
+is cast as it resolves (docs/decisions.md).
 
 New: CreateTokenCopy `from` (Echocasting Symposium: the copy goes to the
 player chosen for that target) and `ExileUntilManaValueCastFree`
@@ -725,7 +727,7 @@ Simplifications:
 - Perpetual Timepiece's "target cards" were chosen as it resolved; fixed
   2026-12-15 (rules simplifications, part 56): they're targets.
 - Conspiracy Theorist's "exile one of them" takes the first nonland card of
-  the discarded batch.
+  the discarded batch; the player doesn't choose (docs/decisions.md).
 
 Still to build in Lorehold Spirit after SOC1d (15); SOC1e took four of them.
 
@@ -1106,8 +1108,9 @@ Infiniscope, Elementalist's Palette and Unbound Flourishing.
   `ifAbilityCostHasX` (Unbound Flourishing).
 - Mana restriction `xCost` (spells with {X} in their mana costs and
   activation costs with {X}: Elementalist's Palette).
-- The mana abilities here are ordinary activated abilities on the stack, a
-  known simplification (docs/decisions.md).
+- The mana abilities here were ordinary activated abilities on the stack;
+  fixed 2026-12-08, they're mana abilities (`manaAbility.paid`,
+  docs/decisions.md).
 
 Still to build in Quandrix Unlimited after SOC3e: 2 cards (Yavimaya
 Bloomsage's Channel, Opal Palace).
@@ -1234,8 +1237,9 @@ of Amity. 12 Silverquill cards left.
   `restToBottom`); attacking, +X/+X for Auras you control.
 - **Ajani's Chosen:** the effect `AttachSubjectToCreatedToken`; Cat token
   `cat-token-soc` (tsoc 2).
-- Known simplification (docs/decisions.md): if Herald's chosen Aura isn't cast
-  when you get the chance, it stays in exile.
+- If Herald's chosen Aura wasn't cast when you got the chance, it stayed in
+  exile; fixed 2026-12-10, it goes on the bottom with the rest, in a random
+  place among them (`orBottom`, docs/decisions.md).
 
 ## SOC4f: Silverquill Influence, part six (built 2026-11-25)
 
@@ -1286,8 +1290,9 @@ computer opponents can get.
   copies of the Aura become tokens and may choose new targets.
 - **Fallen Ideal:** static `grantsActivated` (abilities the enchanted creature
   has, added after its own).
-- Known simplification (docs/decisions.md): Animate Dead's return happens as
-  the Aura resolves rather than in a separate enters trigger.
+- Animate Dead's return happened as the Aura resolved rather than in a
+  separate enters trigger; fixed 2026-12-13 (rules simplifications, part 46;
+  docs/decisions.md).
 
 ## SOC5a: Witherbloom Pestilence, part one (built 2026-11-26)
 

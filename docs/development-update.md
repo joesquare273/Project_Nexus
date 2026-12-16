@@ -18,6 +18,34 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 70: the roadmap docs' leftover notes (2026-12-16)
+
+A sweep of the "simplification" and "waits" notes in docs/commander.md,
+docs/strixhaven.md, docs/reality-fracture.md and docs/sealed.md. No engine
+or card changes.
+
+Corrected (already fixed or built; the notes now say when):
+- commander.md: Cloud Key (built in E13), Horizon Explorer and Moxite
+  Refinery (E16) and Evendo Brushrazer (E17) no longer "wait".
+- reality-fracture.md: Hexhaven Dueling Arena was built in F4.
+- strixhaven.md: paradigm's timing (fixed 2026-12-10), SOC3e's mana
+  abilities (Brass Infiniscope, Elementalist's Palette; fixed 2026-12-08),
+  Herald of Amity's uncast Aura (fixed 2026-12-10) and Animate Dead's return
+  (fixed 2026-12-13, part 46).
+
+Still real, now rows in docs/decisions.md (they weren't there):
+- Depthshaker Titan gives melee as its own attack trigger, not the keyword
+  on each artifact creature (the same bonus in nearly every game).
+- Conspiracy Theorist exiles the first nonland card of the discarded batch;
+  the player should choose one.
+- Braids, Arisen Nightmare can't sacrifice a planeswalker, though its text
+  names them (its filter lists artifact, creature, enchantment and land).
+
+Also noted in docs/commander.md: the computer still never sacrifices for
+Braids or God-Eternal Bontu (it takes the minimum, none). That's a limit of
+the computer player, not a rules simplification. The sealed.md "waits" are
+about players waiting in events, not cards.
+
 ### Rules simplifications, part 69: The Mycosynth Gardens targets only an artifact with mana value X (2026-12-16)
 
 A simplification noted in docs/commander.md (E13) but missing from

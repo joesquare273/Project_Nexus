@@ -55,7 +55,7 @@ Tests: `packages/bots/test/fra-cards.test.ts`.
 - Theorist's Sanctum: "As this land enters, you may behold a Jace. If you don't, it enters tapped" (`beholdSubtype`: a Jace you control counts; otherwise reveal one from your hand with PlayLand's `reveal`); {2}{U}, {T}: empower Jace 2.
 - Hall of Echoes: becomes a copy of your creature until end of turn, and the legend rule doesn't apply to your permanents this turn (`legendRuleOffThisTurn`, `PlayerState.legendRuleOffTurn`).
 - Roiling Canopy (the `ForestsYouControl` count) and Room of Refuge.
-- Hexhaven Dueling Arena waits for prepared (F4).
+- Hexhaven Dueling Arena waited for prepared; it was built in F4.
 
 ### F2 (2026-11-16)
 

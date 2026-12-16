@@ -165,9 +165,9 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   Weatherlight Captain, Kappa Cannoneer, Emry, Lurker of the Loch, Thirst for
   Knowledge. Engine: Discard `orOneMatching` ("discard two cards unless you
   discard an artifact card") and AllowCastFromGraveyard `noExileAfter`
-  (Emry's card isn't exiled afterwards). Cloud Key waits for a "choose a card
-  type as it enters" decision (a new kind of choice for the board, the AI and
-  online play).
+  (Emry's card isn't exiled afterwards). Cloud Key waited for a "choose a card
+  type as it enters" decision; it was built in E13 (2026-11-05,
+  `chooseCardTypeAsEnters`).
 
 - **E7 (2026-11-05): sunburst, converge and mana from counters.** Pentad
   Prism, Etched Oracle, Crystalline Crawler, Astral Cornucopia, Empowered
@@ -212,9 +212,10 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   `manaValueAtMostX` filter. Depthshaker Titan's "any number of target"
   artifacts are targets since 2026-12-15 (rules simplifications, part 56);
   Ripples of Potential's permanents are chosen as it resolves, as printed (no
-  target). Simplification: Depthshaker's melee, which it gives
-  your artifact creatures, is its own attack trigger (+1/+1 per opponent
-  attacked, the same result). The computer chooses none of them.
+  target). Simplification (docs/decisions.md): Depthshaker's melee, which it
+  gives your artifact creatures, is its own attack trigger (+1/+1 per
+  opponent attacked, the same result) rather than the keyword on each
+  creature. The computer chooses none of them.
 
 - **E11 (2026-11-05): Phyrexian mana, copies and proliferating twice.**
   Tezzeret's Gambit, Phyrexian Metamorph, Tekuthal, Inquiry Dominus.
@@ -235,8 +236,9 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   (and the `LandCardsInAllGraveyards` count), `playFromLibraryTopWithCoven`,
   and `ifChose: 'none'` ("sacrifice it unless you sacrifice a land"). The
   computer now takes "you may sacrifice a land" while it has three or more.
-  Horizon Explorer waits ("lands you control enter untapped" touches every
-  way a land enters tapped).
+  Horizon Explorer waited ("lands you control enter untapped" touches every
+  way a land enters tapped); it was built in E16 (2026-11-06,
+  `landEntersUntapped`).
 
 - **E13 (2026-11-05): Counter Intelligence's artifacts.** Cloud Key, Gavel
   of the Righteous, Solar Array, Lux Artillery, The Mycosynth Gardens.
@@ -250,7 +252,8 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   The Mycosynth Gardens' targets must have mana value X, chosen before
   them (fixed 2026-12-16, rules simplifications part 69: it used to accept
   any nontoken artifact you control and check the mana value only as the
-  ability resolved). Moxite Refinery waits (its "remove X counters" cost).
+  ability resolved). Moxite Refinery waited for its "remove X counters"
+  cost; it was built in E16 (2026-11-06, `removeCounter.amountX`).
 
 - **E14 (2026-11-05): World Shaper's removal, retrace and lands.** Tear
   Asunder, Windgrace's Judgment, Binding the Old Gods, Myriad Landscape, Soul
@@ -279,9 +282,12 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   battlefield"). Loamcrafter Faun's "return up to that many target" cards
   were chosen as the ability resolved; fixed 2026-12-15 (rules
   simplifications, part 57), they're a reflexive trigger's targets.
-  Simplifications: the computer never sacrifices for Braids or
-  Bontu. Evendo Brushrazer waits (its exiled cards are playable only while
-  you've sacrificed a nontoken permanent this turn).
+  The computer still never sacrifices for Braids or Bontu (a limit of the
+  computer player, not of the rules). Simplification (docs/decisions.md):
+  Braids's sacrifice leaves out planeswalkers, though its text names them.
+  Evendo Brushrazer waited (its exiled cards are playable only while you've
+  sacrificed a nontoken permanent this turn); it was built in E17
+  (2026-11-06).
 
 - **E16 (2026-11-06): discover, incubate, remove X counters, Landers.**
   Long-Range Sensor, Chrome Host Seedshark, Moxite Refinery, Horizon
