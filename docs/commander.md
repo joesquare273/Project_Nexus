@@ -258,9 +258,10 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   graveyard by discarding a land card), the `discardFilter` cost ("discard a
   land card"), the `shareLandType` search, X/X tokens
   (`tokenSizeFromCount`, the card's `tokenSize`), and target groups whose
-  permanents must have different controllers. Simplifications: Soul of
-  Windgrace targets the land card it returns (the card says "a land card
-  from a graveyard", not "target"); Formless Genesis is a plain sorcery
+  permanents must have different controllers. Soul of Windgrace chooses
+  the land card as its ability resolves, without targeting (fixed
+  2026-12-16, rules simplifications part 67: it used to target it).
+  Simplification: Formless Genesis is a plain sorcery
   (no Kindred type or changeling yet) and its Shapeshifter token has no
   changeling (deathtouch only).
 

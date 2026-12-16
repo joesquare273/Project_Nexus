@@ -598,6 +598,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ReflexiveTrigger':
       return `when you do, ${e.trigger?.effects.length ? effectTexts(e.trigger.effects).join(' and ') : 'return a target creature card from your graveyard'}`;
     case 'ReturnToBattlefield':
+      // Chosen as it resolves (Soul of Windgrace): "put a land card from a graveyard onto the battlefield tapped under your control".
+      if (e.chooseOnResolution) return `${e.optional ? 'you may put' : 'put'} a ${subjectText(e.filter ?? {}, 'card').replace(/(?<!\bcard)$/, ' card')} from ${e.fromAnyGraveyard ? 'a graveyard' : 'your graveyard'} onto the battlefield${e.entersTapped ? ' tapped' : ''} under your control`;
       return `return ${who} to the battlefield${e.attachToReturnedTarget !== undefined ? ' attached to the returned creature if able' : ''}${e.counters ? ` with ${countersText(e.counters, e.counter)} on ${several ? 'each of them' : 'it'}` : ''}`;
     case 'Attach':
       return `attach this to ${who}`;

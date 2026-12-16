@@ -18,6 +18,31 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 67: Soul of Windgrace chooses its land as the ability resolves (2026-12-16)
+
+A simplification noted in docs/commander.md (E14) but missing from
+docs/decisions.md; it's recorded there now, fixed.
+
+- **Fixed: "you may put a land card from a graveyard onto the battlefield
+  tapped under your control" doesn't target.** Soul of Windgrace's enter
+  and attack triggers go on the stack with no target; as one resolves, its
+  controller chooses a land card from any graveyard, or none. A land card
+  put into a graveyard in response can be chosen. ReturnToBattlefield
+  takes `chooseOnResolution` (until now only for CreateTokenCopy, Good
+  King Mog XII) and the new `fromAnyGraveyard`; the choice is the usual
+  "put onto the battlefield" one (`enterTapped`), and the computer takes
+  the most valuable land. Card validation keeps both fields to where they
+  apply. The board's prompt says "from a graveyard ... tapped under your
+  control (or none)".
+- The card audit no longer lists Soul of Windgrace under "too many
+  targets".
+- Tests (part 67 block in `simplifications-part8.test.ts`): the enter
+  trigger has no target, offers both players' land cards (a nonland card
+  isn't offered, a land put there in response is), "none" puts nothing
+  onto the battlefield, and the land enters tapped under your control; the
+  attack trigger asks nothing with no land card around; validation. The
+  existing Soul of Windgrace test passes unchanged.
+
 ### Rules simplifications, part 66: dredge replaces any draw (2026-12-16)
 
 A simplification noted in docs/commander.md (E17) but missing from

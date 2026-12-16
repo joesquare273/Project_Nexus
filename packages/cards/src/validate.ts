@@ -373,6 +373,10 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.effect === 'AddMana' && 'mana' in (e as object)) err('AddMana takes manaType, not mana.');
   if (e.effect === 'ChooseFate' && (!inAbility || e.target !== 'You')) err('ChooseFate needs You in an ability.');
   if (e.effect === 'GrantKeywords' && !e.keywords?.length && !e.chosenKeyword) err('GrantKeywords needs keywords.');
+  // Chosen as it resolves: Good King Mog XII's copy, or "put a land card from a graveyard onto the battlefield" (Soul of Windgrace).
+  if (e.chooseOnResolution && e.effect !== 'CreateTokenCopy' && e.effect !== 'ReturnToBattlefield') err('chooseOnResolution is only for CreateTokenCopy and ReturnToBattlefield.');
+  if (e.chooseOnResolution && e.effect === 'ReturnToBattlefield' && (e.target !== 'You' || !e.underYourControl || !e.filter)) err('ReturnToBattlefield with chooseOnResolution needs target You, underYourControl and a filter (the card enters under your control).');
+  if (e.fromAnyGraveyard && !(e.effect === 'ReturnToBattlefield' && e.chooseOnResolution)) err('fromAnyGraveyard is only for ReturnToBattlefield with chooseOnResolution.');
   if (e.effect === 'CreateTokenCopy' && [e.copyName,e.copyUntilEndOfTurn,e.copyKeepTrigger,e.copyBuffBoth].some(x=>x!==undefined)) err('CreateTokenCopy takes only copyKeywords of the copy options.');
   if (e.effect !== 'CopyCreature' && e.effect !== 'CreateTokenCopy' && [e.copyName,e.copyUntilEndOfTurn,e.copyKeepTrigger,e.copyKeywords,e.copyBuffBoth].some(x=>x!==undefined)) err('copy options require CopyCreature.');
   for (const k of e.copyKeywords ?? []) if (!KEYWORDS.includes(k)) err(`unknown copy keyword "${k}".`);

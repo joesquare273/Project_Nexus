@@ -5695,6 +5695,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       r.scrying = effect.effect === 'Scry';
       return;
     case 'ReturnToBattlefield':
+      // Soul of Windgrace: "put a land card from a graveyard onto the battlefield": chosen as it resolves, not targeted.
+      if (effect.chooseOnResolution) {
+        const yards = effect.fromAnyGraveyard ? alivePlayers(s).flatMap((pid) => player(s, pid).graveyard) : player(s, item.controller).graveyard;
+        const options = yards.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: item.controller, source }));
+        if (options.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'battlefield', cards: options, min: effect.optional ? 0 : 1, max: 1, ...(effect.entersTapped ? { enterTapped: true } : {}) }];
+        return;
+      }
       for (const id of cards) {
         const c = s.cards[id]!;
         if (c.zone !== 'graveyard' && !(c.zone === 'exile' && (effect.target === 'TargetCardExiledWithSource' || (effect.target === 'PreviousTarget' && r.exiledCards?.includes(id))))) continue;

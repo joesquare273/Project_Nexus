@@ -1,6 +1,6 @@
 # Card audit: 2071 built cards
 
-## tooManyTargets (21)
+## tooManyTargets (20)
 - Armory Automaton (fic) — asks 2, text says "target" 1x
 - Sun Titan (fic) — asks 2, text says "target" 1x
 - Together Forever (fic) — asks 2, text says "target" 1x
@@ -12,7 +12,6 @@
 - Carpet of Flowers (fca) — asks 2, text says "target" 1x
 - Bruse Tarl, Boorish Herder (fca) — asks 2, text says "target" 1x
 - Arcbound Ravager (sld) — asks 1, text says "target" 0x
-- Soul of Windgrace (eoc) — asks 2, text says "target" 0x
 - Haliya, Ascendant Cadet (eoe) — asks 2, text says "target" 1x
 - Syr Vondam, Sunstar Exemplar (eoe) — asks 2, text says "target" 1x
 - Jhoira, Weatherlight Corsair (frc) — asks 2, text says "target" 1x

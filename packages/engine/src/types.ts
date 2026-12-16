@@ -1291,8 +1291,15 @@ export interface EffectSpec {
   exiledThisWay?: { card: InstanceId; object: number }[];
   /** AttachOneOfPut: the Equipment put onto the battlefield this way, each as the object it became there (fixed as the reflexive trigger is created). */
   equipmentPut?: { card: InstanceId; object: number }[];
-  /** CreateTokenCopy: the permanent to copy is chosen as it resolves, without targeting (Good King Mog XII). */
+  /**
+   * Chosen as it resolves, without targeting: CreateTokenCopy's permanent to copy (Good King Mog XII), or
+   * ReturnToBattlefield's card ("you may put a land card from a graveyard onto the battlefield tapped under your
+   * control", Soul of Windgrace; `target` You, `filter`, `optional` for "you may"). The card can't be chosen until
+   * then, so a card put into a graveyard after the ability went on the stack counts too.
+   */
   chooseOnResolution?: boolean;
+  /** ReturnToBattlefield with `chooseOnResolution`: "from a graveyard": any player's graveyard, not only yours. */
+  fromAnyGraveyard?: boolean;
   /** PutFromHand: from your graveyard too, and the cards enter tapped (Worldsoul's Rage). */
   alsoFromGraveyard?: boolean;
   /** CreateToken: an X/X token, X being this count as it's created (Formless Genesis: land cards in your graveyard). */

@@ -1970,7 +1970,7 @@ function PromptBar(p: PromptProps) {
             : c.purpose === 'battlefield' && c.enterTapped && c.cards.every((id) => s.cards[id]?.zone === 'hand')
               ? 'to put onto the battlefield tapped (or none to keep it in your hand)'
             : c.purpose === 'battlefield'
-              ? (c.cards.every((id) => s.cards[id]?.zone === 'graveyard') ? `from your graveyard to put onto the battlefield${c.maxTotalManaValue !== undefined ? ` (total mana value ${c.maxTotalManaValue} or less)` : ''}` : 'to put onto the battlefield (in your hand)')
+              ? (c.cards.every((id) => s.cards[id]?.zone === 'graveyard') ? `from ${c.cards.every((id) => s.cards[id]?.owner === c.player) ? 'your graveyard' : 'a graveyard'} to put onto the battlefield${c.enterTapped ? ' tapped under your control' : ''}${c.maxTotalManaValue !== undefined ? ` (total mana value ${c.maxTotalManaValue} or less)` : ''}${c.min === 0 ? ' (or none)' : ''}` : 'to put onto the battlefield (in your hand)')
               : c.purpose === 'search'
                 ? `to find in your library (${c.searchTo === 'hand' ? 'into your hand' : c.searchTo === 'top' ? 'on top after the shuffle' : c.searchTo === 'graveyard' ? 'into your graveyard' : 'onto the battlefield'}); then it's shuffled`
               : c.purpose === 'digLands'

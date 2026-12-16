@@ -4584,3 +4584,56 @@ describe('rules simplifications, part 66: dredge replaces any draw', () => {
     expect(s.cards[salvage]!.zone).toBe('hand');
   });
 });
+
+describe('rules simplifications, part 67: Soul of Windgrace chooses its land card as the ability resolves', () => {
+  const soulTriggers = () => CARD_DEFS['soul-of-windgrace']!.triggers!;
+  const choiceOf = (s: GameState) => (s.pending.kind === 'chooseCards' && s.pending.purpose === 'battlefield' ? s.pending : null);
+
+  it('the enter trigger targets nothing; as it resolves, any land card in any graveyard may be chosen, even one put there in response', () => {
+    let s = newGame();
+    const soul = put(s, 'P1', 'soul-of-windgrace', 'hand');
+    const mine = put(s, 'P1', 'forest', 'graveyard');
+    put(s, 'P2', 'sol-ring', 'graveyard');
+    mana(s, 'P1', { B: 1, R: 1, G: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: soul });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    // On the stack with no target.
+    const top = s.stack.at(-1)!;
+    expect(top.kind).toBe('ability');
+    expect(top.targets).toEqual([]);
+    expect(top.kind === 'ability' && top.spec ? triggerText(top.spec) : '').toMatch(/you may put a land card from a graveyard onto the battlefield tapped under your control/);
+    // A land card that reaches a graveyard after the trigger went on the stack can still be chosen.
+    const late = put(s, 'P2', 'mountain', 'graveyard');
+    s = act(s, { type: 'PassPriority', player: s.pending.kind === 'priority' ? s.pending.player : 'P1' });
+    while (s.pending.kind === 'priority' && s.stack.length) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    const choice = choiceOf(s);
+    expect(choice && [choice.player, [...choice.cards].sort(), choice.min, choice.max, choice.enterTapped]).toEqual(['P1', [mine, late].sort(), 0, 1, true]);
+    // "You may": choosing none puts nothing onto the battlefield.
+    const none = act(s, { type: 'ChooseCards', player: 'P1', cards: [] });
+    expect([none.cards[mine]!.zone, none.cards[late]!.zone]).toEqual(['graveyard', 'graveyard']);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [late] })).state;
+    expect([s.cards[late]!.zone, s.cards[late]!.controller, s.cards[late]!.tapped, s.cards[late]!.owner]).toEqual(['battlefield', 'P1', true, 'P2']);
+  });
+
+  it('the attack trigger asks the same way; with no land card in any graveyard, nothing is asked', () => {
+    let s = newGame();
+    const soul = put(s, 'P1', 'soul-of-windgrace');
+    s.cards[soul]!.summoningSick = false;
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: soul, defender: 'P2' }] });
+    while (s.pending.kind === 'priority' && s.stack.length) s = act(s, { type: 'PassPriority', player: s.pending.player });
+    expect(choiceOf(s)).toBeNull();
+    expect(s.cards[soul]!.zone).toBe('battlefield');
+    expect(soulTriggers().map((t) => t.when)).toEqual(['EntersBattlefield', 'Attacks']);
+    expect(soulTriggers().every((t) => t.effects.every((e) => e.chooseOnResolution && e.fromAnyGraveyard && e.target === 'You'))).toBe(true);
+  });
+
+  it('card validation: chooseOnResolution and fromAnyGraveyard only where they apply', () => {
+    const base = { id: 'x', name: 'x', types: ['sorcery'] as const, manaCost: '{1}' };
+    expect(validateCardDefinition({ ...base, types: ['sorcery'], effects: [{ effect: 'DrawCards', amount: 1, target: 'You', chooseOnResolution: true }] }).join()).toMatch(/chooseOnResolution is only for/);
+    expect(validateCardDefinition({ ...base, types: ['sorcery'], effects: [{ effect: 'ReturnToBattlefield', target: 'You', chooseOnResolution: true, filter: { types: ['land'] } }] }).join()).toMatch(/needs target You, underYourControl/);
+    expect(validateCardDefinition({ ...base, types: ['sorcery'], effects: [{ effect: 'ReturnToBattlefield', target: 'TargetCardInGraveyard', fromAnyGraveyard: true }] }).join()).toMatch(/fromAnyGraveyard is only for/);
+    expect(validateCardDefinition(CARD_DEFS['soul-of-windgrace']!)).toEqual([]);
+  });
+});
