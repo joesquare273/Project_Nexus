@@ -311,7 +311,11 @@ function librarySources(s: GameState, player: string): CardInstance[] {
   return Object.values(s.cards).filter((c) => c.zone === 'battlefield' && !c.phasedOut && c.controller === player);
 }
 export function visibleLibraryTop(s: GameState, player: string): string | undefined {
-  return librarySources(s, player).some((c) => currentDefinition(s, c).lookAtLibraryTop || currentDefinition(s, c).playFromLibraryTop) ? s.players[player]?.library[0] : undefined;
+  return librarySources(s, player).some((c) => currentDefinition(s, c).lookAtLibraryTop || currentDefinition(s, c).revealLibraryTop || currentDefinition(s, c).playFromLibraryTop) ? s.players[player]?.library[0] : undefined;
+}
+/** "Play with the top card of your library revealed" (Oracle of Mul Daya): the card every player sees on top of `player`'s library. */
+export function revealedLibraryTop(s: GameState, player: string): string | undefined {
+  return librarySources(s, player).some((c) => currentDefinition(s, c).revealLibraryTop) ? s.players[player]?.library[0] : undefined;
 }
 export function canCastLibraryTop(s: GameState, player: string, c: CardInstance, definition = currentDefinition(s, c)): boolean {
   if (c.zone !== 'library' || s.players[player]?.library[0] !== c.id) return false;

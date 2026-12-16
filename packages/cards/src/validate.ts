@@ -395,6 +395,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   for (const f of e.flags ?? []) if (!TEMPORARY_FLAGS.includes(f)) err(`unknown flag "${f}".`);
   if (e.effect === 'SetBasePT' && !e.powerFromAmount && !e.ptFromSource && (!Number.isInteger(e.power) || !Number.isInteger(e.toughness))) err('SetBasePT needs integer power and toughness.');
   if (e.effect === 'AddCounters' && e.optional && (e.amount !== 1 || !CHOSEN_TARGET_KINDS.includes(e.target))) err('optional AddCounters needs one counter on a chosen target.');
+  if (e.revealTop && e.effect !== 'LookAtTopPutMatching') err('revealTop is only for LookAtTopPutMatching.');
   if (e.orCounters !== undefined) {
     // "Your choice of a +1/+1 counter or two charge counters on up to one other target artifact" (Inspirit).
     if (e.effect !== 'AddCounters') err('orCounters is only for AddCounters.');

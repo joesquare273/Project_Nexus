@@ -69,6 +69,7 @@ export {
   manaChoices,
   grantedManaAbilities,
   visibleLibraryTop,
+  revealedLibraryTop,
   canCastLibraryTop,
   legendaryManaCreatures,
   tapOtherManaTypes,

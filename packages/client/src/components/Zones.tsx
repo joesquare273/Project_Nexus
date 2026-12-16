@@ -770,7 +770,8 @@ function ZonePiles({ view, pid, h }: { view: GameView; pid: PlayerId; h: ZoneHan
   const p = view.players[pid]!;
   return (
     <div className="piles">
-      <Pile view={view} pile={`${pid}:library`} label="Library" count={p.libraryCount} faceDown h={h} />
+      {/* "Play with the top card of your library revealed" (Oracle of Mul Daya): face up for everyone. */}
+      <Pile view={view} pile={`${pid}:library`} label={p.revealedTop ? 'Library (top revealed)' : 'Library'} count={p.libraryCount} top={p.revealedTop} faceDown={!p.revealedTop} h={h} />
       <Pile
         view={view}
         pile={`${pid}:graveyard`}

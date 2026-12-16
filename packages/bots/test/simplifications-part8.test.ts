@@ -5,7 +5,7 @@ import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefi
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
 import { playableCards } from '../src/index.ts';
-import { activatedText, rulesSummary, triggerText } from '../src/narrate.ts';
+import { activatedText, describe as describeEvent, rulesSummary, triggerText } from '../src/narrate.ts';
 import { CARD_DEFS, validateCardDefinition } from '@nexus/cards';
 import { act, actWithEvents, cast, fight, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
 import { moveCard } from '../../engine/src/state.ts';
@@ -4195,5 +4195,89 @@ describe("rules simplifications, part 61: Inspirit's counters chosen as it resol
     expect(matchesObject(s, { types: ['artifact'], manaValueAtMost: 1 }, s.cards[brute]!, { controller: 'P1' })).toBe(true);
     expect(currentDefinition(s, s.cards[brute]!).colors).toEqual([]);
     expect(validateCardDefinition(CARD_DEFS['gingerbrute-token-frc']!)).toEqual([]);
+  });
+});
+
+describe('rules simplifications, part 62: revealed cards are seen by everyone (Satyr Wayfinder, Atraxa, Oracle of Mul Daya)', () => {
+  it('Satyr Wayfinder reveals the top four: every player sees them while its controller chooses, and the log names them', () => {
+    let s = newGame(3);
+    const satyr = put(s, 'P1', 'satyr-wayfinder', 'hand');
+    const top = ['coeurl', 'forest', 'coeurl', 'island'].map((id) => put(s, 'P1', id, 'library')).reverse();
+    const deeper = s.players.P1!.library[4]!;
+    mana(s, 'P1', { G: 1, C: 1 });
+    const { state, events } = actWithEvents(s, { type: 'CastSpell', player: 'P1', card: satyr });
+    s = state;
+    // The cast resolves through settle-free passes: the enter trigger asks P1 to choose.
+    let all = [...events];
+    for (let i = 0; i < 8 && s.pending.kind === 'priority'; i++) {
+      const next = actWithEvents(s, { type: 'PassPriority', player: s.pending.player });
+      s = next.state;
+      all = [...all, ...next.events];
+    }
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'lookTop', revealed: true });
+    expect(all.filter((e) => e.type === 'CardRevealed').map((e) => e.type === 'CardRevealed' && e.card)).toEqual(top);
+    for (const viewer of ['P2', 'P3']) {
+      expect(top.every((id) => visibleCards(s, viewer).has(id))).toBe(true);
+      expect(top.every((id) => viewFor(s, viewer).cards[id])).toBe(true);
+      expect(visibleCards(s, viewer).has(deeper)).toBe(false);
+    }
+    // Online, the other players get the reveals with the cards' names, and the log says what was revealed.
+    let n = 0;
+    const theirs = playerUpdate(s, 'P2', new AliasBook(() => `a${n++}`), all);
+    const shown = theirs.events.filter((e) => e.type === 'CardRevealed');
+    expect(shown.map((e) => e.type === 'CardRevealed' && e.defId)).toEqual(['island', 'coeurl', 'forest', 'coeurl']);
+    expect(describeEvent(s, all.find((e) => e.type === 'CardRevealed')!, 'P2')).toBe('  P1 reveals Island.');
+    expect(describeEvent(s, all.find((e) => e.type === 'CardRevealed')!, 'P1')).toBe('  You reveal Island.');
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [top[0]!] });
+    expect(s.cards[top[0]!]!.zone).toBe('hand');
+    expect(visibleCards(s, 'P2').has(top[0]!)).toBe(false);
+    expect(triggerText(CARD_DEFS['satyr-wayfinder']!.triggers![0]!)).toMatch(/reveal the top 4 cards of your library; you may put one land into your hand, and the rest into your graveyard/);
+  });
+
+  it('Atraxa reveals the top ten as it enters', () => {
+    let s = newGame();
+    const atraxa = put(s, 'P1', 'atraxa-grand-unifier', 'hand');
+    mana(s, 'P1', { G: 1, W: 1, U: 1, B: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: atraxa });
+    let revealed = 0;
+    for (let i = 0; i < 8 && s.pending.kind === 'priority'; i++) {
+      const next = actWithEvents(s, { type: 'PassPriority', player: s.pending.player });
+      s = next.state;
+      revealed += next.events.filter((e) => e.type === 'CardRevealed').length;
+    }
+    expect(revealed).toBe(10);
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', revealed: true });
+  });
+
+  it("Oracle of Mul Daya: its controller's library top is revealed to everyone, and only the top", () => {
+    let s = newGame(3);
+    const second = put(s, 'P1', 'island', 'library');
+    const top = put(s, 'P1', 'forest', 'library');
+    expect(visibleCards(s, 'P2').has(top)).toBe(false);
+    expect(viewFor(s, 'P2').players.P1!.revealedTop).toBeUndefined();
+    const oracle = put(s, 'P1', 'oracle-of-mul-daya');
+    for (const viewer of ['P1', 'P2', 'P3']) {
+      expect(visibleCards(s, viewer).has(top)).toBe(true);
+      expect(visibleCards(s, viewer).has(second)).toBe(false);
+      expect(viewFor(s, viewer).players.P1!.revealedTop).toBe(top);
+      expect(viewFor(s, viewer).cards[top]).toBeDefined();
+    }
+    // Its controller still sees it as the card they may play.
+    expect(viewFor(s, 'P1').players.P1!.libraryTop).toBe(top);
+    // Online, the other players get it by alias, with its name.
+    let n = 0;
+    const theirs = playerUpdate(s, 'P2', new AliasBook(() => `a${n++}`));
+    const alias = theirs.view.players.P1!.revealedTop!;
+    expect(alias).toBeDefined();
+    expect(alias).not.toBe(top);
+    expect(theirs.state.cards[alias]!.defId).toBe('forest');
+    // Playing the top card reveals the next one.
+    s = act(s, { type: 'PlayLand', player: 'P1', card: top });
+    expect(viewFor(s, 'P3').players.P1!.revealedTop).toBe(second);
+    // Without the Oracle, it's hidden again.
+    moveCard({ s, ev: [] }, oracle, 'graveyard');
+    expect(visibleCards(s, 'P2').has(second)).toBe(false);
+    expect(viewFor(s, 'P2').players.P1!.revealedTop).toBeUndefined();
+    expect(validateCardDefinition({ id: 'x', name: 'x', types: ['sorcery'], manaCost: '{1}', effects: [{ effect: 'DrawCards', amount: 1, target: 'You', revealTop: true }] }).join()).toMatch(/revealTop is only for LookAtTopPutMatching/);
   });
 });

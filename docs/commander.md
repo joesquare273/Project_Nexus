@@ -157,7 +157,8 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   Aftermath Analyst; Satyr Wayfinder. Built from existing engine pieces (the
   `Sacrificed` trigger, `playLandsFromGraveyard`, `ReturnAllFromGraveyard`,
   LookAtTopPutMatching with `restToGraveyard`). Simplification: Satyr
-  Wayfinder's four cards are looked at, not revealed to the other players.
+  Wayfinder's four cards were looked at, not revealed to the other players
+  (fixed 2026-12-16, rules simplifications part 62: `revealTop`).
 
 - **E6 (2026-11-05): artifacts and cost reduction.** Etherium Sculptor,
   Enthusiastic Mechanaut, Thought Monitor, Universal Surveillance, Jhoira,
@@ -187,8 +188,9 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   `LandsYouControl` count, a library search onto the battlefield that finds
   one card makes it the previous target ("untap that land"), and
   EachMatchingDealsDamage `toController` ("each creature deals 1 damage to
-  its controller"). Simplification: Oracle of Mul Daya's top card is seen by
-  its controller only, not revealed to everyone.
+  its controller"). Simplification: Oracle of Mul Daya's top card was seen by
+  its controller only, not revealed to everyone (fixed 2026-12-16, rules
+  simplifications part 62: `revealLibraryTop`).
 
 - **E9 (2026-11-05): artifact creatures, counters and crimes.** Cyberdrive
   Awakener, Alibou, Ancient Witness, Threefold Thunderhulk, Deepglow Skate,

@@ -24,7 +24,7 @@ import { controlledBy } from './turn.ts';
 // mulliganed hand), but never what a hidden card is.
 
 import { getLegalActions } from './legal.ts';
-import { visibleLibraryTop } from './typerules.ts';
+import { revealedLibraryTop, visibleLibraryTop } from './typerules.ts';
 import { filterEventsFor, viewFor, type GameView } from './view.ts';
 import {
   PUBLIC_ZONES,
@@ -134,12 +134,14 @@ export function visibleCards(s: GameState, viewer: PlayerId, asController = true
   // Rule 722.2: a player who controls another sees everything that player could see.
   if (asController) for (const other of controlledBy(s, viewer)) for (const id of visibleCards(s, other, false)) visible.add(id);
   const top = s.players[viewer] ? visibleLibraryTop(s, viewer) : undefined;
+  // "Play with the top card of your library revealed" (Oracle of Mul Daya): everyone sees it.
+  const revealedTops = new Set(s.turnOrder.map((pid) => revealedLibraryTop(s, pid)).filter((id): id is InstanceId => !!id));
   const p = s.pending;
   // Cards a player is looking at to decide: a surveil or scry, Urianger's look, a choice among cards.
   const looking = new Set<InstanceId>(
     (p.kind === 'surveil' || p.kind === 'exileTop') && p.player === viewer
       ? [p.card]
-      : p.kind === 'chooseCards' && p.player === viewer
+      : p.kind === 'chooseCards' && (p.player === viewer || p.revealed)
         ? [...p.cards, ...(p.looked ?? [])]
         : p.kind === 'chooseLegend' && p.player === viewer
           ? p.cards
@@ -157,7 +159,7 @@ export function visibleCards(s: GameState, viewer: PlayerId, asController = true
     const faceDown =
       c.zone === 'exile' && ((c.foretoldTurn !== undefined && c.owner !== viewer) || (c.linkedExile !== undefined && !c.linkedExile.lookers.includes(viewer)));
     if (faceDown) continue;
-    if (PUBLIC_ZONES.includes(c.zone) || (c.zone === 'hand' && (c.owner === viewer || c.revealedInHand)) || c.id === top || looking.has(c.id)) visible.add(c.id);
+    if (PUBLIC_ZONES.includes(c.zone) || (c.zone === 'hand' && (c.owner === viewer || c.revealedInHand)) || c.id === top || revealedTops.has(c.id) || looking.has(c.id)) visible.add(c.id);
   }
   return visible;
 }

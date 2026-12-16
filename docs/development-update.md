@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 62: revealed cards are seen by everyone (2026-12-16)
+
+Two more simplifications recorded only in docs/commander.md; they're in
+docs/decisions.md now, fixed. Atraxa, Grand Unifier had the same one as
+Satyr Wayfinder and is fixed with it.
+
+- **Fixed: "reveal the top four cards of your library"** (Satyr Wayfinder;
+  Atraxa's top ten). LookAtTopPutMatching `revealTop`: a `CardRevealed`
+  event for each card, and the choice that follows has `revealed`, so
+  every player sees the cards while their controller chooses (redact.ts
+  `visibleCards` and the view's cards). The card taken into hand is hidden
+  again once it's there.
+- **Fixed: "play with the top card of your library revealed"** (Oracle of
+  Mul Daya). The card field `revealLibraryTop` (replacing its
+  `lookAtLibraryTop`): `revealedLibraryTop` in typerules.ts; everyone's
+  `visibleCards` include that top card; the player view's `revealedTop`
+  (any viewer) shows it face up on the library pile ("Library (top
+  revealed)"). The next top card is revealed as soon as it's on top.
+- The game log now names revealed cards ("P1 reveals Island."), for every
+  reveal; it used to skip them, so other players never read what was
+  revealed (Fact or Fiction, Memories Returning, the snarls' reveal...).
+- LookAtTopPutMatching's narration says "reveal" when it does, and where
+  the rest go (the graveyard, staying on top, or the bottom).
+- Tests: rules simplifications part 62 (3 tests: Satyr Wayfinder in a
+  three-player game, online too; Atraxa's ten reveals; Oracle of Mul Daya
+  for every viewer, online by alias, the next top revealed, hidden again
+  without it). The Satyr Wayfinder test in eoc-cards expected the opponent
+  not to see the four cards; it now expects them to.
+
 ### Rules simplifications, part 61: Inspirit's counters chosen as it resolves, and the Gingerbrute's mana cost (2026-12-16)
 
 Two more simplifications recorded only in docs/commander.md; they're in

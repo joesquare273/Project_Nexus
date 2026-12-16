@@ -565,7 +565,11 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'EachMatchingDealsDamage': return `each ${subjectText(e.filter ?? {}, 'creature')} deals damage equal to its power to it`;
     case 'RollDie': return `roll a d${typeof e.amount === 'number' ? e.amount : 'X'}`;
     case 'CommanderToHand': return 'put your commander into your hand from the command zone';
-    case 'LookAtTopPutMatching': return `look at the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library; you may put ${e.anyNumber ? 'any number of' : 'one'} ${subjectText(e.filter ?? {}, 'card')} ${e.lookTo === 'battlefield' ? 'onto the battlefield' : 'into your hand'}, and the rest on the bottom in a random order`;
+    case 'LookAtTopPutMatching': {
+      const rest = e.restToGraveyard ? 'the rest into your graveyard' : e.restStayOnTop ? 'the rest stay on top' : `the rest on the bottom in ${e.restAnyOrder ? 'any' : 'a random'} order`;
+      const what = e.onePerType ? 'for each card type, a card of that type' : `${e.anyNumber ? 'any number of' : 'one'} ${subjectText(e.filter ?? {}, 'card')}`;
+      return `${e.revealTop ? 'reveal' : 'look at'} the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library; you may put ${what} ${e.lookTo === 'battlefield' ? 'onto the battlefield' : 'into your hand'}, and ${rest}`;
+    }
     case 'DestroyAttachedEquipment': return 'destroy up to one Equipment attached to that creature';
     case 'ExileTopOfLibrary': return `exile the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of their library`;
     case 'ExileTopCastOneFree':
@@ -1051,6 +1055,8 @@ export function describe(s: GameState, e: GameEvent, viewer?: string): string | 
     case 'CountersRemoved':
       return `  ${cardName(s, e.card)} loses ${countersText(e.amount, e.counter)}.`;
     case 'LandPlayed': return '';
+    // A revealed card: every player sees which (by its definition, since others may not know the card itself).
+    case 'CardRevealed': return `  ${who(e.player)} ${e.player === viewer ? 'reveal' : 'reveals'} ${s.cardDefs[e.defId]?.name ?? cardName(s, e.card)}.`;
     case 'FaceDownExiled': return '  ' + who(e.player) + ' exiles a card face down.';
     case 'Foretold':
       return `  ${who(e.player)} foretold a card.`;

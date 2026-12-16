@@ -1356,6 +1356,8 @@ export interface EffectSpec {
   stun?: boolean;
   /** LookAtTopPutMatching: the cards taken have total mana value at most this (Ao, the Dawn Sky). */
   maxTotalManaValue?: number;
+  /** LookAtTopPutMatching: "reveal the top four cards of your library" (Satyr Wayfinder, Atraxa): every player sees them, not only their controller. */
+  revealTop?: boolean;
   /** LookAtTopPutMatching: cards not taken stay on top of the library, in order ("look at the top card ... you may put it into your hand"). */
   restStayOnTop?: boolean;
   /** LookAtTopPutInHand, LookAtTopPutMatching and RevealUntil: "put the rest on the bottom of your library in any order" (not a random order). */
@@ -2708,6 +2710,8 @@ export interface CardDefinition {
   meld?: { partner: string; result: string; resultPrinting: { set: string; number: string } };
   /** Its controller may privately look at the top card of their library. */
   lookAtLibraryTop?: boolean;
+  /** "Play with the top card of your library revealed" (Oracle of Mul Daya): every player sees its controller's library top. */
+  revealLibraryTop?: boolean;
   /** While attached to a creature, its controller may cast creature spells from their library's top. */
   castCreaturesFromLibraryTopWhileAttached?: boolean;
   /** Its controller may play cards matching this from the top of their library: lands and spells (Traveling Chocobo: lands and Birds). */
@@ -4179,6 +4183,8 @@ export interface CardChoice {
   heldEntry?: EnteringEvent;
   /** digLands: every card looked at; those still in the library afterwards go to the graveyard. */
   looked?: InstanceId[];
+  /** The cards on offer (and `looked`) were revealed (Satyr Wayfinder): every player sees them while this is chosen. */
+  revealed?: boolean;
   /** search: where the found cards go (hand, or the battlefield, tapped or not); the library is shuffled afterwards. */
   searchTo?: 'hand' | 'battlefield' | 'battlefieldTapped' | 'exileFaceDown' | 'top' | 'graveyard' | 'exileToCastFree';
   /** search: whose library is searched, when it isn't the searcher's (Praetor's Grasp). */

@@ -9,7 +9,7 @@ import { goadedBy } from './combat.ts';
 import { currentDefinition, isEveryCreatureType } from './cardface.ts';
 import { CREATURE_SUBTYPES } from './subtypes.ts';
 import { colorsOf } from './typerules.ts';
-import { visibleLibraryTop } from './typerules.ts';
+import { revealedLibraryTop, visibleLibraryTop } from './typerules.ts';
 import { maximumHandSize } from './turn.ts';
 import { characteristics, hasFlag } from './characteristics.ts';
 import { staticRule } from './state.ts';
@@ -45,6 +45,8 @@ export interface PlayerView {
   libraryCount: number;
   /** Only shown to this player while an ability lets them look at their library top. */
   libraryTop?: InstanceId;
+  /** Shown to everyone while it's revealed ("play with the top card of your library revealed": Oracle of Mul Daya). */
+  revealedTop?: InstanceId;
   /** Only present for the viewer's own hand. */
   hand?: InstanceId[];
   /** Another player's revealed cards in hand (the rest are face down). */
@@ -128,6 +130,7 @@ export function viewFor(s: GameState, viewer: PlayerId): GameView {
       libraryCount: p.library.length,
       ...(pid === viewer && visibleLibraryTop(s, viewer) ? { libraryTop: visibleLibraryTop(s, viewer) } : {}),
       ...(controlled.includes(pid) && visibleLibraryTop(s, pid) ? { libraryTop: visibleLibraryTop(s, pid) } : {}),
+      ...(revealedLibraryTop(s, pid) ? { revealedTop: revealedLibraryTop(s, pid) } : {}),
       ...(pid === viewer || controlled.includes(pid) ? { hand: [...p.hand] } : {}),
       // Cards in another player's hand that were revealed (shown face up on their hand).
       ...(pid !== viewer && p.hand.some((id) => s.cards[id]!.revealedInHand) ? { revealedHand: p.hand.filter((id) => s.cards[id]!.revealedInHand) } : {}),
@@ -152,10 +155,12 @@ export function viewFor(s: GameState, viewer: PlayerId): GameView {
   const surveilled = (s.pending.kind === 'surveil' || s.pending.kind === 'exileTop') && s.pending.player === viewer ? s.pending.card : null;
   // Cards being looked at to choose from ("look at the top seven cards of your library", a library search).
   // The same cards redact.ts lets this player see: the ones on offer, and the others looked at with them (Satyr Wayfinder's top four).
-  const lookingAt = s.pending.kind === 'chooseCards' && s.pending.player === viewer ? [...s.pending.cards, ...(s.pending.looked ?? [])] : [];
+  // Revealed cards (Satyr Wayfinder's top four) are seen by everyone while they're chosen from.
+  const lookingAt = s.pending.kind === 'chooseCards' && (s.pending.player === viewer || s.pending.revealed) ? [...s.pending.cards, ...(s.pending.looked ?? [])] : [];
+  const revealedTops = new Set(Object.values(players).map((p) => p.revealedTop).filter((id): id is InstanceId => !!id));
   for (const c of Object.values(s.cards)) {
     const faceDown = c.zone === 'exile' && ((c.foretoldTurn !== undefined && c.owner !== viewer) || (c.linkedExile !== undefined && !c.linkedExile.lookers.includes(viewer)));
-    const visible = !faceDown && (c.id === players[viewer]?.libraryTop || PUBLIC_ZONES.includes(c.zone) || (c.zone === 'hand' && (c.owner === viewer || c.revealedInHand)) || c.id === surveilled || lookingAt.includes(c.id) || theirs.has(c.id));
+    const visible = !faceDown && (c.id === players[viewer]?.libraryTop || revealedTops.has(c.id) || PUBLIC_ZONES.includes(c.zone) || (c.zone === 'hand' && (c.owner === viewer || c.revealedInHand)) || c.id === surveilled || lookingAt.includes(c.id) || theirs.has(c.id));
     if (visible) cards[c.id] = { ...c };
     if (c.zone === 'battlefield') {
       const ch = characteristics(s, c);
