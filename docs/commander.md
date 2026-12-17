@@ -212,10 +212,10 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   `manaValueAtMostX` filter. Depthshaker Titan's "any number of target"
   artifacts are targets since 2026-12-15 (rules simplifications, part 56);
   Ripples of Potential's permanents are chosen as it resolves, as printed (no
-  target). Simplification (docs/decisions.md): Depthshaker's melee, which it
-  gives your artifact creatures, is its own attack trigger (+1/+1 per
-  opponent attacked, the same result) rather than the keyword on each
-  creature. The computer chooses none of them.
+  target). Depthshaker's melee, which it gives your artifact creatures, was
+  its own attack trigger; fixed 2026-12-17 (rules simplifications, part 72):
+  melee is a keyword, and each creature's instance triggers on its own. The
+  computer chooses none of them.
 
 - **E11 (2026-11-05): Phyrexian mana, copies and proliferating twice.**
   Tezzeret's Gambit, Phyrexian Metamorph, Tekuthal, Inquiry Dominus.

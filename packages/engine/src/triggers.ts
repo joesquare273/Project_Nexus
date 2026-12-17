@@ -28,6 +28,9 @@ import type {
   TriggerSpec,
 } from './types.ts';
 
+/** Melee (rule 702.121a): the creature's own attack trigger; `sameObject` keeps it off a creature that left and came back. */
+const MELEE_TRIGGER: TriggerSpec = { when: 'Attacks', effects: [{ effect: 'ModifyPT', power: 0, toughness: 0, amount: { count: ['OpponentsYouAttackedThisCombat'] }, powerFromAmount: true, toughnessFromAmount: true, target: 'This', sameObject: true }] };
+
 /** One thing that happened that an ability might be waiting for. */
 interface Occurrence {
   /** SpellCast: a copy of a spell was made, not cast (magecraft triggers on both). */
@@ -709,6 +712,17 @@ export function detectTriggers(ctx: Ctx, raw: readonly GameEvent[], offset = 0):
         if (!c || c.zone !== 'battlefield' || c.phasedOut || s.players[c.controller]!.eliminated || (t.timestamp ?? 0) < lostAllAbilitiesAt(s, c) || !triggersOn(t.trigger, o, s, c.id, c.controller)) continue;
         found.push({ spec: structuredClone(t.trigger), source: c.id, sourceObject: c.zoneChanges ?? 0, ability: -1, controller: c.controller, sourceZone: 'battlefield',
           ...(o.defender ? { defender: o.defender } : {}), ...(o.subject ? { subject: o.subject } : {}) });
+      }
+    }
+    // Melee (rule 702.121a): "Whenever this creature attacks, it gets +1/+1 until end of turn for each opponent you
+    // attacked with a creature this combat"; one trigger for each instance (rule 702.121b).
+    if (o.when === 'Attacks' && o.subject) {
+      const c = s.cards[o.subject];
+      if (c?.zone === 'battlefield' && !c.phasedOut && !s.players[c.controller]!.eliminated) {
+        for (let i = 0; i < characteristics(s, c).melee; i++) {
+          found.push({ spec: structuredClone(MELEE_TRIGGER), source: c.id, sourceObject: c.zoneChanges ?? 0, ability: -1, controller: c.controller, sourceZone: 'battlefield',
+            subject: c.id, ...(o.defender ? { defender: o.defender } : {}) });
+        }
       }
     }
     // Ward (rule 702.21a): "Whenever this permanent becomes the target of a spell or ability an opponent controls,

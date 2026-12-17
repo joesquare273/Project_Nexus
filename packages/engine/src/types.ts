@@ -140,6 +140,12 @@ export const KEYWORDS = [
    */
   'Myriad',
   /**
+   * Melee (rule 702.121a): "Whenever this creature attacks, it gets +1/+1 until end of turn for each opponent you
+   * attacked with a creature this combat." Each instance triggers separately (rule 702.121b), including instances
+   * other effects give it (Depthshaker Titan); the triggers are made in triggers.ts from `Characteristics.melee`.
+   */
+  'Melee',
+  /**
    * Changeling (rule 702.73a): "This object is every creature type." A characteristic-defining ability that works in
    * every zone (rule 604.3), so a changeling card in your hand or graveyard is a Dragon, an Elf and every other creature
    * type too (`isEveryCreatureType` in cardface.ts). Only a creature or a kindred object has creature types (rule 205.3d).

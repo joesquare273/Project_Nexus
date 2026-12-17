@@ -536,7 +536,7 @@ function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => 
     }
   }
 
-  const melee = ready.some(c=>!holdBack.has(c.id) && def(s,c).triggers?.some(t=>t.when==='Attacks' && t.effects.some(e=>e.powerFromAmount && typeof e.amount==='object' && 'count' in e.amount && e.amount.count.includes('OpponentsYouAttackedThisCombat'))));
+  const melee = ready.some(c=>!holdBack.has(c.id) && has(s,c,'Melee'));
   // 3. Each remaining attacker picks its best defender.
   const maxThreat = Math.max(1, ...threat.values());
   const attacks: Attack[] = [];

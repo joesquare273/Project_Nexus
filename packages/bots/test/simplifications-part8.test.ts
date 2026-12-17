@@ -1,7 +1,7 @@
 // Rules simplifications, part 8: proliferate is the player's choice, and
 // "you may cast target card from your graveyard" happens right away.
 import { describe, expect, it } from 'vitest';
-import { actionDivision, AliasBook, applyAction, convokeAssignments, currentDefinition, definitionSubtypes, getLegalActions, hasKeyword, isEveryCreatureType, manaValue, matchesObject, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameEvent, type GameState, type Target } from '@nexus/engine';
+import { actionDivision, AliasBook, applyAction, characteristics, convokeAssignments, currentDefinition, definitionSubtypes, getLegalActions, hasKeyword, isEveryCreatureType, manaValue, matchesObject, objectManaValue, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, viewFor, visibleCards, type Action, type GameEvent, type GameState, type Target } from '@nexus/engine';
 import { basicAi, proliferatePicks } from '../src/ai.ts';
 import { planTaps, tapActions } from '../src/mana.ts';
 import { playableCards } from '../src/index.ts';
@@ -4794,5 +4794,59 @@ describe('rules simplifications, part 71: Conspiracy Theorist chooses which card
     const life = s.players.P2!.life;
     s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [theirs] })).state;
     expect([s.cards[tezzeret]!.zone, s.cards[theirs]!.zone, s.players.P2!.life]).toEqual(['graveyard', 'graveyard', life]);
+  });
+});
+
+describe('rules simplifications, part 72: melee is a keyword (Depthshaker Titan, Tifa)', () => {
+  const stamp = (s: GameState) => ({ enteredTimestamp: (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1) });
+  const ready = { summoningSick: false };
+  const attack = (s: GameState, attacks: { attacker: string; defender: string }[]) => act(goTo(s, 'declareAttackers'), { type: 'DeclareAttackers', player: 'P1', attacks });
+  const triggersFrom = (s: GameState, id: string) => s.stack.filter((i) => i.kind === 'ability' && i.source === id).length;
+
+  it('Depthshaker Titan gives each artifact creature you control melee: the creature’s own trigger, +1/+1 per opponent attacked', () => {
+    let s = newGame(3);
+    const titan = put(s, 'P1', 'depthshaker-titan', 'battlefield', { ...ready, ...stamp(s) });
+    const colossus = put(s, 'P1', 'bygone-colossus', 'battlefield', { ...ready, ...stamp(s) });
+    const cat = put(s, 'P1', 'coeurl', 'battlefield', ready);
+    expect([hasKeyword(s, s.cards[titan]!, 'Melee'), hasKeyword(s, s.cards[colossus]!, 'Melee'), hasKeyword(s, s.cards[cat]!, 'Melee')]).toEqual([true, true, false]);
+    expect(viewFor(s, 'P1').stats[colossus]!.keywords).toContain('Melee');
+    const catPower = powerOf(s, s.cards[cat]!);
+    s = attack(s, [{ attacker: colossus, defender: 'P2' }, { attacker: cat, defender: 'P3' }]);
+    // Only the attacking artifact creature's melee triggers; Titan stayed home and has no trigger of its own.
+    expect([triggersFrom(s, colossus), triggersFrom(s, titan), triggersFrom(s, cat)]).toEqual([1, 0, 0]);
+    s = settle(s).state;
+    expect([powerOf(s, s.cards[colossus]!), toughnessOf(s, s.cards[colossus]!), powerOf(s, s.cards[cat]!)]).toEqual([11, 11, catPower]);
+  });
+
+  it('two Titans give two instances of melee, and each triggers', () => {
+    let s = newGame();
+    put(s, 'P1', 'depthshaker-titan', 'battlefield', { ...ready, ...stamp(s) });
+    put(s, 'P1', 'depthshaker-titan', 'battlefield', { ...ready, ...stamp(s) });
+    const colossus = put(s, 'P1', 'bygone-colossus', 'battlefield', { ...ready, ...stamp(s) });
+    expect(characteristics(s, s.cards[colossus]!).melee).toBe(2);
+    s = attack(s, [{ attacker: colossus, defender: 'P2' }]);
+    expect(triggersFrom(s, colossus)).toBe(2);
+    s = settle(s).state;
+    expect(powerOf(s, s.cards[colossus]!)).toBe(11);
+  });
+
+  it('a creature that loses all its abilities after Titan’s grant has no melee and gets no bonus', () => {
+    let s = newGame();
+    put(s, 'P1', 'depthshaker-titan', 'battlefield', { ...ready, ...stamp(s) });
+    const colossus = put(s, 'P1', 'bygone-colossus', 'battlefield', { ...ready, ...stamp(s) });
+    put(s, 'P2', 'darksteel-mutation', 'battlefield', { attachedTo: colossus, ...stamp(s) });
+    expect([hasKeyword(s, s.cards[colossus]!, 'Melee'), hasKeyword(s, s.cards[colossus]!, 'Indestructible')]).toEqual([false, true]);
+    s = attack(s, [{ attacker: colossus, defender: 'P2' }]);
+    expect(triggersFrom(s, colossus)).toBe(0);
+    s = settle(s).state;
+    expect(powerOf(s, s.cards[colossus]!)).toBe(0);
+  });
+
+  it('Tifa’s melee and Depthshaker Titan’s grant are the keyword in the card data, narrated as melee', () => {
+    const tifa = CARD_DEFS['tifa-martial-artist']!;
+    expect([tifa.keywords, tifa.triggers!.map((t) => t.when)]).toEqual([['Melee'], ['CombatDamageToPlayer']]);
+    expect(rulesSummary(tifa)).toMatch(/^4\/4 Melee\. /);
+    expect(CARD_DEFS['depthshaker-titan']!.statics![0]!.keywords).toEqual(['Melee', 'Trample', 'Haste']);
+    expect(CARD_DEFS['depthshaker-titan']!.triggers!.map((t) => t.when)).toEqual(['EntersBattlefield']);
   });
 });

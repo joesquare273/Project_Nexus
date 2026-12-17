@@ -18,6 +18,33 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 72: melee is a keyword (2026-12-17)
+
+Depthshaker Titan says "each artifact creature you control has melee". It
+was a trigger of the Titan's own; melee is now a real keyword.
+
+- **Engine:** `Melee` joins the keywords (types.ts). `Characteristics`
+  gains `melee`, the number of instances, counted through the layer 6 pass
+  (printed, granted by statics, emblems and until-end-of-turn effects; "loses
+  all abilities" and "loses melee" set it to 0). When a creature attacks,
+  triggers.ts makes one melee trigger for each instance (rule 702.121b), as
+  ward does: "it gets +1/+1 until end of turn for each opponent you attacked
+  with a creature this combat", kept to the same object.
+- **Cards:** Tifa, Martial Artist has the keyword in place of her attack
+  trigger (her combat-damage trigger is now ability 0). Depthshaker Titan's
+  static gives melee, trample and haste, and its separate attack trigger is
+  gone. The creatures show melee on the board.
+- **Computer:** its attack planning looks for the keyword (it used to look
+  for the trigger).
+
+Tests (simplifications-part8, part 72): Titan's grant (only the attacking
+artifact creature triggers, +2/+2 against two opponents; a nonartifact
+creature gets nothing); two Titans give two instances and two triggers; a
+creature that loses all its abilities after the grant (Darksteel Mutation)
+has no melee and gets no bonus; the card data and narration. Changed test:
+tifa-audit counted Tifa's combat-damage trigger as ability 1; it's ability 0
+now that melee is a keyword.
+
 ### Rules simplifications, part 71: Conspiracy Theorist chooses which card; Braids can sacrifice a planeswalker (2026-12-17)
 
 Two of the gaps part 70 recorded, plus the bug behind the first one.

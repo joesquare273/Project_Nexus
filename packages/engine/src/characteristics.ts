@@ -52,6 +52,8 @@ export interface Characteristics {
   ward: number;
   /** Each instance of ward {N}: each triggers and asks for its own payment (rule 702.21b). */
   wards: number[];
+  /** Instances of melee: each triggers separately (rule 702.121b), so two Depthshaker Titans give two. */
+  melee: number;
 }
 
 const def = currentDefinition;
@@ -415,6 +417,7 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
     subtypes: subtypesOf(s, c),
     ward: d.ward ?? 0,
     wards: d.ward ? [d.ward] : [],
+    melee: d.keywords?.filter((k) => k === 'Melee').length ?? 0,
   };
   // "Adeline's power is equal to the number of creatures you control" (rule 604.3: in every zone).
   if (d.powerFromCount) {
@@ -497,9 +500,12 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
       out.keywords.clear();
       out.ward = 0;
       out.wards = [];
+      out.melee = 0;
     }
     for (const k of e.remove ?? []) out.keywords.delete(k);
+    if (e.remove?.includes('Melee')) out.melee = 0;
     for (const k of e.add ?? []) out.keywords.add(k);
+    out.melee += e.add?.filter((k) => k === 'Melee').length ?? 0;
     if (e.ward) {
       out.ward += e.ward;
       out.wards.push(e.ward);

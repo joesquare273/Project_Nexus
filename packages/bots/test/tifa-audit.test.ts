@@ -8,7 +8,8 @@ const TIFA='tifa-martial-artist',RAT='undercity-dire-rat';
 function setup(players:number){const s=newGame(players);for(const p of Object.values(s.players))p.life=100;const tifa=put(s,'P1',TIFA);s.step='declareAttackers';s.combatsThisTurn=1;s.pending={kind:'declareAttackers',player:'P1'};return {s,tifa};}
 function attack(s:GameState,attacks:Attack[],resolve=true){s=act(s,{type:'DeclareAttackers',player:'P1',attacks});return resolve?settle(s).state:s;}
 function damage(s:GameState){for(let i=0;i<40;i++){if(s.step==='combatDamage')return s;const p=s.pending;if(p.kind==='declareBlockers')s=act(s,{type:'DeclareBlockers',player:p.player,blocks:[]});else if(p.kind==='priority')s=act(s,{type:'PassPriority',player:p.player});else throw Error(p.kind);}throw Error('no damage');}
-function triggers(s:GameState,tifa:string){return s.stack.filter(i=>i.kind==='ability'&&i.source===tifa&&i.ability===1).length;}
+// Melee is a keyword since rules simplifications part 72, so the combat-damage trigger is Tifa's first (index 0).
+function triggers(s:GameState,tifa:string){return s.stack.filter(i=>i.kind==='ability'&&i.source===tifa&&i.ability===0).length;}
 const big=(s:GameState)=>put(s,'P1',RAT,'battlefield',{counters:5});
 describe.each([2,3,4])('%i-player Tifa audit',players=>{
  it('melee counts distinct declared opponents, even after the other attacker leaves',()=>{
