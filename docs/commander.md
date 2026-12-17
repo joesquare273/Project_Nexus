@@ -236,6 +236,8 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   (and the `LandCardsInAllGraveyards` count), `playFromLibraryTopWithCoven`,
   and `ifChose: 'none'` ("sacrifice it unless you sacrifice a land"). The
   computer now takes "you may sacrifice a land" while it has three or more.
+  Since 2026-12-17 (rules simplifications, part 75) it weighs the payoff
+  instead: it keeps The Gitrog Monster by sacrificing a land even with two.
   Horizon Explorer waited ("lands you control enter untapped" touches every
   way a land enters tapped); it was built in E16 (2026-11-06,
   `landEntersUntapped`).

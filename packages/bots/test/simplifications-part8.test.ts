@@ -5021,3 +5021,136 @@ describe('rules simplifications, part 74: the computer sacrifices for Braids and
     expect(aiPick(t)).toEqual([]);
   });
 });
+
+describe('rules simplifications, part 75: the computer weighs "you may sacrifice ... if you do"', () => {
+  /** Passes priority (declaring no blockers) until `done`. */
+  const until = (s: GameState, done: (s: GameState) => boolean): GameState => {
+    for (let i = 0; i < 60 && !done(s); i++) {
+      const p = s.pending;
+      const legal = getLegalActions(s);
+      s = act(s, p.kind === 'declareBlockers' ? { type: 'DeclareBlockers', player: p.player, blocks: [] } : legal.find((a) => a.type === 'PassPriority') ?? legal[0]!);
+    }
+    if (!done(s)) throw new Error(`stuck at ${s.pending.kind}`);
+    return s;
+  };
+  const choosing = (s: GameState) => s.pending.kind === 'chooseCards';
+  const deciding = (s: GameState) => s.pending.kind === 'decide';
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const token = { isToken: true };
+  const attack = (s: GameState, attacker: string) => act(goTo(s, 'declareAttackers'), { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+
+  it('Swarm Culler: a spare Treasure for a card, never a real creature', () => {
+    for (const withTreasure of [true, false]) {
+      let s = newGame();
+      const culler = put(s, 'P1', 'swarm-culler');
+      put(s, 'P1', 'coeurl');
+      const treasure = withTreasure ? put(s, 'P1', 'treasure-token', 'battlefield', token) : undefined;
+      s = until(attack(s, culler), choosing);
+      expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P1', cards: treasure ? [treasure] : [] });
+    }
+  });
+
+  it('Springbloom Druid: a land for two basic lands even with only two lands (the tapped one), but not with no basic land left to find', () => {
+    for (const basicsLeft of [true, false]) {
+      let s = newGame();
+      const druid = put(s, 'P1', 'springbloom-druid', 'hand');
+      put(s, 'P1', 'forest');
+      const tapped = put(s, 'P1', 'forest', 'battlefield', { tapped: true });
+      const p1 = s.players.P1!;
+      p1.library = p1.library.filter((id) => !s.cardDefs[s.cards[id]!.defId]!.supertypes?.includes('Basic'));
+      if (basicsLeft) for (let i = 0; i < 2; i++) put(s, 'P1', 'forest', 'library');
+      mana(s, 'P1', { G: 1, C: 2 });
+      s = until(cast(s, { type: 'CastSpell', player: 'P1', card: druid }).state, choosing);
+      expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P1', cards: basicsLeft ? [tapped] : [] });
+    }
+  });
+
+  it('Namazu Trader: says yes to its "you may" with a Treasure to spare and sacrifices it; no with only a real creature', () => {
+    for (const withTreasure of [true, false]) {
+      let s = newGame();
+      const trader = put(s, 'P1', 'namazu-trader');
+      const bear = put(s, 'P1', 'coeurl');
+      const treasure = withTreasure ? put(s, 'P1', 'treasure-token', 'battlefield', token) : undefined;
+      s = until(attack(s, trader), deciding);
+      expect(ai(s)).toEqual({ type: 'Decide', player: 'P1', accept: withTreasure });
+      if (!treasure) continue;
+      s = until(act(s, ai(s)), choosing);
+      expect(s.pending.kind === 'chooseCards' && s.pending.cards).toEqual(expect.arrayContaining([bear, treasure]));
+      expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P1', cards: [treasure] });
+    }
+  });
+
+  it('The Falcon: sacrifices itself only for a creature card worth it (it can come back by itself)', () => {
+    for (const graveyard of [false, true]) {
+      let s = newGame();
+      const ship = put(s, 'P1', 'the-falcon-airship-restored', 'battlefield', { crewed: true });
+      if (graveyard) put(s, 'P1', 'the-gitrog-monster', 'graveyard');
+      s = until(attack(s, ship), deciding);
+      expect(ai(s)).toEqual({ type: 'Decide', player: 'P1', accept: graveyard });
+    }
+  });
+
+  it('Lithobraking: sacrifices the Lander when 2 damage to each creature costs the opponent more; not to wipe its own board', () => {
+    for (const mine of [false, true]) {
+      let s = newGame();
+      const litho = put(s, 'P1', 'lithobraking', 'hand');
+      for (let i = 0; i < 2; i++) put(s, mine ? 'P1' : 'P2', 'coeurl');
+      s = goTo(s, 'main1');
+      mana(s, 'P1', { R: 1, C: 2 });
+      s = until(cast(s, { type: 'CastSpell', player: 'P1', card: litho }).state, choosing);
+      const offered = s.pending.kind === 'chooseCards' ? s.pending.cards : [];
+      expect(offered).toHaveLength(1);
+      expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P1', cards: mine ? [] : [...offered] });
+    }
+  });
+
+  it('Fandaniel: an opponent sacrifices its cheapest nontoken creature only when the life loss is worth more', () => {
+    for (const spells of [1, 3]) {
+      let s = newGame();
+      put(s, 'P1', 'fandaniel-telophoroi-ascian');
+      for (let i = 0; i < spells; i++) put(s, 'P1', 'tear-asunder', 'graveyard');
+      const bear = put(s, 'P2', 'coeurl');
+      put(s, 'P2', 'soldier-token-frc', 'battlefield', token);
+      s = until(goTo(s, 'end'), choosing);
+      // 2 life (one instant) keeps the 2/2; 6 life (three) is worth it.
+      expect(s.pending.kind === 'chooseCards' && s.pending.cards).toEqual([bear]);
+      expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P2', cards: spells === 3 ? [bear] : [] });
+    }
+  });
+
+  it('Way of the Deathbringer: a 2/2 for a 4/4 trampling Beast, but not a 6/6', () => {
+    for (const big of [false, true]) {
+      let s = newGame();
+      put(s, 'P1', 'way-of-the-deathbringer');
+      const elspeth = put(s, 'P1', 'elspeth-suns-champion', 'battlefield', { namedCounters: { loyalty: 4 } });
+      const fodder = put(s, 'P1', big ? 'the-gitrog-monster' : 'coeurl');
+      // Elspeth's fourth ability is the one Way of the Deathbringer gives her.
+      s = until(act(s, { type: 'ActivateAbility', player: 'P1', card: elspeth, ability: 3, targets: [] }), choosing);
+      expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P1', cards: big ? [] : [fodder] });
+    }
+  });
+
+  it('Witherbloom Charm: a spare Treasure for two cards; not a land while it has only three', () => {
+    for (const withTreasure of [true, false]) {
+      let s = newGame();
+      const charm = put(s, 'P1', 'witherbloom-charm', 'hand');
+      for (let i = 0; i < 3; i++) put(s, 'P1', 'swamp');
+      const treasure = withTreasure ? put(s, 'P1', 'treasure-token', 'battlefield', token) : undefined;
+      mana(s, 'P1', { B: 1, G: 1 });
+      s = until(act(s, { type: 'CastSpell', player: 'P1', card: charm, mode: 0, targets: [] }), choosing);
+      expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P1', cards: treasure ? [treasure] : [] });
+    }
+  });
+
+  it('The Gitrog Monster: with only two lands the computer sacrifices one to keep it', () => {
+    let s = newGame();
+    const gitrog = put(s, 'P1', 'the-gitrog-monster');
+    const lands = [put(s, 'P1', 'swamp'), put(s, 'P1', 'forest')];
+    s.turnNumber = 2;
+    s = until(goTo(s, 'upkeep'), choosing);
+    const pick = ai(s);
+    expect(pick.type === 'ChooseCards' && pick.cards).toHaveLength(1);
+    expect(lands).toContain(pick.type === 'ChooseCards' ? pick.cards[0] : '');
+    expect(s.cards[gitrog]!.zone).toBe('battlefield');
+  });
+});

@@ -18,6 +18,66 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 75: the computer weighs "you may sacrifice ... if you do" (2026-12-17)
+
+Part 74 taught the computer Braids and Bontu. Every other "you may sacrifice
+... if you do" card still got the old answer: sacrifice nothing (or a land,
+when every choice was a land and it had three or more). A "you may" trigger
+whose first step is the sacrifice (Namazu Trader, The Goose Mother, The
+Falcon) was worse: the computer always said yes, then gave up its cheapest
+permanent, even a real creature for Surveil 2, or The Falcon itself with no
+creature card in its graveyard to return.
+
+Now the computer weighs the payoff against what it gives up (bots/src/ai.ts):
+
+- `sacrificeCost`: a spare permanent (part 74's `sparePermanents`: a
+  noncreature token, a 1/1 creature token, a land beyond the fifth) costs
+  little. A land costs 4 while the computer has three or fewer, else 2.5. A
+  planeswalker costs 2 plus half its loyalty. Anything else costs what it's
+  worth, plus 2 for a mana source. The cost is halved for a permanent that can
+  return itself from the graveyard (The Falcon).
+- `sacrificePayoff`: what each "if you do" effect is worth.
+
+  | Effect | Worth |
+  |---|---|
+  | A card drawn | 2 |
+  | Surveil | 0.5 a card |
+  | +N/+0 | 0.75 a point |
+  | A +1/+1 counter | 1 |
+  | A creature token | its size, as for any creature |
+  | A mana token, or a land found | 0.75 of a land |
+  | Another permanent found (Entrust the Spark) | 4 |
+  | A spell copied | 3 |
+  | Playing the exiled card (Reno and Rude) | 2 |
+  | Opponents' life lost | half the life, per opponent |
+  | A card back from the graveyard | 3 to hand, or the card's worth to the battlefield |
+  | Each opponent sacrificing (Winter) | their cheapest creature |
+  | Lithobraking's 2 damage to each creature | what dies on their side less what dies on ours |
+  | "Unless you sacrifice" keeping The Gitrog Monster | the Monster's worth |
+
+  An effect it can't weigh keeps the old answer.
+- `weighSacrifice` picks the permanent that nets the most (payoff less
+  cost). For a "you may" sacrifice it sacrifices only if that's above zero.
+  `sacrificeTriggerWorthIt` makes `decideOptional` say no to a "you may"
+  trigger that isn't worth it. Once it has said yes, the sacrifice that
+  follows uses the best pick.
+- Fandaniel, Telophoroi Ascian: an opponent sacrifices its cheapest nontoken
+  creature when the life loss would leave it at 4 or less, or when the loss
+  is at least one and a half times what the creature is worth.
+- Sephiroth, One-Winged Angel ("sacrifice any number, draw that many")
+  follows Bontu's rule.
+
+Tests (simplifications-part8, part 75): Swarm Culler sacrifices a Treasure,
+not a 2/2. Springbloom Druid sacrifices the tapped land with only two lands,
+but not with no basic land left to find. Namazu Trader says yes with a
+Treasure and sacrifices it, and no with only a 2/2. The Falcon declines with
+an empty graveyard and accepts with The Gitrog Monster there. Lithobraking
+sacrifices the Lander when two of the opponent's 2/2s die, but not its own.
+Fandaniel's opponent keeps a 2/2 against 2 life and sacrifices it against 6.
+Way of the Deathbringer trades a 2/2 for the Beast, not a 6/6. Witherbloom
+Charm sacrifices a Treasure, not one of three lands. The Gitrog Monster keeps
+itself with two lands. All of them failed on the old code.
+
 ### Rules simplifications, part 74: the computer sacrifices for Braids and Bontu (2026-12-17)
 
 The computer always answered "you may sacrifice" with the minimum, none, so

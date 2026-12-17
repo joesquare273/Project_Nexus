@@ -55,6 +55,7 @@ import {
   type InstanceId,
   type ManaCost,
   type PlayerId,
+  type StackItem,
   type Target,
 } from '@nexus/engine';
 import { openingAction } from './opening.ts';
@@ -640,6 +641,8 @@ function decideOptional(s: GameState, me: PlayerId, legal: Action[]): Action {
     }
     return no;
   }
+  // "You may sacrifice ... If you do": only for a payoff worth more than what it costs.
+  if (sacrificeTriggerWorthIt(s, me, item) === false) return no;
   if (legal.some((a) => a.type === 'Decide' && a.accept)) return { type: 'Decide', player: me, accept: true };
   const taps = planTaps(s, me, cost?.mana);
   return taps && taps.length > 0 ? tapActions(me, taps)[0]! : no;
@@ -734,30 +737,166 @@ function sparePermanents(s: GameState, me: PlayerId, pool: readonly InstanceId[]
   return [...tokens, ...spareLands];
 }
 
+/** What a land (or another mana source) is worth to the computer: more while it has three lands or fewer. */
+function landWorth(s: GameState, me: PlayerId): number {
+  return s.players[me]!.battlefield.filter((id) => isLandCard(s, id)).length <= 3 ? 4 : 2.5;
+}
+
+/** What giving up this permanent costs the computer: little for a spare one, else roughly its worth. */
+function sacrificeCost(s: GameState, id: InstanceId, spare: ReadonlySet<InstanceId>): number {
+  const c = s.cards[id]!;
+  const d = def(s, c);
+  if (spare.has(id)) return isLandCard(s, id) ? 0.5 : d.types.includes('creature') ? 1 : 0.75;
+  let cost = d.types.includes('land')
+    ? landWorth(s, c.controller) + (c.tapped ? 0 : 0.1) + (d.supertypes?.includes('Basic') ? 0 : 0.2)
+    : d.types.includes('planeswalker')
+      ? 2 + (allCounters(c).find(([k]) => k === 'loyalty')?.[1] ?? 0) / 2
+      : value(s, c);
+  if (!d.types.includes('land') && manaChoices(s, c).length > 0) cost += 2;
+  // The Falcon: it can come back from the graveyard by itself.
+  if (d.activated?.some((a) => a.zone === 'graveyard' && a.effects.some((e) => e.effect === 'ReturnToBattlefield' && e.target === 'This'))) cost /= 2;
+  return cost;
+}
+
+/**
+ * Roughly what one "if you do" effect is worth to the computer, sacrificing `sacrificed` for it (a card drawn is
+ * worth 2, as much as a 1/1); undefined for an effect it can't weigh.
+ */
+function sacrificePayoff(s: GameState, me: PlayerId, e: EffectSpec, sacrificed: InstanceId, source: InstanceId): number | undefined {
+  const n = typeof e.amount === 'number' ? e.amount : 1;
+  const opps = opponents(s, me);
+  const kills = (c: CardInstance, amount: number) => c.id !== sacrificed && toughness(s, c) - (c.damage ?? 0) <= amount && !has(s, c, 'Indestructible');
+  const graveyard = (f: EffectSpec['filter']) => s.players[me]!.graveyard.filter((id) => matchesObject(s, f, s.cards[id]!, { controller: me, source }));
+  switch (e.effect) {
+    case 'DrawCards':
+      // "Draw that many" for one permanent (Sephiroth, One-Winged Angel with one other creature) is one card.
+      if (typeof e.amount === 'object') return 'of' in e.amount && e.amount.of === 'chosenCount' ? 2 : undefined;
+      return s.players[me]!.library.length > n + 1 ? 2 * n : 0;
+    case 'Surveil':
+      return 0.5 * n;
+    case 'ModifyPT':
+      return e.target === 'This' ? 0.75 * Math.max(0, e.power ?? 0) : undefined;
+    case 'AddCounters':
+      return e.counter ? undefined : n;
+    case 'CreateToken': {
+      const token = e.token ? s.cardDefs[e.token] : undefined;
+      if (!token || typeof e.amount === 'object') return undefined;
+      // A mana token (Heartwood) counts like a land that enters tapped.
+      const each = token.types.includes('creature') ? 1 + (token.power ?? 0) + (token.toughness ?? 0) / 2 : token.produces || token.manaAbility ? 0.75 * landWorth(s, me) : 1.5;
+      return n * each;
+    }
+    case 'SearchLibraryToBattlefield': {
+      const found = s.players[me]!.library.filter((id) => matchesObject(s, e.filter, s.cards[id]!, { controller: me })).length;
+      return Math.min(n, found) * (e.filter?.types?.includes('land') ? 0.75 * landWorth(s, me) : 4);
+    }
+    case 'CopySpell':
+      return 3;
+    case 'AllowPlayExiledThisWay':
+      return 2;
+    case 'LoseLife': {
+      if (e.target !== 'EachOpponent') return undefined;
+      const life = typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'chosenManaValue' ? objectManaValue(s, s.cards[sacrificed]!) : typeof e.amount === 'number' ? e.amount : undefined;
+      return life === undefined ? undefined : 0.5 * life * opps.length;
+    }
+    case 'ReturnToHand':
+      return e.target === 'TargetCardInGraveyard' ? (graveyard(e.filter).length > 0 ? 3 : 0) : undefined;
+    case 'ReturnToBattlefield':
+      return e.target === 'TargetCardInGraveyard' ? Math.max(0, ...graveyard(e.filter).map((id) => value(s, s.cards[id]!))) : undefined;
+    case 'Sacrifice': {
+      // Winter: each opponent sacrifices the creature it can best spare.
+      if (e.target !== 'EachOpponent' || e.optional) return undefined;
+      return opps.reduce((sum, o) => {
+        const theirs = controlled(s, o).filter((c) => matchesObject(s, e.filter, c, { controller: o })).map((c) => value(s, c));
+        return sum + (theirs.length ? Math.min(...theirs) : 0);
+      }, 0);
+    }
+    case 'DealDamage': {
+      // Lithobraking: what dies on their side less what dies on ours.
+      if (e.target !== 'AllPermanents' || typeof e.amount !== 'number') return undefined;
+      const amount = e.amount;
+      const dying = (cs: CardInstance[]) => cs.filter((c) => matchesObject(s, e.filter, c, { controller: c.controller }) && kills(c, amount)).reduce((sum, c) => sum + value(s, c), 0);
+      return opps.reduce((sum, o) => sum + dying(controlled(s, o)), 0) - dying(controlled(s, me));
+    }
+    case 'ReflexiveTrigger': {
+      let total = 0;
+      for (const inner of e.trigger?.effects ?? []) {
+        const v = sacrificePayoff(s, me, inner, sacrificed, source);
+        if (v === undefined) return undefined;
+        total += v;
+      }
+      return total;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The best permanent to sacrifice for a "you may sacrifice ... if you do" and what it nets (payoff less cost), or
+ * undefined when the payoff can't be weighed. `effects` are the spell's or ability's, `at` the sacrifice's index;
+ * the payoff is every later effect done "if you do" (and "sacrifice it unless", The Gitrog Monster, counts the
+ * source kept).
+ */
+function weighSacrifice(s: GameState, me: PlayerId, effects: readonly EffectSpec[], at: number, source: InstanceId, cards: readonly InstanceId[]): { id: InstanceId; net: number } | undefined {
+  const later = effects.slice(at + 1);
+  const pool = cards.filter((id) => id !== source || cards.length === 1);
+  if (pool.length === 0) return undefined;
+  const spare = new Set(sparePermanents(s, me, pool));
+  let best: { id: InstanceId; net: number } | undefined;
+  for (const id of pool) {
+    let payoff = 0;
+    for (const e of later) {
+      if (e.ifSacrificed || e.ifYouSacrificed || e.ifChose === 'any') {
+        const v = sacrificePayoff(s, me, e, id, source);
+        if (v === undefined) return undefined;
+        payoff += v;
+      } else if (e.ifChose === 'none') {
+        if (e.effect !== 'SacrificeIt' || e.target !== 'This' || !s.cards[source]) return undefined;
+        payoff += value(s, s.cards[source]!);
+      } else if (e.ifChose) return undefined;
+    }
+    const net = payoff - sacrificeCost(s, id, spare);
+    if (!best || net > best.net) best = { id, net };
+  }
+  return best;
+}
+
 /**
  * "You may sacrifice ..." with a payoff the computer can weigh, or undefined for any other sacrifice (the default,
- * sacrificing nothing, applies):
+ * the least valuable or nothing, applies):
  * - Braids, Arisen Nightmare: we sacrifice the spare permanent whose card types the fewest opponents could answer
  *   with (each one who doesn't loses 2 life and we draw); answering someone else's Braids, we give up a spare
  *   permanent, or the cheapest one when losing 2 life would leave 4 or less, and otherwise take the loss.
- * - God-Eternal Bontu and Reprocess ("sacrifice any number ..., then draw that many"): every spare permanent, never
- *   drawing more than the library holds less two.
+ * - Fandaniel, Telophoroi Ascian: an opponent sacrifices its cheapest creature when the life loss would leave 4 or
+ *   less, or is at least one and a half times what the creature is worth.
+ * - God-Eternal Bontu, Reprocess and Sephiroth, One-Winged Angel ("sacrifice any number ..., then draw that
+ *   many"): every spare permanent, never drawing more than the library holds less two.
+ * - One permanent for an "if you do" (Swarm Culler, Selfcraft Mechan, Way of the Deathbringer, Springbloom Druid,
+ *   Lithobraking, The Falcon, ...): the one that nets the most, if the payoff beats what it costs.
  */
-function rewardedSacrifice(s: GameState, me: PlayerId, cards: readonly InstanceId[], max: number): InstanceId[] | undefined {
+function rewardedSacrifice(s: GameState, me: PlayerId, cards: readonly InstanceId[], min: number, max: number): InstanceId[] | undefined {
   const item = s.resolving?.item;
   if (!item) return undefined;
   const effects = effectsOf(s, item);
   const source = item.kind === 'ability' ? item.source : item.card;
   const pool = cards.filter((id) => id !== source);
+  const cheapest = () => [...pool].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, 1);
   const braids = effects.some((e) => e.effect === 'Sacrifice' && e.sharesTypeWithChosen);
-  if (braids && item.controller !== me) {
+  if (min === 0 && braids && item.controller !== me) {
     const spare = sparePermanents(s, me, pool);
     if (spare.length > 0) return spare.slice(0, 1);
-    if (s.players[me]!.life - 2 <= 4) return [...pool].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, 1);
+    if (s.players[me]!.life - 2 <= 4) return cheapest();
     return [];
   }
+  const toNonChoosers = effects.find((e) => e.effect === 'LoseLife' && e.target === 'EachOpponentWhoDidNotChoose');
+  if (min === 0 && toNonChoosers && item.controller !== me) {
+    const loss = amountOf(s, toNonChoosers.amount, item.controller, source);
+    const [first] = cheapest();
+    if (!first || loss <= 0) return [];
+    return s.players[me]!.life - loss <= 4 || loss >= 1.5 * value(s, s.cards[first]!) ? [first] : [];
+  }
   if (item.controller !== me) return undefined;
-  if (braids) {
+  if (min === 0 && braids) {
     const answerers = (id: InstanceId) => {
       const types = def(s, s.cards[id]!).types;
       return opponents(s, me).filter((o) => s.players[o]!.battlefield.some((x) => def(s, s.cards[x]!).types.some((t) => types.includes(t)))).length;
@@ -767,10 +906,33 @@ function rewardedSacrifice(s: GameState, me: PlayerId, cards: readonly InstanceI
       .sort((a, b) => a.n - b.n || a.i - b.i);
     return best ? [best.id] : [];
   }
-  const drawsPerSacrifice = effects.some((e) => e.effect === 'Sacrifice' && e.anyNumber) &&
+  const drawsPerSacrifice = min === 0 && max > 1 &&
     effects.some((e) => e.effect === 'DrawCards' && typeof e.amount === 'object' && e.amount !== null && 'of' in e.amount && e.amount.of === 'chosenCount');
   if (drawsPerSacrifice) return sparePermanents(s, me, pool).slice(0, Math.min(max, Math.max(0, s.players[me]!.library.length - 2)));
-  return undefined;
+  if (max !== 1) return undefined;
+  // A "you may" trigger that already said yes (Namazu Trader) must sacrifice one: the one that nets the most.
+  const accepted = min > 0 && item.kind === 'ability' && sacrificeTriggerWorthIt(s, me, item) !== undefined;
+  if (min > 0 && !accepted) return undefined;
+  const at = effects.findIndex((e) => e.effect === 'Sacrifice' && e.target === 'You');
+  if (at < 0) return undefined;
+  const best = weighSacrifice(s, me, effects, at, source, cards);
+  if (!best) return undefined;
+  return best.net > 0 || min > 0 ? [best.id] : [];
+}
+
+/**
+ * A "you may" trigger whose first step is a sacrifice (Namazu Trader, The Goose Mother, The Falcon): worth saying
+ * yes only if some permanent is worth giving up for its payoff. Undefined when it isn't one of these.
+ */
+function sacrificeTriggerWorthIt(s: GameState, me: PlayerId, item: StackItem): boolean | undefined {
+  if (item.kind !== 'ability') return undefined;
+  const spec = triggerSpec(s, item);
+  const first = spec?.effects[0];
+  if (!spec?.optional || spec.cost || first?.effect !== 'Sacrifice' || first.target !== 'You' || first.optional || (first.amount ?? 1) !== 1) return undefined;
+  const cards = controlled(s, me).filter((c) => matchesObject(s, first.filter, c, { controller: me, source: item.source })).map((c) => c.id);
+  if (cards.length === 0) return false;
+  const best = weighSacrifice(s, me, spec.effects, 0, item.source, cards);
+  return best ? best.net > 0 : undefined;
 }
 
 function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action {
@@ -955,7 +1117,7 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   }
   if (p.purpose === 'reanimate') return pick(byValue.slice(0, p.min));
   // Braids, Arisen Nightmare and God-Eternal Bontu: sacrifice for the payoff, but only what we can spare.
-  const rewarded = p.purpose === 'sacrifice' && p.min === 0 ? rewardedSacrifice(s, me, p.cards, p.max) : undefined;
+  const rewarded = p.purpose === 'sacrifice' ? rewardedSacrifice(s, me, p.cards, p.min, p.max) : undefined;
   if (rewarded) return pick(rewarded);
   // "You may sacrifice a land" (Springbloom Druid's ramp, The Gitrog Monster's upkeep): yes, while there are lands to spare.
   if (p.purpose === 'sacrifice' && p.min === 0 && p.cards.length > 0 && p.cards.every((id) => isLandCard(s, id))) {
