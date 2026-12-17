@@ -282,8 +282,9 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   battlefield"). Loamcrafter Faun's "return up to that many target" cards
   were chosen as the ability resolved; fixed 2026-12-15 (rules
   simplifications, part 57), they're a reflexive trigger's targets.
-  The computer still never sacrifices for Braids or Bontu (a limit of the
-  computer player, not of the rules). Braids's sacrifice left out
+  The computer never sacrificed for Braids or Bontu (a limit of the
+  computer player, not of the rules); fixed 2026-12-17 (rules
+  simplifications, part 74), it sacrifices what it can spare. Braids's sacrifice left out
   planeswalkers, though its text names them; fixed 2026-12-17 (rules
   simplifications, part 71).
   Evendo Brushrazer waited (its exiled cards are playable only while you've

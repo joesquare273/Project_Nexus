@@ -35,6 +35,7 @@ import {
   parseManaCost,
   reduceGeneric,
   powerOf,
+  effectsOf,
   spellEffects,
   spellOptions,
   toughnessOf,
@@ -713,6 +714,65 @@ export function proliferatePicks(s: GameState, me: PlayerId, cards: readonly str
   });
 }
 
+/**
+ * Permanents the computer gives up for something in return: noncreature tokens (Treasure, Clue, Food), creature
+ * tokens no bigger than a 1/1, and lands beyond the fifth (basic and tapped ones first). Cheapest first.
+ */
+function sparePermanents(s: GameState, me: PlayerId, pool: readonly InstanceId[]): InstanceId[] {
+  const lands = s.players[me]!.battlefield.filter((id) => isLandCard(s, id)).length;
+  const tokens = pool
+    .filter((id) => {
+      const c = s.cards[id]!;
+      return !!c.isToken && !isLandCard(s, id) && (!def(s, c).types.includes('creature') || value(s, c) <= 2.5);
+    })
+    .sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!));
+  const landRank = (id: InstanceId) => (def(s, s.cards[id]!).supertypes?.includes('Basic') ? 0 : 2) + (s.cards[id]!.tapped ? 0 : 1);
+  const spareLands = pool
+    .filter((id) => isLandCard(s, id))
+    .sort((a, b) => landRank(a) - landRank(b))
+    .slice(0, Math.max(0, lands - 5));
+  return [...tokens, ...spareLands];
+}
+
+/**
+ * "You may sacrifice ..." with a payoff the computer can weigh, or undefined for any other sacrifice (the default,
+ * sacrificing nothing, applies):
+ * - Braids, Arisen Nightmare: we sacrifice the spare permanent whose card types the fewest opponents could answer
+ *   with (each one who doesn't loses 2 life and we draw); answering someone else's Braids, we give up a spare
+ *   permanent, or the cheapest one when losing 2 life would leave 4 or less, and otherwise take the loss.
+ * - God-Eternal Bontu and Reprocess ("sacrifice any number ..., then draw that many"): every spare permanent, never
+ *   drawing more than the library holds less two.
+ */
+function rewardedSacrifice(s: GameState, me: PlayerId, cards: readonly InstanceId[], max: number): InstanceId[] | undefined {
+  const item = s.resolving?.item;
+  if (!item) return undefined;
+  const effects = effectsOf(s, item);
+  const source = item.kind === 'ability' ? item.source : item.card;
+  const pool = cards.filter((id) => id !== source);
+  const braids = effects.some((e) => e.effect === 'Sacrifice' && e.sharesTypeWithChosen);
+  if (braids && item.controller !== me) {
+    const spare = sparePermanents(s, me, pool);
+    if (spare.length > 0) return spare.slice(0, 1);
+    if (s.players[me]!.life - 2 <= 4) return [...pool].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, 1);
+    return [];
+  }
+  if (item.controller !== me) return undefined;
+  if (braids) {
+    const answerers = (id: InstanceId) => {
+      const types = def(s, s.cards[id]!).types;
+      return opponents(s, me).filter((o) => s.players[o]!.battlefield.some((x) => def(s, s.cards[x]!).types.some((t) => types.includes(t)))).length;
+    };
+    const [best] = sparePermanents(s, me, pool)
+      .map((id, i) => ({ id, i, n: answerers(id) }))
+      .sort((a, b) => a.n - b.n || a.i - b.i);
+    return best ? [best.id] : [];
+  }
+  const drawsPerSacrifice = effects.some((e) => e.effect === 'Sacrifice' && e.anyNumber) &&
+    effects.some((e) => e.effect === 'DrawCards' && typeof e.amount === 'object' && e.amount !== null && 'of' in e.amount && e.amount.of === 'chosenCount');
+  if (drawsPerSacrifice) return sparePermanents(s, me, pool).slice(0, Math.min(max, Math.max(0, s.players[me]!.library.length - 2)));
+  return undefined;
+}
+
 function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action {
   const p = s.pending;
   if (p.kind !== 'chooseCards') return legal[0]!;
@@ -894,6 +954,9 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     return pick([...ranked, ...byValue.filter((id) => !ranked.includes(id))].slice(0, p.min));
   }
   if (p.purpose === 'reanimate') return pick(byValue.slice(0, p.min));
+  // Braids, Arisen Nightmare and God-Eternal Bontu: sacrifice for the payoff, but only what we can spare.
+  const rewarded = p.purpose === 'sacrifice' && p.min === 0 ? rewardedSacrifice(s, me, p.cards, p.max) : undefined;
+  if (rewarded) return pick(rewarded);
   // "You may sacrifice a land" (Springbloom Druid's ramp, The Gitrog Monster's upkeep): yes, while there are lands to spare.
   if (p.purpose === 'sacrifice' && p.min === 0 && p.cards.length > 0 && p.cards.every((id) => isLandCard(s, id))) {
     const lands = s.players[me]!.battlefield.filter((id) => isLandCard(s, id)).length;

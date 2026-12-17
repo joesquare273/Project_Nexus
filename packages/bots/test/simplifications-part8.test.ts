@@ -4912,3 +4912,112 @@ describe('rules simplifications, part 73: layer dependencies (rule 613.8)', () =
     expect([def.types, powerOf(s, s.cards[ship]!), toughnessOf(s, s.cards[ship]!), keywordsOf(s, ship), def.triggers ?? []]).toEqual([['artifact', 'creature'], 3, 10, [], []]);
   });
 });
+
+describe('rules simplifications, part 74: the computer sacrifices for Braids and Bontu', () => {
+  /** Passes priority until a card choice is pending. */
+  const toChoice = (s: GameState): GameState => {
+    for (let i = 0; i < 30 && s.pending.kind !== 'chooseCards'; i++) s = act(s, getLegalActions(s).find((a) => a.type === 'PassPriority') ?? getLegalActions(s)[0]!);
+    if (s.pending.kind !== 'chooseCards') throw new Error(`no choice pending (${s.pending.kind})`);
+    return s;
+  };
+  const aiPick = (s: GameState): string[] => {
+    const a = basicAi(1)(s, getLegalActions(s));
+    if (a.type !== 'ChooseCards') throw new Error(`expected a card choice, got ${a.type}`);
+    return a.cards;
+  };
+  const token = { isToken: true };
+
+  it('Braids: the computer sacrifices a spare token of a type its opponent can’t answer, then drains and draws', () => {
+    let s = newGame();
+    put(s, 'P1', 'braids-arisen-nightmare');
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'swamp');
+    const soldier = put(s, 'P1', 'soldier-token-frc', 'battlefield', token);
+    const treasure = put(s, 'P1', 'treasure-token-fra', 'battlefield', token);
+    put(s, 'P2', 'forest');
+    put(s, 'P2', 'coeurl');
+    s = toChoice(goTo(s, 'end'));
+    // P2 has creatures and lands but no artifact: the Treasure can't be answered.
+    expect(aiPick(s)).toEqual([treasure]);
+    const [life, hand] = [s.players.P2!.life, s.players.P1!.hand.length];
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [treasure] });
+    s = settle(s).state;
+    expect(s.cards[treasure]!.zone).not.toBe('battlefield');
+    expect(s.cards[soldier]!.zone).toBe('battlefield');
+    expect(s.players.P2!.life).toBe(life - 2);
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('Braids: with nothing to spare (four lands, a real creature) the computer sacrifices nothing; a sixth land is spare', () => {
+    let s = newGame();
+    const braids = put(s, 'P1', 'braids-arisen-nightmare');
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'swamp');
+    put(s, 'P1', 'coeurl');
+    s = toChoice(goTo(s, 'end'));
+    expect(aiPick(s)).toEqual([]);
+    let t = newGame();
+    put(t, 'P1', 'braids-arisen-nightmare');
+    const six = [0, 1, 2, 3, 4, 5].map(() => put(t, 'P1', 'swamp'));
+    t.cards[six[3]!]!.tapped = true;
+    t = toChoice(goTo(t, 'end'));
+    // One land beyond the fifth, the tapped one first; never Braids herself.
+    const picked = aiPick(t);
+    expect(picked).toEqual([six[3]]);
+    expect(picked).not.toContain(braids);
+  });
+
+  it('answering an opponent’s Braids: a spare permanent if there is one, else take the 2 life loss unless life is low', () => {
+    const setup = (p2: (s: GameState) => void, life = 20) => {
+      let s = newGame();
+      put(s, 'P1', 'braids-arisen-nightmare');
+      put(s, 'P1', 'soldier-token-frc', 'battlefield', token);
+      p2(s);
+      s.players.P2!.life = life;
+      s = toChoice(goTo(s, 'end'));
+      s = act(s, { type: 'ChooseCards', player: 'P1', cards: s.pending.kind === 'chooseCards' ? s.pending.cards.filter((id) => s.cards[id]!.isToken) : [] });
+      return toChoice(s);
+    };
+    // P2 has a 1/1 token: it sacrifices that.
+    let p2token = '';
+    let s = setup((s) => { p2token = put(s, 'P2', 'soldier-token-frc', 'battlefield', token); put(s, 'P2', 'coeurl'); });
+    expect(s.pending.kind === 'chooseCards' && s.pending.player).toBe('P2');
+    expect(aiPick(s)).toEqual([p2token]);
+    // Only a real creature: keep it and lose 2 life at 20 life...
+    s = setup((s) => { put(s, 'P2', 'coeurl'); });
+    expect(aiPick(s)).toEqual([]);
+    // ...but at 6 life, losing 2 would leave 4: sacrifice the cheapest.
+    let bear = '';
+    s = setup((s) => { bear = put(s, 'P2', 'coeurl'); }, 6);
+    expect(aiPick(s)).toEqual([bear]);
+  });
+
+  it('God-Eternal Bontu: the computer sacrifices its spare tokens and surplus lands and draws that many', () => {
+    let s = newGame();
+    const bontu = put(s, 'P1', 'god-eternal-bontu', 'hand');
+    const lands = [0, 1, 2, 3, 4, 5, 6].map(() => put(s, 'P1', 'swamp'));
+    const treasure = put(s, 'P1', 'treasure-token-fra', 'battlefield', token);
+    const soldier = put(s, 'P1', 'soldier-token-frc', 'battlefield', token);
+    const bear = put(s, 'P1', 'coeurl');
+    const ring = put(s, 'P1', 'sol-ring');
+    mana(s, 'P1', { B: 2, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: bontu });
+    s = toChoice(s);
+    const picked = aiPick(s);
+    // Both tokens and two of the seven lands; never the Coeurl, the Sol Ring or Bontu.
+    expect(picked).toHaveLength(4);
+    expect(picked).toEqual(expect.arrayContaining([treasure, soldier]));
+    expect(picked.filter((id) => lands.includes(id))).toHaveLength(2);
+    expect(picked).not.toContain(bear);
+    expect(picked).not.toContain(ring);
+    const hand = s.players.P1!.hand.length;
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: picked })).state;
+    expect(s.players.P1!.hand.length).toBe(hand + 4);
+    // Nothing spare: nothing sacrificed.
+    let t = newGame();
+    const again = put(t, 'P1', 'god-eternal-bontu', 'hand');
+    for (let i = 0; i < 5; i++) put(t, 'P1', 'swamp');
+    put(t, 'P1', 'coeurl');
+    mana(t, 'P1', { B: 2, C: 3 });
+    t = toChoice(act(t, { type: 'CastSpell', player: 'P1', card: again }));
+    expect(aiPick(t)).toEqual([]);
+  });
+});

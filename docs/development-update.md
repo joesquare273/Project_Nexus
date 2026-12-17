@@ -18,6 +18,37 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 74: the computer sacrifices for Braids and Bontu (2026-12-17)
+
+The computer always answered "you may sacrifice" with the minimum, none, so
+its Braids, Arisen Nightmare and God-Eternal Bontu did nothing. Now it
+sacrifices what it can spare (`sparePermanents` in bots/src/ai.ts):
+noncreature tokens (Treasure, Clue, Food), creature tokens no bigger than a
+1/1, and lands beyond the fifth (basic and tapped ones first). It never
+offers the source itself. `rewardedSacrifice` reads the resolving effects
+(`effectsOf`, by shape, not by card name):
+
+- **Its own Braids:** one spare permanent, picking the one whose card types
+  the fewest opponents could answer with (a Treasure when no opponent has an
+  artifact). With nothing spare it sacrifices nothing.
+- **Answering an opponent's Braids:** a spare permanent if it has one;
+  otherwise it takes the 2 life loss, unless that would leave it at 4 or
+  less, when it sacrifices the cheapest permanent offered.
+- **Bontu and Reprocess** ("sacrifice any number, then draw that many"):
+  every spare permanent, never drawing more than its library holds less two.
+
+Other "you may sacrifice ... if you do" cards (Comet Crawler, Selfcraft
+Mechan, Swarm Culler, Way of the Deathbringer, ...) are unchanged: the
+computer sacrifices nothing, except a land when every choice is a land and it
+has three or more.
+
+Tests (simplifications-part8, part 74): Braids sacrifices the Treasure an
+opponent can't answer, drains 2 and draws; with four lands and a real
+creature it sacrifices nothing, with six lands it gives up the tapped one;
+answering Braids with a 1/1 token, declining at 20 life, sacrificing at 6;
+Bontu sacrificing two tokens and two of seven lands (drawing four), and
+nothing with only five lands and a creature.
+
 ### Rules simplifications, part 73: layer dependencies (2026-12-17)
 
 The Layers row in docs/decisions.md said there was no general dependency
