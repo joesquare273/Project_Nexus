@@ -18,6 +18,45 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 78: the computer weighs evasion before blocks and trample after (2026-12-17)
+
+Part 77 left two gaps in how the computer scores a buff that ends this turn:
+evasion granted before blockers are declared, and trample's extra damage.
+Granted keywords on a "PreviousTarget" effect (Blitzball Shot's trample,
+Academic Ascent's flying) weren't counted either. Neither was "can't be
+blocked" (GrantFlags), which still counted as the creature's full worth.
+
+Now (bots/src/ai.ts):
+
+- `TempBuff` gains `unblockable`. `tempBuff` reads GrantFlags
+  `cantBeBlocked`, and adds up the later effects on the same creature
+  (`alsoOnTarget`: ModifyPT, GrantKeywords, GrantFlags on PreviousTarget).
+- `canBlockWith` asks the engine's `canBlock`, then applies what the buff
+  adds: "can't be blocked", flying (unless the blocker has flying or reach),
+  shadow, intimidate, islandwalk and nonbasic landwalk. Menace needs two
+  blockers.
+- **Attacking, before blockers are declared:** `evasionGain` counts an
+  evasion grant only when the defender's untapped creatures could block the
+  attacker now and couldn't with the grant. Then its damage gets through
+  (`extraDamageGain`: half a point each, 50 when lethal), plus half its worth
+  when one of those blockers would have killed it. A sorcery in the first
+  main phase gets the same, against the opponent it helps most. This
+  replaces part 77's flat +1 for flying, menace or trample.
+- **After blocks, a blocked attacker:** trample's damage beyond lethal to
+  its blockers (rule 702.19c; 1 per blocker with deathtouch) counts as
+  extra damage to the player. It is weighed with the unblocked attackers'
+  damage for lethal.
+
+Tests (simplifications-part8, part 78):
+- Rogue's Passage makes the Coeurl unblockable when the opponent has a 2/2
+  to block it. It doesn't when nothing could block, or in the main phase.
+- Academic Ascent flies the Coeurl over a 4/4, and is held against a
+  blocker with reach.
+- Blitzball Shot tramples 4 past a 1/1 chump blocker for lethal, where Giant
+  Growth stays in hand.
+
+All of them failed on the old code.
+
 ### Rules simplifications, part 77: the computer saves pump spells for when they matter (2026-12-17)
 
 The computer scored a +N/+N or a keyword that ends this turn as its

@@ -5332,3 +5332,66 @@ describe('rules simplifications, part 77: the computer saves pump spells for whe
     expect(ai(t)).toEqual({ type: 'CastSpell', player: 'P2', card: g, targets: [target(b)] });
   });
 });
+
+describe('rules simplifications, part 78: the computer weighs evasion before blocks and trample after', () => {
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const target = (id: string) => ({ kind: 'card' as const, card: id });
+  const handOnly = (s: GameState, player: 'P1' | 'P2', keep: string[]) => {
+    const p = s.players[player]!;
+    for (const id of p.hand) if (!keep.includes(id)) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand.filter((id) => !keep.includes(id)));
+    p.hand = [...keep];
+  };
+  const attack = (s: GameState, attacker: string) => act(goTo(s, 'declareAttackers'), { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+
+  it('Rogue’s Passage: "can’t be blocked" for an attacker the opponent could block (and kill); not when nothing could block it, nor in the main phase', () => {
+    for (const blocker of [true, false]) {
+      let s = newGame();
+      const passage = put(s, 'P1', 'rogues-passage');
+      const bear = put(s, 'P1', 'coeurl');
+      if (blocker) put(s, 'P2', 'coeurl');
+      handOnly(s, 'P1', []);
+      s = goTo(s, 'main1');
+      mana(s, 'P1', { C: 4 });
+      expect(ai(s).type).not.toBe('ActivateAbility');
+      s = attack(s, bear);
+      expect(s.pending.kind === 'priority' && s.pending.player).toBe('P1');
+      mana(s, 'P1', { C: 4 });
+      const a = ai(s);
+      if (blocker) expect(a).toMatchObject({ type: 'ActivateAbility', card: passage, targets: [target(bear)] });
+      else expect(a.type).not.toBe('ActivateAbility');
+    }
+  });
+
+  it('Academic Ascent before blocks: flying past a ground blocker; held when the blocker has reach', () => {
+    for (const reach of [false, true]) {
+      let s = newGame();
+      const ascent = put(s, 'P1', 'academic-ascent', 'hand');
+      const bear = put(s, 'P1', 'coeurl');
+      put(s, 'P2', reach ? 'lashwhip-predator' : 'gigastorm-titan');
+      handOnly(s, 'P1', [ascent]);
+      s = attack(s, bear);
+      mana(s, 'P1', { W: 1, C: 1 });
+      const a = ai(s);
+      if (reach) expect(a).toEqual({ type: 'PassPriority', player: 'P1' });
+      else expect(a).toEqual({ type: 'CastSpell', player: 'P1', card: ascent, targets: [target(bear)] });
+    }
+  });
+
+  it('Blitzball Shot after blocks: trample past a chump blocker for lethal, where Giant Growth adds nothing', () => {
+    let s = newGame();
+    const shot = put(s, 'P1', 'blitzball-shot', 'hand');
+    const growth = put(s, 'P1', 'giant-growth', 'hand');
+    const bear = put(s, 'P1', 'coeurl');
+    const chump = put(s, 'P2', 'soldier-token-frc', 'battlefield', { isToken: true });
+    handOnly(s, 'P1', [shot, growth]);
+    s.players.P2!.life = 4;
+    s = attack(s, bear);
+    for (let i = 0; i < 20 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: 'P1' | 'P2' }).player });
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: chump, attacker: bear }] });
+    expect(s.pending.kind === 'priority' && s.pending.player).toBe('P1');
+    mana(s, 'P1', { G: 1, C: 1 });
+    // The Coeurl kills the 1/1 and survives anyway; 5 trample damage less 1 for the blocker is 4: lethal.
+    expect(ai(s)).toEqual({ type: 'CastSpell', player: 'P1', card: shot, targets: [target(bear)] });
+  });
+});
