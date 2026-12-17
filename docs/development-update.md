@@ -18,6 +18,47 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 82: the computer leaves mana up for a blocking trick (2026-12-17)
+
+Part 80 let the computer block counting on a pump in hand, but only if its
+lands were still untapped on the opponent's turn. After its own combat it
+spent what it could, and its lands stay tapped until its next untap step.
+On the opponent's turn it would also spend the trick's mana on any
+instant-speed play, such as a flash creature, before the attack came.
+
+Now (bots/src/ai.ts):
+
+- `blockReserve` finds the mana to keep for a blocking trick, worth the
+  attacker it would kill:
+  - **After our combat** (second main phase, end step), or **on an
+    opponent's turn before attacks**: an opponent's creature that would
+    attack us, by the same test `planAttacks` uses (none of our untapped
+    creatures blocks it, kills it and survives). A trick in hand must let
+    one of our untapped creatures block it, kill it and survive. The most
+    valuable such creature counts. On their turn it must be able to attack
+    now; after our combat, their creatures will untap first.
+  - **Their attack declared, blocks not yet:** the trick block `planBlocks`
+    would make.
+- `Reserve` holds the sources to keep and what holding them is worth.
+  `reserveFor` plans the trick's mana (not the pool, not the trick's
+  target). Part 81's attack reserve uses it, worth everything.
+- `bestPlay` keeps those sources untapped for options scored at or below
+  that worth. A bigger play, such as a creature spell worth more than the
+  attacker, may still use them.
+- `castOptions`: the engine's `spellOptions` is worked out once per
+  decision and shared by `bestPlay` and `combatTricks`. `combatTricks`
+  skips the work when no instant-speed spell is in hand.
+
+Tests (simplifications-part8, part 82):
+- In its second main phase, with the opponent's 4/4 and its own Coeurl
+  and Giant Growth, Goobbue Gardener waits. It's cast when the opponent
+  has nothing to attack with.
+- On the opponent's turn, the flash Guardian Augmenter waits through their
+  main phase and their attack. The Coeurl then blocks the 4/4 counting on
+  Giant Growth. With a fourth Forest the Augmenter is cast.
+
+Both failed on the old code.
+
 ### Rules simplifications, part 81: the computer keeps mana open for the trick its attack counts on (2026-12-17)
 
 Part 80 let an attack count on a pump in hand, but only with the mana still

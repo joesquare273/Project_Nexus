@@ -407,6 +407,18 @@ interface Trick {
  */
 let trickCache = new WeakMap<GameState, readonly Trick[]>();
 
+/** `spellOptions` for each game state and player, shared within one decision; emptied as each decision starts. */
+let castCache = new WeakMap<GameState, Map<PlayerId, CostedOption[]>>();
+
+/** Every spell `me` could cast now, ignoring mana (`spellOptions`), worked out once per decision. */
+function castOptions(s: GameState, me: PlayerId): CostedOption[] {
+  let byPlayer = castCache.get(s);
+  if (!byPlayer) castCache.set(s, (byPlayer = new Map()));
+  let options = byPlayer.get(me);
+  if (!options) byPlayer.set(me, (options = spellOptions(s, me)));
+  return options;
+}
+
 /**
  * Our instant-speed pumps in hand that end this turn (Giant Growth, Rig for War) with one target, cast on one of our
  * creatures, that we have the mana for now, without tapping `exclude` (creatures that will attack). No extra costs.
@@ -415,7 +427,13 @@ function combatTricks(s: GameState, me: PlayerId, exclude: readonly InstanceId[]
   const cached = exclude.length === 0 ? trickCache.get(s) : undefined;
   if (cached) return cached;
   const out: Trick[] = [];
-  for (const o of spellOptions(s, me)) {
+  // Most of the time there's no instant in hand at all.
+  const instants = s.players[me]!.hand.some((id) => {
+    const c = s.cards[id]!;
+    const d = def(s, c);
+    return !!d.adventure || (!d.types.includes('creature') && castsAtInstantSpeed(s, me, c, d));
+  });
+  for (const o of instants ? castOptions(s, me) : []) {
     const a = o.action;
     if (a.type !== 'CastSpell' || a.costCards?.length || a.casualty || a.tapCreatures?.length || a.convoke?.length || a.improvise?.length) continue;
     const card = s.cards[a.card]!;
@@ -807,30 +825,87 @@ function casualtyPick(s: GameState, pool: readonly InstanceId[], tapped: readonl
  * Our first main phase, before combat: when an attack we'd make counts on a trick in hand (`planAttacks`), the lands
  * that pay for it (not attackers, not mana already in the pool). Spells that would need them wait until after combat.
  */
-function trickReserve(s: GameState, me: PlayerId, memory?: Memory): InstanceId[] {
-  if (s.activePlayer !== me || s.step !== 'main1' || s.combat) return [];
+function trickReserve(s: GameState, me: PlayerId, memory?: Memory): Reserve | undefined {
+  if (s.activePlayer !== me || s.step !== 'main1' || s.combat) return undefined;
   // Planeswalker attacks don't change the trick: a fixed roll keeps the bot's random choices for the real attack.
   const { trick } = planAttacks(s, me, memory, () => 1);
-  if (!trick) return [];
-  const ready = creatures(s, me).filter((c) => canAttack(s, c, me)).map((c) => c.id);
+  if (!trick) return undefined;
+  return reserveFor(s, me, trick, Infinity, creatures(s, me).filter((c) => canAttack(s, c, me)).map((c) => c.id));
+}
+
+/** Mana sources to keep untapped for a trick; a spell or ability worth more than `worth` may still use them. */
+interface Reserve {
+  cards: readonly InstanceId[];
+  worth: number;
+}
+
+/** The mana sources that would pay for `trick` (not mana already in the pool, not `exclude` or the trick's target). */
+function reserveFor(s: GameState, me: PlayerId, trick: Trick, worth: number, exclude: readonly InstanceId[] = []): Reserve | undefined {
   const pool = Object.fromEntries(MANA_TYPES.map((m) => [m, 0])) as Record<(typeof MANA_TYPES)[number], number>;
   const empty = { ...s, players: { ...s.players, [me]: { ...s.players[me]!, manaPool: pool, restrictedMana: {} } } };
   const o = trick.option;
-  const taps = planTaps(empty, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude: ready });
-  return taps?.map((t) => t.card) ?? [];
+  const taps = planTaps(empty, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude: [...exclude, trick.target] });
+  return taps && taps.length > 0 ? { cards: taps.map((t) => t.card), worth } : undefined;
 }
 
-/** `reserve`: mana sources to keep untapped (a trick's mana, `trickReserve`). */
-function bestPlay(s: GameState, me: PlayerId, legal: Action[], scorer?: (o: CostedOption) => number, reserve: readonly InstanceId[] = []): Action | null {
-  const plan = optionTapPlanner(s, me, reserve);
+/**
+ * Mana for a trick our blocks would count on, worth the attacker it kills:
+ * - an opponent's attack declared, blocks not yet: the trick block `planBlocks` makes;
+ * - after our combat (our second main phase, end step), or an opponent's turn before attacks: an opponent's creature
+ *   that would attack us (none of our untapped creatures blocks it, kills it and survives, as `planAttacks` judges)
+ *   and that a trick in hand lets one of our untapped creatures block, kill and survive; the most valuable one.
+ */
+function blockReserve(s: GameState, me: PlayerId): Reserve | undefined {
+  const combat = s.combat;
+  if (s.activePlayer !== me && combat?.attacks.length) {
+    if (s.step !== 'declareAttackers' || combat.blocks.length > 0) return undefined;
+    const plan = planBlocks(s, me, combatTricks(s, me));
+    const block = plan.trick && plan.blocks.find((b) => b.blocker === plan.trick!.target);
+    const attacker = block && s.cards[block.attacker];
+    return plan.trick && attacker ? reserveFor(s, me, plan.trick, value(s, attacker)) : undefined;
+  }
+  const ours = s.activePlayer === me && (s.step === 'main2' || s.step === 'end');
+  const theirs = s.activePlayer !== me && (s.step === 'upkeep' || s.step === 'draw' || s.step === 'main1' || s.step === 'beginCombat');
+  if (!ours && !theirs) return undefined;
+  const tricks = combatTricks(s, me).filter((t) => !s.cards[t.target]!.tapped);
+  if (tricks.length === 0) return undefined;
+  const blockers = creatures(s, me).filter((b) => !b.tapped);
+  const loses = (x: CardInstance, b: CardInstance) => {
+    const fight = combatOutcome(s, x, [b]);
+    return canBlock(s, b, x) && fight.dies && fight.killed.length === 0;
+  };
+  let best: { trick: Trick; worth: number } | undefined;
+  for (const o of theirs ? [s.activePlayer] : opponents(s, me)) {
+    for (const x of creatures(s, o)) {
+      // On their turn it must be able to attack now; after our combat, their creatures untap and lose summoning sickness first.
+      if (theirs && !canAttack(s, x, o)) continue;
+      if (power(s, x) <= 0 || has(s, x, 'Defender') || !canAttackPlayer(s, x, me) || blockers.some((b) => loses(x, b))) continue;
+      for (const t of tricks) {
+        const b = s.cards[t.target]!;
+        if (!canBlock(s, b, x)) continue;
+        const fight = combatOutcome(s, b, [x], t.buff);
+        if (!fight.dies && fight.killed.includes(x.id) && (!best || value(s, x) > best.worth)) best = { trick: t, worth: value(s, x) };
+      }
+    }
+  }
+  return best ? reserveFor(s, me, best.trick, best.worth) : undefined;
+}
+
+/**
+ * `reserve`: mana sources to keep untapped for a trick (`trickReserve`, `blockReserve`); a spell or ability scored
+ * above its worth may use them anyway.
+ */
+function bestPlay(s: GameState, me: PlayerId, legal: Action[], scorer?: (o: CostedOption) => number, reserve?: Reserve): Action | null {
+  const plan = optionTapPlanner(s, me);
+  const keeping = reserve ? optionTapPlanner(s, me, reserve.cards) : plan;
   const targetScores = new Map<EffectSpec, Map<string, number>>();
-  const options = [...spellOptions(s, me), ...abilityOptions(s, me)]
+  const options = [...castOptions(s, me), ...abilityOptions(s, me)]
     .map((o) => ({ o, score: scorer ? scorer(o) : scoreOption(s, me, o, targetScores) }))
     .filter(({ score }) => score > 0)
     // A free cast (Zaffai and the Tempests) beats paying for the same spell.
     .sort((a, b) => b.score - a.score || Number(isFreeCast(b.o)) - Number(isFreeCast(a.o)) || manaValue(b.o.cost) - manaValue(a.o.cost));
-  for (const { o } of options) {
-    const taps = plan(o);
+  for (const { o, score } of options) {
+    const taps = (reserve && score <= reserve.worth ? keeping : plan)(o);
     if (!taps) continue;
     if (taps.length > 0) return tapActions(me, taps)[0]!;
     // Only return actions the engine agrees are legal right now.
@@ -1787,6 +1862,7 @@ export function basicAi(seed = 0): Bot {
   const remembered = new Set<string>();
   return (s, legal) => {
     trickCache = new WeakMap();
+    castCache = new WeakMap();
     const pending = s.pending;
     // Remember who attacked us (once per attack), to pay them back later.
     for (const a of s.combat?.attacks ?? []) {
@@ -1982,7 +2058,7 @@ export function basicAi(seed = 0): Bot {
       const untapped = lands.find((a) => !s.cardDefs[s.cards[a.card]!.defId]!.entersTapped);
       return untapped ?? lands[0]!;
     }
-    return bestPlay(s, me, legal, undefined, trickReserve(s, me, memory)) ?? foretellPlay(s, me, legal) ?? { type: 'PassPriority', player: me };
+    return bestPlay(s, me, legal, undefined, trickReserve(s, me, memory) ?? blockReserve(s, me)) ?? foretellPlay(s, me, legal) ?? { type: 'PassPriority', player: me };
   };
 }
 

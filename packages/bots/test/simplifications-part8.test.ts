@@ -5598,3 +5598,69 @@ describe('rules simplifications, part 81: the computer keeps mana open for the t
     }
   });
 });
+
+describe('rules simplifications, part 82: the computer leaves mana up for a blocking trick', () => {
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const handOnly = (s: GameState, player: 'P1' | 'P2', keep: string[]) => {
+    const p = s.players[player]!;
+    for (const id of p.hand) if (!keep.includes(id)) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand.filter((id) => !keep.includes(id)));
+    p.hand = [...keep];
+  };
+  /** The computer's next action, after tapping its lands for mana. */
+  const aiCast = (s: GameState) => {
+    let a = ai(s);
+    for (let i = 0; i < 5 && a.type === 'ActivateManaAbility'; i++) {
+      s = act(s, a);
+      a = ai(s);
+    }
+    return { s, a };
+  };
+
+  it('after its combat: Goobbue Gardener waits while the opponent’s 4/4 could attack into the Coeurl and Giant Growth; cast when nothing would attack', () => {
+    for (const titan of [true, false]) {
+      let s = newGame();
+      const growth = put(s, 'P1', 'giant-growth', 'hand');
+      const gardener = put(s, 'P1', 'goobbue-gardener', 'hand');
+      put(s, 'P1', 'coeurl');
+      put(s, 'P1', 'forest');
+      put(s, 'P1', 'forest');
+      if (titan) put(s, 'P2', 'gigastorm-titan');
+      handOnly(s, 'P1', [growth, gardener]);
+      s = goTo(s, 'main2');
+      const a = aiCast(s).a;
+      if (titan) expect(a).toEqual({ type: 'PassPriority', player: 'P1' });
+      else expect(a).toMatchObject({ type: 'CastSpell', player: 'P1', card: gardener });
+    }
+  });
+
+  it('on the opponent’s turn: the flash Guardian Augmenter waits before their attack, and the Coeurl blocks the 4/4 counting on Giant Growth; with a fourth Forest it is cast', () => {
+    for (const forests of [3, 4]) {
+      let s = newGame();
+      const growth = put(s, 'P1', 'giant-growth', 'hand');
+      const augmenter = put(s, 'P1', 'guardian-augmenter', 'hand');
+      const coeurl = put(s, 'P1', 'coeurl');
+      for (let i = 0; i < forests; i++) put(s, 'P1', 'forest');
+      const titan = put(s, 'P2', 'gigastorm-titan');
+      s = goTo(goTo(s, 'end'), 'main1');
+      expect(s.activePlayer).toBe('P2');
+      handOnly(s, 'P1', [growth, augmenter]);
+      handOnly(s, 'P2', []);
+      s = act(s, { type: 'PassPriority', player: 'P2' });
+      expect(s.pending.kind === 'priority' && s.pending.player).toBe('P1');
+      const a = aiCast(s).a;
+      if (forests === 4) {
+        expect(a).toMatchObject({ type: 'CastSpell', player: 'P1', card: augmenter });
+        continue;
+      }
+      expect(a).toEqual({ type: 'PassPriority', player: 'P1' });
+      // Their 4/4 attacks: still held before blocks, then the Coeurl blocks it.
+      s = goTo(act(s, a), 'declareAttackers');
+      s = act(s, { type: 'DeclareAttackers', player: 'P2', attacks: [{ attacker: titan, defender: 'P1' }] });
+      s = act(s, { type: 'PassPriority', player: 'P2' });
+      expect(ai(s)).toEqual({ type: 'PassPriority', player: 'P1' });
+      for (let i = 0; i < 20 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: 'P1' | 'P2' }).player });
+      expect(ai(s)).toEqual({ type: 'DeclareBlockers', player: 'P1', blocks: [{ blocker: coeurl, attacker: titan }] });
+    }
+  });
+});
