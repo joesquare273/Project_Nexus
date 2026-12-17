@@ -26,10 +26,11 @@ import {
 } from '@nexus/engine';
 
 /** Reuse payment plans only within one decision on this unchanged state. */
-export function optionTapPlanner(s: GameState, playerId: PlayerId): (option: CostedOption) => ManaTap[] | null {
+export function optionTapPlanner(s: GameState, playerId: PlayerId, reserve: readonly InstanceId[] = []): (option: CostedOption) => ManaTap[] | null {
   const plans = new Map<string, ManaTap[] | null>();
   return (o) => {
-    const exclude = o.action.type === 'CastSpell' ? [...(o.action.improvise ?? []), ...(o.action.convoke ?? []), ...(o.action.tapCreatures ?? [])].sort() : [];
+    // `reserve`: mana sources kept untapped for something else (a combat trick).
+    const exclude = [...reserve, ...(o.action.type === 'CastSpell' ? [...(o.action.improvise ?? []), ...(o.action.convoke ?? []), ...(o.action.tapCreatures ?? [])] : [])].sort();
     const key = JSON.stringify([o.cost, o.forEquipment, o.forNoncreatureSpell, o.forArtifact, exclude]);
     if (!plans.has(key)) plans.set(key, planTaps(s, playerId, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude }));
     return plans.get(key)!;

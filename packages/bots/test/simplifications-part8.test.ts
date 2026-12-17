@@ -5556,3 +5556,45 @@ describe('rules simplifications, part 80: the computer blocks and attacks counti
     }
   });
 });
+
+describe('rules simplifications, part 81: the computer keeps mana open for the trick its attack counts on', () => {
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const handOnly = (s: GameState, player: 'P1' | 'P2', keep: string[]) => {
+    const p = s.players[player]!;
+    for (const id of p.hand) if (!keep.includes(id)) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand.filter((id) => !keep.includes(id)));
+    p.hand = [...keep];
+  };
+  /** The computer's next action, after tapping its lands for mana. */
+  const aiCast = (s: GameState) => {
+    let a = ai(s);
+    for (let i = 0; i < 5 && a.type === 'ActivateManaAbility'; i++) {
+      s = act(s, a);
+      a = ai(s);
+    }
+    return { s, a };
+  };
+
+  it('Giant Growth for the attack: Goobbue Gardener waits until after combat with two Forests, and is cast first with three (leaving a Forest open)', () => {
+    for (const forests of [2, 3]) {
+      let s = newGame();
+      const growth = put(s, 'P1', 'giant-growth', 'hand');
+      const gardener = put(s, 'P1', 'goobbue-gardener', 'hand');
+      const beast = put(s, 'P1', 'beast-3-3-token-eoc', 'battlefield', { isToken: true });
+      const lands = Array.from({ length: forests }, () => put(s, 'P1', 'forest'));
+      put(s, 'P2', 'honorbound-page-forums-favor');
+      handOnly(s, 'P1', [growth, gardener]);
+      s = goTo(s, 'main1');
+      const cast = aiCast(s);
+      if (forests === 2) {
+        // Both Forests are needed for the Gardener, and one for Giant Growth: it waits, and the 3/3 attacks.
+        expect(cast.a).toEqual({ type: 'PassPriority', player: 'P1' });
+        s = goTo(s, 'declareAttackers');
+        expect(ai(s)).toEqual({ type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: beast, defender: 'P2' }] });
+      } else {
+        expect(cast.a).toMatchObject({ type: 'CastSpell', player: 'P1', card: gardener });
+        expect(lands.filter((id) => !cast.s.cards[id]!.tapped)).toHaveLength(1);
+      }
+    }
+  });
+});

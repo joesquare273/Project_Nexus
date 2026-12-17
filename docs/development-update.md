@@ -18,6 +18,34 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 81: the computer keeps mana open for the trick its attack counts on (2026-12-17)
+
+Part 80 let an attack count on a pump in hand, but only with the mana still
+open when attackers are declared. In its first main phase the computer
+spent whatever it could, so a creature it cast there could use up the
+trick's mana. Then the attack never happened.
+
+Now (bots/src/ai.ts, bots/src/mana.ts):
+
+- `planAttacks` is what `chooseAttacks` decides, plus the trick one of its
+  attacks counts on (`Trick.option`: the spell's cost and the mana that may
+  pay it).
+- `trickReserve`, in our first main phase before combat: when the attacks
+  we'd make count on a trick, these are the lands that pay for it. Mana
+  already in the pool and creatures that will attack aren't used. A fixed
+  roll keeps the bot's seeded random choices for the real attack.
+- `bestPlay` takes that reserve, and `optionTapPlanner` keeps those
+  sources untapped. A spell that can't be paid without them waits for the
+  second main phase. A spell that can be paid with the other lands is
+  still cast before combat.
+
+Tests (simplifications-part8, part 81):
+- With Giant Growth, Goobbue Gardener and a 3/3 facing a 3/3 first
+  striker: with two Forests the Gardener waits and the 3/3 attacks. With
+  three it is cast before combat, leaving a Forest open.
+
+The two-Forest case failed on the old code.
+
 ### Rules simplifications, part 80: the computer blocks and attacks counting on a trick in hand (2026-12-17)
 
 Part 77 taught the computer to cast a pump after blockers are declared,

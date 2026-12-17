@@ -30,6 +30,7 @@ import {
   decisionMaker,
   PERMANENT_TYPES,
   canBlock as engineCanBlock,
+  MANA_TYPES,
   hasKeyword,
   isEquipment,
   manaChoices,
@@ -396,6 +397,8 @@ interface Trick {
   card: InstanceId;
   target: InstanceId;
   buff: TempBuff;
+  /** The way to cast it: its cost and what mana may pay it. */
+  option: CostedOption;
 }
 
 /**
@@ -430,7 +433,7 @@ function combatTricks(s: GameState, me: PlayerId, exclude: readonly InstanceId[]
     const buff = tempBuff(s, me, chosen[0]!, c, end < 0 ? later : later.slice(0, end));
     if (!buff || buff.power < 0 || buff.toughness < 0) continue;
     if (!planTaps(s, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude: [...exclude] })) continue;
-    out.push({ card: card.id, target: c.id, buff });
+    out.push({ card: card.id, target: c.id, buff, option: o });
   }
   if (exclude.length === 0) trickCache.set(s, out);
   return out;
@@ -800,8 +803,26 @@ function casualtyPick(s: GameState, pool: readonly InstanceId[], tapped: readonl
   return value(s, cheapest) <= (cheapest.isToken ? 4 : 2.5) ? cheapest.id : undefined;
 }
 
-function bestPlay(s: GameState, me: PlayerId, legal: Action[], scorer?: (o: CostedOption) => number): Action | null {
-  const plan = optionTapPlanner(s, me);
+/**
+ * Our first main phase, before combat: when an attack we'd make counts on a trick in hand (`planAttacks`), the lands
+ * that pay for it (not attackers, not mana already in the pool). Spells that would need them wait until after combat.
+ */
+function trickReserve(s: GameState, me: PlayerId, memory?: Memory): InstanceId[] {
+  if (s.activePlayer !== me || s.step !== 'main1' || s.combat) return [];
+  // Planeswalker attacks don't change the trick: a fixed roll keeps the bot's random choices for the real attack.
+  const { trick } = planAttacks(s, me, memory, () => 1);
+  if (!trick) return [];
+  const ready = creatures(s, me).filter((c) => canAttack(s, c, me)).map((c) => c.id);
+  const pool = Object.fromEntries(MANA_TYPES.map((m) => [m, 0])) as Record<(typeof MANA_TYPES)[number], number>;
+  const empty = { ...s, players: { ...s.players, [me]: { ...s.players[me]!, manaPool: pool, restrictedMana: {} } } };
+  const o = trick.option;
+  const taps = planTaps(empty, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude: ready });
+  return taps?.map((t) => t.card) ?? [];
+}
+
+/** `reserve`: mana sources to keep untapped (a trick's mana, `trickReserve`). */
+function bestPlay(s: GameState, me: PlayerId, legal: Action[], scorer?: (o: CostedOption) => number, reserve: readonly InstanceId[] = []): Action | null {
+  const plan = optionTapPlanner(s, me, reserve);
   const targetScores = new Map<EffectSpec, Map<string, number>>();
   const options = [...spellOptions(s, me), ...abilityOptions(s, me)]
     .map((o) => ({ o, score: scorer ? scorer(o) : scoreOption(s, me, o, targetScores) }))
@@ -880,10 +901,15 @@ function sendAtPlaneswalkers(s: GameState, me: PlayerId, attacks: Attack[], roll
 }
 
 function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => number = Math.random): Attack[] {
+  return planAttacks(s, me, memory, roll).attacks;
+}
+
+/** The attacks `chooseAttacks` makes, and the trick in hand one of them counts on (its mana must stay open). */
+function planAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => number = Math.random): { attacks: Attack[]; trick?: Trick } {
   // The engine's canAttack also covers "can't attack" effects (Observed Stasis).
   const ready = creatures(s, me).filter((c) => canAttack(s, c, me) && power(s, c) > 0);
   const opps = opponents(s, me);
-  if (ready.length === 0 || opps.length === 0) return [];
+  if (ready.length === 0 || opps.length === 0) return { attacks: [] };
   const threat = new Map(opps.map((o) => [o, threatOf(s, me, o, memory)]));
 
   // 1. Lethal: total damage beats their life plus what their blockers could soak up.
@@ -896,7 +922,7 @@ function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => 
       return blockers.length === 0 ? total >= s.players[o]!.life : total - soak >= s.players[o]!.life;
     })
     .sort((a, b) => threat.get(b)! - threat.get(a)!);
-  if (lethalOn.length > 0) return ready.map((c) => ({ attacker: c.id, defender: lethalOn[0]! }));
+  if (lethalOn.length > 0) return { attacks: ready.map((c) => ({ attacker: c.id, defender: lethalOn[0]! })) };
 
   // 2. Defense: the most damage any one opponent could swing at us next turn.
   const myLife = s.players[me]!.life;
@@ -918,18 +944,18 @@ function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => 
   const attacks: Attack[] = [];
   // Pumps in hand with the mana for them (attackers tap, so not from those); one attacker per combat counts on one.
   const tricks = combatTricks(s, me, ready.map((c) => c.id));
-  let trickUsed = false;
+  let trickUsed: Trick | undefined;
   for (const a of ready) {
     if (holdBack.has(a.id)) continue;
-    let best: { defender: PlayerId; score: number; trick: boolean } | null = null;
+    let best: { defender: PlayerId; score: number; trick?: Trick } | null = null;
     for (const o of opps) {
       if (!canAttackPlayer(s, a, o)) continue;
       const blockers = blockersFor(s, o, a);
       // A blocker that kills it and survives (first strike counted) makes the attack a loss, unless a trick in hand
       // turns that fight around.
       const loses = (buff?: TempBuff) => blockers.some((b) => { const fight = combatOutcome(s, a, [b], buff); return fight.dies && fight.killed.length === 0; });
-      const needsTrick = loses();
-      if (needsTrick && (trickUsed || !tricks.some((t) => t.target === a.id && !loses(t.buff)))) continue;
+      const trick = loses() ? tricks.find((t) => t.target === a.id && !loses(t.buff)) : undefined;
+      if (loses() && (trickUsed || !trick)) continue;
       const getsThrough = blockers.length === 0;
       const life = s.players[o]!.life;
       const score =
@@ -938,12 +964,12 @@ function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => 
         (getsThrough ? 1 : 0) +
         (melee && !attacks.some(a=>a.defender===o) ? 2 : 0) +
         Math.max(0, 10 - life) * 0.15; // finishing off a player who's nearly out
-      if (!best || score > best.score) best = { defender: o, score, trick: needsTrick };
+      if (!best || score > best.score) best = { defender: o, score, ...(trick ? { trick } : {}) };
     }
     if (best) attacks.push({ attacker: a.id, defender: best.defender });
-    if (best?.trick) trickUsed = true;
+    if (best?.trick) trickUsed = best.trick;
   }
-  return sendAtPlaneswalkers(s, me, attacks, roll);
+  return { attacks: sendAtPlaneswalkers(s, me, attacks, roll), ...(trickUsed ? { trick: trickUsed } : {}) };
 }
 
 function chooseBlocks(s: GameState, me: PlayerId): Block[] {
@@ -1956,7 +1982,7 @@ export function basicAi(seed = 0): Bot {
       const untapped = lands.find((a) => !s.cardDefs[s.cards[a.card]!.defId]!.entersTapped);
       return untapped ?? lands[0]!;
     }
-    return bestPlay(s, me, legal) ?? foretellPlay(s, me, legal) ?? { type: 'PassPriority', player: me };
+    return bestPlay(s, me, legal, undefined, trickReserve(s, me, memory)) ?? foretellPlay(s, me, legal) ?? { type: 'PassPriority', player: me };
   };
 }
 
