@@ -5154,3 +5154,100 @@ describe('rules simplifications, part 75: the computer weighs "you may sacrifice
     expect(s.cards[gitrog]!.zone).toBe('battlefield');
   });
 });
+
+describe('rules simplifications, part 76: the computer gives up what costs it least', () => {
+  /** Passes priority (declaring no blockers, declining "you may") until `done`. */
+  const until = (s: GameState, done: (s: GameState) => boolean): GameState => {
+    for (let i = 0; i < 60 && !done(s); i++) {
+      const p = s.pending;
+      const legal = getLegalActions(s);
+      s = act(s, p.kind === 'declareBlockers' ? { type: 'DeclareBlockers', player: p.player, blocks: [] } : p.kind === 'decide' ? { type: 'Decide', player: p.player, accept: false } : legal.find((a) => a.type === 'PassPriority') ?? legal[0]!);
+    }
+    if (!done(s)) throw new Error(`stuck at ${s.pending.kind}`);
+    return s;
+  };
+  const choosing = (s: GameState) => s.pending.kind === 'chooseCards';
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const token = { isToken: true };
+  /** Moves a player's hand to the library so the computer has nothing else to do. */
+  const emptyHand = (s: GameState, player: 'P1' | 'P2') => {
+    const p = s.players[player]!;
+    for (const id of p.hand) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand);
+    p.hand = [];
+  };
+  /** P1, with no creature, casts Social Snub: P2 (the computer) chooses what to sacrifice. */
+  const snub = (setup: (s: GameState) => void) => {
+    let s = newGame();
+    const spell = put(s, 'P1', 'social-snub', 'hand');
+    setup(s);
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { W: 1, B: 1, C: 1 });
+    s = until(act(s, { type: 'CastSpell', player: 'P1', card: spell }), choosing);
+    expect(s.pending.kind === 'chooseCards' && s.pending.player).toBe('P2');
+    return s;
+  };
+
+  it('a forced sacrifice: a token before a nontoken of its size, a 2/2 before a mana elf, a creature under an opponent’s Aura first', () => {
+    let soldier = '', bear = '', trader = '';
+    let s = snub((s) => { put(s, 'P2', 'elvish-mystic'); soldier = put(s, 'P2', 'soldier-token-frc', 'battlefield', token); bear = put(s, 'P2', 'coeurl'); });
+    expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P2', cards: [soldier] });
+    // The 1/1 Elvish Mystic is the smaller creature, but it's a mana source.
+    s = snub((s) => { put(s, 'P2', 'elvish-mystic'); bear = put(s, 'P2', 'coeurl'); });
+    expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P2', cards: [bear] });
+    // A 3/4 that lost its abilities and can't attack or block is worth less than the 2/2.
+    s = snub((s) => { bear = put(s, 'P2', 'coeurl'); trader = put(s, 'P2', 'namazu-trader'); put(s, 'P1', 'observed-stasis', 'battlefield', { attachedTo: trader }); });
+    expect(ai(s)).toEqual({ type: 'ChooseCards', player: 'P2', cards: [trader] });
+  });
+
+  it('Zuran Orb: no land for 2 life at 20 life; at 8 life with seven lands, only the two beyond the fifth', () => {
+    for (const [life, lands, expected] of [[20, 4, 0], [8, 7, 2]] as const) {
+      let s = newGame();
+      put(s, 'P1', 'zuran-orb');
+      for (let i = 0; i < lands; i++) put(s, 'P1', 'swamp');
+      s.players.P1!.life = life;
+      s = goTo(s, 'main1');
+      emptyHand(s, 'P1');
+      let sacrificed = 0;
+      for (let i = 0; i < 12 && s.pending.kind === 'priority' && s.pending.player === 'P1'; i++) {
+        const a = ai(s);
+        if (a.type === 'PassPriority' && s.stack.length === 0) break;
+        if (a.type === 'ActivateAbility') sacrificed++;
+        s = act(s, a);
+      }
+      expect(sacrificed).toBe(expected);
+    }
+  });
+
+  it('Sylvan Safekeeper: no shroud for nothing; a land to save its creature from an opponent’s removal', () => {
+    let s = newGame();
+    put(s, 'P1', 'sylvan-safekeeper');
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'swamp');
+    const bear = put(s, 'P1', 'coeurl');
+    s = goTo(s, 'main1');
+    emptyHand(s, 'P1');
+    expect(getLegalActions(s).some((a) => a.type === 'ActivateAbility')).toBe(true);
+    expect(ai(s).type).not.toBe('ActivateAbility');
+    const tear = put(s, 'P2', 'tear-asunder', 'hand');
+    mana(s, 'P2', { G: 1, B: 1, C: 2 });
+    s.pending = { kind: 'priority', player: 'P2', passes: 0 };
+    s = act(s, { type: 'CastSpell', player: 'P2', card: tear, kicks: 1, targets: [{ kind: 'card', card: bear }] });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    expect(s.pending.kind === 'priority' && s.pending.player).toBe('P1');
+    expect(ai(s)).toMatchObject({ type: 'ActivateAbility', targets: [{ kind: 'card', card: bear }] });
+  });
+
+  it('Deadly Dispute: the computer pays with a 1/1 token, not its Sol Ring', () => {
+    let s = newGame();
+    const dispute = put(s, 'P1', 'deadly-dispute', 'hand');
+    put(s, 'P1', 'sol-ring');
+    const soldier = put(s, 'P1', 'soldier-token-frc', 'battlefield', token);
+    s = goTo(s, 'main1');
+    emptyHand(s, 'P1');
+    s.players.P1!.hand = [dispute];
+    s.cards[dispute]!.zone = 'hand';
+    s.players.P1!.library = s.players.P1!.library.filter((id) => id !== dispute);
+    mana(s, 'P1', { B: 1, C: 1 });
+    expect(ai(s)).toMatchObject({ type: 'CastSpell', card: dispute, costCards: [soldier] });
+  });
+});

@@ -251,6 +251,11 @@ function scoreTarget(s: GameState, me: PlayerId, effect: EffectSpec, target: Tar
   if (effect.effect === 'PhaseOut' && mine) {
     return s.stack.some((i) => i.controller !== me && i.targets.some((t) => t.kind === 'card' && t.card === c.id)) ? value(s, c) : -1;
   }
+  // Sylvan Safekeeper: shroud or hexproof only saves a creature from an opponent's spell or ability aimed at it.
+  if (effect.effect === 'GrantKeywords' && mine && effect.keywords?.length && effect.keywords.every((k) => k === 'Shroud' || k === 'Hexproof')) {
+    if (effect.keywords.every((k) => has(s, c, k))) return -1;
+    return s.stack.some((i) => i.controller !== me && i.targets.some((t) => t.kind === 'card' && t.card === c.id)) ? value(s, c) : -1;
+  }
   // Depthshaker Titan: animated artifacts are sacrificed at the end step, so only tokens are worth it.
   if (effect.effect === 'BecomeCreature' && effect.sacrificeAtEndStep) return c.isToken ? 0.5 : -1;
   // Perpetual Timepiece: shuffle your graveyard back only when the library runs low.
@@ -308,7 +313,9 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
       if(card.crewed || card.tapped) return -100;
       const attacking=s.activePlayer===me && ['main1','beginCombat'].includes(s.step) && (!card.summoningSick || has(s,card,'Haste'));
       const defending=s.activePlayer!==me && s.step==='declareAttackers' && s.combat?.attacks.some(a=>a.defender===me);
-      return attacking || defending ? 2 + power(s,card)/2 - (a.costCards??[]).reduce((n,id)=>n+value(s,s.cards[id]!)*0.2,0) : -100;
+      // Crew taps its cost cards; Phantom Train sacrifices them.
+      const paid = activatedAbilities(d)[a.ability]?.cost.sacrifice ? sacrificedCost(s, me, a.costCards ?? []) : (a.costCards??[]).reduce((n,id)=>n+value(s,s.cards[id]!)*0.2,0);
+      return attacking || defending ? 2 + power(s,card)/2 - paid : -100;
     }
     if (effects.some(e=>e.effect==='AddMana')) {
       if (targets[0]?.kind !== 'player' || targets[0].player !== me) return -100;
@@ -348,7 +355,8 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
       continue;
     }
     const amount = amountOf(s, e.amount, me);
-    if (e.effect === 'ReturnToBattlefield' && e.target === 'This' && card.zone === 'graveyard') score += value(s, card) - (a.costCards ?? []).reduce((n, id) => n + value(s, s.cards[id]!), 0);
+    // Its own cost cards count below when they're sacrificed (Sephiroth, Fallen Hero).
+    if (e.effect === 'ReturnToBattlefield' && e.target === 'This' && card.zone === 'graveyard') score += value(s, card) - (a.type === 'ActivateAbility' && activatedAbilities(d)[a.ability]?.cost.sacrifice ? 0 : (a.costCards ?? []).reduce((n, id) => n + value(s, s.cards[id]!), 0));
     if (e.effect === 'BecomeMonarch' && e.target === 'You') score += s.monarch === me ? 0.2 : 3;
     if (e.effect === 'ChooseFate' && a.costCards?.length) score += Math.min(...a.costCards.map(id => value(s, s.cards[id]!))) - 1;
     if (e.effect === 'GainLife' && e.target === 'You') score += s.players[me]!.life <= 12 ? amount / 2 : 0.1;
@@ -372,10 +380,10 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
     if (e.effect === 'Surveil' || e.effect === 'Mill') score += 0.2;
     if (e.effect === 'ModifyPT' && e.target === 'EachOpponentCreature') score += opponents(s, me).length;
   }
-  // A sacrifice cost (Deadly Dispute, kicker—sacrifice) gives up what's sacrificed.
-  if (a.type === 'CastSpell' && (d.additionalCost?.sacrifice || d.kickerSacrifice)) {
-    score -= (a.costCards ?? []).reduce((n, id) => n + value(s, s.cards[id]!), 0);
-  }
+  // A sacrifice cost gives up what's sacrificed: a spell's (Deadly Dispute, kicker—sacrifice) or an ability's
+  // (Zuran Orb, Viscera Seer, Arcbound Ravager), spare tokens and lands costing little.
+  if (a.type === 'CastSpell' && (d.additionalCost?.sacrifice || d.kickerSacrifice)) score -= sacrificedCost(s, me, a.costCards ?? []);
+  if (a.type === 'ActivateAbility' && activatedAbilities(d)[a.ability]?.cost.sacrifice) score -= sacrificedCost(s, me, a.costCards ?? []);
   // "Remove a counter" of a chosen kind: keep the useful ones (+1/+1, shield) if another kind will do.
   if (a.type === 'ActivateAbility' && a.counterKind) score -= a.counterKind === '+1/+1' || a.counterKind === 'shield' || a.counterKind === 'loyalty' ? 0.5 : a.counterKind === 'stun' ? -0.25 : 0;
   // Ward on an opponent's target: paid as its trigger resolves, after the spell or ability's own cost.
@@ -742,7 +750,13 @@ function landWorth(s: GameState, me: PlayerId): number {
   return s.players[me]!.battlefield.filter((id) => isLandCard(s, id)).length <= 3 ? 4 : 2.5;
 }
 
-/** What giving up this permanent costs the computer: little for a spare one, else roughly its worth. */
+/**
+ * What giving up this permanent costs the computer: little for a spare one, else roughly its worth, with a land
+ * worth more while lands are few, a planeswalker by its loyalty, a mana source (Sol Ring) worth 2 more, a nontoken
+ * creature a little more than a token of its size, and 2 more for each of its controller's Auras on it. Half for
+ * one under an opponent's Aura (Observed Stasis), one it doesn't own (it may go back anyway) or one that can return
+ * itself from the graveyard (The Falcon).
+ */
 function sacrificeCost(s: GameState, id: InstanceId, spare: ReadonlySet<InstanceId>): number {
   const c = s.cards[id]!;
   const d = def(s, c);
@@ -753,9 +767,35 @@ function sacrificeCost(s: GameState, id: InstanceId, spare: ReadonlySet<Instance
       ? 2 + (allCounters(c).find(([k]) => k === 'loyalty')?.[1] ?? 0) / 2
       : value(s, c);
   if (!d.types.includes('land') && manaChoices(s, c).length > 0) cost += 2;
+  if (d.types.includes('creature') && !c.isToken) cost += 0.5;
+  let hostileAura = false;
+  for (const pid of s.turnOrder) {
+    for (const aid of s.players[pid]!.battlefield) {
+      const aura = s.cards[aid]!;
+      if (aura.attachedTo !== id || !def(s, aura).subtypes?.includes('Aura')) continue;
+      if (aura.controller === c.controller) cost += 2;
+      else hostileAura = true;
+    }
+  }
+  // An opponent's Aura on it (Observed Stasis, Pacifism): worth half.
+  if (hostileAura) cost /= 2;
   // The Falcon: it can come back from the graveyard by itself.
   if (d.activated?.some((a) => a.zone === 'graveyard' && a.effects.some((e) => e.effect === 'ReturnToBattlefield' && e.target === 'This'))) cost /= 2;
-  return cost;
+  if (c.owner !== c.controller) cost /= 2;
+  return Math.max(0.25, cost);
+}
+
+/** Our permanents in the order the computer gives them up: the cheapest to sacrifice first, then the least valuable. */
+function giveUpOrder(s: GameState, me: PlayerId, cards: readonly InstanceId[]): InstanceId[] {
+  const spare = new Set(sparePermanents(s, me, cards));
+  const cost = new Map(cards.map((id) => [id, sacrificeCost(s, id, spare)]));
+  return [...cards].sort((a, b) => cost.get(a)! - cost.get(b)! || value(s, s.cards[a]!) - value(s, s.cards[b]!));
+}
+
+/** What paying a "sacrifice ..." cost with these permanents gives up (Deadly Dispute, Zuran Orb, Viscera Seer). */
+function sacrificedCost(s: GameState, me: PlayerId, ids: readonly InstanceId[]): number {
+  const spare = new Set(sparePermanents(s, me, controlled(s, me).map((c) => c.id)));
+  return ids.reduce((n, id) => n + sacrificeCost(s, id, spare), 0);
 }
 
 /**
@@ -942,8 +982,12 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   if (p.purpose === 'offerDraw') return pick([...p.cards]);
   // Fact or Fiction, splitting for an opponent: the best card alone against the rest.
   // Ward—Discard a card: pay with the least valuable card in hand.
-  // Ward—Sacrifice N permanents: pay with the least valuable only with plenty to spare.
-  if (p.purpose === 'wardSacrifice') return pick(p.cards.length >= p.max * 2 ? [...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, p.max) : []);
+  // Ward—Sacrifice N permanents: pay with the cheapest to give up, with plenty to spare or when they're all spare.
+  if (p.purpose === 'wardSacrifice') {
+    const order = giveUpOrder(s, me, p.cards);
+    const spare = new Set(sparePermanents(s, me, p.cards));
+    return pick(p.cards.length >= p.max * 2 || order.slice(0, p.max).every((id) => spare.has(id)) ? order.slice(0, p.max) : []);
+  }
   if (p.purpose === 'wardDiscard') return pick([...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, 1));
   // Sphinx's Approach: exile the four and search for a Sphinx whenever one is left in the library.
   if (p.purpose === 'exileNamedToSearch') {
@@ -1084,7 +1128,7 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     const hand = p.cards.filter((id) => s.cards[id]!.zone === 'hand');
     const land = hand.find((id) => isLandCard(s, id));
     const worst = (ids: string[]) => [...ids].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!))[0];
-    return pick([land ?? worst(hand) ?? worst(p.cards)!]);
+    return pick([land ?? worst(hand) ?? giveUpOrder(s, me, p.cards)[0]!]);
   }
   // Grief: choose the opponent's most expensive card for them to discard.
   if (p.purpose === 'discard' && p.cards.some((id) => s.cards[id]!.owner !== me)) {
@@ -1126,6 +1170,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   }
   // Summon: Esper Valigarmanda: the exiled spell may be cast later, so the best one.
   if (p.purpose === 'exile' && p.exileLinkedTo) return pick(byValue.slice(-p.min));
+  // A sacrifice we must make: the cheapest to give up (spare tokens and lands first, mana sources and Aura-laden creatures last).
+  if (p.purpose === 'sacrifice' && p.cards.every((id) => s.cards[id]!.controller === me)) return pick(giveUpOrder(s, me, p.cards).slice(0, p.min));
   if (p.purpose === 'sacrifice' || p.purpose === 'exile') return pick(byValue.slice(0, p.min));
   // Dina's Guidance: keep the creature it found in hand.
   if (p.purpose === 'graveyardInstead') return pick([]);

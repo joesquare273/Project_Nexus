@@ -18,6 +18,42 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 76: the computer gives up what costs it least (2026-12-17)
+
+When the computer had to sacrifice, it gave up its lowest-`value` permanent.
+That counts a land as 1 and any noncreature as 2, so Sol Ring went before a
+1/1 token, and a mana elf before a 2/2. Sacrifice costs on activated
+abilities cost it nothing at all. With Zuran Orb it sacrificed all its lands
+for 2 life each at 20 life, and Sylvan Safekeeper gave shroud a land at a
+time with nothing aimed at its creatures.
+
+Now (bots/src/ai.ts):
+
+- `sacrificeCost` (part 75) also adds 0.5 for a nontoken creature, so a
+  token of the same size goes first, and 2 for each of its controller's
+  Auras on it. It halves the cost for a creature under an opponent's Aura
+  (Observed Stasis, Pacifism) and for a permanent the computer doesn't own.
+- `giveUpOrder` ranks permanents by that cost, then by `value`. It is used
+  for a forced sacrifice ("each player sacrifices a creature"), for
+  ward—sacrifice (paid with plenty to spare, as before, or now also when the
+  cheapest are all spare), and for Eumidian Wastewaker's permanent.
+- `sacrificedCost` charges a sacrifice cost in `scoreOption`. That covers a
+  spell's (Deadly Dispute, kicker—sacrifice; this was `value` before) and
+  now an activated ability's (Zuran Orb, Viscera Seer, Arcbound Ravager,
+  Ahriman, Phantom Train). Sephiroth, Fallen Hero's return from the graveyard
+  no longer counts its sacrificed creature twice.
+- Shroud or hexproof granted to the computer's own creature (Sylvan
+  Safekeeper) counts only when an opponent's spell or ability on the stack
+  targets that creature, and never when it already has the keyword.
+
+Tests (simplifications-part8, part 76): Social Snub makes the computer
+sacrifice a 1/1 token rather than Elvish Mystic or a 2/2, the 2/2 rather
+than Elvish Mystic, and a Namazu Trader under Observed Stasis rather than
+the 2/2. Zuran Orb sacrifices no land at 20 life, and only the two lands
+beyond the fifth at 8. Sylvan Safekeeper gives no shroud for nothing, and
+sacrifices a land when Tear Asunder targets its Coeurl. Deadly Dispute is
+paid with a 1/1 token, not Sol Ring.
+
 ### Rules simplifications, part 75: the computer weighs "you may sacrifice ... if you do" (2026-12-17)
 
 Part 74 taught the computer Braids and Bontu. Every other "you may sacrifice
