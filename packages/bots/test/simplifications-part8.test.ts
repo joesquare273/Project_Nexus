@@ -5482,3 +5482,77 @@ describe('rules simplifications, part 79: the computer gives its blockers what t
     }
   });
 });
+
+describe('rules simplifications, part 80: the computer blocks and attacks counting on a trick in hand', () => {
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const target = (id: string) => ({ kind: 'card' as const, card: id });
+  const handOnly = (s: GameState, player: 'P1' | 'P2', keep: string[]) => {
+    const p = s.players[player]!;
+    for (const id of p.hand) if (!keep.includes(id)) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand.filter((id) => !keep.includes(id)));
+    p.hand = [...keep];
+  };
+  /** The computer's next action, after tapping its lands for mana. */
+  const aiCast = (s: GameState) => {
+    let a = ai(s);
+    for (let i = 0; i < 5 && a.type === 'ActivateManaAbility'; i++) {
+      s = act(s, a);
+      a = ai(s);
+    }
+    return { s, a };
+  };
+  /** P1 attacks P2 with `attackers`, then passes priority to P2. */
+  const attack = (s: GameState, attackers: string[]) => {
+    s = act(goTo(s, 'declareAttackers'), { type: 'DeclareAttackers', player: 'P1', attacks: attackers.map((attacker) => ({ attacker, defender: 'P2' })) });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.pending.kind === 'priority' && s.pending.player).toBe('P2');
+    return s;
+  };
+  const toBlocks = (s: GameState) => {
+    for (let i = 0; i < 20 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: 'P1' | 'P2' }).player });
+    expect(s.pending.kind).toBe('declareBlockers');
+    return s;
+  };
+
+  it('Giant Growth in hand with a Forest: the Coeurl blocks a 4/4 and the spell is cast after blocks, not before; no block without the mana', () => {
+    for (const forest of [true, false]) {
+      let s = newGame();
+      const growth = put(s, 'P2', 'giant-growth', 'hand');
+      const coeurl = put(s, 'P2', 'coeurl');
+      if (forest) put(s, 'P2', 'forest');
+      const titan = put(s, 'P1', 'gigastorm-titan');
+      handOnly(s, 'P2', [growth]);
+      s = attack(s, [titan]);
+      expect(ai(s)).toEqual({ type: 'PassPriority', player: 'P2' });
+      s = toBlocks(s);
+      const blocks = ai(s);
+      expect(blocks).toEqual({ type: 'DeclareBlockers', player: 'P2', blocks: forest ? [{ blocker: coeurl, attacker: titan }] : [] });
+      if (!forest) continue;
+      s = act(act(s, blocks), { type: 'PassPriority', player: 'P1' });
+      const cast = aiCast(s);
+      expect(cast.a).toEqual({ type: 'CastSpell', player: 'P2', card: growth, targets: [target(coeurl)] });
+    }
+  });
+
+  it('attacks count first strike and a trick in hand: a 3/3 stays home from a 3/3 first striker, and attacks with Giant Growth and a Forest', () => {
+    for (const trick of [false, true]) {
+      let s = newGame();
+      const growth = put(s, 'P1', 'giant-growth', 'hand');
+      const beast = put(s, 'P1', 'beast-3-3-token-eoc', 'battlefield', { isToken: true });
+      if (trick) put(s, 'P1', 'forest');
+      const page = put(s, 'P2', 'honorbound-page-forums-favor');
+      handOnly(s, 'P1', trick ? [growth] : []);
+      s = goTo(s, 'declareAttackers');
+      expect(s.pending.kind).toBe('declareAttackers');
+      const attacks = ai(s);
+      expect(attacks).toEqual({ type: 'DeclareAttackers', player: 'P1', attacks: trick ? [{ attacker: beast, defender: 'P2' }] : [] });
+      if (!trick) continue;
+      // Blocked by the first striker: Giant Growth makes the 3/3 a 6/6 that survives its 3 first-strike damage.
+      s = act(s, attacks);
+      for (let i = 0; i < 20 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: 'P1' | 'P2' }).player });
+      s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: page, attacker: beast }] });
+      expect(s.pending.kind === 'priority' && s.pending.player).toBe('P1');
+      expect(aiCast(s).a).toEqual({ type: 'CastSpell', player: 'P1', card: growth, targets: [target(beast)] });
+    }
+  });
+});

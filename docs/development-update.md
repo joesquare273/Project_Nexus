@@ -18,6 +18,43 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 80: the computer blocks and attacks counting on a trick in hand (2026-12-17)
+
+Part 77 taught the computer to cast a pump after blockers are declared,
+when it wins a fight. But it only blocked or attacked when the fight was
+already good without one. So a Coeurl never blocked a 4/4 planning to
+Giant Growth it, and never attacked into a 3/3. The attack chooser also
+still judged fights without first strike (part 79 fixed only blocks).
+
+Now (bots/src/ai.ts):
+
+- `combatTricks` lists the instant-speed pumps in hand that end this turn,
+  from the engine's `spellOptions`. Each needs one target, one of our
+  creatures, and the mana to cast it now (`planTaps`). Extra costs and
+  tapping creatures are left out. Each is a `Trick`: its card, its target
+  and its `TempBuff`. The list is reused within one decision and emptied
+  at the start of each.
+- **Blocking** (`planBlocks`, which `chooseBlocks` now calls): after the
+  usual blocks and before chump blocks, there is one block that counts on a
+  trick. A blocker that the trick lets kill an attacker nothing else
+  stopped, and survive, blocks it; the most valuable such attacker first.
+  The trick is cast once blocks are declared (part 77's `fightGain`).
+  Before blocks, part 79's `blockingGain` treats that as the same block, so
+  the trick waits.
+- **Attacking** (`chooseAttacks`): "a blocker that kills it and survives"
+  is judged with `combatOutcome`, so first strike counts. An attacker it
+  stops can still attack when a trick in hand turns that fight around: one
+  such attacker per combat. The trick's mana can't come from tapping
+  attackers.
+
+Tests (simplifications-part8, part 80):
+- With Giant Growth and a Forest, the Coeurl waits before blocks, blocks a
+  4/4, then casts it. Without the Forest it doesn't block.
+- A 3/3 stays home from a 3/3 first striker. With Giant Growth and a Forest
+  it attacks, and casts Giant Growth when it's blocked.
+
+All of them failed on the old code.
+
 ### Rules simplifications, part 79: the computer gives its blockers what they need before blocks, and counts first strike (2026-12-17)
 
 Part 78 left the defending side out. The computer never cast a pump before

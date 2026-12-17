@@ -391,12 +391,58 @@ function fightGain(s: GameState, c: CardInstance, others: readonly CardInstance[
   return gain;
 }
 
+/** A pump spell in hand we could cast on our creature `target` now, mana included: what it would give it. */
+interface Trick {
+  card: InstanceId;
+  target: InstanceId;
+  buff: TempBuff;
+}
+
+/**
+ * `combatTricks` for each game state, reused while one decision weighs many options; emptied as each decision starts
+ * (a state can change in place between decisions).
+ */
+let trickCache = new WeakMap<GameState, readonly Trick[]>();
+
+/**
+ * Our instant-speed pumps in hand that end this turn (Giant Growth, Rig for War) with one target, cast on one of our
+ * creatures, that we have the mana for now, without tapping `exclude` (creatures that will attack). No extra costs.
+ */
+function combatTricks(s: GameState, me: PlayerId, exclude: readonly InstanceId[] = []): readonly Trick[] {
+  const cached = exclude.length === 0 ? trickCache.get(s) : undefined;
+  if (cached) return cached;
+  const out: Trick[] = [];
+  for (const o of spellOptions(s, me)) {
+    const a = o.action;
+    if (a.type !== 'CastSpell' || a.costCards?.length || a.casualty || a.tapCreatures?.length || a.convoke?.length || a.improvise?.length) continue;
+    const card = s.cards[a.card]!;
+    if (card.zone !== 'hand' || card.owner !== me) continue;
+    const d = spellDefinition(def(s, card), !!a.adventure);
+    if (d.types.includes('creature') || !castsAtInstantSpeed(s, me, card, d)) continue;
+    const effects = spellEffects(d, a, a.targets?.length);
+    const chosen = effects.filter((e) => CHOSEN_TARGET_KINDS.includes(e.target));
+    const target = a.targets?.[0];
+    if (chosen.length !== 1 || target?.kind !== 'card') continue;
+    const c = s.cards[target.card];
+    if (!c || c.zone !== 'battlefield' || c.controller !== me || !def(s, c).types.includes('creature')) continue;
+    const later = effects.slice(effects.indexOf(chosen[0]!) + 1);
+    const end = later.findIndex((x) => x.target !== 'PreviousTarget');
+    const buff = tempBuff(s, me, chosen[0]!, c, end < 0 ? later : later.slice(0, end));
+    if (!buff || buff.power < 0 || buff.toughness < 0) continue;
+    if (!planTaps(s, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude: [...exclude] })) continue;
+    out.push({ card: card.id, target: c.id, buff });
+  }
+  if (exclude.length === 0) trickCache.set(s, out);
+  return out;
+}
+
 /**
  * How good `blocks` are for `me`, defending: the attackers each blocker kills and the blockers that die (first strike
  * counted), and the damage left unblocked (everything, 50, when it's lethal; else half a point each). `real`: the
- * game the creatures' worth comes from, when `s` looks ahead with a buff that ends this turn.
+ * game the creatures' worth comes from, when `s` looks ahead with a buff that ends this turn; `trick`: the pump in
+ * hand one blocker counts on.
  */
-function blocksWorth(s: GameState, me: PlayerId, blocks: readonly Block[], real: GameState = s): number {
+function blocksWorth(s: GameState, me: PlayerId, blocks: readonly Block[], real: GameState = s, trick?: Trick): number {
   let worth = 0;
   let unblocked = 0;
   for (const a of s.combat?.attacks ?? []) {
@@ -405,7 +451,7 @@ function blocksWorth(s: GameState, me: PlayerId, blocks: readonly Block[], real:
     const mine = blocks.filter((b) => b.attacker === attacker.id).map((b) => s.cards[b.blocker]!);
     if (mine.length === 0) unblocked += hitFor(s, attacker);
     for (const b of mine) {
-      const fight = combatOutcome(s, b, [attacker]);
+      const fight = combatOutcome(s, b, [attacker], trick?.target === b.id ? trick.buff : undefined);
       if (fight.killed.includes(attacker.id)) worth += value(real, attacker);
       if (fight.dies) worth -= value(real, b);
     }
@@ -416,17 +462,19 @@ function blocksWorth(s: GameState, me: PlayerId, blocks: readonly Block[], real:
 /**
  * A buff on our creature `c` while an opponent's attack on us is declared and blockers aren't yet: what it changes in
  * the blocks we'd make (reach or flying to block a flyer, "Untap it", the size to block safely), as `blocksWorth`
- * with it against without it. Nothing while the blocks would stay the same: the buff can wait for blocks.
+ * with it against without it (when we'd block counting on a trick in hand, that's the same block: it waits). Nothing
+ * while the blocks would stay the same: the buff can wait for blocks.
  */
 function blockingGain(s: GameState, me: PlayerId, c: CardInstance, buff: TempBuff): number {
   const combat = s.combat;
   if (!combat || s.step !== 'declareAttackers' || s.activePlayer === me || c.controller !== me || combat.blocks.length > 0) return 0;
   if (!combat.attacks.some((a) => a.defender === me)) return 0;
   const ahead = withBuff(s, c, buff);
-  const before = chooseBlocks(s, me);
-  const after = chooseBlocks(ahead, me);
+  // Without it we might block counting on a trick in hand (this one, maybe); with it cast now, no more tricks.
+  const before = planBlocks(s, me, combatTricks(s, me));
+  const after = planBlocks(ahead, me, []);
   const key = (blocks: readonly Block[]) => blocks.map((b) => `${b.blocker}>${b.attacker}`).sort().join(',');
-  return key(before) === key(after) ? 0 : blocksWorth(ahead, me, after, s) - blocksWorth(s, me, before);
+  return key(before.blocks) === key(after.blocks) ? 0 : blocksWorth(ahead, me, after.blocks, s) - blocksWorth(s, me, before.blocks, s, before.trick);
 }
 
 /** Damage, -X/-X and destruction an opponent's spells and abilities on the stack aim at `c`. */
@@ -868,14 +916,20 @@ function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => 
   // 3. Each remaining attacker picks its best defender.
   const maxThreat = Math.max(1, ...threat.values());
   const attacks: Attack[] = [];
+  // Pumps in hand with the mana for them (attackers tap, so not from those); one attacker per combat counts on one.
+  const tricks = combatTricks(s, me, ready.map((c) => c.id));
+  let trickUsed = false;
   for (const a of ready) {
     if (holdBack.has(a.id)) continue;
-    let best: { defender: PlayerId; score: number } | null = null;
+    let best: { defender: PlayerId; score: number; trick: boolean } | null = null;
     for (const o of opps) {
       if (!canAttackPlayer(s, a, o)) continue;
       const blockers = blockersFor(s, o, a);
-      // A blocker that kills it and survives makes the attack a loss.
-      if (blockers.some((b) => kills(s, b, a) && !kills(s, a, b))) continue;
+      // A blocker that kills it and survives (first strike counted) makes the attack a loss, unless a trick in hand
+      // turns that fight around.
+      const loses = (buff?: TempBuff) => blockers.some((b) => { const fight = combatOutcome(s, a, [b], buff); return fight.dies && fight.killed.length === 0; });
+      const needsTrick = loses();
+      if (needsTrick && (trickUsed || !tricks.some((t) => t.target === a.id && !loses(t.buff)))) continue;
       const getsThrough = blockers.length === 0;
       const life = s.players[o]!.life;
       const score =
@@ -884,14 +938,25 @@ function chooseAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => 
         (getsThrough ? 1 : 0) +
         (melee && !attacks.some(a=>a.defender===o) ? 2 : 0) +
         Math.max(0, 10 - life) * 0.15; // finishing off a player who's nearly out
-      if (!best || score > best.score) best = { defender: o, score };
+      if (!best || score > best.score) best = { defender: o, score, trick: needsTrick };
     }
     if (best) attacks.push({ attacker: a.id, defender: best.defender });
+    if (best?.trick) trickUsed = true;
   }
   return sendAtPlaneswalkers(s, me, attacks, roll);
 }
 
 function chooseBlocks(s: GameState, me: PlayerId): Block[] {
+  return planBlocks(s, me, combatTricks(s, me)).blocks;
+}
+
+/**
+ * Our blocks: for each attacker (the biggest first) a blocker that kills it and survives, else one that survives, else
+ * an even-or-cheaper trade; then one block counting on a trick in hand (`tricks`: the pump that lets a blocker kill
+ * an attacker nothing else stopped and survive, the most valuable attacker); then chump blocks while the damage
+ * would be lethal.
+ */
+function planBlocks(s: GameState, me: PlayerId, tricks: readonly Trick[]): { blocks: Block[]; trick?: Trick } {
   const incoming = (s.combat?.attacks ?? [])
     .filter((a) => a.defender === me)
     .map((a) => s.cards[a.attacker]!)
@@ -919,6 +984,22 @@ function chooseBlocks(s: GameState, me: PlayerId): Block[] {
       unblockedDamage -= power(s, attacker);
     }
   }
+  // One block counting on a trick in hand (Giant Growth after blockers are declared): it kills the attacker and survives.
+  let trick: { trick: Trick; attacker: CardInstance; worth: number } | undefined;
+  for (const attacker of incoming) {
+    if (has(s, attacker, 'Menace') || blocks.some((b) => b.attacker === attacker.id)) continue;
+    for (const t of tricks) {
+      const b = s.cards[t.target]!;
+      if (!available.has(b.id) || !canBlock(s, b, attacker)) continue;
+      const fight = combatOutcome(s, b, [attacker], t.buff);
+      if (!fight.dies && fight.killed.length > 0 && (!trick || value(s, attacker) > trick.worth)) trick = { trick: t, attacker, worth: value(s, attacker) };
+    }
+  }
+  if (trick) {
+    blocks.push({ blocker: trick.trick.target, attacker: trick.attacker.id });
+    available.delete(trick.trick.target);
+    unblockedDamage -= power(s, trick.attacker);
+  }
   // Chump block the biggest remaining attackers if the damage would be lethal.
   for (const attacker of incoming) {
     if (unblockedDamage < s.players[me]!.life) break;
@@ -929,7 +1010,7 @@ function chooseBlocks(s: GameState, me: PlayerId): Block[] {
     available.delete(chump.id);
     unblockedDamage -= power(s, attacker);
   }
-  return blocks;
+  return { blocks, ...(trick ? { trick: trick.trick } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1679,6 +1760,7 @@ export function basicAi(seed = 0): Bot {
   const roll = seededRandom(seed);
   const remembered = new Set<string>();
   return (s, legal) => {
+    trickCache = new WeakMap();
     const pending = s.pending;
     // Remember who attacked us (once per attack), to pay them back later.
     for (const a of s.combat?.attacks ?? []) {
