@@ -5251,3 +5251,84 @@ describe('rules simplifications, part 76: the computer gives up what costs it le
     expect(ai(s)).toMatchObject({ type: 'CastSpell', card: dispute, costCards: [soldier] });
   });
 });
+
+describe('rules simplifications, part 77: the computer saves pump spells for when they matter', () => {
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const target = (id: string) => ({ kind: 'card' as const, card: id });
+  /** Moves a player's hand to the library, keeping `keep`. */
+  const handOnly = (s: GameState, player: 'P1' | 'P2', keep: string[]) => {
+    const p = s.players[player]!;
+    for (const id of p.hand) if (!keep.includes(id)) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand.filter((id) => !keep.includes(id)));
+    p.hand = [...keep];
+  };
+  /** P1 attacks with `attacker`; P2 declares `blocks`; returns the state with P1 (the active player) to act. */
+  const blocked = (s: GameState, attacker: string, blocks: { blocker: string; attacker: string }[]) => {
+    s = act(goTo(s, 'declareAttackers'), { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+    for (let i = 0; i < 20 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: 'P1' | 'P2' }).player });
+    return act(s, { type: 'DeclareBlockers', player: 'P2', blocks });
+  };
+
+  it('Giant Growth stays in hand in the main phase with nothing at stake', () => {
+    let s = newGame();
+    const growth = put(s, 'P1', 'giant-growth', 'hand');
+    put(s, 'P1', 'coeurl');
+    s = goTo(s, 'main1');
+    handOnly(s, 'P1', [growth]);
+    mana(s, 'P1', { G: 1 });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === growth)).toBe(true);
+    expect(ai(s)).toEqual({ type: 'PassPriority', player: 'P1' });
+  });
+
+  it('after blocks: on its blocked 2/2 to beat a 4/4 (not its bigger creature out of combat), and on an unblocked attacker for the extra damage', () => {
+    let s = newGame();
+    const growth = put(s, 'P1', 'giant-growth', 'hand');
+    const bear = put(s, 'P1', 'coeurl');
+    put(s, 'P1', 'fungal-colossus');
+    const wall = put(s, 'P2', 'gigastorm-titan');
+    handOnly(s, 'P1', [growth]);
+    s = blocked(s, bear, [{ blocker: wall, attacker: bear }]);
+    expect(s.pending.kind === 'priority' && s.pending.player).toBe('P1');
+    mana(s, 'P1', { G: 1 });
+    expect(ai(s)).toEqual({ type: 'CastSpell', player: 'P1', card: growth, targets: [target(bear)] });
+    // Unblocked: 3 more damage is worth a little at 20 life, and everything at 5 (it's lethal).
+    for (const life of [20, 5]) {
+      let t = newGame();
+      const g = put(t, 'P1', 'giant-growth', 'hand');
+      const b = put(t, 'P1', 'coeurl');
+      handOnly(t, 'P1', [g]);
+      t.players.P2!.life = life;
+      t = blocked(t, b, []);
+      mana(t, 'P1', { G: 1 });
+      expect(ai(t)).toEqual({ type: 'CastSpell', player: 'P1', card: g, targets: [target(b)] });
+    }
+  });
+
+  it('blocking: the computer pumps its blocker once the attacker would kill it, and saves its creature from Lightning Bolt (not its bigger one)', () => {
+    let s = newGame();
+    const growth = put(s, 'P2', 'giant-growth', 'hand');
+    const bear = put(s, 'P2', 'coeurl');
+    put(s, 'P2', 'fungal-colossus', 'battlefield', { tapped: true });
+    const trader = put(s, 'P1', 'gigastorm-titan');
+    handOnly(s, 'P2', [growth]);
+    s = blocked(s, trader, [{ blocker: bear, attacker: trader }]);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.pending.kind === 'priority' && s.pending.player).toBe('P2');
+    mana(s, 'P2', { G: 1 });
+    expect(ai(s)).toEqual({ type: 'CastSpell', player: 'P2', card: growth, targets: [target(bear)] });
+    // Out of combat: Lightning Bolt at its Coeurl.
+    let t = newGame();
+    const g = put(t, 'P2', 'giant-growth', 'hand');
+    const b = put(t, 'P2', 'coeurl');
+    put(t, 'P2', 'fungal-colossus');
+    handOnly(t, 'P2', [g]);
+    const bolt = put(t, 'P1', 'lightning-bolt', 'hand');
+    t = goTo(t, 'main1');
+    mana(t, 'P1', { R: 1 });
+    t = act(t, { type: 'CastSpell', player: 'P1', card: bolt, targets: [target(b)] });
+    t = act(t, { type: 'PassPriority', player: 'P1' });
+    expect(t.pending.kind === 'priority' && t.pending.player).toBe('P2');
+    mana(t, 'P2', { G: 1 });
+    expect(ai(t)).toEqual({ type: 'CastSpell', player: 'P2', card: g, targets: [target(b)] });
+  });
+});

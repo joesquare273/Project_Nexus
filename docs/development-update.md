@@ -18,6 +18,50 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 77: the computer saves pump spells for when they matter (2026-12-17)
+
+The computer scored a +N/+N or a keyword that ends this turn as its
+creature's full worth, wherever and whenever it was. So it cast Giant Growth
+at its first chance (upkeep, main phase, no combat), always on its biggest
+creature. Firebreathing and "creatures you control get +1/+1 until end of
+turn" counted for nothing.
+
+Now (bots/src/ai.ts) a ModifyPT or GrantKeywords that ends this turn, on the
+computer's own creature, scores what it changes right now (`tempBuffScore`):
+
+- **Saving it from the stack:** damage, -X/-X or "destroy" from an
+  opponent's spell or ability aimed at it (`aimedAt`), when the toughness or
+  indestructible lets it survive. Example: Giant Growth in answer to
+  Lightning Bolt.
+- **Once blockers are declared:**
+  - a blocked attacker or a blocker it saves, plus the creatures it lets it
+    kill (`combatOutcome` divides its damage and counts first strike,
+    double strike, deathtouch and indestructible);
+  - for an unblocked attacker, half a point per extra damage, or 50 when
+    that makes the hit lethal.
+- **A sorcery-speed spell or ability in the first main phase:** a little for
+  a creature that can attack, since it can't wait for blocks.
+- **Otherwise:** -0.5, so the pump stays in hand. A free trigger's target
+  gets 0.1 instead, so a free buff still lands on the computer's own
+  creature.
+
+The same applies to "This" (firebreathing) and to team pumps
+(EachCreatureYouControl, or AllPermanents filtered to the computer's
+creatures). Those add up the creatures it helps.
+
+Not valued yet: evasion granted before blockers are declared (flying or
+menace to get past blockers), and trample's extra damage.
+
+Tests (simplifications-part8, part 77):
+- Giant Growth stays in hand in the main phase.
+- After blocks it goes on the 2/2 blocked by a 4/4, not on the bigger 5/5
+  out of combat.
+- It goes on an unblocked attacker at 20 life and at 5 (lethal).
+- As the defender, the computer pumps its 2/2 blocker against a 4/4.
+- It saves its 2/2 from Lightning Bolt, not the bigger creature.
+
+All of them failed on the old code.
+
 ### Rules simplifications, part 76: the computer gives up what costs it least (2026-12-17)
 
 When the computer had to sacrifice, it gave up its lowest-`value` permanent.

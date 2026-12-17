@@ -6,6 +6,7 @@
 import {
   canAttack,
   canAttackPlayer,
+  castsAtInstantSpeed,
   completeRequiredAttacks,
   copiableDefinition,
   currentDefinition,
@@ -208,7 +209,127 @@ function wardPenalty(s: GameState, me: PlayerId, targets: readonly Target[], cos
   return payable ? w.generic / 2 + w.life / 3 + w.discards : 100;
 }
 
-function scoreTarget(s: GameState, me: PlayerId, effect: EffectSpec, target: Target): number {
+/** How a spell or ability is used: a free trigger, or a sorcery (it can't wait for combat). */
+interface ScoreContext {
+  free?: boolean;
+  sorcery?: boolean;
+}
+
+/** A buff that ends this turn: what it adds to a creature's power and toughness, and the keywords it grants. */
+interface TempBuff {
+  power: number;
+  toughness: number;
+  keywords: NonNullable<EffectSpec['keywords']>;
+}
+
+/** What a +N/+N or keyword effect that ends this turn gives `c`; undefined for any other effect or a longer one. */
+function tempBuff(s: GameState, me: PlayerId, e: EffectSpec, c: CardInstance): TempBuff | undefined {
+  if ((e.effect !== 'ModifyPT' && e.effect !== 'GrantKeywords') || e.untilYourNextTurn || e.whileYouControlSource) return undefined;
+  const amount = amountOf(s, e.amount, me);
+  const extra = e.multiplyPT ? e.multiplyPT - 1 : 0;
+  const fromAmount = (on?: boolean) => (on ? (e.subtractAmount ? -amount : amount) : 0);
+  return {
+    power: (e.power ?? 0) + extra * power(s, c) + fromAmount(e.powerFromAmount),
+    toughness: (e.toughness ?? 0) + extra * toughness(s, c) + fromAmount(e.toughnessFromAmount),
+    keywords: e.keywords ?? [],
+  };
+}
+
+const hasWith = (s: GameState, c: CardInstance, k: NonNullable<EffectSpec['keywords']>[number], buff?: TempBuff) => has(s, c, k) || !!buff?.keywords.includes(k);
+
+/**
+ * `c` (with `buff`) fighting `others` in combat: which of them it kills (its damage divided, the easiest first) and
+ * whether it dies (first strike counted: a creature it kills first deals it no damage).
+ */
+function combatOutcome(s: GameState, c: CardInstance, others: readonly CardInstance[], buff?: TempBuff): { dies: boolean; killed: InstanceId[] } {
+  const strikesFirst = (x: CardInstance, b?: TempBuff) => hasWith(s, x, 'FirstStrike', b) || hasWith(s, x, 'DoubleStrike', b);
+  const deathtouch = hasWith(s, c, 'Deathtouch', buff);
+  let left = Math.max(0, power(s, c) + (buff?.power ?? 0)) * (hasWith(s, c, 'DoubleStrike', buff) ? 2 : 1);
+  const killed: InstanceId[] = [];
+  for (const o of [...others].sort((a, b) => toughness(s, a) - a.damage - (toughness(s, b) - b.damage))) {
+    if (has(s, o, 'Indestructible')) continue;
+    const need = deathtouch ? 1 : Math.max(1, toughness(s, o) - o.damage);
+    if (need <= left) {
+      killed.push(o.id);
+      left -= need;
+    }
+  }
+  if (hasWith(s, c, 'Indestructible', buff)) return { dies: false, killed };
+  const hitting = others.filter((o) => !(strikesFirst(c, buff) && !strikesFirst(o) && killed.includes(o.id)));
+  const taken = hitting.reduce((n, o) => n + hitFor(s, o), 0);
+  const dies = hitting.some((o) => has(s, o, 'Deathtouch') && hitFor(s, o) > 0) || taken + c.damage >= toughness(s, c) + (buff?.toughness ?? 0);
+  return { dies, killed };
+}
+
+/** What the buff changes in a fight: the creature it saves (or loses) and the ones it lets `c` kill. */
+function fightGain(s: GameState, c: CardInstance, others: readonly CardInstance[], buff: TempBuff): number {
+  const before = combatOutcome(s, c, others);
+  const after = combatOutcome(s, c, others, buff);
+  let gain = 0;
+  if (before.dies !== after.dies) gain += (before.dies ? 1 : -1) * (value(s, c) + 1);
+  for (const id of after.killed) if (!before.killed.includes(id)) gain += value(s, s.cards[id]!);
+  return gain;
+}
+
+/** Damage, -X/-X and destruction an opponent's spells and abilities on the stack aim at `c`. */
+function aimedAt(s: GameState, me: PlayerId, c: CardInstance): { damage: number; shrink: number; destroy: boolean } {
+  const out = { damage: 0, shrink: 0, destroy: false };
+  for (const item of s.stack) {
+    if (item.controller === me || !item.targets.some((t) => t.kind === 'card' && t.card === c.id)) continue;
+    const source = item.kind === 'ability' ? item.source : item.card;
+    for (const e of effectsOf(s, item)) {
+      if (!CHOSEN_TARGET_KINDS.includes(e.target)) continue;
+      if (e.effect === 'DealDamage') out.damage += amountOf(s, e.amount, item.controller, source);
+      else if (e.effect === 'ModifyPT' && (e.toughness ?? 0) < 0) out.shrink -= e.toughness!;
+      else if (e.effect === 'Destroy') out.destroy = true;
+    }
+  }
+  return out;
+}
+
+/**
+ * What a buff that ends this turn (+N/+N, a keyword) is worth on our creature `c` right now:
+ * - saving it from damage, -X/-X or destruction aimed at it on the stack;
+ * - once blockers are declared: a blocked attacker or a blocker it saves, the creatures it lets it kill, and an
+ *   unblocked attacker's extra damage (a lot if that makes the hit lethal);
+ * - a sorcery in our first main phase: a little for a creature that can attack (it can't wait for blocks).
+ * Otherwise a little less than nothing (a free trigger: a little more), so a pump spell waits for when it matters.
+ */
+function tempBuffScore(s: GameState, me: PlayerId, c: CardInstance, buff: TempBuff, ctx: ScoreContext): number {
+  let score = 0;
+  const aimed = aimedAt(s, me, c);
+  if (aimed.damage > 0 || aimed.shrink > 0 || aimed.destroy) {
+    const dies = (b?: TempBuff) =>
+      !hasWith(s, c, 'Indestructible', b) && (aimed.destroy || aimed.damage + c.damage >= toughness(s, c) + (b?.toughness ?? 0) - aimed.shrink);
+    if (dies() && !dies(buff)) score += value(s, c) + 1;
+  }
+  const combat = s.combat;
+  if (combat && combat.blockersPending.length === 0 && (s.step === 'declareBlockers' || s.step === 'combatDamage')) {
+    const onBattlefield = (id: InstanceId) => (s.cards[id]?.zone === 'battlefield' ? [s.cards[id]!] : []);
+    const attack = combat.attacks.find((a) => a.attacker === c.id);
+    if (attack) {
+      const blockers = combat.blocks.filter((b) => b.attacker === c.id).flatMap((b) => onBattlefield(b.blocker));
+      if (blockers.length > 0) score += fightGain(s, c, blockers, buff);
+      else if (!combat.blockedAttackers?.includes(c.id)) {
+        const hit = (b?: TempBuff) => Math.max(0, power(s, c) + (b?.power ?? 0)) * (hasWith(s, c, 'DoubleStrike', b) ? 2 : 1);
+        const extra = hit(buff) - hit();
+        const defender = s.players[attack.defender];
+        if (extra > 0 && defender) {
+          const unblocked = combat.attacks.filter((a) => a.defender === attack.defender && !combat.blockedAttackers?.includes(a.attacker) && !combat.blocks.some((b) => b.attacker === a.attacker));
+          const coming = unblocked.reduce((n, a) => n + (s.cards[a.attacker] ? hitFor(s, s.cards[a.attacker]!) : 0), 0);
+          score += coming < defender.life && coming + extra >= defender.life ? 50 : extra / 2;
+        }
+      }
+    }
+    for (const b of combat.blocks.filter((b) => b.blocker === c.id)) score += fightGain(s, c, onBattlefield(b.attacker), buff);
+  }
+  if (ctx.sorcery && !combat && s.activePlayer === me && s.step === 'main1' && !c.tapped && (!c.summoningSick || has(s, c, 'Haste'))) {
+    score += Math.max(0, buff.power) / 2 + (buff.keywords.some((k) => k === 'Flying' || k === 'Menace' || k === 'Trample') ? 1 : 0);
+  }
+  return score !== 0 ? score : ctx.free ? 0.1 : -0.5;
+}
+
+function scoreTarget(s: GameState, me: PlayerId, effect: EffectSpec, target: Target, ctx: ScoreContext = {}): number {
   const amount = amountOf(s, effect.amount, me);
   const harmful =
     HARMFUL.has(effect.effect) || (effect.effect === 'ModifyPT' && (effect.toughness ?? 0) + (effect.power ?? 0) < 0);
@@ -260,6 +381,11 @@ function scoreTarget(s: GameState, me: PlayerId, effect: EffectSpec, target: Tar
   if (effect.effect === 'BecomeCreature' && effect.sacrificeAtEndStep) return c.isToken ? 0.5 : -1;
   // Perpetual Timepiece: shuffle your graveyard back only when the library runs low.
   if (effect.effect === 'ShuffleIntoLibrary' && effect.anyNumberOfTargets) return mine && s.players[me]!.library.length < 10 ? value(s, c) : -0.1;
+  // A pump or a keyword that ends this turn (Giant Growth, "gains first strike"): what it changes right now.
+  if (!harmful && mine && c.zone === 'battlefield' && def(s, c).types.includes('creature')) {
+    const buff = tempBuff(s, me, effect, c);
+    if (buff) return tempBuffScore(s, me, c, buff, ctx);
+  }
   if (!harmful) return mine ? value(s, c) : -value(s, c);
   if (mine) return -2 * value(s, c);
   if (effect.effect === 'DealDamage') {
@@ -331,15 +457,34 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
       return findable ? 1.5 : -1;
     }
   }
+  // A sorcery-speed spell or ability can't wait for blocks.
+  const ctx: ScoreContext = {
+    sorcery: a.type === 'CastSpell' ? !castsAtInstantSpeed(s, me, card, d) : !!activatedAbilities(d)[a.ability]?.sorcerySpeed,
+  };
   let score = 0;
   let i = 0;
   for (const e of effects) {
+    // Firebreathing, "creatures you control get +1/+1 until end of turn": what it changes for each of ours right now.
+    const team = e.target === 'EachCreatureYouControl' || (e.target === 'AllPermanents' && e.filter?.controller === 'You');
+    if ((e.target === 'This' || team) && (e.effect === 'ModifyPT' || e.effect === 'GrantKeywords') && (e.power ?? 0) + (e.toughness ?? 0) >= 0) {
+      const ours = team
+        ? creatures(s, me).filter((c) => e.target !== 'AllPermanents' || matchesObject(s, e.filter, c, { controller: me, source: card.id }))
+        : card.zone === 'battlefield' && def(s, card).types.includes('creature') ? [card] : [];
+      const gains = ours.flatMap((c) => {
+        const buff = tempBuff(s, me, e, c);
+        return buff ? [tempBuffScore(s, me, c, buff, ctx)] : [];
+      });
+      if (gains.length > 0) {
+        score += gains.some((g) => g > 0) ? gains.filter((g) => g > 0).reduce((n, g) => n + g, 0) : -0.5;
+        continue;
+      }
+    }
     if (CHOSEN_TARGET_KINDS.includes(e.target)) {
       const target = targets[i++]!;
       let scores = targetScores.get(e);
       if (!scores) { scores = new Map(); targetScores.set(e, scores); }
       const key = JSON.stringify(target);
-      if (!scores.has(key)) scores.set(key, scoreTarget(s, me, e, target));
+      if (!scores.has(key)) scores.set(key, scoreTarget(s, me, e, target, ctx));
       score += scores.get(key)!;
       continue;
     }
@@ -621,7 +766,7 @@ function chooseTriggerTargets(s: GameState, me: PlayerId, legal: Action[]): Acti
     CHOSEN_TARGET_KINDS.includes(e.target),
   );
   const score = (a: Action) =>
-    a.type === 'ChooseTargets' ? a.targets.reduce((n, target, i) => n + scoreTarget(s, me, effects[i]!, target) + (target.kind==='card' && queuedTriggerSpec(s,t).effects.some(e=>e.effect==='CopyCreature'&&e.target==='PreviousTarget') ? scoreTarget(s,me,{effect:'CopyCreature',target:'TargetCreature'},target) : 0), 0) - wardPenalty(s, me, a.targets, null) : -1e9;
+    a.type === 'ChooseTargets' ? a.targets.reduce((n, target, i) => n + scoreTarget(s, me, effects[i]!, target, { free: true }) + (target.kind==='card' && queuedTriggerSpec(s,t).effects.some(e=>e.effect==='CopyCreature'&&e.target==='PreviousTarget') ? scoreTarget(s,me,{effect:'CopyCreature',target:'TargetCreature'},target) : 0), 0) - wardPenalty(s, me, a.targets, null) : -1e9;
   return [...legal].sort((a, b) => score(b) - score(a))[0]!;
 }
 
