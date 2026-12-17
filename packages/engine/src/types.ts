@@ -4125,6 +4125,9 @@ export interface CardChoice {
   nonlandToken?: CardDefId;
   /** 'discard': exile the cards instead; their owner may play them at a tax (Lightstall Inquisitor). */
   exileToPlayTaxed?: boolean;
+  /** exileFromGraveyard: the chosen card's owner may play it this turn, or only cast it with `castOnly`
+   * (Conspiracy Theorist: "you may exile one of them from your graveyard. If you do, you may cast it this turn"). */
+  exileToPlayThisTurn?: { castOnly?: boolean };
   /** discard: `max` cards, or just one card matching this instead (Thirst for Knowledge). */
   orOneMatching?: ObjectFilter;
   /** lookTop: where chosen cards go; every card looked at, the rest going on the bottom in a random order. */

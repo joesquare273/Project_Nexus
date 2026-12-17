@@ -255,7 +255,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'AllowCastFreeThisTurnThenBottom':
       return `you may cast ${who} this turn without paying its mana cost`;
     case 'ExileSubjectToPlay':
-      return 'exile that card; you may play it this turn';
+      return `exile that card (you choose one if there are several); you may ${e.castOnly ? 'cast' : 'play'} it this turn`;
     case 'ShuffleChosenFromGraveyard':
       return 'shuffle any number of cards from your graveyard into your library';
     case 'ExiledCardOwnersCreateSizedToken':

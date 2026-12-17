@@ -5798,10 +5798,15 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       return;
     case 'ExileSubjectToPlay': {
-      const c = item.kind === 'ability' && item.subject ? s.cards[item.subject] : undefined;
-      if (!c || c.zone !== 'graveyard') return;
-      moveCard(ctx, c.id, 'exile');
-      if ((c.zone as string) === 'exile') c.playableFromExile = { player: c.owner, source, untilTurn: s.turnNumber, ...(effect.castOnly ? { castOnly: true } : {}) };
+      // "Exile one of them" (Conspiracy Theorist, a "one or more" trigger): with several of the cards
+      // still in the graveyard, the controller chooses which one as the ability resolves.
+      const subjects = item.kind === 'ability' ? (item.subjects ?? (item.subject ? [item.subject] : [])) : [];
+      const options = subjects.filter((id) => s.cards[id]?.zone === 'graveyard');
+      if (options.length > 1) {
+        r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'exileFromGraveyard', cards: options, min: 1, max: 1, exileToPlayThisTurn: effect.castOnly ? { castOnly: true } : {} }];
+        return;
+      }
+      if (options[0]) exileToPlayThisTurn(ctx, options[0], source, !!effect.castOnly);
       return;
     }
     case 'ShuffleChosenFromGraveyard': {
@@ -6407,6 +6412,14 @@ export function resolveTop(ctx: Ctx): void {
   startResolving(ctx, item, !fizzled && (item.accepted !== false || !!trigger?.ifDeclined));
 }
 
+/** Exiles a card from a graveyard; its owner may play it this turn, or only cast it (Containment Construct, Conspiracy Theorist). */
+function exileToPlayThisTurn(ctx: Ctx, id: InstanceId, source: InstanceId, castOnly: boolean): void {
+  const s = ctx.s;
+  moveCard(ctx, id, 'exile');
+  const c = s.cards[id]!;
+  if (c.zone === 'exile') c.playableFromExile = { player: c.owner, source, untilTurn: s.turnNumber, ...(castOnly ? { castOnly: true } : {}) };
+}
+
 /** Answers the pending "you may" for the ability on top of the stack, paying its cost if accepted. */
 /** The largest useful X for a trigger's {X} cost (its `costXUpTo` count); any X of 0 or more may be paid. */
 export function triggerCostMaxX(s: GameState, item: AbilityItem): number {
@@ -6934,6 +6947,8 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   } else if (pending.purpose === 'copyCard') {
     const source = sourceOf(r.item), src = s.cards[source];
     if (cards[0] && src?.zone === 'battlefield') becomeCopy(ctx, { kind: 'copyCreature', player: pending.player, source, target: cards[0], sourceObject: src.zoneChanges ?? 0, targetObject: s.cards[cards[0]]!.zoneChanges ?? 0, effect: { effect: 'CopyCreature', target: 'You', copyUntilEndOfTurn: true } }, r);
+  } else if (pending.purpose === 'exileFromGraveyard' && pending.exileToPlayThisTurn) {
+    for (const id of cards) if (s.cards[id]?.zone === 'graveyard') exileToPlayThisTurn(ctx, id, sourceOf(r.item), !!pending.exileToPlayThisTurn.castOnly);
   } else if (pending.purpose === 'exileFromGraveyard') {
     r.nonlandExiledThisWay = (r.nonlandExiledThisWay ?? 0) + cards.filter((id) => !hasType(s, s.cards[id]!, 'land')).length;
     r.exiledFromGraveyardThisWay = (r.exiledFromGraveyardThisWay ?? 0) + cards.length;

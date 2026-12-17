@@ -18,6 +18,34 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 71: Conspiracy Theorist chooses which card; Braids can sacrifice a planeswalker (2026-12-17)
+
+Two of the gaps part 70 recorded, plus the bug behind the first one.
+
+- **Discard triggers look at the discarded card.** The Discards trigger
+  ignored its `what` filter (`engine/src/triggers.ts`). Conspiracy Theorist
+  ("whenever you discard one or more nonland cards") triggered on lands, and
+  Titanbones ("when you discard this card") in your graveyard gained you 3
+  life whenever you discarded any card. Both now check the discarded card.
+- **Conspiracy Theorist: "exile one of them."** With two or more of the
+  discarded nonland cards still in your graveyard, you choose which one to
+  exile as the trigger resolves (an `exileFromGraveyard` choice with the new
+  `exileToPlayThisTurn` field, `{ castOnly: true }` here); it can be cast
+  this turn. With one card there's no choice, as before. The computer
+  exiles its most valuable card. The browser labels the choice "from your
+  graveyard to exile; you may cast it this turn". The narration says "you
+  choose one if there are several". Containment Construct uses the same
+  effect with a single card, unchanged.
+- **Braids, Arisen Nightmare** can sacrifice a planeswalker (its card data
+  now lists planeswalker with the other four types), and an opponent may
+  answer with one.
+
+Tests (simplifications-part8, part 71): a choice between two discarded
+nonland cards; one nonland card among the discards exiled with no choice,
+and the computer's pick; two lands discarded trigger neither Conspiracy
+Theorist nor Titanbones in the graveyard; Braids and an opponent sacrifice
+planeswalkers.
+
 ### Rules simplifications, part 70: the roadmap docs' leftover notes (2026-12-16)
 
 A sweep of the "simplification" and "waits" notes in docs/commander.md,

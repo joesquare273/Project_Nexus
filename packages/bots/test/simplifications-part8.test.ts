@@ -4717,3 +4717,82 @@ describe('rules simplifications, part 69: The Mycosynth Gardens targets only an 
     expect(CARD_DEFS['the-mycosynth-gardens']!.activated![0]!.effects[0]!.filter?.manaValueIsX).toBe(true);
   });
 });
+
+describe('rules simplifications, part 71: Conspiracy Theorist chooses which card; Braids can sacrifice a planeswalker', () => {
+  /** Passes priority until a card choice or a "you may" is asked. */
+  const untilAsked = (s: GameState): GameState => {
+    for (let i = 0; i < 30 && s.pending.kind !== 'chooseCards' && s.pending.kind !== 'decide'; i++) s = act(s, getLegalActions(s).find((a) => a.type === 'PassPriority') ?? getLegalActions(s)[0]!);
+    return s;
+  };
+  /** P1 controls Conspiracy Theorist and casts Faithless Looting, discarding these two cards. */
+  const looting = (cards: (s: GameState) => [string, string]) => {
+    let s = newGame();
+    put(s, 'P1', 'conspiracy-theorist', 'battlefield', { summoningSick: false });
+    const loot = put(s, 'P1', 'faithless-looting', 'hand');
+    const [a, b] = cards(s);
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1 });
+    s = act(s, getLegalActions(s).find((x) => x.type === 'CastSpell' && x.card === loot)!);
+    s = untilAsked(s);
+    expect(s.pending.kind === 'chooseCards' && s.pending.purpose).toBe('discard');
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [a, b] });
+    s = untilAsked(s);
+    // "You may exile one of them": yes.
+    expect(s.pending.kind).toBe('decide');
+    s = act(s, { type: 'Decide', player: 'P1', accept: true });
+    return { s, a, b };
+  };
+
+  it('with two nonland cards discarded, the player chooses which one to exile and may cast it this turn', () => {
+    let { s, a: bolt, b: bontu } = looting((s) => [put(s, 'P1', 'lightning-bolt', 'hand'), put(s, 'P1', 'god-eternal-bontu', 'hand')]);
+    const p = s.pending;
+    expect(p.kind === 'chooseCards' && [p.purpose, [...p.cards].sort(), p.min, p.max, p.exileToPlayThisTurn]).toEqual(['exileFromGraveyard', [bolt, bontu].sort(), 1, 1, { castOnly: true }]);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [bolt] })).state;
+    expect([s.cards[bolt]!.zone, s.cards[bontu]!.zone]).toEqual(['exile', 'graveyard']);
+    expect(s.cards[bolt]!.playableFromExile).toMatchObject({ player: 'P1', castOnly: true, untilTurn: s.turnNumber });
+    mana(s, 'P1', { R: 1 });
+    expect(getLegalActions(s).some((x) => x.type === 'CastSpell' && x.card === bolt)).toBe(true);
+  });
+
+  it('with one nonland card among the discards, it is exiled with no choice; the computer picks its best card', () => {
+    let { s, a: forest, b: bolt } = looting((s) => [put(s, 'P1', 'forest', 'hand'), put(s, 'P1', 'lightning-bolt', 'hand')]);
+    s = settle(s).state;
+    expect([s.cards[forest]!.zone, s.cards[bolt]!.zone]).toEqual(['graveyard', 'exile']);
+    const two = looting((s) => [put(s, 'P1', 'lightning-bolt', 'hand'), put(s, 'P1', 'god-eternal-bontu', 'hand')]);
+    const pick = basicAi(1)(two.s, getLegalActions(two.s));
+    expect(pick).toMatchObject({ type: 'ChooseCards', cards: [two.b] });
+    expect(triggerText(CARD_DEFS['conspiracy-theorist']!.triggers![1]!)).toContain('you choose one if there are several); you may cast it this turn');
+  });
+
+  it('a land discarded alone doesn’t trigger Conspiracy Theorist; Titanbones in the graveyard ignores other discards', () => {
+    let s = newGame();
+    put(s, 'P1', 'conspiracy-theorist', 'battlefield', { summoningSick: false });
+    const bones = put(s, 'P1', 'titanbones-towering-heart', 'graveyard');
+    const loot = put(s, 'P1', 'faithless-looting', 'hand');
+    const [f1, f2] = [put(s, 'P1', 'forest', 'hand'), put(s, 'P1', 'forest', 'hand')];
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1 });
+    const life = s.players.P1!.life;
+    s = untilAsked(act(s, getLegalActions(s).find((x) => x.type === 'CastSpell' && x.card === loot)!));
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [f1, f2] });
+    expect(s.stack.filter((i) => i.kind === 'ability')).toEqual([]);
+    s = settle(s).state;
+    expect([s.cards[f1]!.zone, s.cards[f2]!.zone, s.cards[bones]!.zone, s.players.P1!.life]).toEqual(['graveyard', 'graveyard', 'graveyard', life]);
+  });
+
+  it('Braids, Arisen Nightmare can sacrifice a planeswalker; an opponent may answer with one', () => {
+    let s = newGame();
+    put(s, 'P1', 'braids-arisen-nightmare');
+    const tezzeret = put(s, 'P1', 'tezzeret-cruel-captain', 'battlefield', { namedCounters: { loyalty: 4 } });
+    const theirs = put(s, 'P2', 'tezzeret-cruel-captain', 'battlefield', { namedCounters: { loyalty: 4 } });
+    s = goTo(s, 'end');
+    s = untilAsked(s);
+    expect(s.pending.kind === 'chooseCards' && s.pending.cards).toContain(tezzeret);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [tezzeret] });
+    s = untilAsked(s);
+    expect(s.pending.kind === 'chooseCards' && [s.pending.player, s.pending.cards]).toEqual(['P2', [theirs]]);
+    const life = s.players.P2!.life;
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [theirs] })).state;
+    expect([s.cards[tezzeret]!.zone, s.cards[theirs]!.zone, s.players.P2!.life]).toEqual(['graveyard', 'graveyard', life]);
+  });
+});

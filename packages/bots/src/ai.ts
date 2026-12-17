@@ -820,6 +820,8 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   if (p.purpose === 'counterUpTo') return pick([...p.cards]);
   // Memories Returning: our best into our hand, or (as the opponent) the caster's best onto the bottom.
   if (p.purpose === 'memories') return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
+  // Conspiracy Theorist: exile our best card, to cast this turn.
+  if (p.purpose === 'exileFromGraveyard' && p.exileToPlayThisTurn) return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, Math.max(1, p.min)));
   // A cost: exile our least valuable graveyard cards.
   if (p.purpose === 'exileFromGraveyard') return pick([...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, p.min));
   if (p.purpose === 'addCounters' && p.counter === 'cell' && p.cards.every(id => s.cards[id]!.controller !== me)) return pick([]);

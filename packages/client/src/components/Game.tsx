@@ -1965,6 +1965,8 @@ function PromptBar(p: PromptProps) {
               ? 'to cast right now without paying its mana cost (or none)'
             : c.purpose === 'removeLore'
               ? 'Sagas to remove a lore counter from (this gets a +1/+1 counter for each)'
+            : c.purpose === 'exileFromGraveyard' && c.exileToPlayThisTurn
+              ? `from your graveyard to exile; you may ${c.exileToPlayThisTurn.castOnly ? 'cast' : 'play'} it this turn`
             : c.purpose === 'exileFromGraveyard'
               ? 'from your graveyard to exile (a cost)'
             : c.purpose === 'battlefield' && c.enterTapped && c.cards.every((id) => s.cards[id]?.zone === 'hand')

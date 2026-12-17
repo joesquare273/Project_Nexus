@@ -417,7 +417,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   if (o.when === 'Discards') {
     if (spec.discarder === 'You' && o.subjectController !== controller) return false;
     if (spec.discarder === 'Opponent' && o.subjectController === controller) return false;
-    return true;
+    // Only the discarded cards that match: "one or more nonland cards" (Conspiracy Theorist), "this card" (Titanbones).
+    return !spec.what || matchesFilter(s, spec.what, source, controller, o);
   }
   if (spec.blockingMatching && (o.when !== 'Blocks' || !o.blocked || !s.cards[o.blocked] || !matchesObject(s, spec.blockingMatching, s.cards[o.blocked]!, { controller, source }))) return false;
   if (o.when === 'Draws') {

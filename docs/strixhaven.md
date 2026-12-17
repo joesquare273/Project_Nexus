@@ -726,8 +726,10 @@ New:
 Simplifications:
 - Perpetual Timepiece's "target cards" were chosen as it resolved; fixed
   2026-12-15 (rules simplifications, part 56): they're targets.
-- Conspiracy Theorist's "exile one of them" takes the first nonland card of
-  the discarded batch; the player doesn't choose (docs/decisions.md).
+- Conspiracy Theorist's "exile one of them" took the first card of the
+  discarded batch, and lands triggered it too; fixed 2026-12-17 (rules
+  simplifications, part 71): only nonland discards trigger it, and you
+  choose which of them to exile (docs/decisions.md).
 
 Still to build in Lorehold Spirit after SOC1d (15); SOC1e took four of them.
 

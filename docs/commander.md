@@ -283,8 +283,9 @@ Groups built (tests in `packages/bots/test/eoc-cards.test.ts`):
   were chosen as the ability resolved; fixed 2026-12-15 (rules
   simplifications, part 57), they're a reflexive trigger's targets.
   The computer still never sacrifices for Braids or Bontu (a limit of the
-  computer player, not of the rules). Simplification (docs/decisions.md):
-  Braids's sacrifice leaves out planeswalkers, though its text names them.
+  computer player, not of the rules). Braids's sacrifice left out
+  planeswalkers, though its text names them; fixed 2026-12-17 (rules
+  simplifications, part 71).
   Evendo Brushrazer waited (its exiled cards are playable only while you've
   sacrificed a nontoken permanent this turn); it was built in E17
   (2026-11-06).
