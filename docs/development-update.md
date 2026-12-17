@@ -18,6 +18,37 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 73: layer dependencies (2026-12-17)
+
+The Layers row in docs/decisions.md said there was no general dependency
+check (rule 613.8). This part checked every same-layer pair of effects the
+cards here can form, layer by layer. The table is in docs/decisions.md under
+"2026-12-17: Layer dependencies".
+
+- **What was found:** each pair is already in timestamp or dependency order
+  (most of it from part 38). Rule 613.6 cases behave as they should too. No
+  engine change was needed.
+- **The guard:** the engine has no general algorithm, and a static ability
+  that read power, toughness or abilities would make the evaluation ask for
+  itself without end. Card validation now rejects that wherever it would
+  happen: EachMatching filters (it used to check only `powerAtLeast` and
+  `toughnessAtLeast`), `ifYouControlAtLeast` filters, a static's power or
+  toughness amount (`matching` filters and counts such as
+  `TotalPowerOfCreaturesYouControl`), emblem static abilities (not validated
+  before), and defined power or toughness (`powerFromCount`, `ptPlusCounts`).
+  Every card here passes. It also rejects `setCardTypes` and
+  `losesAllAbilities` on an EachMatching static ("each creature loses all
+  abilities"), which the engine would have ignored.
+
+Tests (simplifications-part8, part 73):
+- the validator rejects each of those shapes, and every card here passes;
+- Darksteel Mutation on Depthshaker Titan removes the Titan's grant whichever
+  timestamp is newer;
+- Darksteel Mutation on Ragost leaves your artifacts Foods with his ability,
+  and Ragost a Food without it;
+- Observed Stasis on Entropic Battlecruiser at 8 charge counters leaves an
+  artifact creature 3/10 with no abilities.
+
 ### Rules simplifications, part 72: melee is a keyword (2026-12-17)
 
 Depthshaker Titan says "each artifact creature you control has melee". It

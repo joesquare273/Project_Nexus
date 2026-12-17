@@ -122,7 +122,7 @@ choices keep opponents' hand identities hidden.
 | "One or more" batches | Fixed 2026-12-08: once per simultaneous event (rule 603.2c). Each step of a resolving spell or ability, each round of state-based actions, each turn step and each combat damage step is its own event, so Quintorius, History Chaser's +1 (discard a land, then mill one) triggers The Gitrog Monster twice. Two approximations remain: costs paid and the spell cast in one action are one event, and two instructions of the same kind in a row ("create a token, then create a token") count as one | One batch per simultaneous event |
 | Leaves-the-battlefield look-back | Fixed 2026-12-08: a permanent sees a death or a departure only if it left in that same event or later (Cauldron of Essence destroyed by Subterranean Tremors doesn't see the creatures its damage kills afterward). Permanents entering at the same time also see each other enter (rule 603.6a) | Only things that left at the same time (rule 603.10a) |
 | Beatrix, Loyal General | Fixed 2026-12-07: you choose any number of your Equipment to attach (none skips it) | Any subset |
-| Layers | Type/color and base P/T setters use timestamps; counters and P/T modifiers apply after base setters. Partly fixed 2026-12-09: abilities gained and lost (layer 6) apply in timestamp order too (see "Losing keywords" and "Loses all abilities"). Fixed 2026-12-10: abilities a permanent gets from becoming a creature ("a 2/3 Bird creature with flying", Restless Spire's first strike, Great Hall's trigger) have that effect's timestamp (rule 613.7a), so only a newer "loses all abilities" or "loses flying" removes them; a card gets a new timestamp in every zone it enters (rule 613.7d), so Anger's haste from the graveyard dates from when it got there. Fixed 2026-12-10 too: "becomes a creature" effects (BecomeCreature, Fractalize, Puppet Crafting) apply their types, colors and base power and toughness in timestamp order with the static effects that set them (Darksteel Mutation, Eye of Nidhogg, Wrecking Ball Arm, Aettir and Priwen), so the newer one wins in each layer. Fixed 2026-12-10 too: crewing and subtypes added "in addition to its other types" (Phantom Train, Jenova, Xu-Ifit, amass) have their effect's timestamp; and dependency order (rule 613.8) where the cards here have it: in layer 4, card types apply before subtypes, so "is a Dragon" works on a Vehicle that became a creature later; Ragost's "artifacts you control are Foods" applies after the effects that make something an artifact (Darksteel Mutation); "loses all abilities" removes a permanent's own static abilities before they'd apply. An object keeps only the subtypes of the card types it still has (rule 205.3d): a Vehicle under Darksteel Mutation stays a Vehicle. Still simplified: there's no general dependency check, only these cases; a new card whose effects depend on each other some other way needs its order handled | Full dependency and layer/timestamp order, including ability removal (rule 613) |
+| Layers | Type/color and base P/T setters use timestamps; counters and P/T modifiers apply after base setters. Partly fixed 2026-12-09: abilities gained and lost (layer 6) apply in timestamp order too (see "Losing keywords" and "Loses all abilities"). Fixed 2026-12-10: abilities a permanent gets from becoming a creature ("a 2/3 Bird creature with flying", Restless Spire's first strike, Great Hall's trigger) have that effect's timestamp (rule 613.7a), so only a newer "loses all abilities" or "loses flying" removes them; a card gets a new timestamp in every zone it enters (rule 613.7d), so Anger's haste from the graveyard dates from when it got there. Fixed 2026-12-10 too: "becomes a creature" effects (BecomeCreature, Fractalize, Puppet Crafting) apply their types, colors and base power and toughness in timestamp order with the static effects that set them (Darksteel Mutation, Eye of Nidhogg, Wrecking Ball Arm, Aettir and Priwen), so the newer one wins in each layer. Fixed 2026-12-10 too: crewing and subtypes added "in addition to its other types" (Phantom Train, Jenova, Xu-Ifit, amass) have their effect's timestamp; and dependency order (rule 613.8) where the cards here have it: in layer 4, card types apply before subtypes, so "is a Dragon" works on a Vehicle that became a creature later; Ragost's "artifacts you control are Foods" applies after the effects that make something an artifact (Darksteel Mutation); "loses all abilities" removes a permanent's own static abilities before they'd apply. An object keeps only the subtypes of the card types it still has (rule 205.3d): a Vehicle under Darksteel Mutation stays a Vehicle. Verified 2026-12-17 (rules simplifications, part 73): every pair of effects in the same layer that the cards here can form was checked; each is in timestamp or dependency order, and effects that started in an earlier layer keep applying after their ability is lost (rule 613.6). See "2026-12-17: Layer dependencies". There's still no general dependency algorithm: card validation rejects a static ability, emblem or defined power/toughness that reads power, toughness or abilities (the dependencies it can't order), so a new card can't bring one in unnoticed | Full dependency and layer/timestamp order, including ability removal (rule 613) |
 | Sacrifice the greatest power (Crackling Doom) | Fixed 2026-12-07: on a tie the player chooses among the tied creatures | The player chooses among the tied creatures |
 | Path to Exile | Fixed (verified 2026-12-07): the exiled creature's controller may search, or take nothing | Searching is optional ("may") |
 | Explorer's Scope | Fixed 2026-11-04: you may put the land onto the battlefield; it stays on top if you don't | Optional ("you may") |
@@ -999,4 +999,36 @@ a source that isn't referred to anywhere yet.
   player to the event page. The six-argument `save_live_session` stays for
   a server from before this change during the deploy; it can be dropped in
   a later migration.
+
+## 2026-12-17: Layer dependencies (rule 613.8)
+
+An effect depends on another in the same layer if applying the other would
+change whether it exists, what it applies to, or what it does; it then applies
+after the other, whatever the timestamps (rule 613.8). Rules simplifications
+part 73 checked every same-layer pair the cards here can form:
+
+| Layer | Effects here | Pairs and their order |
+|---|---|---|
+| 4 (types) | Darksteel Mutation, "becomes a creature", crewing, station, Purphoros, impending, The Warring Triad, Ultima's blight, Equipment and added subtypes, Eye of Nidhogg, Ragost | Card types before subtypes (dependency, part 38); Ragost after anything that makes a permanent an artifact (dependency, part 38); the rest in timestamp order. No "each permanent is a ..." static exists here except Ragost's, and card validation keeps type and color setters, subtype additions and "loses all abilities" off EachMatching statics |
+| 5 (colors) | Eye of Nidhogg, "becomes a creature" colors | Timestamp order; nothing reads colors to decide what a color effect applies to |
+| 6 (abilities) | Keywords and abilities statics, Equipment and emblems give; Colossus Hammer's "loses flying"; "loses all abilities" (Darksteel Mutation, Observed Stasis, Infinite Coursework, Xu-Ifit, blight); Anger; Ragost's granted ability | A permanent's own static abilities depend on "loses all abilities" on it, so they're gone before they'd apply (Depthshaker Titan under Darksteel Mutation gives nothing, whichever is newer); gains and losses otherwise in timestamp order. No filter here reads keywords |
+| 7a-7c (power and toughness) | Defined power, base setters (Darksteel Mutation, Wrecking Ball Arm, Eye of Nidhogg, Aettir and Priwen, "becomes"), modifications and counters | Defined power first, base setters in timestamp order, then modifications. No filter or count here reads power or toughness to decide a power/toughness effect |
+
+Rule 613.6 (an effect that started in an earlier layer keeps applying in later
+ones, even if its ability is removed) shows up with these cards too:
+Darksteel Mutation on Ragost leaves your artifacts Foods with his "{2}, {T},
+Sacrifice this artifact" ability (Ragost himself, now an artifact, is a Food
+but loses the ability to the newer Mutation); Observed Stasis on a Spacecraft
+at its station level leaves it an artifact creature with its power and
+toughness.
+
+What isn't built is a general algorithm that finds dependencies for any card.
+The engine works characteristics out one permanent at a time, so a static
+ability whose filter or amount read power, toughness or abilities would ask
+for its own result. Card validation (`packages/cards/src/validate.ts`,
+`LAYERED_FILTER_KEYS` and `LAYERED_COUNTS`) rejects those: an EachMatching
+filter, an `ifYouControlAtLeast` filter, a static's power or toughness amount,
+an emblem's static ability, and a defined power or toughness
+(`powerFromCount`, `ptPlusCounts`). A new card that needs one needs its order
+built first.
 

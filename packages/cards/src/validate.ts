@@ -346,10 +346,16 @@ export function validateCardDefinition(raw: unknown): string[] {
   for (const t of Array.isArray(c.triggers) ? c.triggers : []) validateTrigger(t, err);
   for (const a of c.activated ?? []) validateActivated(a, err);
   for (const st of c.statics ?? []) validateStatic(st, err);
+  // A characteristic-defining power or toughness (layer 7a) that counted power or toughness would count its own.
+  for (const kind of [c.powerFromCount, ...(c.ptPlusCounts ?? [])]) {
+    if (kind && LAYERED_COUNTS.includes(kind)) err(`its power/toughness can't count ${kind}: it would depend on power and toughness being worked out (a layer dependency, rule 613.8).`);
+  }
   return errors;
 }
 
 function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
+  // An emblem's static ability applies like a permanent's (rule 114.4).
+  if (e.emblemStatic) validateStatic(e.emblemStatic, (msg) => err(`emblem: ${msg}`));
   if (e.giveTo && (e.effect !== 'GainControl' || !['SubjectController', 'TargetPlayer', 'DefendingPlayer'].includes(e.giveTo))) err('giveTo is only for GainControl (SubjectController, TargetPlayer or DefendingPlayer).');
   if (e.attacking && (e.effect !== 'ReturnToBattlefield' || e.target !== 'This' || !inAbility)) err('attacking is only for ReturnToBattlefield on This in an ability.');
   if (e.sameObject && (!inAbility || (e.target !== 'This' && e.effect !== 'CopyCreature' && !(e.effect === 'Sacrifice' && e.target === 'You' && e.filter?.self)))) err('sameObject is only for an ability affecting This.');
@@ -528,10 +534,37 @@ function validateActivated(a: ActivatedSpec, err: Err): void {
   for (const effect of a.effects ?? []) validateEffect(effect, true, e);
 }
 
+/**
+ * What static abilities change in layers 6 and 7 (rule 613.1f-g): abilities, power and toughness. A static ability,
+ * an emblem or a characteristic-defining ability that looked at them while they're being worked out would depend on
+ * effects in its own layer (rule 613.8). The engine orders the dependencies the cards here have (docs/decisions.md,
+ * Layers); a general one would also make the evaluation ask for itself without end, so card data can't ask for these
+ * there. A filter key or count that reads them, if any.
+ */
+const LAYERED_FILTER_KEYS = ['powerAtLeast', 'powerAtMost', 'toughnessAtLeast', 'toughnessAtMost', 'powerLessThanSource', 'manaValueAtMostSourcePower', 'toughnessAtMostX', 'withKeywords', 'withoutKeywords'] as const;
+const LAYERED_COUNTS: readonly string[] = ['TotalPowerOfCreaturesYouControl', 'TotalToughnessOfCreaturesYouControl', 'GreatestPowerAmongYourCreatures', 'GreatestToughnessAmongYourCreatures', 'OpponentsWithPower4Creature', 'SourcePower'];
+function layeredRead(f: ObjectFilter | undefined): string | undefined {
+  if (!f) return undefined;
+  return LAYERED_FILTER_KEYS.find((k) => f[k] !== undefined && f[k] !== false) ?? f.anyOf?.map(layeredRead).find((k) => k !== undefined);
+}
+function layeredAmount(a: Amount | undefined): string | undefined {
+  if (a === undefined || typeof a === 'number') return undefined;
+  if ('matching' in a) return layeredRead(a.matching);
+  if ('count' in a) return a.count.find((k) => LAYERED_COUNTS.includes(k));
+  return undefined;
+}
+
 function validateStatic(st: StaticSpec, err: Err): void {
   const e: Err = (msg) => err(`static ability: ${msg}`);
+  // Layer dependencies the engine doesn't order (rule 613.8): see LAYERED_FILTER_KEYS.
+  const dependent = (where: string, read: string | undefined) => { if (read) e(`${where} can't read ${read}: power, toughness and abilities are what static abilities change (a layer dependency, rule 613.8).`); };
+  if (st.affects === 'EachMatching') dependent('an EachMatching filter', layeredRead(st.filter));
+  dependent('ifYouControlAtLeast', layeredRead(st.ifYouControlAtLeast?.filter));
+  dependent('its power', layeredAmount(st.power));
+  dependent('its toughness', layeredAmount(st.toughness));
   if (st.noncreatureIfGraveyardBelow !== undefined && (st.affects !== 'Self' || !isNonNegativeInt(st.noncreatureIfGraveyardBelow) || st.noncreatureIfGraveyardBelow === 0)) e('noncreatureIfGraveyardBelow needs a positive whole number on Self.');
-  if ((st.setColors || st.setCreatureTypes) && (st.affects === 'EachMatching' || st.zone)) e('type/color setters need a battlefield Self or EquippedCreature ability.');
+  // The engine applies these to the permanent itself or what it's attached to (layers 4-6 in typeLayerStatics).
+  if ((st.setColors || st.setCreatureTypes || st.setCardTypes || st.losesAllAbilities) && (st.affects === 'EachMatching' || st.zone)) e('type/color setters and "loses all abilities" need a battlefield Self or EquippedCreature ability.');
   for (const color of st.setColors ?? []) if (!COLORS.includes(color)) e('unknown setColors color.');
   for (const sub of st.setCreatureTypes ?? []) if (!typeLists.creature.includes(sub)) e('unknown creature subtype.');
   if (st.cantBeBlockedByGreaterPower !== undefined && typeof st.cantBeBlockedByGreaterPower !== 'boolean') e('cantBeBlockedByGreaterPower must be boolean.');
@@ -539,13 +572,7 @@ function validateStatic(st: StaticSpec, err: Err): void {
   if (st.affects !== 'Self' && st.affects !== 'EquippedCreature' && st.affects !== 'EachMatching') {
     e('affects must be "Self", "EquippedCreature" or "EachMatching".');
   }
-  if (st.affects === 'EachMatching') {
-    if (!st.filter) e('EachMatching needs a filter.');
-    // These would ask for the very characteristics the static ability changes.
-    for (const key of ['powerAtLeast', 'toughnessAtLeast'] as const) {
-      if (st.filter?.[key] !== undefined) e(`an EachMatching filter can't use ${key}.`);
-    }
-  }
+  if (st.affects === 'EachMatching' && !st.filter) e('EachMatching needs a filter.');
   if (st.addSubtypes && st.affects === 'EachMatching') e('subtype additions need Self or EquippedCreature.');
   validateFilter(st.filter, e);
   validateFilter(st.grantImprovise, e);

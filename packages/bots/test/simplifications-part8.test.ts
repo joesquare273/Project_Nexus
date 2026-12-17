@@ -4850,3 +4850,65 @@ describe('rules simplifications, part 72: melee is a keyword (Depthshaker Titan,
     expect(CARD_DEFS['depthshaker-titan']!.triggers!.map((t) => t.when)).toEqual(['EntersBattlefield']);
   });
 });
+
+describe('rules simplifications, part 73: layer dependencies (rule 613.8)', () => {
+  const stamp = (s: GameState) => ({ enteredTimestamp: (s.effectTimestamp = (s.effectTimestamp ?? 0) + 1) });
+  const keywordsOf = (s: GameState, id: string) => [...characteristics(s, s.cards[id]!).keywords];
+  const layered = (errors: string[]) => errors.filter((e) => e.includes('layer dependency'));
+
+  it('card validation rejects a static ability, emblem or defined power that reads power, toughness or abilities', () => {
+    const liege = CARD_DEFS['balefire-liege']!;
+    const withStatic = (st: object) => validateCardDefinition({ ...liege, statics: [st] });
+    expect(layered(withStatic({ affects: 'EachMatching', filter: { types: ['creature'], withKeywords: ['Flying'] }, power: 1, toughness: 1 }))).toHaveLength(1);
+    expect(layered(withStatic({ affects: 'EachMatching', filter: { types: ['creature'], anyOf: [{ powerAtMost: 2 }] }, keywords: ['Flying'] }))).toHaveLength(1);
+    expect(layered(withStatic({ affects: 'Self', power: 1, toughness: 0, ifYouControlAtLeast: { filter: { types: ['creature'], powerAtLeast: 4 }, atLeast: 1 } }))).toHaveLength(1);
+    expect(layered(withStatic({ affects: 'Self', power: { count: ['TotalPowerOfCreaturesYouControl'] }, toughness: 0 }))).toHaveLength(1);
+    expect(layered(validateCardDefinition({ ...liege, statics: undefined, powerFromCount: 'GreatestPowerAmongYourCreatures' }))).toHaveLength(1);
+    // "Each creature loses all abilities" or "is an artifact" on every matching permanent isn't built: rejected too.
+    expect(withStatic({ affects: 'EachMatching', filter: { types: ['creature'] }, losesAllAbilities: true }).some((e) => e.includes('loses all abilities'))).toBe(true);
+    expect(withStatic({ affects: 'EachMatching', filter: { types: ['creature'] }, setCardTypes: ['artifact', 'creature'] }).some((e) => e.includes('loses all abilities'))).toBe(true);
+    const elspeth = CARD_DEFS['elspeth-suns-champion']!;
+    const emblem = structuredClone(elspeth);
+    emblem.activated![2]!.effects[0]!.emblemStatic!.filter = { types: ['creature'], controller: 'You', withoutKeywords: ['Flying'] };
+    expect(layered(validateCardDefinition(emblem))).toHaveLength(1);
+    // Every card here passes: none of them asks for what its own layer changes.
+    expect(Object.values(CARD_DEFS).flatMap((d) => layered(validateCardDefinition(d)))).toEqual([]);
+  });
+
+  it('Darksteel Mutation on Depthshaker Titan: the Titan’s grant is gone, whichever timestamp is newer', () => {
+    for (const mutationFirst of [false, true]) {
+      const s = newGame();
+      const titan = put(s, 'P1', 'depthshaker-titan', 'battlefield', mutationFirst ? {} : stamp(s));
+      const colossus = put(s, 'P1', 'bygone-colossus', 'battlefield', stamp(s));
+      put(s, 'P2', 'darksteel-mutation', 'battlefield', { attachedTo: titan, ...stamp(s) });
+      // The Titan's static ability depends on the Mutation's "loses all other abilities" (it changes whether the
+      // grant exists), so the Mutation applies first even when the Titan is newer.
+      if (mutationFirst) s.cards[titan]!.enteredTimestamp = stamp(s).enteredTimestamp;
+      expect(keywordsOf(s, colossus)).toEqual([]);
+      expect(keywordsOf(s, titan)).toEqual(['Indestructible']);
+    }
+  });
+
+  it('Darksteel Mutation on Ragost: your artifacts stay Foods with his ability (rule 613.6); Ragost is a Food without it', () => {
+    let s = newGame();
+    const ragost = put(s, 'P1', 'ragost-deft-gastronaut', 'battlefield', stamp(s));
+    const ring = put(s, 'P1', 'sol-ring', 'battlefield', stamp(s));
+    put(s, 'P2', 'darksteel-mutation', 'battlefield', { attachedTo: ragost, ...stamp(s) });
+    s = goTo(s, 'main1');
+    const eat = (id: string) => (currentDefinition(s, s.cards[id]!).activated ?? []).some((a) => a.cost.sacrificeThis && a.effects.some((e) => e.effect === 'GainLife'));
+    // Ragost's effect started in layer 4 (Foods), so it keeps applying in layer 6 though he loses the ability.
+    expect([currentDefinition(s, s.cards[ring]!).subtypes, eat(ring)]).toEqual([['Food'], true]);
+    // The Mutation made Ragost an artifact first (Ragost's effect depends on it), so he's a Food too; the newer
+    // "loses all other abilities" takes the ability Ragost gave him.
+    expect([currentDefinition(s, s.cards[ragost]!).types, [...currentDefinition(s, s.cards[ragost]!).subtypes!].sort(), eat(ragost)]).toEqual([['artifact', 'creature'], ['Food', 'Insect'], false]);
+  });
+
+  it('Observed Stasis on a Spacecraft at 8+: still an artifact creature with its power and toughness (rule 613.6), but none of its abilities', () => {
+    const s = newGame();
+    const ship = put(s, 'P1', 'entropic-battlecruiser', 'battlefield', { namedCounters: { charge: 8 }, ...stamp(s) } as never);
+    expect(keywordsOf(s, ship).sort()).toEqual(['Deathtouch', 'Flying']);
+    put(s, 'P2', 'observed-stasis', 'battlefield', { attachedTo: ship, ...stamp(s) });
+    const def = currentDefinition(s, s.cards[ship]!);
+    expect([def.types, powerOf(s, s.cards[ship]!), toughnessOf(s, s.cards[ship]!), keywordsOf(s, ship), def.triggers ?? []]).toEqual([['artifact', 'creature'], 3, 10, [], []]);
+  });
+});
