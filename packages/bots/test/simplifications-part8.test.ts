@@ -5395,3 +5395,90 @@ describe('rules simplifications, part 78: the computer weighs evasion before blo
     expect(ai(s)).toEqual({ type: 'CastSpell', player: 'P1', card: shot, targets: [target(bear)] });
   });
 });
+
+describe('rules simplifications, part 79: the computer gives its blockers what they need before blocks, and counts first strike', () => {
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const target = (id: string) => ({ kind: 'card' as const, card: id });
+  const handOnly = (s: GameState, player: 'P1' | 'P2', keep: string[]) => {
+    const p = s.players[player]!;
+    for (const id of p.hand) if (!keep.includes(id)) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand.filter((id) => !keep.includes(id)));
+    p.hand = [...keep];
+  };
+  /** P1 attacks P2 with `attackers`, then passes priority to P2. */
+  const attack = (s: GameState, attackers: string[]) => {
+    s = act(goTo(s, 'declareAttackers'), { type: 'DeclareAttackers', player: 'P1', attacks: attackers.map((attacker) => ({ attacker, defender: 'P2' })) });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.pending.kind === 'priority' && s.pending.player).toBe('P2');
+    return s;
+  };
+  /** Passes priority (resolving anything on the stack) until P2 declares blockers. */
+  const toBlocks = (s: GameState) => {
+    for (let i = 0; i < 20 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: 'P1' | 'P2' }).player });
+    expect(s.pending.kind).toBe('declareBlockers');
+    return s;
+  };
+
+  it('Rig for War before blocks: reach and first strike let the Coeurl block a flyer and survive; against a ground attacker it waits for blocks', () => {
+    // A 2/2 flyer: only the spell lets the Coeurl block it, and first strike kills it first.
+    let s = newGame();
+    const rig = put(s, 'P2', 'rig-for-war', 'hand');
+    const coeurl = put(s, 'P2', 'coeurl');
+    const bird = put(s, 'P1', 'bird-token-eoc', 'battlefield', { isToken: true });
+    handOnly(s, 'P2', [rig]);
+    s = attack(s, [bird]);
+    mana(s, 'P2', { R: 1, C: 1 });
+    const cast = ai(s);
+    expect(cast).toEqual({ type: 'CastSpell', player: 'P2', card: rig, targets: [target(coeurl)] });
+    s = toBlocks(act(s, cast));
+    expect(ai(s)).toEqual({ type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: coeurl, attacker: bird }] });
+
+    // A 2/2 on the ground: the Coeurl blocks it anyway, so the spell waits until it has.
+    s = newGame();
+    const rig2 = put(s, 'P2', 'rig-for-war', 'hand');
+    const coeurl2 = put(s, 'P2', 'coeurl');
+    const theirs = put(s, 'P1', 'coeurl');
+    handOnly(s, 'P2', [rig2]);
+    s = attack(s, [theirs]);
+    mana(s, 'P2', { R: 1, C: 1 });
+    expect(ai(s)).toEqual({ type: 'PassPriority', player: 'P2' });
+    s = toBlocks(s);
+    const blocks = ai(s);
+    expect(blocks).toEqual({ type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: coeurl2, attacker: theirs }] });
+    s = act(s, blocks);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { R: 1, C: 1 });
+    expect(ai(s)).toEqual({ type: 'CastSpell', player: 'P2', card: rig2, targets: [target(coeurl2)] });
+  });
+
+  it('Tethermage’s Advantage untaps a tapped Coeurl so it can block a lethal attacker; held when the Coeurl could block anyway', () => {
+    for (const tapped of [true, false]) {
+      let s = newGame();
+      const advantage = put(s, 'P2', 'tethermages-advantage', 'hand');
+      const coeurl = put(s, 'P2', 'coeurl');
+      const bird = put(s, 'P1', 'bird-token-eoc', 'battlefield', { isToken: true });
+      const titan = put(s, 'P1', 'gigastorm-titan');
+      handOnly(s, 'P2', [advantage]);
+      s.players.P2!.life = 3;
+      // Tapped, the Coeurl can't block: the 4/4 is lethal. Untapped, it blocks the 4/4 and takes 2 from the flyer.
+      s = attack(s, tapped ? [titan] : [titan, bird]);
+      if (tapped) s.cards[coeurl]!.tapped = true;
+      mana(s, 'P2', { G: 1 });
+      const a = ai(s);
+      if (tapped) expect(a).toEqual({ type: 'CastSpell', player: 'P2', card: advantage, targets: [target(coeurl)] });
+      else expect(a.type).toBe('PassPriority');
+    }
+  });
+
+  it('blocks count first strike: a 3/3 doesn’t trade itself away against a 3/3 first striker, unless the damage would be lethal', () => {
+    for (const life of [20, 3]) {
+      let s = newGame();
+      const page = put(s, 'P1', 'honorbound-page-forums-favor');
+      const beast = put(s, 'P2', 'beast-3-3-token-eoc', 'battlefield', { isToken: true });
+      handOnly(s, 'P2', []);
+      s.players.P2!.life = life;
+      s = toBlocks(attack(s, [page]));
+      expect(ai(s)).toEqual({ type: 'DeclareBlockers', player: 'P2', blocks: life === 20 ? [] : [{ blocker: beast, attacker: page }] });
+    }
+  });
+});

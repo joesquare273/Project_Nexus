@@ -221,12 +221,16 @@ interface ScoreContext {
   alsoOnTarget?: readonly EffectSpec[];
 }
 
-/** A buff that ends this turn: what it adds to a creature's power and toughness, the keywords it grants, and "can't be blocked". */
+/**
+ * A buff that ends this turn: what it adds to a creature's power and toughness, the keywords it grants, "can't be
+ * blocked", and whether the same spell untaps it ("Untap it").
+ */
 interface TempBuff {
   power: number;
   toughness: number;
   keywords: NonNullable<EffectSpec['keywords']>;
   unblockable: boolean;
+  untap: boolean;
 }
 
 /**
@@ -236,7 +240,7 @@ interface TempBuff {
 function tempBuff(s: GameState, me: PlayerId, e: EffectSpec, c: CardInstance, also: readonly EffectSpec[] = []): TempBuff | undefined {
   const one = (x: EffectSpec): TempBuff | undefined => {
     if (x.untilYourNextTurn || x.whileYouControlSource) return undefined;
-    if (x.effect === 'GrantFlags') return x.flags?.length && x.flags.every((f) => f === 'cantBeBlocked') ? { power: 0, toughness: 0, keywords: [], unblockable: true } : undefined;
+    if (x.effect === 'GrantFlags') return x.flags?.length && x.flags.every((f) => f === 'cantBeBlocked') ? { power: 0, toughness: 0, keywords: [], unblockable: true, untap: false } : undefined;
     if (x.effect !== 'ModifyPT' && x.effect !== 'GrantKeywords') return undefined;
     const amount = amountOf(s, x.amount, me);
     const extra = x.multiplyPT ? x.multiplyPT - 1 : 0;
@@ -246,14 +250,39 @@ function tempBuff(s: GameState, me: PlayerId, e: EffectSpec, c: CardInstance, al
       toughness: (x.toughness ?? 0) + extra * toughness(s, c) + fromAmount(x.toughnessFromAmount),
       keywords: x.keywords ?? [],
       unblockable: !!x.flags?.includes('cantBeBlocked'),
+      untap: false,
     };
   };
   const first = one(e);
   if (!first) return undefined;
-  return also.map(one).reduce<TempBuff>(
-    (sum, b) => (b ? { power: sum.power + b.power, toughness: sum.toughness + b.toughness, keywords: [...sum.keywords, ...b.keywords], unblockable: sum.unblockable || b.unblockable } : sum),
+  const sum = also.map(one).reduce<TempBuff>(
+    (sum, b) => (b ? { power: sum.power + b.power, toughness: sum.toughness + b.toughness, keywords: [...sum.keywords, ...b.keywords], unblockable: sum.unblockable || b.unblockable, untap: false } : sum),
     first,
   );
+  return { ...sum, untap: also.some((x) => x.effect === 'Untap') };
+}
+
+/**
+ * The game as it would be with `buff` on `c`: a copy for looking ahead (its temporary effects, and `c` untapped by
+ * "Untap it"); the real game is unchanged.
+ */
+function withBuff(s: GameState, c: CardInstance, buff: TempBuff): GameState {
+  return {
+    ...s,
+    ...(buff.untap && c.tapped ? { cards: { ...s.cards, [c.id]: { ...c, tapped: false } } } : {}),
+    temporaryEffects: [
+      ...s.temporaryEffects,
+      {
+        source: c.id,
+        affected: c.id,
+        timestamp: Number.MAX_SAFE_INTEGER,
+        power: buff.power,
+        toughness: buff.toughness,
+        keywords: [...buff.keywords],
+        ...(buff.unblockable ? { flags: ['cantBeBlocked' as const] } : {}),
+      },
+    ],
+  };
 }
 
 const hasWith = (s: GameState, c: CardInstance, k: NonNullable<EffectSpec['keywords']>[number], buff?: TempBuff) => has(s, c, k) || !!buff?.keywords.includes(k);
@@ -315,23 +344,38 @@ function evasionGain(s: GameState, c: CardInstance, defender: string, buff: Temp
 
 /**
  * `c` (with `buff`) fighting `others` in combat: which of them it kills (its damage divided, the easiest first) and
- * whether it dies (first strike counted: a creature it kills first deals it no damage).
+ * whether it dies (first strike counted both ways: a creature it kills first deals it no damage, and when theirs
+ * kills it first it deals none).
  */
 function combatOutcome(s: GameState, c: CardInstance, others: readonly CardInstance[], buff?: TempBuff): { dies: boolean; killed: InstanceId[] } {
   const strikesFirst = (x: CardInstance, b?: TempBuff) => hasWith(s, x, 'FirstStrike', b) || hasWith(s, x, 'DoubleStrike', b);
   const deathtouch = hasWith(s, c, 'Deathtouch', buff);
-  let left = Math.max(0, power(s, c) + (buff?.power ?? 0)) * (hasWith(s, c, 'DoubleStrike', buff) ? 2 : 1);
-  const killed: InstanceId[] = [];
-  for (const o of [...others].sort((a, b) => toughness(s, a) - a.damage - (toughness(s, b) - b.damage))) {
-    if (has(s, o, 'Indestructible')) continue;
-    const need = deathtouch ? 1 : Math.max(1, toughness(s, o) - o.damage);
-    if (need <= left) {
-      killed.push(o.id);
-      left -= need;
-    }
+  // Their first-strike damage step (rule 702.7b): lethal to `c` before it deals any.
+  if (!strikesFirst(c, buff) && !hasWith(s, c, 'Indestructible', buff)) {
+    const early = others.filter((o) => strikesFirst(o) && power(s, o) > 0);
+    const damage = early.reduce((n, o) => n + power(s, o), 0);
+    if (early.some((o) => has(s, o, 'Deathtouch')) || damage + c.damage >= toughness(s, c) + (buff?.toughness ?? 0)) return { dies: true, killed: [] };
   }
+  // Its damage divided among them, the easiest to kill first.
+  const killedBy = (damage: number) => {
+    let left = damage;
+    const out: InstanceId[] = [];
+    for (const o of [...others].sort((a, b) => toughness(s, a) - a.damage - (toughness(s, b) - b.damage))) {
+      if (has(s, o, 'Indestructible')) continue;
+      const need = deathtouch ? 1 : Math.max(1, toughness(s, o) - o.damage);
+      if (need <= left) {
+        out.push(o.id);
+        left -= need;
+      }
+    }
+    return out;
+  };
+  const dealt = Math.max(0, power(s, c) + (buff?.power ?? 0));
+  const killed = killedBy(dealt * (hasWith(s, c, 'DoubleStrike', buff) ? 2 : 1));
   if (hasWith(s, c, 'Indestructible', buff)) return { dies: false, killed };
-  const hitting = others.filter((o) => !(strikesFirst(c, buff) && !strikesFirst(o) && killed.includes(o.id)));
+  // The ones it kills in the first-strike damage step (a double striker's first hit alone) deal it no damage.
+  const killedFirst = strikesFirst(c, buff) ? killedBy(dealt) : [];
+  const hitting = others.filter((o) => !(!strikesFirst(o) && killedFirst.includes(o.id)));
   const taken = hitting.reduce((n, o) => n + hitFor(s, o), 0);
   const dies = hitting.some((o) => has(s, o, 'Deathtouch') && hitFor(s, o) > 0) || taken + c.damage >= toughness(s, c) + (buff?.toughness ?? 0);
   return { dies, killed };
@@ -345,6 +389,44 @@ function fightGain(s: GameState, c: CardInstance, others: readonly CardInstance[
   if (before.dies !== after.dies) gain += (before.dies ? 1 : -1) * (value(s, c) + 1);
   for (const id of after.killed) if (!before.killed.includes(id)) gain += value(s, s.cards[id]!);
   return gain;
+}
+
+/**
+ * How good `blocks` are for `me`, defending: the attackers each blocker kills and the blockers that die (first strike
+ * counted), and the damage left unblocked (everything, 50, when it's lethal; else half a point each). `real`: the
+ * game the creatures' worth comes from, when `s` looks ahead with a buff that ends this turn.
+ */
+function blocksWorth(s: GameState, me: PlayerId, blocks: readonly Block[], real: GameState = s): number {
+  let worth = 0;
+  let unblocked = 0;
+  for (const a of s.combat?.attacks ?? []) {
+    const attacker = s.cards[a.attacker];
+    if (a.defender !== me || attacker?.zone !== 'battlefield') continue;
+    const mine = blocks.filter((b) => b.attacker === attacker.id).map((b) => s.cards[b.blocker]!);
+    if (mine.length === 0) unblocked += hitFor(s, attacker);
+    for (const b of mine) {
+      const fight = combatOutcome(s, b, [attacker]);
+      if (fight.killed.includes(attacker.id)) worth += value(real, attacker);
+      if (fight.dies) worth -= value(real, b);
+    }
+  }
+  return worth - (unblocked >= s.players[me]!.life ? 50 : unblocked / 2);
+}
+
+/**
+ * A buff on our creature `c` while an opponent's attack on us is declared and blockers aren't yet: what it changes in
+ * the blocks we'd make (reach or flying to block a flyer, "Untap it", the size to block safely), as `blocksWorth`
+ * with it against without it. Nothing while the blocks would stay the same: the buff can wait for blocks.
+ */
+function blockingGain(s: GameState, me: PlayerId, c: CardInstance, buff: TempBuff): number {
+  const combat = s.combat;
+  if (!combat || s.step !== 'declareAttackers' || s.activePlayer === me || c.controller !== me || combat.blocks.length > 0) return 0;
+  if (!combat.attacks.some((a) => a.defender === me)) return 0;
+  const ahead = withBuff(s, c, buff);
+  const before = chooseBlocks(s, me);
+  const after = chooseBlocks(ahead, me);
+  const key = (blocks: readonly Block[]) => blocks.map((b) => `${b.blocker}>${b.attacker}`).sort().join(',');
+  return key(before) === key(after) ? 0 : blocksWorth(ahead, me, after, s) - blocksWorth(s, me, before);
 }
 
 /** Damage, -X/-X and destruction an opponent's spells and abilities on the stack aim at `c`. */
@@ -368,6 +450,7 @@ function aimedAt(s: GameState, me: PlayerId, c: CardInstance): { damage: number;
  * - saving it from damage, -X/-X or destruction aimed at it on the stack;
  * - once blockers are declared: a blocked attacker or a blocker it saves, the creatures it lets it kill, and an
  *   unblocked attacker's extra damage (a lot if that makes the hit lethal);
+ * - before blockers are declared: an attacker's evasion, or the better blocks it lets us make against an attack;
  * - a sorcery in our first main phase: a little for a creature that can attack (it can't wait for blocks).
  * Otherwise a little less than nothing (a free trigger: a little more), so a pump spell waits for when it matters.
  */
@@ -406,6 +489,8 @@ function tempBuffScore(s: GameState, me: PlayerId, c: CardInstance, buff: TempBu
   // Attacking, before blockers are declared: an evasion grant that leaves the defender nothing to block with.
   const attacking = combat?.attacks.find((a) => a.attacker === c.id);
   if (combat && attacking && s.step === 'declareAttackers') score += evasionGain(s, c, attacking.defender, buff);
+  // Defending, before blockers are declared: the blocks it lets us make.
+  score += blockingGain(s, me, c, buff);
   // A sorcery before combat: a little for a creature that can attack, and the evasion against the opponent it helps most.
   if (ctx.sorcery && !combat && s.activePlayer === me && s.step === 'main1' && !c.tapped && (!c.summoningSick || has(s, c, 'Haste'))) {
     score += Math.max(0, buff.power) / 2 + Math.max(0, ...opponents(s, me).map((o) => evasionGain(s, c, o, buff)));
@@ -818,11 +903,15 @@ function chooseBlocks(s: GameState, me: PlayerId): Block[] {
 
   for (const attacker of incoming) {
     if (has(s, attacker, 'Menace')) continue;
-    const options = [...available].map((id) => s.cards[id]!).filter((b) => canBlock(s, b, attacker));
+    // Each blocker's fight with it, first strike counted (a first striker that kills it first takes no damage).
+    const options = [...available]
+      .map((id) => s.cards[id]!)
+      .filter((b) => canBlock(s, b, attacker))
+      .map((b) => ({ b, fight: combatOutcome(s, b, [attacker]) }));
     // Best: kill it and survive. Next: trade with something cheaper or equal.
-    const safe = options.find((b) => kills(s, b, attacker) && !kills(s, attacker, b));
-    const trade = options.find((b) => kills(s, b, attacker) && power(s, b) <= power(s, attacker));
-    const wall = options.find((b) => !kills(s, attacker, b));
+    const safe = options.find((o) => o.fight.killed.length > 0 && !o.fight.dies)?.b;
+    const trade = options.find((o) => o.fight.killed.length > 0 && power(s, o.b) <= power(s, attacker))?.b;
+    const wall = options.find((o) => !o.fight.dies)?.b;
     const pick = safe ?? wall ?? trade;
     if (pick) {
       blocks.push({ blocker: pick.id, attacker: attacker.id });

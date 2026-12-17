@@ -18,6 +18,43 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 79: the computer gives its blockers what they need before blocks, and counts first strike (2026-12-17)
+
+Part 78 left the defending side out. The computer never cast a pump before
+blockers were declared on an opponent's attack. So it couldn't give its
+creature reach (or flying) to block a flyer, or untap one to block. And its
+block chooser judged fights without first strike: a first striker that
+kills its attacker first was "a trade". It would also throw a 3/3 in front
+of a 3/3 first striker, which kills it before it deals damage.
+
+Now (bots/src/ai.ts):
+
+- `combatOutcome` counts first strike both ways (rule 702.7b). A creature
+  killed in the first-strike damage step deals no damage, whichever side it
+  is on. A double striker's first hit alone counts for that step.
+- `chooseBlocks` judges each block with `combatOutcome`, so it counts first
+  strike, deathtouch and indestructible. It keeps the same order: kill it
+  and survive, then a wall, then an even-or-cheaper trade, then chump
+  blocks when the damage would be lethal.
+- **Defending, before blockers are declared:** `blockingGain` asks how a
+  buff on our creature changes the blocks we'd make. `withBuff` is a
+  look-ahead copy of the game with the buff in its temporary effects (and
+  the creature untapped for "Untap it"; `TempBuff.untap`). It runs
+  `chooseBlocks` on both and weighs the blocks with `blocksWorth`. That
+  counts creatures killed and lost, at their real worth, and the damage
+  left unblocked (50 when lethal). When the blocks would be the same, the
+  buff waits until blockers are declared, where part 77 already values it.
+
+Tests (simplifications-part8, part 79):
+- Rig for War on the Coeurl before blocks, so it blocks a 2/2 flyer and
+  kills it first. Against a ground 2/2 it waits, the Coeurl blocks, and
+  then it's cast.
+- Tethermage's Advantage untaps a tapped Coeurl to block a lethal 4/4. It
+  is held when the Coeurl could block anyway.
+- A 3/3 doesn't block a 3/3 first striker at 20 life. It chump-blocks at 3.
+
+All of them failed on the old code.
+
 ### Rules simplifications, part 78: the computer weighs evasion before blocks and trample after (2026-12-17)
 
 Part 77 left two gaps in how the computer scores a buff that ends this turn:
