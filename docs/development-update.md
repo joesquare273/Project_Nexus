@@ -18,6 +18,22 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow: the main set imported (2026-12-18)
+
+- The user's next set. BLB 1-281 imported from MTGJSON (`import-sets.ts blb`
+  -> `blb-set.json`), with the cards its packs add: the Special Guests SPG
+  54-63 and the Commander decks' new cards BLC 1-40. 303 new definitions: 254
+  from the main set (its basics and reprints were defined already), 9 Special
+  Guests (Swords to Plowshares was defined already) and 40 Commander cards.
+  Five were built automatically (Brightblade Stoat, Shrike Force, Quaketusk
+  Boar, Galewind Moose, Three Tree Rootweaver); the rest are `notBuilt` for
+  now. Card data and images cached; the 40 token kinds they make are in
+  pending-tokens.json. The importer now also skips cards the Strixhaven
+  Commander decks define (soc.json). Plan: docs/bloomburrow.md (packs, the
+  four Commander decks, then the card groups BLB1-BLB9 by mechanic: Gift,
+  Offspring, Valiant, Forage, Expend and the Season pawprint spells are new to
+  the engine).
+
 ### A steady table: the life totals and seats no longer jump (2026-12-18)
 
 The user asked to smooth the life totals in four-player games, which jumped

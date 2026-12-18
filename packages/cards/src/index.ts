@@ -13,6 +13,7 @@ import eocPrecons from '../data/eoc-precons.json' with { type: 'json' };
 import eoeSet from '../data/eoe-set.json' with { type: 'json' };
 import fraSet from '../data/fra-set.json' with { type: 'json' };
 import sosSet from '../data/sos-set.json' with { type: 'json' };
+import blbSet from '../data/blb-set.json' with { type: 'json' };
 import frc from '../data/frc.json' with { type: 'json' };
 import frcPrecons from '../data/frc-precons.json' with { type: 'json' };
 import soc from '../data/soc.json' with { type: 'json' };
@@ -39,10 +40,11 @@ export { validateCardDefinition, validateCardList } from './validate.ts';
 // eoe-set.json: the rest of the Edge of Eternities main set, for its packs (import-sets.ts eoe).
 // fra-set.json: the Reality Fracture main set (import-sets.ts fra); its precon's cards are in frc.json.
 // sos-set.json: the Secrets of Strixhaven main set (import-sets.ts sos).
+// blb-set.json: the Bloomburrow main set, its Special Guests and its Commander decks' new cards (import-sets.ts blb).
 // frc.json: the Reality Fracture Commander precon's cards no other file defines (import-precons.ts frc).
 // soc.json: the Secrets of Strixhaven Commander decks' cards no other file defines (import-precons.ts soc).
 // Each file is read as plain data (their JSON types together are too complex for TypeScript to combine); validateCardList checks them.
-const all = ([lands, fin, fic, finSet, storeCards, eoc, eoeSet, frc, fraSet, sosSet, soc, tokens] as unknown as CardDefinition[][]).flat();
+const all = ([lands, fin, fic, finSet, storeCards, eoc, eoeSet, frc, fraSet, sosSet, soc, blbSet, tokens] as unknown as CardDefinition[][]).flat();
 const errors = validateCardList(all);
 if (errors.length > 0) throw new Error(`Invalid card data:\n${errors.join('\n')}`);
 

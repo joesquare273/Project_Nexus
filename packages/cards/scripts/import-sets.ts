@@ -6,6 +6,7 @@
 //   node packages/cards/scripts/import-sets.ts eoe    # Edge of Eternities (EOE) -> data/eoe-set.json
 //   node packages/cards/scripts/import-sets.ts fra    # Reality Fracture (FRA) -> data/fra-set.json
 //   node packages/cards/scripts/import-sets.ts sos    # Secrets of Strixhaven (SOS) -> data/sos-set.json
+//   node packages/cards/scripts/import-sets.ts blb    # Bloomburrow (BLB) -> data/blb-set.json
 //
 // MTGJSON's set files are static downloads (no API rate limit). Run
 // `npm run scryfall` afterwards for images and Oracle text.
@@ -22,6 +23,7 @@ import fic from '../data/fic.json' with { type: 'json' };
 import fin from '../data/fin.json' with { type: 'json' };
 import frc from '../data/frc.json' with { type: 'json' };
 import lands from '../data/lands.json' with { type: 'json' };
+import soc from '../data/soc.json' with { type: 'json' };
 import storeCards from '../data/store-cards.json' with { type: 'json' };
 import tokens from '../data/tokens.json' with { type: 'json' };
 
@@ -36,6 +38,10 @@ const IMPORTS = {
   // SOA: the Mystical Archive; SPG 149-158: the set's Special Guests; SOC 1-108:
   // the Commander cards in Collector Boosters. All of them can come in packs.
   sos: { sets: [{ code: 'SOS', maxNumber: 281 }, { code: 'SOA', maxNumber: 999 }, { code: 'SPG', minNumber: 149, maxNumber: 158 }, { code: 'SOC', maxNumber: 108 }], file: 'sos-set.json' },
+  // 1-281: the main set with its basics (262-281); 282+ are showcase and other variants.
+  // SPG 54-63: the set's Special Guests (Play Boosters); BLC 1-40: the Commander decks'
+  // new cards, which also come in Collector Boosters. All of them can come in packs.
+  blb: { sets: [{ code: 'BLB', maxNumber: 281 }, { code: 'SPG', minNumber: 54, maxNumber: 63 }, { code: 'BLC', maxNumber: 40 }], file: 'blb-set.json' },
 } as const;
 const which = (process.argv[2] ?? 'fin') as keyof typeof IMPORTS;
 if (!IMPORTS[which]) throw new Error(`Unknown import "${which}"; use ${Object.keys(IMPORTS).join(' or ')}.`);
@@ -52,7 +58,7 @@ const otherSets = order
   .flatMap((u) => JSON.parse(readFileSync(u, 'utf8')) as CardDefinition[]);
 
 /** Cards defined elsewhere keep their definitions; this set's file only adds what's missing. */
-const OTHER = [...lands, ...fin, ...fic, ...eoc, ...frc, ...storeCards, ...tokens, ...otherSets] as CardDefinition[];
+const OTHER = [...lands, ...fin, ...fic, ...eoc, ...frc, ...soc, ...storeCards, ...tokens, ...otherSets] as CardDefinition[];
 const definedNames = new Set(OTHER.map((c) => c.name));
 const usedIds = new Set(OTHER.map((c) => c.id));
 

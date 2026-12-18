@@ -56,6 +56,11 @@ this repo, not only in local memory.
   becomes a free starter once fully built: Lorehold Spirit and Prismari Artistry are (2026-11-24), Quandrix Unlimited (2026-11-25), Silverquill Influence (2026-11-26), and Witherbloom Pestilence (2026-11-27): all five are built); their cards and the main set's card groups are planned
   in docs/strixhaven.md. The main set (1-281) is fully built (2026-12-02, groups
   SOS1-SOS6k), and so are the pack-only SOA and SPG cards (2026-12-04, SOA1-SOA6).
+  Next set (user, 2026-12-18): **Bloomburrow** (BLB). Its main set is imported
+  (`import-sets.ts blb`, `blb-set.json`, cards 1-281, plus the pack-only
+  Special Guests SPG 54-63 and the Commander decks' new cards BLC 1-40); its
+  packs and four Commander decks come next, then its card groups
+  (docs/bloomburrow.md).
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each
@@ -123,6 +128,7 @@ this repo, not only in local memory.
 - `docs/commander.md`: Commander format and precon roadmap (C1–C5).
 - `docs/reality-fracture.md`: the Reality Fracture main set's card groups (F1-F13).
 - `docs/strixhaven.md`: Secrets of Strixhaven (import, packs, Commander, card groups).
+- `docs/bloomburrow.md`: Bloomburrow (import, packs, Commander decks, card groups BLB1-BLB9).
 - `docs/decisions.md`: design decisions and known rules simplifications.
 - `docs/card-types.md`: card types and categories (permanent, nonpermanent,
   spell), the rules each brings, and whether they are built. Rules tied to a
