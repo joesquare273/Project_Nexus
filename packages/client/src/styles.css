@@ -1487,7 +1487,7 @@ button.zone-link:hover {
 }
 .flight-card {
   position: fixed;
-  transform-origin: top left;
+  transform-origin: center;
   border-radius: 6px;
   overflow: hidden;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6);
@@ -4259,7 +4259,7 @@ button.link {
 }
 /* The card or player that took the hit shakes and glows red. */
 .impact-hit { animation: impact-hit 0.7s ease-out; }
-.impact-hit .bf-inner, .impact-hit.bf-inner { box-shadow: 0 0 0 3px #ff4b3e, 0 0 24px rgba(255, 75, 62, 0.9); }
+.impact-hit .bf-inner, .impact-hit.bf-inner, .flight-card.impact-hit { box-shadow: 0 0 0 3px #ff4b3e, 0 0 24px rgba(255, 75, 62, 0.9); }
 @keyframes impact-hit {
   0%, 100% { translate: 0 0; }
   15% { translate: -5px 0; }
@@ -4724,16 +4724,20 @@ button.danger { background: #8e2b2b; border-color: #b84040; color: #fff; }
   stroke-width: 3;
   stroke-linecap: round;
   transition: opacity 0.3s;
+  animation: line-in 0.3s ease-out;
 }
 .combat-line.attack {
   stroke: var(--attack);
   stroke-dasharray: 12 7;
-  animation: combat-march 0.9s linear infinite;
+  animation: line-in 0.3s ease-out, combat-march 0.9s linear infinite;
 }
 .combat-line.attack.blocked { opacity: 0.28; animation: none; stroke-dasharray: 4 6; }
 .combat-line.block { stroke: var(--block); stroke-width: 3.5; }
 .combat-line.planned { stroke-width: 2.5; opacity: 0.75; stroke-dasharray: 6 6; animation: none; }
 @keyframes combat-march { to { stroke-dashoffset: -19; } }
+/* Declared: the line fades in. Combat over: it fades out where it was (CombatLines keeps it a moment). */
+@keyframes line-in { from { opacity: 0; } }
+.combat-lines path.combat-line.ended { opacity: 0; transition: opacity 0.35s ease-in; }
 @media (prefers-reduced-motion: reduce) {
   .combat-line.attack { animation: none; }
   .game .bf-card.attacking .bf-inner, .game .bf-card.blocking .bf-inner { transition: box-shadow 0.15s; }

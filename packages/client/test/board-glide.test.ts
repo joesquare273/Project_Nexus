@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GLIDE_MS, glide, glideFrom, type Spot } from '../src/components/Glide.tsx';
+import { GLIDE_MS, glide, glideFrom, holdBoard, type Spot } from '../src/components/Glide.tsx';
 
 const spot = (left: number, top: number, width = 60, height = 84): Spot => ({ left, top, width, height });
 
@@ -117,6 +117,16 @@ describe('battlefield glide: the board after a change', () => {
     glide(board([arriving, redrawn]), new Map([['old', spot(10, 0)]]));
     expect(arriving.animations[0]!.cancelled).toBe(false);
     expect(redrawn.animations[0]!.cancelled).toBe(true);
+  });
+  // Last: the hold lasts a moment for every glide after it.
+  it('waits in place while the board holds (a destroyed card is still shown), then glides', () => {
+    holdBoard(400);
+    const a = card('a', spot(80, 0));
+    glide(board([a]), new Map([['a', spot(10, 0)]]));
+    const wait = glides(a)[0]!.options;
+    expect(wait.delay).toBeGreaterThan(300);
+    expect(wait.delay).toBeLessThanOrEqual(400);
+    expect(wait.fill).toBe('backwards');
   });
   it('moves nothing with reduced motion', () => {
     reduced = true;

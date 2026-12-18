@@ -389,7 +389,10 @@ export class GameSession {
       if (draws.hidden > 0) this.push(`${who} drew ${draws.hidden === 1 ? 'a card' : `${draws.hidden} cards`}.`);
       draws = null;
     };
-    for (const e of filterEventsFor(events, YOU)) this.recordMove(e);
+    // A card dealt damage that leaves the battlefield in the same batch was destroyed by it: it waits for the hit to land.
+    const hit = new Set<InstanceId>();
+    for (const e of events) if (e.type === 'DamageDealt' && e.amount > 0 && e.target.kind === 'card') hit.add(e.target.card);
+    for (const e of filterEventsFor(events, YOU)) this.recordMove(e, hit);
     for (const e of filterEventsFor(events, YOU)) {
       if (e.type === 'CardDrawn') {
         if (draws?.player !== e.player) flush();
@@ -427,7 +430,7 @@ export class GameSession {
   }
 
   /** A zone change for the board to animate. Tokens appearing and leaving the game aren't flights. */
-  private recordMove(e: GameEvent): void {
+  private recordMove(e: GameEvent, hit: ReadonlySet<InstanceId>): void {
     const add = (m: Omit<CardMove, 'key'>) => {
       const printing=m.defId && m.card ? this.state.cards[m.card]?.printing : undefined;
       this.moves.push({ key: this.nextMoveKey++, ...m, ...(printing ? {printing:{...printing}} : {}) });
@@ -454,6 +457,7 @@ export class GameSession {
         toPlayer: e.to === 'battlefield' && e.card ? (this.state.cards[e.card]?.controller ?? e.owner) : e.owner,
         from: e.from,
         to: e.to,
+        ...(e.from === 'battlefield' && e.card && hit.has(e.card) ? { afterHit: true } : {}),
       });
     }
   }

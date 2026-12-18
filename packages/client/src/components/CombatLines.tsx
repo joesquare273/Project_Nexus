@@ -3,14 +3,17 @@
 // blocker to the attacker it blocks (faint once an attacker is blocked). Your
 // own choices show as dashed lines while you pick. The lines follow the cards
 // every frame, so they stay attached while cards tap, step forward or the
-// board rescales, without re-rendering React.
+// board rescales, without re-rendering React. They fade in as attacks and
+// blocks are declared, and fade out where they were when combat ends.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { combatLinks, edgePoint, center, type CombatLink, type PlannedCombat } from '../game/combat.ts';
 import type { GameView } from '@nexus/engine';
 import { cardEl, playerEl, visibleBox } from './boardEls.ts';
 
 const endEl = (to: CombatLink['to']) => ('card' in to ? cardEl(to.card) : playerEl(to.player));
+/** How long the lines of a combat that ended take to fade out. */
+const FADE_MS = 350;
 
 /** The path between two boxes, edge to edge, with a slight bend so crossing lines stay apart. */
 function pathBetween(from: DOMRect, to: DOMRect, bend: number): string {
@@ -26,6 +29,25 @@ function pathBetween(from: DOMRect, to: DOMRect, bend: number): string {
 
 export function CombatLines({ combat, planned }: { combat: GameView['combat']; planned?: PlannedCombat }) {
   const links = combatLinks(combat, planned);
+  // The lines drawn at the last change, and those of a combat that just ended, fading where they were.
+  const drawn = useRef<CombatLink[]>([]);
+  const [fading, setFading] = useState<CombatLink[]>([]);
+  const ended = links.length === 0 ? (fading.length > 0 ? fading : drawn.current.filter((l) => !l.planned)) : [];
+  useLayoutEffect(() => {
+    if (links.length > 0) {
+      drawn.current = links;
+      if (fading.length > 0) setFading([]);
+      return;
+    }
+    const gone = drawn.current.filter((l) => !l.planned);
+    drawn.current = [];
+    if (gone.length > 0) setFading(gone);
+  });
+  useEffect(() => {
+    if (fading.length === 0) return;
+    const timer = window.setTimeout(() => setFading([]), FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [fading]);
   const svg = useRef<SVGSVGElement>(null);
   const current = useRef(links);
   current.current = links;
@@ -61,7 +83,9 @@ export function CombatLines({ combat, planned }: { combat: GameView['combat']; p
     return () => cancelAnimationFrame(frame);
   }, [signature]);
 
-  if (links.length === 0) return null;
+  // A line that has ended keeps the same element, so it fades from where it was drawn.
+  const shown = links.length > 0 ? links : ended;
+  if (shown.length === 0) return null;
   return (
     <svg ref={svg} className="combat-lines" width="100%" height="100%" aria-hidden="true">
       <defs>
@@ -72,11 +96,11 @@ export function CombatLines({ combat, planned }: { combat: GameView['combat']; p
           <path d="M0,0 L10,5 L0,10 z" fill="var(--block)" />
         </marker>
       </defs>
-      {links.map((l) => (
+      {shown.map((l) => (
         <path
           key={l.key}
           data-link={l.key}
-          className={`combat-line ${l.kind}${l.blocked ? ' blocked' : ''}${l.planned ? ' planned' : ''}`}
+          className={`combat-line ${l.kind}${l.blocked ? ' blocked' : ''}${l.planned ? ' planned' : ''}${links.length === 0 ? ' ended' : ''}`}
           markerEnd={`url(#combat-arrow-${l.kind})`}
         />
       ))}

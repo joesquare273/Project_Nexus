@@ -42,6 +42,7 @@ Sources: [Hearthstone](https://hearthstone.blizzard.com/en-us), [Arena controls 
 - Casting: a short rune pulse and a card flight onto the stack when the corresponding engine event occurs.
 - Resolution: move the card only after resolution; give entering permanents a restrained arrival effect.
 - Combat: attacker/blocker links, brief movement, and damage/life feedback driven by the recorded combat events.
+- Combat contact (2026-12-18): lunges reach their target when the damage number and red flash appear; a creature destroyed by damage stays in place (sideways if tapped) until its hit lands, then leaves, and its row waits; combat lines fade in and out.
 - Counters, triggers, and commander movement: small, readable indicators that explain the change.
 - Board reflow: when permanents arrive, leave, tap or are rearranged, the others glide to their new places (transform only, `components/Glide.tsx`, 2026-12-18) rather than jumping.
 - Keep hidden cards hidden throughout animation, provide reduced motion, avoid obscuring targets, and keep cosmetic effects from adding gameplay decisions or delaying priority unnecessarily.

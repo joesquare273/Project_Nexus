@@ -18,6 +18,47 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Smoother combat: hits land, creatures that die are seen dying (2026-12-18)
+
+The user asked for smoother combat. Watching games with the computer playing
+both sides showed what was rough: when creatures traded or a blocker died,
+both cards just vanished (no lunge, no damage numbers: everything looked the
+cards up on the battlefield, where they no longer were), and on any hit the
+number popped up as the attacker started its lunge, before it arrived.
+
+- **A creature destroyed by damage stays until the hit lands.** The session
+  marks a card that leaves the battlefield in the same batch it was dealt
+  damage (`CardMove.afterHit`). Its flying copy (`Flights.tsx`) first waits
+  where the card was for `HOLD_MS` (about 0.7 s), still sideways if it was
+  tapped, then flies to the graveyard, turning upright on the way. The copy
+  carries `data-ghost`, so `strikeEl` (`boardEls.ts`) finds it: the creature
+  still lunges if it struck, and still takes its hit and its number. While it
+  waits, the rest of the board holds too (`holdBoard` in `Glide.tsx`): its row
+  closes the gap only as it leaves. The same goes for a creature a burn spell
+  destroys.
+- **Hits land on contact.** The lunge speeds up into its target and reaches it
+  exactly `HIT_MS` (40% of `LUNGE_MS`, 168 ms) in, then eases back; combat
+  damage numbers and the red flash on the card or player hit come at that
+  moment. Impacts are shown just after the change is drawn, so a destroyed
+  creature's stand-in is there to be hit.
+- **Flights keep a card's look.** Copies are measured from the card's picture
+  (`.bf-inner`), so a tapped card leaves sideways and an attacker from where it
+  stepped forward; a copy turns around its center (`flightFrames`,
+  `uprightBox`).
+- **Combat lines fade.** Attack and block lines fade in as they're declared,
+  and fade out where they were when combat ends or their creatures die,
+  instead of popping in and out (`CombatLines.tsx`).
+
+Checked in a browser (seed 11): a Rat attacking into Adelbert Steiner now
+shows both lunging, both hit for 2 with the red flash 169 ms later, the Rat
+still sideways, then both flying to their graveyards 1.2 s after the damage.
+The jump count from the glide work stays at 0 for two and four players.
+
+Tests: `packages/client/test/combat-motion.test.ts` (the hit and hold timings;
+a tapped card's copy drawn upright, starting sideways and landing upright;
+Lightning Bolt on Goobbue Gardener marks only the Gardener's move), and
+`board-glide.test.ts` (glides wait while the board holds).
+
 ### Cards glide into place on the battlefield (2026-12-18)
 
 The user asked for smoother movement on the board. Before, when a permanent

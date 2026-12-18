@@ -74,11 +74,23 @@ export function glideFrom(from: Spot, to: Spot, scale = 1): string | null {
   return `translate(${px(dx)}, ${px(dy)})`;
 }
 
-/** A card's glide while it runs: where it started from (as a transform) and the spot it is heading for. */
+/** A card's glide while it runs: where it started from (as a transform), the spot it is heading for, and how long it waited. */
 interface Run {
   animation: Animation;
   transform: string;
   to: Spot;
+  delay: number;
+}
+/** Until when the board holds still (performance.now() time): a card destroyed by damage is still shown where it was. */
+let heldUntil = 0;
+
+/**
+ * Cards that move in the next `ms` wait in place before gliding: a creature
+ * destroyed in combat stays in its spot until its hit lands (Flights), and the
+ * rest of its row closes the gap only as it leaves.
+ */
+export function holdBoard(ms: number): void {
+  heldUntil = Math.max(heldUntil, performance.now() + ms);
 }
 /** Each card's glide while it runs, so the next change starts from where the card is drawn and not from its end. */
 const gliding = new WeakMap<HTMLElement, Run>();
@@ -110,7 +122,8 @@ export function glide(root: HTMLElement | null, before: Spots): void {
   const still = reduceMotion();
   const box = root.getBoundingClientRect();
   const scale = root.offsetWidth > 0 ? box.width / root.offsetWidth : 1;
-  const moves: { el: HTMLElement; transform: string; to: Spot; time: number }[] = [];
+  const moves: { el: HTMLElement; transform: string; to: Spot; time: number; delay: number }[] = [];
+  const wait = Math.max(0, Math.round(heldUntil - performance.now()));
   for (const el of els) {
     const fresh = !known.has(el);
     known.add(el);
@@ -122,16 +135,17 @@ export function glide(root: HTMLElement | null, before: Spots): void {
     const to = { left: r.left, top: r.top, width: r.width, height: r.height };
     const was = running.get(el);
     if (was && near(was.run.to, to)) {
-      moves.push({ el, transform: was.run.transform, to, time: was.time });
+      moves.push({ el, transform: was.run.transform, to, time: was.time, delay: was.run.delay });
       continue;
     }
     const transform = glideFrom(from, to, scale);
-    if (transform) moves.push({ el, transform, to, time: 0 });
+    if (transform) moves.push({ el, transform, to, time: 0, delay: wait });
   }
-  for (const { el, transform, to, time } of moves) {
-    const animation = el.animate([{ transform }, { transform: 'none' }], { duration: GLIDE_MS, easing: GLIDE_EASING });
+  for (const { el, transform, to, time, delay } of moves) {
+    // While the board holds, the card waits where it was drawn (the first frame fills the wait).
+    const animation = el.animate([{ transform }, { transform: 'none' }], { duration: GLIDE_MS, easing: GLIDE_EASING, delay, fill: 'backwards' });
     if (time > 0) animation.currentTime = time;
-    const run = { animation, transform, to };
+    const run = { animation, transform, to, delay };
     gliding.set(el, run);
     animation.onfinish = () => {
       if (gliding.get(el) === run) gliding.delete(el);
