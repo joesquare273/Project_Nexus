@@ -1594,7 +1594,8 @@ button.zone-link:hover {
   animation: draw-in 0.35s ease-out;
 }
 .stack-item {
-  animation: arrive 0.3s ease-out;
+  /* Only when it arrives: becoming the top (or no longer) changes its highlight, never replays this. */
+  animation: stack-arrive 0.45s ease-out;
 }
 @keyframes arrive {
   from {
@@ -3719,7 +3720,8 @@ button.link {
 .hub-detail-title strong { color: #fff; }
 .hub-detail-title button { padding: 1px 7px; font-size: 10px; }
 .hub-stack:empty { display: none; }
-.hub-stack { overflow-y: auto; }
+/* Hangs below the life totals, so they stay put when the stack fills and empties. */
+.hub-stack { overflow-y: auto; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 4px; }
 .hub-stack .stack {
   position: static;
   margin: 0;
@@ -3820,10 +3822,13 @@ button.link {
   border-radius: 99px;
 }
 @keyframes cast-show {
-  0% { opacity: 0; }
-  6%, 80% { opacity: 1; }
+  0% { opacity: 0; scale: 0.92; translate: 0 12px; }
+  7%, 80% { opacity: 1; scale: 1; translate: 0 0; }
   100% { opacity: 0; }
 }
+/* A newer cast replaces it: it fades out as the new one rises in. */
+.cast-show.leaving { animation: cast-leave 0.3s ease-in forwards; }
+@keyframes cast-leave { to { opacity: 0; scale: 0.96; } }
 
 /* Under the hand size: floating mana, mana being chosen, mana just tapped for. */
 .mana-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-top:2px; font-size:11px; min-height:16px; }
@@ -3916,14 +3921,29 @@ button.link {
   border-radius: 8px;
   opacity: 0.8;
   border: 1px solid transparent;
+  transition: background-color 0.3s, border-color 0.3s, opacity 0.3s;
 }
 .stack-item + .stack-item { margin-top: 4px; }
 .stack-item.top {
   opacity: 1;
   background: rgba(242, 201, 76, 0.14);
   border-color: rgba(242, 201, 76, 0.55);
-  animation: stack-arrive 0.5s ease-out;
 }
+/* It resolved (or left the stack): a last glow, then it fades where it was; the ones below then slide up. */
+.stack-item.leaving {
+  pointer-events: none;
+  animation: stack-leave 0.32s ease-in forwards;
+}
+@keyframes stack-leave {
+  0% { box-shadow: 0 0 0 0 rgba(242, 201, 76, 0); }
+  35% { box-shadow: 0 0 14px 2px rgba(242, 201, 76, 0.5); opacity: 1; }
+  100% { box-shadow: 0 0 0 0 rgba(242, 201, 76, 0); opacity: 0; translate: -14px 0; }
+}
+/* The panel fades in with the first spell or ability, and out with the last one. */
+.stack { animation: stack-in 0.25s ease-out; }
+.stack.emptying { animation: stack-out 0.32s ease-in forwards; }
+@keyframes stack-in { from { opacity: 0; translate: 0 -6px; } }
+@keyframes stack-out { to { opacity: 0; translate: 0 -4px; } }
 @keyframes stack-arrive {
   from { transform: translateX(26px); opacity: 0; box-shadow: 0 0 0 0 rgba(242, 201, 76, 0.9); }
   60% { box-shadow: 0 0 0 8px rgba(242, 201, 76, 0); }

@@ -801,8 +801,16 @@ function ZonePiles({ view, pid, h }: { view: GameView; pid: PlayerId; h: ZoneHan
 export function Hand({ view, h, elsewhere, pid = YOU }: { view: GameView; h: ZoneHandlers; elsewhere: InstanceId[]; pid?: PlayerId }) {
   const hand = view.players[pid]!.hand ?? [];
   const all = [...hand, ...elsewhere];
+  // A card played, cast or drawn: the others slide together or apart (keeping their size and tilt) rather than jump.
+  const root = useRef<HTMLDivElement>(null);
+  const before = useRef<Spots>(new Map());
+  useLayoutEffect(() => {
+    glide(root.current, before.current, { resize: false });
+    before.current = new Map();
+  });
   return (
-    <div className={`hand ${pid !== YOU ? 'controlled' : ''}`} style={{ '--hand-count': all.length } as CSSProperties} data-pile={`${pid}:hand`}>
+    <div ref={root} className={`hand ${pid !== YOU ? 'controlled' : ''}`} style={{ '--hand-count': all.length } as CSSProperties} data-pile={`${pid}:hand`}>
+      <BeforeCommit read={() => (before.current = spotsIn(root.current))} />
       {pid !== YOU && <div className="controlled-hand-label">{pid}'s hand: you're playing their turn</div>}
       {all.map((id, i) => {
         const tilt = (i - (all.length - 1) / 2) * 2;

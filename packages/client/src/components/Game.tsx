@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   COLORS,
   abilityOptions,
@@ -57,6 +57,7 @@ import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
 import { Coach } from './Coach.tsx';
 import { CardFlights } from './Flights.tsx';
+import { BeforeCommit, glide, spotsIn, type Spots } from './Glide.tsx';
 import { Impacts } from './Impacts.tsx';
 import { CombatLines } from './CombatLines.tsx';
 import { RewardScreen } from './RewardScreen.tsx';
@@ -214,6 +215,8 @@ export function Game({
   const [spotlight, setSpotlight] = useState<{ key: number; card: InstanceId } | null>(null);
   /** The spell just cast, shown for 4 seconds, then it fades (a newer cast replaces it). */
   const [castShown, setCastShown] = useState<GameSession['casts'][number] | null>(null);
+  /** The cast a newer one just replaced, fading out as the new one comes in. */
+  const [castGone, setCastGone] = useState<GameSession['casts'][number] | null>(null);
   const castsSeen = useRef(session.casts.length);
   /** The banner as a turn starts ("Your turn", "Bot2's turn"), for a moment. */
   const [banner, setBanner] = useState<{ key: number; title: string; sub: string; yours: boolean; color: string } | null>(null);
@@ -305,8 +308,14 @@ export function Game({
   useEffect(() => {
     if (session.casts.length === castsSeen.current) return;
     castsSeen.current = session.casts.length;
+    setCastGone(castShown);
     setCastShown(session.casts.at(-1) ?? null);
   });
+  useEffect(() => {
+    if (!castGone) return;
+    const t = window.setTimeout(() => setCastGone(null), 300);
+    return () => window.clearTimeout(t);
+  }, [castGone]);
   useEffect(() => {
     if (!castShown) return;
     const t = window.setTimeout(() => setCastShown(null), CAST_SHOW_MS);
@@ -1350,14 +1359,14 @@ export function Game({
           <Hand view={view} h={h} elsewhere={elsewhere} pid={ME} />
         </div>
         {error && <div className="toast"><ManaText text={error} size={15} /></div>}
-        {castShown && (
-          <div key={castShown.key} className="cast-show" aria-live="polite">
-            <div className="cast-show-label">{castShown.player === YOU ? 'You cast' : `${castShown.player} casts`}</div>
+        {[castGone, castShown].map((cast, i) => cast && (
+          <div key={cast.key} className={`cast-show${i === 0 ? ' leaving' : ''}`} aria-live={i === 0 ? undefined : 'polite'} aria-hidden={i === 0 || undefined}>
+            <div className="cast-show-label">{cast.player === YOU ? 'You cast' : `${cast.player} casts`}</div>
             <div className="cast-show-card">
-              <CardFace printing={castShown.printing} defId={castShown.defId} size="large" />
+              <CardFace printing={cast.printing} defId={cast.defId} size="large" />
             </div>
           </div>
-        )}
+        ))}
         {banner && (
           <div key={banner.key} className={`turn-banner ${banner.yours ? 'yours' : ''}`} style={{ '--seat': banner.color } as CSSProperties} role="status">
             <div className="turn-banner-title">{banner.title}</div>
@@ -1652,60 +1661,95 @@ function PhaseTrack({ view, session, onChange }: { view: GameView; session: Game
   );
 }
 
+/** How long an entry that left the stack (it resolved, or was countered) takes to fade out where it was. */
+const STACK_LEAVE_MS = 320;
+type StackEntry = GameView['stack'][number];
+
 function StackView({ view, onHover, h, abilityTargets, onAbility, describe, choosingElsewhere }: { choosingElsewhere: boolean; view: GameView; onHover: (id: InstanceId | null) => void; h: ZoneHandlers; abilityTargets: string[]; onAbility: (id: string) => void; describe: (item: GameView['stack'][number]) => string }) {
   const items = [...(view.resolving ? [view.resolving] : []), ...[...view.stack].reverse()];
   // While you choose cards or targets the stack isn't part of, the panel shrinks to its header so it never covers a card you need to click.
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { if (!choosingElsewhere) setExpanded(false); }, [choosingElsewhere]);
-  if (items.length === 0) return null;
-  const compact = choosingElsewhere && !expanded;
+  const texts = new Map(items.map((item) => [item.id, item.kind === 'ability' ? describe(item) : '']));
+  // An entry that left the stack fades out where it was, drawn as it last was; then the ones below slide up.
+  const last = useRef({ items, view, texts });
+  const [leaving, setLeaving] = useState<{ item: StackEntry; view: GameView; text: string; order: number }[]>([]);
+  // Worked out while rendering, so a resolved entry never leaves the page for a moment (and the ones below never move twice).
+  const ids = items.map((item) => item.id).join(' ');
+  const [shownIds, setShownIds] = useState(ids);
+  if (shownIds !== ids) {
+    setShownIds(ids);
+    const now = new Set(items.map((item) => item.id));
+    const was = last.current;
+    const gone = was.items.flatMap((item, i) => (now.has(item.id) ? [] : [{ item, view: was.view, text: was.texts.get(item.id) ?? '', order: i }]));
+    if (gone.length > 0) setLeaving((l) => [...l.filter((x) => !now.has(x.item.id)), ...gone]);
+  }
+  const panel = useRef<HTMLDivElement>(null);
+  const before = useRef<Spots>(new Map());
+  useLayoutEffect(() => {
+    last.current = { items, view, texts };
+    glide(panel.current, before.current, { key: 'stack-item', resize: false });
+    before.current = new Map();
+  });
+  useEffect(() => {
+    if (leaving.length === 0) return;
+    const t = window.setTimeout(() => setLeaving([]), STACK_LEAVE_MS);
+    return () => window.clearTimeout(t);
+  }, [leaving]);
+  if (items.length === 0 && leaving.length === 0) return null;
+  const compact = choosingElsewhere && !expanded && items.length > 0;
+  const entry = (item: StackEntry, i: number, at: GameView, text: string, gone: boolean) => {
+    const cardId = item.kind === 'spell' ? item.card : item.source;
+    const c = at.cards[cardId];
+    return (
+      <div
+        key={item.id}
+        data-stack-item={item.id}
+        {...(item.kind === 'spell' && !gone ? { 'data-card': cardId } : {})}
+        className={`stack-item ${i === 0 ? 'top' : ''} ${gone ? 'leaving' : item.kind === 'spell' ? h.markCard(cardId).join(' ') : abilityTargets.includes(item.id) ? 'target' : ''}`}
+        onMouseEnter={() => onHover(cardId)}
+        onMouseLeave={() => onHover(null)}
+        // Abilities are targeted by stack-item identity, independently of their source.
+        onClick={() => gone ? undefined : item.kind === 'spell' ? h.onCard(cardId) : onAbility(item.id)}
+        role={!gone && item.kind === 'ability' && abilityTargets.includes(item.id) ? 'button' : undefined}
+        tabIndex={!gone && item.kind === 'ability' && abilityTargets.includes(item.id) ? 0 : undefined}
+        aria-hidden={gone || undefined}
+        onKeyDown={e => { if (!gone && item.kind === 'ability' && abilityTargets.includes(item.id) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onAbility(item.id); } }}
+      >
+        <div className={`stack-order ${item.kind === 'spell' ? 'spell' : item.from === 'trigger' ? 'trigger' : 'ability'}`} title={i === 0 ? (item === at.resolving ? 'Resolving now' : 'Resolves next') : undefined}>{i + 1}</div>
+        {c && (
+          <div className="stack-thumb">
+            <CardFace printing={c.printing} defId={c.defId} size="small" />
+          </div>
+        )}
+        <div>
+          <div className="stack-name">
+            {c ? (item.kind === 'spell' && item.adventure ? `${defOf(c.defId).adventure!.name} — Adventure` : defOf(c.defId).name.split(' // ')[0]) : (item.kind === 'ability' && item.rule === 'monarch' ? 'The monarch' : 'A card')}
+            {item.kind === 'ability' && <em> — ability</em>}
+            {item.kind === 'ability' && item.modes && <em> (mode{item.modes.length > 1 ? 's' : ''} {item.modes.map((i) => i + 1).join(' + ')})</em>}
+            {item === at.resolving && <em> (resolving)</em>}
+          </div>
+          <div className="stack-meta">
+            <span className={item.controller === YOU ? 'stack-who yours' : 'stack-who'}>{item.controller === YOU ? 'Yours' : item.controller}</span>
+            {item.targets.some((t) => t.kind !== 'none') && <span className="stack-targets"> → {item.targets.flatMap((t, i) => (t.kind === 'none' ? [] : [targetLabel(at, t) + (item.division?.[i] ? ` (${item.division[i]})` : '')])).join(', ')}</span>}
+          </div>
+          {item.kind === 'ability' && text && <div className="stack-text"><ManaText text={text} size={13} /></div>}
+          {item.kind === 'spell' && c && (item.modes || item.mode !== undefined) && <div className="stack-modes">
+            {(item.modes ?? [item.mode!]).map(mode => <div key={mode}>• <ManaText text={modeLabels(c.defId, defOf(c.defId).modes)[mode] ?? ''} size={12} /></div>)}
+          </div>}
+        </div>
+      </div>
+    );
+  };
   return (
-    <div className={`stack${compact ? ' compact' : ''}`}>
-      <div className="stack-title">Stack <span className="stack-count">{items.length}</span><small>1 resolves first</small>
-        {choosingElsewhere && <button className="stack-toggle ghost" onClick={() => setExpanded(!expanded)} title={compact ? 'Show the stack' : 'Shrink the stack so it does not cover the battlefield'}>{compact ? 'Show' : 'Hide'}</button>}
+    <div ref={panel} className={`stack${compact ? ' compact' : ''}${items.length === 0 ? ' emptying' : ''}`}>
+      <BeforeCommit read={() => (before.current = spotsIn(panel.current, 'stack-item'))} />
+      <div className="stack-title">Stack <span className="stack-count">{items.length || leaving.length}</span><small>1 resolves first</small>
+        {choosingElsewhere && items.length > 0 && <button className="stack-toggle ghost" onClick={() => setExpanded(!expanded)} title={compact ? 'Show the stack' : 'Shrink the stack so it does not cover the battlefield'}>{compact ? 'Show' : 'Hide'}</button>}
       </div>
       {compact && <div className="stack-compact-line">{items.map((item) => { const c = view.cards[item.kind === 'spell' ? item.card : item.source]; return c ? defOf(c.defId).name.split(' // ')[0] : 'A card'; }).join(' · ')}</div>}
-      {!compact && items.map((item, i) => {
-        const cardId = item.kind === 'spell' ? item.card : item.source;
-        const c = view.cards[cardId];
-        return (
-          <div
-            key={item.id}
-            {...(item.kind === 'spell' ? { 'data-card': cardId } : {})}
-            className={`stack-item ${i === 0 ? 'top' : ''} ${item.kind === 'spell' ? h.markCard(cardId).join(' ') : abilityTargets.includes(item.id) ? 'target' : ''}`}
-            onMouseEnter={() => onHover(cardId)}
-            onMouseLeave={() => onHover(null)}
-            // Abilities are targeted by stack-item identity, independently of their source.
-            onClick={() => item.kind === 'spell' ? h.onCard(cardId) : onAbility(item.id)}
-            role={item.kind === 'ability' && abilityTargets.includes(item.id) ? 'button' : undefined}
-            tabIndex={item.kind === 'ability' && abilityTargets.includes(item.id) ? 0 : undefined}
-            onKeyDown={e => { if (item.kind === 'ability' && abilityTargets.includes(item.id) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onAbility(item.id); } }}
-          >
-            <div className={`stack-order ${item.kind === 'spell' ? 'spell' : item.from === 'trigger' ? 'trigger' : 'ability'}`} title={i === 0 ? (item === view.resolving ? 'Resolving now' : 'Resolves next') : undefined}>{i + 1}</div>
-            {c && (
-              <div className="stack-thumb">
-                <CardFace printing={c.printing} defId={c.defId} size="small" />
-              </div>
-            )}
-            <div>
-              <div className="stack-name">
-                {c ? (item.kind === 'spell' && item.adventure ? `${defOf(c.defId).adventure!.name} — Adventure` : defOf(c.defId).name.split(' // ')[0]) : (item.kind === 'ability' && item.rule === 'monarch' ? 'The monarch' : 'A card')}
-                {item.kind === 'ability' && <em> — ability</em>}
-                {item.kind === 'ability' && item.modes && <em> (mode{item.modes.length > 1 ? 's' : ''} {item.modes.map((i) => i + 1).join(' + ')})</em>}
-                {item === view.resolving && <em> (resolving)</em>}
-              </div>
-              <div className="stack-meta">
-                <span className={item.controller === YOU ? 'stack-who yours' : 'stack-who'}>{item.controller === YOU ? 'Yours' : item.controller}</span>
-                {item.targets.some((t) => t.kind !== 'none') && <span className="stack-targets"> → {item.targets.flatMap((t, i) => (t.kind === 'none' ? [] : [targetLabel(view, t) + (item.division?.[i] ? ` (${item.division[i]})` : '')])).join(', ')}</span>}
-              </div>
-              {item.kind === 'ability' && describe(item) && <div className="stack-text"><ManaText text={describe(item)} size={13} /></div>}
-              {item.kind === 'spell' && c && (item.modes || item.mode !== undefined) && <div className="stack-modes">
-                {(item.modes ?? [item.mode!]).map(mode => <div key={mode}>• <ManaText text={modeLabels(c.defId, defOf(c.defId).modes)[mode] ?? ''} size={12} /></div>)}
-              </div>}
-            </div>
-          </div>
-        );
-      })}
+      {/* One list, so an entry that leaves keeps its element (and its look) while it fades. */}
+      {!compact && [...leaving.map((l) => entry(l.item, l.order, l.view, l.text, true)), ...items.map((item, i) => entry(item, i, view, texts.get(item.id) ?? '', false))]}
     </div>
   );
 }

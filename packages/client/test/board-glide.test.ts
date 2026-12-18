@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GLIDE_MS, glide, glideFrom, holdBoard, type Spot } from '../src/components/Glide.tsx';
+import { readFileSync } from 'node:fs';
+import { GLIDE_MS, alongOwnAxes, glide, glideDelta, glideFrom, holdBoard, type Spot } from '../src/components/Glide.tsx';
 
 const spot = (left: number, top: number, width = 60, height = 84): Spot => ({ left, top, width, height });
 
@@ -29,6 +30,27 @@ describe('battlefield glide: where a moved card starts from', () => {
     expect(glideFrom(spot(0, 0, 0, 0), spot(140, 50))).toBeNull();
     expect(glideFrom(spot(100, 50), spot(0, 0, 0, 0))).toBeNull();
   });
+  it('only moves, without resizing, where sizes are not part of the glide (the hand, the stack)', () => {
+    expect(glideDelta(spot(100, 50), spot(200, 50, 30, 42), false)).toEqual({ dx: -100, dy: 0, s: 1 });
+    expect(glideDelta(spot(100, 50), spot(100, 50, 62, 86.8), false)).toBeNull();
+  });
+});
+
+describe('hand glide: a tilted card moves along its own axes', () => {
+  it('leaves the move as it is for a card that is not turned', () => {
+    expect(alongOwnAxes(10, -4, null)).toEqual({ x: 10, y: -4 });
+    expect(alongOwnAxes(10, -4, { a: 1, b: 0, c: 0, d: 1 })).toEqual({ x: 10, y: -4 });
+  });
+  it('turns the move back for a card turned a quarter (and a small tilt round-trips)', () => {
+    // rotate(90deg): the card's own x axis points down the screen.
+    const quarter = alongOwnAxes(10, 0, { a: 0, b: 1, c: -1, d: 0 });
+    expect(quarter.x).toBeCloseTo(0);
+    expect(quarter.y).toBeCloseTo(-10);
+    const t = (4 * Math.PI) / 180, own = { a: Math.cos(t), b: Math.sin(t), c: -Math.sin(t), d: Math.cos(t) };
+    const { x, y } = alongOwnAxes(-60, 8, own);
+    expect(own.a * x + own.c * y).toBeCloseTo(-60);
+    expect(own.b * x + own.d * y).toBeCloseTo(8);
+  });
 });
 
 // Just enough of the page for glide(): card elements with a drawn box and the Web Animations calls it uses.
@@ -44,9 +66,10 @@ interface FakeAnimation {
 function fakeAnimation(keyframes: { transform: string }[], options: KeyframeAnimationOptions, animationName?: string): FakeAnimation {
   return { keyframes, options, currentTime: 0, cancelled: false, ...(animationName ? { animationName } : {}), cancel() { this.cancelled = true; }, onfinish: null };
 }
-function card(id: string, at: Spot) {
+function card(id: string, at: Spot, key = 'card') {
   const el = {
-    dataset: { card: id },
+    attributes: { [`data-${key}`]: id } as Record<string, string>,
+    getAttribute: (name: string) => el.attributes[name] ?? null,
     at,
     animations: [] as FakeAnimation[],
     getBoundingClientRect: () => el.at,
@@ -60,8 +83,13 @@ function card(id: string, at: Spot) {
   return el;
 }
 type FakeCard = ReturnType<typeof card>;
+// Only the elements carrying the attribute the selector asks for ([data-card], [data-stack-item]).
 const board = (cards: FakeCard[], scale = 1) =>
-  ({ querySelectorAll: () => cards, getBoundingClientRect: () => ({ width: 800 * scale }), offsetWidth: 800 }) as unknown as HTMLElement;
+  ({
+    querySelectorAll: (selector: string) => cards.filter((c) => c.getAttribute(selector.slice(1, -1)) !== null),
+    getBoundingClientRect: () => ({ width: 800 * scale }),
+    offsetWidth: 800,
+  }) as unknown as HTMLElement;
 const glides = (c: FakeCard) => c.animations.filter((a) => !a.animationName);
 
 let reduced = false;
@@ -128,10 +156,36 @@ describe('battlefield glide: the board after a change', () => {
     expect(wait.delay).toBeLessThanOrEqual(400);
     expect(wait.fill).toBe('backwards');
   });
+  it('glides the stack panel’s entries by their own attribute, moving them without resizing', () => {
+    // The top entry resolved: the next one slides up into its place, and is now drawn taller (no stretching).
+    const next = card('s2', spot(0, 40, 236, 70), 'stack-item'), spell = card('c9', spot(0, 40, 236, 70));
+    glide(board([next, spell]), new Map([['s2', spot(0, 120, 236, 60)]]), { key: 'stack-item', resize: false });
+    expect(glides(next)).toHaveLength(1);
+    expect(glides(next)[0]!.keyframes[0]).toEqual({ transform: 'translate(0.0px, 80.0px)' });
+    expect(glides(spell)).toHaveLength(0);
+  });
   it('moves nothing with reduced motion', () => {
     reduced = true;
     const a = card('a', spot(80, 0));
     glide(board([a]), new Map([['a', spot(10, 0)]]));
     expect(glides(a)).toHaveLength(0);
+  });
+});
+
+describe('casting: the stack panel and the cast card', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const rule = (selector: string) => [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => m[1]!).join(';');
+  it('hangs the stack below the life totals, so they stay put when it fills and empties', () => {
+    expect(rule('.hub-stack')).toMatch(/position:\s*absolute/);
+    expect(rule('.hub-stack')).toMatch(/top:\s*100%/);
+  });
+  it('plays an entry’s arrival once: becoming the top only changes its highlight', () => {
+    expect(rule('.stack-item')).toMatch(/animation:\s*stack-arrive/);
+    expect(rule('.stack-item.top')).not.toMatch(/animation/);
+    expect(rule('.stack-item.leaving')).toMatch(/animation:\s*stack-leave/);
+    expect(rule('.stack.emptying')).toMatch(/animation:\s*stack-out/);
+  });
+  it('fades out the cast card a newer cast replaces', () => {
+    expect(rule('.cast-show.leaving')).toMatch(/animation:\s*cast-leave/);
   });
 });

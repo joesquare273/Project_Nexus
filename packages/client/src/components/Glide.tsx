@@ -39,15 +39,47 @@ export class BeforeCommit extends Component<{ read: () => void }> {
   }
 }
 
-/** Where each card inside `root` is drawn right now, by card id. A card that isn't drawn (a hidden zone) has no spot. */
-export function spotsIn(root: Element | null): Spots {
+/** Which elements glide, and how. */
+export interface GlideOptions {
+  /** The data attribute naming each element: `card` (data-card, the default) or `stack-item`. */
+  key?: string;
+  /** Whether an element that changed size resizes smoothly (the board); false only moves it (the hand, the stack panel). */
+  resize?: boolean;
+}
+
+/** Where each element inside `root` is drawn right now, by its data-`key` (a card id by default). One that isn't drawn has no spot. */
+export function spotsIn(root: Element | null, key = 'card'): Spots {
   const spots: Spots = new Map();
-  root?.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
+  root?.querySelectorAll<HTMLElement>(`[data-${key}]`).forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) spots.set(el.dataset.card!, { left: r.left, top: r.top, width: r.width, height: r.height });
+    if (r.width > 0 && r.height > 0) spots.set(el.getAttribute(`data-${key}`)!, { left: r.left, top: r.top, width: r.width, height: r.height });
   });
   return spots;
 }
+
+/**
+ * How far, in screen pixels, a card now laid out at `to` is moved back to be
+ * drawn where it was (`from`), and how much it is scaled; null when it hasn't
+ * visibly moved.
+ */
+export function glideDelta(from: Spot, to: Spot, resize = true): { dx: number; dy: number; s: number } | null {
+  if (from.width <= 0 || from.height <= 0 || to.width <= 0 || to.height <= 0) return null;
+  if (resize && Math.abs(from.width / from.height - to.width / to.height) < 0.02) {
+    // The same shape (moved, or the row's cards grew or shrank): its center glides and it resizes smoothly.
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    const s = from.width / to.width;
+    return Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(s - 1) < 0.01 ? null : { dx, dy, s };
+  }
+  // Tapped or untapped: its picture hangs from the top-left corner, so that corner glides;
+  // the card turning sideways is its own transition (.bf-inner). Without resizing (the hand,
+  // a stack entry whose text now wraps) the corner glides too, so growing in place never moves it.
+  const dx = from.left - to.left;
+  const dy = from.top - to.top;
+  return Math.abs(dx) < 1 && Math.abs(dy) < 1 ? null : { dx, dy, s: 1 };
+}
+
+const glideTransform = (x: number, y: number, s: number) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${Math.abs(s - 1) < 0.01 ? '' : ` scale(${s.toFixed(4)})`}`;
 
 /**
  * The transform that draws a card now laid out at `to` back where it was
@@ -56,23 +88,25 @@ export function spotsIn(root: Element | null): Spots {
  * transform moves the card in its own, unscaled pixels.
  */
 export function glideFrom(from: Spot, to: Spot, scale = 1): string | null {
-  if (from.width <= 0 || from.height <= 0 || to.width <= 0 || to.height <= 0 || scale <= 0) return null;
-  const px = (n: number) => `${(n / scale).toFixed(1)}px`;
-  if (Math.abs(from.width / from.height - to.width / to.height) < 0.02) {
-    // The same shape (moved, or the row's cards grew or shrank): its center glides and it resizes smoothly.
-    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-    const s = from.width / to.width;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(s - 1) < 0.01) return null;
-    return `translate(${px(dx)}, ${px(dy)})${Math.abs(s - 1) < 0.01 ? '' : ` scale(${s.toFixed(4)})`}`;
-  }
-  // Tapped or untapped: its picture hangs from the top-left corner, so that corner glides;
-  // the card turning sideways is its own transition (.bf-inner).
-  const dx = from.left - to.left;
-  const dy = from.top - to.top;
-  if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return null;
-  return `translate(${px(dx)}, ${px(dy)})`;
+  const d = scale > 0 ? glideDelta(from, to) : null;
+  return d && glideTransform(d.dx / scale, d.dy / scale, d.s);
 }
+
+/**
+ * A glide is added after the element's own transform (a hand card's tilt, a
+ * lifted card), so it moves along the element's own axes: this turns a move
+ * on screen into one along them.
+ */
+export function alongOwnAxes(x: number, y: number, own: { a: number; b: number; c: number; d: number } | null): { x: number; y: number } {
+  if (!own) return { x, y };
+  const det = own.a * own.d - own.b * own.c;
+  if (Math.abs(det) < 1e-6) return { x, y };
+  return { x: (own.d * x - own.c * y) / det, y: (own.a * y - own.b * x) / det };
+}
+const ownTransform = (el: HTMLElement) => {
+  const t = typeof getComputedStyle === 'function' ? getComputedStyle(el).transform : 'none';
+  return t && t !== 'none' && typeof DOMMatrixReadOnly === 'function' ? new DOMMatrixReadOnly(t) : null;
+};
 
 /** A card's glide while it runs: where it started from (as a transform), the spot it is heading for, and how long it waited. */
 interface Run {
@@ -107,9 +141,10 @@ const near = (a: Spot, b: Spot) =>
  * Cards that weren't there before (arriving, flying in) are left to their own
  * animations.
  */
-export function glide(root: HTMLElement | null, before: Spots): void {
+export function glide(root: HTMLElement | null, before: Spots, options: GlideOptions = {}): void {
   if (!root) return;
-  const els = [...root.querySelectorAll<HTMLElement>('[data-card]')];
+  const key = options.key ?? 'card';
+  const els = [...root.querySelectorAll<HTMLElement>(`[data-${key}]`)];
   // Where each card is laid out now, without the glide it may still be on.
   const running = new Map<HTMLElement, { run: Run; time: number }>();
   for (const el of els) {
@@ -127,7 +162,7 @@ export function glide(root: HTMLElement | null, before: Spots): void {
   for (const el of els) {
     const fresh = !known.has(el);
     known.add(el);
-    const from = before.get(el.dataset.card!);
+    const from = before.get(el.getAttribute(`data-${key}`)!);
     if (!from) continue;
     if (fresh) for (const a of el.getAnimations?.() ?? []) if ((a as CSSAnimation).animationName === 'arrive') a.cancel();
     if (still || typeof el.animate !== 'function') continue;
@@ -138,12 +173,15 @@ export function glide(root: HTMLElement | null, before: Spots): void {
       moves.push({ el, transform: was.run.transform, to, time: was.time, delay: was.run.delay });
       continue;
     }
-    const transform = glideFrom(from, to, scale);
-    if (transform) moves.push({ el, transform, to, time: 0, delay: wait });
+    const d = scale > 0 ? glideDelta(from, to, options.resize ?? true) : null;
+    if (!d) continue;
+    const { x, y } = alongOwnAxes(d.dx / scale, d.dy / scale, ownTransform(el));
+    moves.push({ el, transform: glideTransform(x, y, d.s), to, time: 0, delay: wait });
   }
   for (const { el, transform, to, time, delay } of moves) {
     // While the board holds, the card waits where it was drawn (the first frame fills the wait).
-    const animation = el.animate([{ transform }, { transform: 'none' }], { duration: GLIDE_MS, easing: GLIDE_EASING, delay, fill: 'backwards' });
+    // Added to the element's own transform (a hand card's tilt), which it keeps throughout.
+    const animation = el.animate([{ transform }, { transform: 'none' }], { duration: GLIDE_MS, easing: GLIDE_EASING, delay, fill: 'backwards', composite: 'add' });
     if (time > 0) animation.currentTime = time;
     const run = { animation, transform, to, delay };
     gliding.set(el, run);

@@ -18,6 +18,49 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Smoother casting: the life totals stay put, the stack fades and slides (2026-12-18)
+
+The user asked for smoother casting, after the board and combat work.
+Watching games with the computer playing both sides (seed 11) showed what was
+rough. Casting follows the user's decision of 2026-11-10: no card flies to or
+from the stack, and the cast card is shown at the left of the table.
+
+- **The life totals stayed still only while the stack was empty.** The life
+  square and the stack panel were one column centered on the table, so the
+  square jumped 65-116 px up whenever anything went on the stack, and back
+  down when it emptied. The stack now hangs below the square (`.hub-stack`,
+  absolutely placed), so the square never moves (0 moves in two- and
+  four-player games).
+- **The hand closed gaps by jumping.** Playing or casting a card made the
+  cards right of it jump left (49 jumps in a minute, up to 48 px). The hand
+  now glides like the battlefield (`Hand` in `Zones.tsx`, with `glide`). The
+  glide is added after each card's tilt, and the move is turned onto the
+  card's own axes (`alongOwnAxes`), so a tilted card slides straight. Now 0
+  jumps.
+- **The stack panel popped in and out, and its entries replayed.** The panel
+  now fades in with the first spell and out with the last one (`.stack`,
+  `.stack.emptying`). An entry that resolves or leaves gives a last glow and
+  fades where it was; then the entries below slide up into place (`StackView`
+  in `Game.tsx`: the leaving entries, worked out while rendering, plus `glide`
+  with `key: 'stack-item'`). An entry's arrival plays once: it used to replay
+  whenever an entry became or stopped being the top, since `.stack-item.top`
+  had its own animation.
+- **The cast card rises in.** It scales and rises into place, and when a
+  newer cast replaces it, the old one fades out as the new one comes in.
+- `glide()` takes options now (`key`, the data attribute naming each element;
+  `resize`, false for the hand and the stack, which glide by their top-left
+  corner and never stretch).
+
+Checked in a browser: life-total square moves 0 (it moved on every cast);
+hand jumps 0 (49); stack entries fade with no replays; battlefield jumps stay
+0 for two and four players.
+
+Tests: `packages/client/test/board-glide.test.ts`: glides without resizing,
+a tilted card's move along its own axes, stack entries gliding by their own
+attribute, and the stack and cast styles (the panel hanging below the life
+totals, an entry's arrival not replaying, leaving and emptying fades, the
+replaced cast card fading).
+
 ### Smoother combat: hits land, creatures that die are seen dying (2026-12-18)
 
 The user asked for smoother combat. Watching games with the computer playing
