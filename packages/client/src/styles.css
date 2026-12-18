@@ -391,10 +391,10 @@ button.big {
   align-self: center;
   padding: 0 6px;
 }
+/* No width or margin transition: a card that moves or resizes glides there with a transform (components/Glide.tsx). */
 .bf-card {
   position: relative;
   width: var(--bf-w);
-  transition: width 0.2s, margin 0.2s;
   cursor: default;
 }
 .bf-card.tapped {
@@ -4493,10 +4493,6 @@ button.danger { background: #8e2b2b; border-color: #b84040; color: #fff; }
 .row.fit > *:hover,
 .row.fit > *:focus-within {
   z-index: 6;
-}
-.battlefield.fitting,
-.battlefield.fitting * {
-  transition: none !important;
 }
 
 

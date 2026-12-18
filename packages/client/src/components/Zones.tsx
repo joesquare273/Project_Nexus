@@ -5,6 +5,7 @@ import { defOf, isCreature } from '../game/cards.ts';
 import { YOU, type Placement } from '../game/session.ts';
 import { groupTokenCards } from '../game/tokenStacks.ts';
 import { FitBoard } from './FitBoard.tsx';
+import { BeforeCommit, glide, spotsIn, type Spots } from './Glide.tsx';
 import { CardBack, CardFace, ManaCost, ManaText } from './Card.tsx';
 
 /** How a card or player should be highlighted right now. */
@@ -258,16 +259,9 @@ function useFitBattlefield(box: RefObject<HTMLDivElement | null>, rows: RefObjec
       const m = getComputedStyle(e);
       return e.getBoundingClientRect().width + (parseFloat(m.marginLeft) || 0) + (parseFloat(m.marginRight) || 0);
     };
+    // Cards have no size transition (they glide with a transform instead), so sizes measured here are
+    // the final ones; turning transitions off while measuring would cut short a card turning sideways.
     const fit = () => {
-      // Measured sizes must be the final ones, not part-way through a card's resize transition.
-      battlefield.classList.add('fitting');
-      try {
-        measure();
-      } finally {
-        battlefield.classList.remove('fitting');
-      }
-    };
-    const measure = () => {
       for (const row of list) {
         row.style.removeProperty('--bf-w');
         for (const e of [...row.children]) if (e instanceof HTMLElement) e.style.removeProperty('margin-left');
@@ -321,9 +315,15 @@ function useFitBattlefield(box: RefObject<HTMLDivElement | null>, rows: RefObjec
     };
     let frame = 0;
     fit();
+    // Resized later (the seat or window changed): the cards glide to their new sizes.
+    const refit = () => {
+      const before = spotsIn(battlefield);
+      fit();
+      glide(battlefield, before);
+    };
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
+      frame = requestAnimationFrame(refit);
     });
     observer.observe(battlefield);
     if (battlefield.parentElement) observer.observe(battlefield.parentElement);
@@ -356,6 +356,12 @@ function Battlefield({
   const creatureRow = useRef<HTMLDivElement>(null);
   const landRow = useRef<HTMLDivElement>(null);
   useFitBattlefield(box, [placement ? area : creatureRow, landRow], fitRows);
+  // Once the rows are laid out (and fitted) again, each card that moved glides there from where it was drawn.
+  const before = useRef<Spots>(new Map());
+  useLayoutEffect(() => {
+    glide(box.current, before.current);
+    before.current = new Map();
+  });
   const [expandedStacks, setExpandedStacks] = useState<Set<string>>(new Set());
   const ids = view.players[pid]!.battlefield;
   const lands = ids.filter((id) => defOf(view.cards[id]!.defId).types.includes('land'));
@@ -392,6 +398,7 @@ function Battlefield({
   }
   return (
     <div ref={box} className="battlefield" aria-label="Battlefield" data-pile={`${pid}:battlefield`}>
+      <BeforeCommit read={() => (before.current = spotsIn(box.current))} />
       <div className="zone-label">Battlefield{placement && ordered.length > 0 ? ' · drag your permanents to arrange them' : ''}</div>
       {expandedStacks.size > 0 && <button className="stack-tokens-button ghost" onClick={() => setExpandedStacks(new Set())}>Stack tokens</button>}
       {placement ? (

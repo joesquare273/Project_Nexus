@@ -3,13 +3,15 @@
 // what just happened and see that an effect has resolved.
 //
 // The board marks each card it draws with data-card and each zone with
-// data-pile ("P1:graveyard", "stack"). After every render this remembers
-// where each card was; when the session reports moves, a copy of the card
-// glides from its old spot to its new one while the real card waits hidden.
+// data-pile ("P1:graveyard", "stack"). Just before each change to the page
+// this notes where each card is drawn (part-way through a glide included);
+// when the session reports moves, a copy of the card glides from its old spot
+// to its new one while the real card waits hidden.
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CardDefId, CardDefinition, InstanceId, PlayerId, ZoneName } from '@nexus/engine';
 import { CardBack, CardFace } from './Card.tsx';
+import { BeforeCommit, spotsIn, type Spots } from './Glide.tsx';
 
 /** One card changing zones, as the viewer may see it. */
 export interface CardMove {
@@ -63,7 +65,7 @@ const cardEl = (id: InstanceId) => document.querySelector<HTMLElement>(`[data-ca
 export function CardFlights({ moves }: { moves: readonly CardMove[] }) {
   // Moves from before the board appeared (the opening hands) don't fly.
   const seen = useRef(moves.length);
-  const last = useRef(new Map<InstanceId, Box>());
+  const last = useRef<Spots>(new Map());
   const [flights, setFlights] = useState<Flight[]>([]);
 
   useLayoutEffect(() => {
@@ -82,10 +84,7 @@ export function CardFlights({ moves }: { moves: readonly CardMove[] }) {
         added.push({ key: m.key, ...(m.card ? { card: m.card } : {}), ...(m.defId ? { defId: m.defId, printing:m.printing } : {}), from, to, delay: added.length * STAGGER_MS });
       }
     }
-    // Remember where every card is now, for the next moves.
-    const now = new Map<InstanceId, Box>();
-    document.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => now.set(el.dataset.card!, boxOf(el.getBoundingClientRect())));
-    last.current = now;
+    last.current = new Map();
     if (added.length > 0) setFlights((f) => [...f, ...added]);
   });
 
@@ -95,6 +94,7 @@ export function CardFlights({ moves }: { moves: readonly CardMove[] }) {
   };
   return (
     <div className="flights" aria-hidden="true">
+      <BeforeCommit read={() => (last.current = spotsIn(document.body))} />
       {flights.map((f) => (
         <FlightCard key={f.key} flight={f} onLand={() => land(f)} />
       ))}

@@ -18,6 +18,47 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Cards glide into place on the battlefield (2026-12-18)
+
+The user asked for smoother movement on the board. Before, when a permanent
+arrived, left, tapped, joined a token stack or had something attached, the
+other cards in its row jumped to their new places, and a seat that rescaled
+to fit made every card jump in size.
+
+- **Glide** (`client/src/components/Glide.tsx`): just before React changes
+  the page, a small class component (`BeforeCommit`, using
+  getSnapshotBeforeUpdate) notes where each card is drawn (`spotsIn`). After
+  the rows are laid out and fitted again, each card that moved starts from
+  there and slides to its new spot in 320 ms (`glide`, a FLIP animation that
+  changes only the transform). A card that keeps its shape glides from its
+  center and resizes smoothly; a card that tapped or untapped glides from its
+  top-left corner, since its turn sideways is its own transition
+  (`glideFrom`). A card still gliding towards the same spot carries on
+  rather than starting over, a card drawn again (now in a group or a stack)
+  doesn't replay its arrival, and reduced motion turns it all off.
+- Where it runs: each battlefield after every render, the row refit when a
+  seat or the window resizes (`useFitBattlefield`), and the four-player
+  seat's scaling (`FitBoard`).
+- `.bf-card` no longer animates its width and margin (that made the browser
+  lay out the board on every frame). The `fitting` class, which turned every
+  transition off while the rows were measured, is gone too: it cut short any
+  card turning sideways or stepping forward to attack whenever the board
+  refitted, so lands snapped to tapped during the computer's turns.
+- Card flights (`Flights.tsx`) now start from where a card was drawn just
+  before the change (`BeforeCommit` again), not from where it was after the
+  previous render, so a card leaving the battlefield mid-glide or after a
+  refit flies from its real spot.
+
+Measured in a browser with the computer playing both sides (seed 7, 60
+seconds, counting battlefield cards whose picture moved more than 12 px in one
+frame without an animation): two players went from 47 jumps (up to 95 px) to
+0, and four players from 27 (up to 112 px) to 0.
+
+Tests: `packages/client/test/board-glide.test.ts` (where a moved, resized,
+tapped or scaled card starts from; gliding moved cards only; carrying on
+towards the same spot; starting over when the spot changes; no second arrival;
+reduced motion).
+
 ### Rules simplifications, part 83: the computer allows for the opponent's possible trick (2026-12-18)
 
 Parts 77-82 taught the computer to use its own combat tricks. It still

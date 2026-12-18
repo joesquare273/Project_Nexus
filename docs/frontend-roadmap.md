@@ -43,6 +43,7 @@ Sources: [Hearthstone](https://hearthstone.blizzard.com/en-us), [Arena controls 
 - Resolution: move the card only after resolution; give entering permanents a restrained arrival effect.
 - Combat: attacker/blocker links, brief movement, and damage/life feedback driven by the recorded combat events.
 - Counters, triggers, and commander movement: small, readable indicators that explain the change.
+- Board reflow: when permanents arrive, leave, tap or are rearranged, the others glide to their new places (transform only, `components/Glide.tsx`, 2026-12-18) rather than jumping.
 - Keep hidden cards hidden throughout animation, provide reduced motion, avoid obscuring targets, and keep cosmetic effects from adding gameplay decisions or delaying priority unnecessarily.
 
 ## Rules audit required before claiming full MTG compliance

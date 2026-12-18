@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { glide, spotsIn } from './Glide.tsx';
 /** Reflow across the full seat width before reducing card scale to fit its height; with room to spare, cards grow (up to MAX_SCALE). */
 const MAX_SCALE = 1.6;
 export function FitBoard({ enabled, children }: { enabled: boolean; children: ReactNode }) {
@@ -10,6 +11,8 @@ export function FitBoard({ enabled, children }: { enabled: boolean; children: Re
     const fit = () => {
       const width = outer.clientWidth - 8, height = outer.clientHeight - 8;
       if (width <= 0 || height <= 0) return;
+      // The cards glide to their new size rather than all jumping at once.
+      const before = spotsIn(inner);
       // A smaller scale gives layout more CSS width, so cards wrap into fewer rows.
       const fits = (scale: number) => {
         inner.style.width = width / scale + 'px';
@@ -24,6 +27,7 @@ export function FitBoard({ enabled, children }: { enabled: boolean; children: Re
       inner.style.width = width / low + 'px';
       inner.style.transform = 'scale(' + low + ')';
       inner.style.left = '4px';
+      glide(inner, before);
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
     const observer = new ResizeObserver(schedule);

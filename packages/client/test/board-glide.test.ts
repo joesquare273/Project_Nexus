@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { GLIDE_MS, glide, glideFrom, type Spot } from '../src/components/Glide.tsx';
+
+const spot = (left: number, top: number, width = 60, height = 84): Spot => ({ left, top, width, height });
+
+describe('battlefield glide: where a moved card starts from', () => {
+  it('slides a card that moved along its row back from where it was', () => {
+    expect(glideFrom(spot(100, 50), spot(140, 50))).toBe('translate(-40.0px, 0.0px)');
+    expect(glideFrom(spot(100, 50), spot(100, 140))).toBe('translate(0.0px, -90.0px)');
+  });
+  it("leaves a card that didn't move", () => {
+    expect(glideFrom(spot(100, 50), spot(100, 50))).toBeNull();
+    expect(glideFrom(spot(100, 50), spot(100.4, 50.3))).toBeNull();
+  });
+  it('resizes smoothly when the row shrinks its cards, around their centers', () => {
+    // 60x84 at (100, 50) now drawn 30x42 at (200, 50): centers (130, 92) and (215, 71).
+    expect(glideFrom(spot(100, 50), spot(200, 50, 30, 42))).toBe('translate(-85.0px, 21.0px) scale(2.0000)');
+  });
+  it('keeps a card that tapped in place: its turn is its own transition', () => {
+    // Untapped 60x84, tapped 84x84 from the same corner.
+    expect(glideFrom(spot(100, 50), spot(100, 50, 84, 84))).toBeNull();
+    // Tapped while the row moved it: the corner glides, with no stretching.
+    expect(glideFrom(spot(100, 50), spot(124, 50, 84, 84))).toBe('translate(-24.0px, 0.0px)');
+  });
+  it('moves in the card’s own pixels when the board around it is scaled to fit', () => {
+    expect(glideFrom(spot(100, 50), spot(140, 50), 0.5)).toBe('translate(-80.0px, 0.0px)');
+  });
+  it('ignores cards that are not drawn', () => {
+    expect(glideFrom(spot(0, 0, 0, 0), spot(140, 50))).toBeNull();
+    expect(glideFrom(spot(100, 50), spot(0, 0, 0, 0))).toBeNull();
+  });
+});
+
+// Just enough of the page for glide(): card elements with a drawn box and the Web Animations calls it uses.
+interface FakeAnimation {
+  keyframes: { transform: string }[];
+  options: KeyframeAnimationOptions;
+  currentTime: number;
+  cancelled: boolean;
+  animationName?: string;
+  cancel(): void;
+  onfinish: (() => void) | null;
+}
+function fakeAnimation(keyframes: { transform: string }[], options: KeyframeAnimationOptions, animationName?: string): FakeAnimation {
+  return { keyframes, options, currentTime: 0, cancelled: false, ...(animationName ? { animationName } : {}), cancel() { this.cancelled = true; }, onfinish: null };
+}
+function card(id: string, at: Spot) {
+  const el = {
+    dataset: { card: id },
+    at,
+    animations: [] as FakeAnimation[],
+    getBoundingClientRect: () => el.at,
+    getAnimations: () => el.animations.filter((a) => !a.cancelled),
+    animate(keyframes: { transform: string }[], options: KeyframeAnimationOptions) {
+      const a = fakeAnimation(keyframes, options);
+      el.animations.push(a);
+      return a;
+    },
+  };
+  return el;
+}
+type FakeCard = ReturnType<typeof card>;
+const board = (cards: FakeCard[], scale = 1) =>
+  ({ querySelectorAll: () => cards, getBoundingClientRect: () => ({ width: 800 * scale }), offsetWidth: 800 }) as unknown as HTMLElement;
+const glides = (c: FakeCard) => c.animations.filter((a) => !a.animationName);
+
+let reduced = false;
+beforeEach(() => {
+  reduced = false;
+  (globalThis as { window?: unknown }).window = { matchMedia: () => ({ matches: reduced }) };
+});
+afterEach(() => {
+  delete (globalThis as { window?: unknown }).window;
+});
+
+describe('battlefield glide: the board after a change', () => {
+  it('glides each card that moved, and leaves a card that just arrived to its own animation', () => {
+    const a = card('a', spot(80, 0)), b = card('b', spot(150, 0)), fresh = card('c', spot(10, 0));
+    glide(board([a, b, fresh]), new Map([['a', spot(10, 0)], ['b', spot(150, 0)]]));
+    expect(glides(a)).toHaveLength(1);
+    expect(glides(a)[0]!.keyframes).toEqual([{ transform: 'translate(-70.0px, 0.0px)' }, { transform: 'none' }]);
+    expect(glides(a)[0]!.options.duration).toBe(GLIDE_MS);
+    expect(glides(b)).toHaveLength(0);
+    expect(glides(fresh)).toHaveLength(0);
+  });
+  it('carries on, without starting over, when a card is still heading for the same spot', () => {
+    const a = card('a', spot(80, 0));
+    const root = board([a]);
+    glide(root, new Map([['a', spot(10, 0)]]));
+    const first = glides(a)[0]!;
+    first.currentTime = 120;
+    // A refit that changed nothing: the card is drawn part-way, at 40.
+    glide(root, new Map([['a', spot(40, 0)]]));
+    expect(first.cancelled).toBe(true);
+    const next = glides(a).filter((x) => !x.cancelled);
+    expect(next).toHaveLength(1);
+    expect(next[0]!.keyframes[0]).toEqual({ transform: 'translate(-70.0px, 0.0px)' });
+    expect(next[0]!.currentTime).toBe(120);
+  });
+  it('starts again from where the card is drawn when its spot changes mid-glide', () => {
+    const a = card('a', spot(80, 0));
+    const root = board([a]);
+    glide(root, new Map([['a', spot(10, 0)]]));
+    glides(a)[0]!.currentTime = 120;
+    a.at = spot(200, 0);
+    glide(root, new Map([['a', spot(40, 0)]]));
+    const next = glides(a).filter((x) => !x.cancelled);
+    expect(next).toHaveLength(1);
+    expect(next[0]!.keyframes[0]).toEqual({ transform: 'translate(-160.0px, 0.0px)' });
+    expect(next[0]!.currentTime).toBe(0);
+  });
+  it('does not replay the arrival of a card that was already there and is drawn again', () => {
+    const arriving = card('new', spot(300, 0));
+    arriving.animations.push(fakeAnimation([], {}, 'arrive'));
+    const redrawn = card('old', spot(10, 0));
+    redrawn.animations.push(fakeAnimation([], {}, 'arrive'));
+    glide(board([arriving, redrawn]), new Map([['old', spot(10, 0)]]));
+    expect(arriving.animations[0]!.cancelled).toBe(false);
+    expect(redrawn.animations[0]!.cancelled).toBe(true);
+  });
+  it('moves nothing with reduced motion', () => {
+    reduced = true;
+    const a = card('a', spot(80, 0));
+    glide(board([a]), new Map([['a', spot(10, 0)]]));
+    expect(glides(a)).toHaveLength(0);
+  });
+});
