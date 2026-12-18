@@ -18,6 +18,56 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Rules simplifications, part 83: the computer allows for the opponent's possible trick (2026-12-18)
+
+Parts 77-82 taught the computer to use its own combat tricks. It still
+judged every fight as if the opponent had none. It would attack a 4/4 into
+a 3/9 when one point of pump would kill it, and pick any blocker that only
+just won. It would also block counting on its own Giant Growth when the
+attacker's Giant Growth would beat it, losing two cards for one.
+
+Now (bots/src/ai.ts):
+
+- `mayHaveTrick` asks whether a player could have a trick, from what
+  everyone can see. They need a card in hand and an untapped mana source
+  (`planTaps` for {1}). When their own turn comes before the fight, any
+  land counts.
+- `cautious` judges a fight with their creature one point bigger
+  (`CAUTION`, +1/+1, through `withBuff`) when they may have a trick.
+- **Attacking** (`planAttacks`): a blocker that, one point bigger, would
+  kill our attacker and survive counts as stopping it. That holds unless a
+  trick of ours still wins that fight.
+- **Blocking** (`planBlocks`): among blockers that kill the attacker and
+  survive, one that still would against a one-point pump comes first. The
+  same goes for blockers that just survive. The block that counts on our
+  own trick must still win against a pumped attacker. `blockReserve`'s
+  check for keeping mana open uses the same test.
+- It never looks at the opponent's hand: only its size and their mana.
+
+Tests (simplifications-part8, part 83):
+- A 4/4 stays home from a 3/9 while the opponent has a Forest open and a
+  card in hand, and attacks when their hand is empty.
+- Blocking a 2/2 whose controller has mana open, the 3/9 blocks rather than
+  the 3/3 that only just survives. With no mana open, the first one does.
+- No block counting on Giant Growth when the 4/4's controller has mana open.
+
+All of them failed on the old code.
+
+**Engine fix found on the way** (engine/src/stack.ts, legal.ts): in the
+4-player drafted-deck game (`draft-games.test.ts`), the computer's new
+choices led to an engine bug. P1 played an Island owned by P2 after P2 had
+been eliminated: it was in exile with P1's "you may play it this turn"
+permission. Rule 800.4a says everything a player owns leaves the game with
+them. Now `playableZone` and `castGroupsFor` give nothing for a card whose
+owner is eliminated, and neither does the "play that land now" path, so
+nobody can play or cast it. Test: "cards of a player who has left the
+game" (an exiled Island of theirs stops being playable once they're
+eliminated). It failed without the fix.
+
+Still open: their graveyard cards can still be targeted ("target creature
+card from a graveyard"), since `targetOptions` lists every player's
+graveyard.
+
 ### Rules simplifications, part 82: the computer leaves mana up for a blocking trick (2026-12-17)
 
 Part 80 let the computer block counting on a pump in hand, but only if its

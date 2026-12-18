@@ -858,7 +858,7 @@ export function getLegalActions(s: GameState): Action[] {
       // Fight Rigging: "you may play the exiled card" as the trigger resolves: a land too, outside a main phase, if a land play is left.
       if (!canActAtSorcerySpeed(s, player) && p.landsPlayedThisTurn < landDrops(s, player)) {
         for (const c of Object.values(s.cards)) {
-          if (!landPlayNow(c, player) || !currentDefinition(s, c).types.includes('land') || currentDefinition(s, c).notBuilt) continue;
+          if (!landPlayNow(c, player) || s.players[c.owner]?.eliminated || !currentDefinition(s, c).types.includes('land') || currentDefinition(s, c).notBuilt) continue;
           actions.push({ type: 'PlayLand', player, card: c.id });
         }
       }

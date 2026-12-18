@@ -5664,3 +5664,81 @@ describe('rules simplifications, part 82: the computer leaves mana up for a bloc
     }
   });
 });
+
+describe('rules simplifications, part 83: the computer allows for the opponent’s possible trick', () => {
+  const ai = (s: GameState) => basicAi(1)(s, getLegalActions(s));
+  const handOnly = (s: GameState, player: 'P1' | 'P2', keep: string[]) => {
+    const p = s.players[player]!;
+    for (const id of p.hand) if (!keep.includes(id)) s.cards[id]!.zone = 'library';
+    p.library.push(...p.hand.filter((id) => !keep.includes(id)));
+    p.hand = [...keep];
+  };
+  const toBlocks = (s: GameState, attacker: string) => {
+    s = act(goTo(s, 'declareAttackers'), { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker, defender: 'P2' }] });
+    for (let i = 0; i < 20 && s.pending.kind !== 'declareBlockers'; i++) s = act(s, { type: 'PassPriority', player: (s.pending as { player: 'P1' | 'P2' }).player });
+    expect(s.pending.kind).toBe('declareBlockers');
+    return s;
+  };
+
+  it('a 4/4 stays home from a 3/9 while the opponent has a Forest open and a card in hand (one more point would kill it); it attacks when their hand is empty', () => {
+    for (const cards of [1, 0]) {
+      let s = newGame();
+      const titan = put(s, 'P1', 'gigastorm-titan');
+      put(s, 'P2', 'yargle-goliath-of-otaria');
+      put(s, 'P2', 'forest');
+      const card = put(s, 'P2', 'lightning-bolt', 'hand');
+      handOnly(s, 'P1', []);
+      handOnly(s, 'P2', cards ? [card] : []);
+      s = goTo(s, 'declareAttackers');
+      expect(ai(s)).toEqual({ type: 'DeclareAttackers', player: 'P1', attacks: cards ? [] : [{ attacker: titan, defender: 'P2' }] });
+    }
+  });
+
+  it('blocking a 2/2 while its controller has mana open: the 3/9 that survives a pump blocks, not the 3/3 that only just would; with no mana open, the first one', () => {
+    for (const open of [true, false]) {
+      let s = newGame();
+      const coeurl = put(s, 'P1', 'coeurl');
+      if (open) put(s, 'P1', 'forest');
+      handOnly(s, 'P1', [put(s, 'P1', 'lightning-bolt', 'hand')]);
+      const beast = put(s, 'P2', 'beast-3-3-token-eoc', 'battlefield', { isToken: true });
+      const yargle = put(s, 'P2', 'yargle-goliath-of-otaria');
+      handOnly(s, 'P2', []);
+      s = toBlocks(s, coeurl);
+      expect(ai(s)).toEqual({ type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: open ? yargle : beast, attacker: coeurl }] });
+    }
+  });
+
+  it('Giant Growth: no block counting on it when the 4/4’s controller has mana open (a pump of theirs would beat ours)', () => {
+    for (const open of [true, false]) {
+      let s = newGame();
+      const titan = put(s, 'P1', 'gigastorm-titan');
+      if (open) put(s, 'P1', 'forest');
+      handOnly(s, 'P1', [put(s, 'P1', 'lightning-bolt', 'hand')]);
+      const growth = put(s, 'P2', 'giant-growth', 'hand');
+      const coeurl = put(s, 'P2', 'coeurl');
+      put(s, 'P2', 'forest');
+      handOnly(s, 'P2', [growth]);
+      s = toBlocks(s, titan);
+      expect(ai(s)).toEqual({ type: 'DeclareBlockers', player: 'P2', blocks: open ? [] : [{ blocker: coeurl, attacker: titan }] });
+    }
+  });
+});
+
+describe('rules simplifications, part 83 (found by the drafted-deck games): cards of a player who has left the game', () => {
+  it('an Island of theirs exiled "you may play it this turn" can’t be played once they’re eliminated (rule 800.4a)', () => {
+    let s = goTo(newGame(3), 'main1');
+    const forest = put(s, 'P1', 'forest');
+    const island = put(s, 'P2', 'island', 'exile');
+    s.cards[island]!.playableFromExile = { player: 'P1', source: forest, untilTurn: s.turnNumber };
+    const play: Action = { type: 'PlayLand', player: 'P1', card: island };
+    expect(getLegalActions(s)).toContainEqual(play);
+    // P2 drops to 0 life; the state-based actions after P1's next action eliminate them.
+    s.players.P2!.life = 0;
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: forest, mana: 'G' });
+    expect(s.players.P2!.eliminated).toBe(true);
+    expect(s.pending.kind === 'priority' && s.pending.player).toBe('P1');
+    expect(getLegalActions(s)).not.toContainEqual(play);
+    rejected(s, play);
+    expect(s.players.P2!.battlefield).toEqual([]);
+  });
+});

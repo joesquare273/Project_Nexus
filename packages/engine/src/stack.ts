@@ -1198,6 +1198,8 @@ export function manaSacrificeLands(s: GameState, playerId: PlayerId, source: Ins
 
 /** Unspent, current-turn allowances that still refer to this exact card object. */
 export function castGroupsFor(s: GameState, player: PlayerId, c: CardInstance): CastGroup[] {
+  // A card whose owner has left the game left with them (rule 800.4a).
+  if (s.players[c.owner]?.eliminated) return [];
   return (s.castGroups ?? []).filter(g=>g.player===player && g.turn===s.turnNumber &&
     g.cards.some(ref=>ref.card===c.id && ref.object===(c.zoneChanges??0) && ref.zone===c.zone));
 }
@@ -1210,6 +1212,9 @@ export function playableZone(
   adventure = false,
   includeGroups = true,
 ): 'hand' | 'graveyard' | 'exile' | 'command' | 'library' | null {
+  // A card whose owner has left the game left with them (rule 800.4a): nobody plays it, whatever let them before
+  // (an opponent's card exiled "you may play it this turn").
+  if (s.players[c.owner]?.eliminated) return null;
   if (c.owner === playerId && c.zone === 'hand') return 'hand';
   // The copy of a prepare spell: only the prepared creature's current controller may cast it.
   if (c.prepareSpellOf) {

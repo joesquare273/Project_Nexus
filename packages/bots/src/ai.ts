@@ -457,6 +457,25 @@ function combatTricks(s: GameState, me: PlayerId, exclude: readonly InstanceId[]
   return out;
 }
 
+/** What an opponent's trick might add to their creature in a fight we judge (one point each), when they may have one. */
+const CAUTION: TempBuff = { power: 1, toughness: 1, keywords: [], unblockable: false, untap: false };
+
+/**
+ * Could player `p` have a combat trick, from what everyone can see: a card in hand and mana to cast it (an untapped
+ * source now; `untapsFirst`: any land, when their next turn comes before the fight).
+ */
+function mayHaveTrick(s: GameState, p: PlayerId, untapsFirst = false): boolean {
+  const player = s.players[p]!;
+  if (player.hand.length === 0) return false;
+  if (untapsFirst) return player.battlefield.some((id) => def(s, s.cards[id]!).types.includes('land'));
+  return !!planTaps(s, p, { generic: 1 });
+}
+
+/** The game as we judge a fight with `x`: one point bigger (`CAUTION`) when its controller may have a trick. */
+function cautious(s: GameState, x: CardInstance, risky: boolean): GameState {
+  return risky ? withBuff(s, x, CAUTION) : s;
+}
+
 /**
  * How good `blocks` are for `me`, defending: the attackers each blocker kills and the blockers that die (first strike
  * counted), and the damage left unblocked (everything, 50, when it's lethal; else half a point each). `real`: the
@@ -883,7 +902,7 @@ function blockReserve(s: GameState, me: PlayerId): Reserve | undefined {
       for (const t of tricks) {
         const b = s.cards[t.target]!;
         if (!canBlock(s, b, x)) continue;
-        const fight = combatOutcome(s, b, [x], t.buff);
+        const fight = combatOutcome(cautious(s, x, mayHaveTrick(s, o, ours)), b, [x], t.buff);
         if (!fight.dies && fight.killed.includes(x.id) && (!best || value(s, x) > best.worth)) best = { trick: t, worth: value(s, x) };
       }
     }
@@ -1020,15 +1039,17 @@ function planAttacks(s: GameState, me: PlayerId, memory?: Memory, roll: () => nu
   // Pumps in hand with the mana for them (attackers tap, so not from those); one attacker per combat counts on one.
   const tricks = combatTricks(s, me, ready.map((c) => c.id));
   let trickUsed: Trick | undefined;
+  // An opponent with a card in hand and mana open may pump a blocker: fights that only just go our way don't count.
+  const risky = new Map(opps.map((o) => [o, mayHaveTrick(s, o)]));
   for (const a of ready) {
     if (holdBack.has(a.id)) continue;
     let best: { defender: PlayerId; score: number; trick?: Trick } | null = null;
     for (const o of opps) {
       if (!canAttackPlayer(s, a, o)) continue;
       const blockers = blockersFor(s, o, a);
-      // A blocker that kills it and survives (first strike counted) makes the attack a loss, unless a trick in hand
-      // turns that fight around.
-      const loses = (buff?: TempBuff) => blockers.some((b) => { const fight = combatOutcome(s, a, [b], buff); return fight.dies && fight.killed.length === 0; });
+      // A blocker that kills it and survives (first strike counted; one point bigger when they may have a trick) makes
+      // the attack a loss, unless a trick in hand turns that fight around.
+      const loses = (buff?: TempBuff) => blockers.some((b) => { const fight = combatOutcome(cautious(s, b, risky.get(o)!), a, [b], buff); return fight.dies && fight.killed.length === 0; });
       const trick = loses() ? tricks.find((t) => t.target === a.id && !loses(t.buff)) : undefined;
       if (loses() && (trickUsed || !trick)) continue;
       const getsThrough = blockers.length === 0;
@@ -1053,9 +1074,10 @@ function chooseBlocks(s: GameState, me: PlayerId): Block[] {
 
 /**
  * Our blocks: for each attacker (the biggest first) a blocker that kills it and survives, else one that survives, else
- * an even-or-cheaper trade; then one block counting on a trick in hand (`tricks`: the pump that lets a blocker kill
- * an attacker nothing else stopped and survive, the most valuable attacker); then chump blocks while the damage
- * would be lethal.
+ * an even-or-cheaper trade (when its controller may have a trick, a blocker that still would with it one point
+ * bigger comes first); then one block counting on a trick in hand (`tricks`: the pump that lets a blocker kill an
+ * attacker nothing else stopped and survive, the most valuable attacker); then chump blocks while the damage would
+ * be lethal.
  */
 function planBlocks(s: GameState, me: PlayerId, tricks: readonly Trick[]): { blocks: Block[]; trick?: Trick } {
   const incoming = (s.combat?.attacks ?? [])
@@ -1066,18 +1088,23 @@ function planBlocks(s: GameState, me: PlayerId, tricks: readonly Trick[]): { blo
   const available = new Set<InstanceId>(creatures(s, me).filter((c) => !c.tapped).map((c) => c.id));
   const blocks: Block[] = [];
   let unblockedDamage = incoming.reduce((n, c) => n + power(s, c), 0);
+  const riskyPlayers = new Map<PlayerId, boolean>();
+  const riskyFrom = (p: PlayerId) => riskyPlayers.get(p) ?? riskyPlayers.set(p, mayHaveTrick(s, p)).get(p)!;
 
   for (const attacker of incoming) {
     if (has(s, attacker, 'Menace')) continue;
-    // Each blocker's fight with it, first strike counted (a first striker that kills it first takes no damage).
+    // Each blocker's fight with it, first strike counted (a first striker that kills it first takes no damage), and
+    // the same fight with it one point bigger when its controller may have a trick (`sure`).
+    const pumped = cautious(s, attacker, riskyFrom(attacker.controller));
     const options = [...available]
       .map((id) => s.cards[id]!)
       .filter((b) => canBlock(s, b, attacker))
-      .map((b) => ({ b, fight: combatOutcome(s, b, [attacker]) }));
-    // Best: kill it and survive. Next: trade with something cheaper or equal.
-    const safe = options.find((o) => o.fight.killed.length > 0 && !o.fight.dies)?.b;
+      .map((b) => ({ b, fight: combatOutcome(s, b, [attacker]), sure: combatOutcome(pumped, b, [attacker]) }));
+    const wins = (f: { dies: boolean; killed: InstanceId[] }) => f.killed.length > 0 && !f.dies;
+    // Best: kill it and survive (a blocker that still would against a trick first). Next: trade with something cheaper or equal.
+    const safe = (options.find((o) => wins(o.fight) && wins(o.sure)) ?? options.find((o) => wins(o.fight)))?.b;
     const trade = options.find((o) => o.fight.killed.length > 0 && power(s, o.b) <= power(s, attacker))?.b;
-    const wall = options.find((o) => !o.fight.dies)?.b;
+    const wall = (options.find((o) => !o.fight.dies && !o.sure.dies) ?? options.find((o) => !o.fight.dies))?.b;
     const pick = safe ?? wall ?? trade;
     if (pick) {
       blocks.push({ blocker: pick.id, attacker: attacker.id });
@@ -1085,14 +1112,15 @@ function planBlocks(s: GameState, me: PlayerId, tricks: readonly Trick[]): { blo
       unblockedDamage -= power(s, attacker);
     }
   }
-  // One block counting on a trick in hand (Giant Growth after blockers are declared): it kills the attacker and survives.
+  // One block counting on a trick in hand (Giant Growth after blockers are declared): it kills the attacker and survives,
+  // even one point bigger when its controller may have a trick of their own (or ours would be two cards for one).
   let trick: { trick: Trick; attacker: CardInstance; worth: number } | undefined;
   for (const attacker of incoming) {
     if (has(s, attacker, 'Menace') || blocks.some((b) => b.attacker === attacker.id)) continue;
     for (const t of tricks) {
       const b = s.cards[t.target]!;
       if (!available.has(b.id) || !canBlock(s, b, attacker)) continue;
-      const fight = combatOutcome(s, b, [attacker], t.buff);
+      const fight = combatOutcome(cautious(s, attacker, riskyFrom(attacker.controller)), b, [attacker], t.buff);
       if (!fight.dies && fight.killed.length > 0 && (!trick || value(s, attacker) > trick.worth)) trick = { trick: t, attacker, worth: value(s, attacker) };
     }
   }
