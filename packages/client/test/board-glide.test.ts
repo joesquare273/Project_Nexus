@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { GLIDE_MS, alongOwnAxes, glide, glideDelta, glideFrom, holdBoard, type Spot } from '../src/components/Glide.tsx';
+import { GLIDE_MS, alongOwnAxes, glide, glideDelta, glideFrom, holdBoard, spotsIn, type Spot } from '../src/components/Glide.tsx';
 
 const spot = (left: number, top: number, width = 60, height = 84): Spot => ({ left, top, width, height });
 
@@ -84,10 +84,10 @@ function card(id: string, at: Spot, key = 'card') {
 }
 type FakeCard = ReturnType<typeof card>;
 // Only the elements carrying the attribute the selector asks for ([data-card], [data-stack-item]).
-const board = (cards: FakeCard[], scale = 1) =>
+const board = (cards: FakeCard[], scale = 1, at = { left: 0, top: 0 }) =>
   ({
     querySelectorAll: (selector: string) => cards.filter((c) => c.getAttribute(selector.slice(1, -1)) !== null),
-    getBoundingClientRect: () => ({ width: 800 * scale }),
+    getBoundingClientRect: () => ({ ...at, width: 800 * scale }),
     offsetWidth: 800,
   }) as unknown as HTMLElement;
 const glides = (c: FakeCard) => c.animations.filter((a) => !a.animationName);
@@ -163,6 +163,17 @@ describe('battlefield glide: the board after a change', () => {
     expect(glides(next)).toHaveLength(1);
     expect(glides(next)[0]!.keyframes[0]).toEqual({ transform: 'translate(0.0px, 80.0px)' });
     expect(glides(spell)).toHaveLength(0);
+  });
+  it('measures within the panel when asked, so entries don’t glide again as the whole panel glides', () => {
+    // The life totals (and the stack under them) moved 22 px down; the entry stayed where it was in the panel.
+    const item = card('s1', spot(10, 122, 236, 60), 'stack-item');
+    const before = spotsIn(board([card('s1', spot(10, 100, 236, 60), 'stack-item')], 1, { left: 0, top: 0 }), 'stack-item', true);
+    expect(before.get('s1')).toEqual(spot(10, 100, 236, 60));
+    glide(board([item], 1, { left: 0, top: 22 }), before, { key: 'stack-item', resize: false, relative: true });
+    expect(glides(item)).toHaveLength(0);
+    // Measured on the screen, the same entry would have glided the 22 px a second time.
+    glide(board([item], 1, { left: 0, top: 22 }), new Map([['s1', spot(10, 100, 236, 60)]]), { key: 'stack-item', resize: false });
+    expect(glides(item)).toHaveLength(1);
   });
   it('moves nothing with reduced motion', () => {
     reduced = true;

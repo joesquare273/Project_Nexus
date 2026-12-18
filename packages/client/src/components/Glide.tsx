@@ -45,14 +45,26 @@ export interface GlideOptions {
   key?: string;
   /** Whether an element that changed size resizes smoothly (the board); false only moves it (the hand, the stack panel). */
   resize?: boolean;
+  /**
+   * Measure where each element is within `root` rather than on the screen
+   * (spotsIn with `relative`), so a root that glides itself (the stack inside
+   * the life totals) doesn't move its elements a second time.
+   */
+  relative?: boolean;
 }
 
-/** Where each element inside `root` is drawn right now, by its data-`key` (a card id by default). One that isn't drawn has no spot. */
-export function spotsIn(root: Element | null, key = 'card'): Spots {
+/**
+ * Where each element inside `root` is drawn right now, by its data-`key` (a
+ * card id by default), on the screen or, `relative`, within `root`. One that
+ * isn't drawn has no spot.
+ */
+export function spotsIn(root: Element | null, key = 'card', relative = false): Spots {
   const spots: Spots = new Map();
-  root?.querySelectorAll<HTMLElement>(`[data-${key}]`).forEach((el) => {
+  if (!root) return spots;
+  const at = relative ? root.getBoundingClientRect() : { left: 0, top: 0 };
+  root.querySelectorAll<HTMLElement>(`[data-${key}]`).forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) spots.set(el.getAttribute(`data-${key}`)!, { left: r.left, top: r.top, width: r.width, height: r.height });
+    if (r.width > 0 && r.height > 0) spots.set(el.getAttribute(`data-${key}`)!, { left: r.left - at.left, top: r.top - at.top, width: r.width, height: r.height });
   });
   return spots;
 }
@@ -156,6 +168,7 @@ export function glide(root: HTMLElement | null, before: Spots, options: GlideOpt
   }
   const still = reduceMotion();
   const box = root.getBoundingClientRect();
+  const at = options.relative ? box : { left: 0, top: 0 };
   const scale = root.offsetWidth > 0 ? box.width / root.offsetWidth : 1;
   const moves: { el: HTMLElement; transform: string; to: Spot; time: number; delay: number }[] = [];
   const wait = Math.max(0, Math.round(heldUntil - performance.now()));
@@ -167,7 +180,7 @@ export function glide(root: HTMLElement | null, before: Spots, options: GlideOpt
     if (fresh) for (const a of el.getAnimations?.() ?? []) if ((a as CSSAnimation).animationName === 'arrive') a.cancel();
     if (still || typeof el.animate !== 'function') continue;
     const r = el.getBoundingClientRect();
-    const to = { left: r.left, top: r.top, width: r.width, height: r.height };
+    const to = { left: r.left - at.left, top: r.top - at.top, width: r.width, height: r.height };
     const was = running.get(el);
     if (was && near(was.run.to, to)) {
       moves.push({ el, transform: was.run.transform, to, time: was.time, delay: was.run.delay });

@@ -11,8 +11,8 @@ export function FitBoard({ enabled, children }: { enabled: boolean; children: Re
     const fit = () => {
       const width = outer.clientWidth - 8, height = outer.clientHeight - 8;
       if (width <= 0 || height <= 0) return;
-      // The cards glide to their new size rather than all jumping at once.
-      const before = spotsIn(inner);
+      // The cards, and the seat's other pieces (header, piles), glide to their new size rather than all jumping at once.
+      const before = spotsIn(inner), pieces = spotsIn(inner, 'glide');
       // A smaller scale gives layout more CSS width, so cards wrap into fewer rows.
       const fits = (scale: number) => {
         inner.style.width = width / scale + 'px';
@@ -28,6 +28,7 @@ export function FitBoard({ enabled, children }: { enabled: boolean; children: Re
       inner.style.transform = 'scale(' + low + ')';
       inner.style.left = '4px';
       glide(inner, before);
+      glide(inner, pieces, { key: 'glide' });
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
     const observer = new ResizeObserver(schedule);

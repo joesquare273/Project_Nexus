@@ -2020,6 +2020,9 @@ button.phase.current {
 .four-players .row.lands { --bf-w:56px; }
 .four-players .row.creatures.free { flex:none; }
 .four-players .midline { grid-area:1 / 1 / auto / 3; min-height:38px; }
+/* The buttons keep to the right (the settings button beside them), so they stay put as the step and priority text changes length. */
+.four-players .midline .pause-button { margin-left:auto; }
+.four-players .midline .game-settings { margin-left:0; }
 .four-players .target-notice { grid-area:2 / 1 / auto / 3; margin:0; padding:5px 10px; }
 .four-players .prompt { grid-area:5 / 1 / auto / 3; }
 .four-players .you-bar { grid-area:4 / 1; align-self:end; z-index:7; min-width:0; padding:3px 8px 8px; pointer-events:none; }
@@ -4101,6 +4104,9 @@ button.link {
   position: relative;
 }
 .midline .target-notice summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Before anything has targeted: the bar keeps its place, quietly, so the first target never moves the table. */
+.target-notice.empty { opacity: 0.55; }
+.target-notice-empty { flex: 1; min-width: 0; margin: 0; line-height: 1.6; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .midline .target-notice details[open] > :not(summary) { position: relative; }
 .midline .target-notice details[open] {
   position: absolute;

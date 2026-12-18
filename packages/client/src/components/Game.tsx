@@ -311,6 +311,14 @@ export function Game({
     setCastGone(castShown);
     setCastShown(session.casts.at(-1) ?? null);
   });
+  // The table's fixed pieces (the life totals, headers, hands of card backs, piles: data-glide) glide when the
+  // layout around them changes (a taller prompt squeezes the seats), as the cards do, instead of jumping.
+  const table = useRef<HTMLElement>(null);
+  const tableBefore = useRef<Spots>(new Map());
+  useLayoutEffect(() => {
+    glide(table.current, tableBefore.current, { key: 'glide', resize: false });
+    tableBefore.current = new Map();
+  });
   useEffect(() => {
     if (!castGone) return;
     const t = window.setTimeout(() => setCastGone(null), 300);
@@ -1254,7 +1262,12 @@ export function Game({
   }
   const legendChoices = yourMove && pending.kind === 'chooseLegend' ? pending.cards : [];
   // What just happened and to whom: in the phase bar (a row of its own only in the four-player layout).
-  const noticeBar = notice ? (
+  // Its place is kept from the start, so the first target never pushes the table around.
+  const noticeBar = !notice ? (
+          <section className="target-notice empty" aria-label="Targeting activity">
+            <p className="target-notice-empty">Who targets what shows here</p>
+          </section>
+  ) : (
           <section className="target-notice" aria-label="Targeting activity">
             <details>
               <summary><span className={notice.trigger ? 'source-label trigger' : 'source-label'}>{notice.controller} · {notice.source}</span>{notice.labels.length > 0 && <> → <strong>{notice.labels.join(' + ')}</strong></>}</summary>
@@ -1262,7 +1275,7 @@ export function Game({
               {session.targetHistory.slice(1).map((n, i) => <div key={i}>{n.controller} · {n.source}{n.labels.length ? ` → ${n.labels.join(' + ')}` : ''}</div>)}
             </details>
           </section>
-  ) : null;
+  );
   const hub = (
     <CenterHub
       view={view}
@@ -1274,7 +1287,8 @@ export function Game({
 
   return (
     <div className={`game ${fourPlayers ? 'four-players' : ''} ${logOpen ? 'log-open' : ''}`}>
-      <main className="table">
+      <main className="table" ref={table}>
+        <BeforeCommit read={() => (tableBefore.current = spotsIn(table.current, 'glide'))} />
         <div className={`opponents n${session.opponents.length}`}>
           {session.opponents.map((pid, i) => (
             <OpponentZone
@@ -1688,7 +1702,7 @@ function StackView({ view, onHover, h, abilityTargets, onAbility, describe, choo
   const before = useRef<Spots>(new Map());
   useLayoutEffect(() => {
     last.current = { items, view, texts };
-    glide(panel.current, before.current, { key: 'stack-item', resize: false });
+    glide(panel.current, before.current, { key: 'stack-item', resize: false, relative: true });
     before.current = new Map();
   });
   useEffect(() => {
@@ -1743,7 +1757,7 @@ function StackView({ view, onHover, h, abilityTargets, onAbility, describe, choo
   };
   return (
     <div ref={panel} className={`stack${compact ? ' compact' : ''}${items.length === 0 ? ' emptying' : ''}`}>
-      <BeforeCommit read={() => (before.current = spotsIn(panel.current, 'stack-item'))} />
+      <BeforeCommit read={() => (before.current = spotsIn(panel.current, 'stack-item', true))} />
       <div className="stack-title">Stack <span className="stack-count">{items.length || leaving.length}</span><small>1 resolves first</small>
         {choosingElsewhere && items.length > 0 && <button className="stack-toggle ghost" onClick={() => setExpanded(!expanded)} title={compact ? 'Show the stack' : 'Shrink the stack so it does not cover the battlefield'}>{compact ? 'Show' : 'Hide'}</button>}
       </div>

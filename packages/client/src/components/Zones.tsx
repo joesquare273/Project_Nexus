@@ -478,7 +478,8 @@ function ManaPool({ pool, equipment, noncreature, artifact, others }: { pool: Ga
  */
 function ManaLine({ p, note }: { p: GameView['players'][string]; note: { choosing?: string; tapped?: { key: number; mana: string } } | null }) {
   const floating = [p.manaPool, p.equipmentMana, p.noncreatureSpellMana, p.artifactMana, ...Object.values(p.restrictedMana ?? {})].some((pool) => pool && Object.values(pool).some((n) => n > 0));
-  if (!floating && !note?.choosing && !note?.tapped) return null;
+  // Always there (empty until the first mana), so the header never grows mid-game and pushes the seat around.
+  if (!floating && !note?.choosing && !note?.tapped) return <div className="mana-line" />;
   return (
     <div className="mana-line">
       {floating && (
@@ -536,7 +537,7 @@ export function PlayerHeader({ view, pid, h }: { view: GameView; pid: PlayerId; 
   const marks = h.markPlayer(pid);
   const active = view.activePlayer === pid;
   return (
-    <div className={`player-header ${marks.join(' ')} ${active ? 'active' : ''}`} data-player={pid} onClick={() => h.onPlayer(pid)}>
+    <div className={`player-header ${marks.join(' ')} ${active ? 'active' : ''}`} data-player={pid} data-glide={`header:${pid}`} onClick={() => h.onPlayer(pid)}>
       <PlayerAvatar pid={pid} />
       <div className="who">
         <div className="name">
@@ -568,7 +569,7 @@ export function PlayerHeader({ view, pid, h }: { view: GameView; pid: PlayerId; 
 export function CommandZone({view,pid,h}:{view:GameView;pid:PlayerId;h:ZoneHandlers}) {
   const p=view.players[pid]!;
   if(!p.commanders.length) return null;
-  return <div className="command-zone" data-pile={pid+':command'}>
+  return <div className="command-zone" data-pile={pid+':command'} data-glide={pid+':command'}>
     <span className="command-zone-label">Command</span>
       {p.command.map((id) => {
         const tax = 2 * (p.commanderCasts[id] ?? 0);
@@ -610,6 +611,7 @@ export function OpponentHand({ view, pid, h }: { view: GameView; pid: PlayerId; 
     <div
       className="opp-hand"
       data-pile={`${pid}:hand`}
+      data-glide={`${pid}:hand`}
       aria-label={`${pid}: ${p.handCount} card${p.handCount === 1 ? '' : 's'} in hand${revealed.length ? `, ${revealed.length} revealed` : ''}`}
       style={{ '--hand-count': shown } as CSSProperties}
     >
@@ -748,6 +750,7 @@ function Pile({
   return (
     <div
       data-pile={pile}
+      data-glide={pile}
       className={`pile ${onOpen ? 'openable' : ''}`}
       title={`${label}: ${count} card${count === 1 ? '' : 's'}${onOpen && count > 0 ? ' (click to see them)' : ''}`}
       onClick={(e) => {

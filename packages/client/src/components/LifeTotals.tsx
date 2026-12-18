@@ -106,7 +106,7 @@ export function CenterHub({ view, top, bottom, stack }: { view: GameView; top: P
     );
   };
   return (
-    <div className={`center-hub ${target ? 'detail' : ''}`} aria-label={target ? `${target}: commander damage taken` : 'Life totals'}>
+    <div className={`center-hub ${target ? 'detail' : ''}`} data-glide="hub" aria-label={target ? `${target}: commander damage taken` : 'Life totals'}>
       {target && (
         <div className="hub-detail-title">
           <span>

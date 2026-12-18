@@ -43,6 +43,7 @@ Sources: [Hearthstone](https://hearthstone.blizzard.com/en-us), [Arena controls 
 - Resolution: move the card only after resolution; give entering permanents a restrained arrival effect.
 - Combat: attacker/blocker links, brief movement, and damage/life feedback driven by the recorded combat events.
 - Casting (2026-12-18): no card flies to or from the stack (user, 2026-11-10); the cast card rises in at the left of the table and fades as a newer cast replaces it; the stack hangs below the life totals (which no longer move), fades in and out, and a resolved entry fades where it was before the rest slide up; the hand closes gaps by gliding.
+- A steady table (2026-12-18): the targeting bar and each header's mana line keep their place from the start; the life totals, headers, hands of backs and piles glide when the layout changes (`data-glide`); the four-player phase bar's buttons keep to the right.
 - Combat contact (2026-12-18): lunges reach their target when the damage number and red flash appear; a creature destroyed by damage stays in place (sideways if tapped) until its hit lands, then leaves, and its row waits; combat lines fade in and out.
 - Counters, triggers, and commander movement: small, readable indicators that explain the change.
 - Board reflow: when permanents arrive, leave, tap or are rearranged, the others glide to their new places (transform only, `components/Glide.tsx`, 2026-12-18) rather than jumping.

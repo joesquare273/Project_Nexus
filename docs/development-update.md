@@ -18,6 +18,49 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### A steady table: the life totals and seats no longer jump (2026-12-18)
+
+The user asked to smooth the life totals in four-player games, which jumped
+when the bar above the seats appeared. Watching four-player games (the
+computer playing, and with you answering your own prompts) showed what moved
+the table:
+
+- **The targeting bar's first appearance.** "Who targets what" has a row of its
+  own in four-player games, which appeared the first time anything targeted
+  and then stayed: every seat jumped (the top ones 44 px, the bottom ones and
+  the life totals 22 px). Its place is now kept from the start, with a quiet
+  "Who targets what shows here" (`.target-notice.empty`). In two- and
+  three-player games it sits in the phase bar, where it shows its place from
+  the start too.
+- **A header growing a line.** The mana line under a player's hand size
+  ("Tapped", "Floating") appeared the first time they tapped mana and pushed
+  their hand of card backs and piles 18 px down. It is now always there, empty
+  until then (`ManaLine` in `Zones.tsx`).
+- **Everything else glides.** The life totals, player headers, hands of card
+  backs, piles and command zones carry `data-glide`, and the table glides them
+  (`Game.tsx`: a `BeforeCommit` snapshot and `glide` with `key: 'glide'`)
+  whenever the layout around them changes, as the cards already did: a taller
+  prompt (the mulligan question) that squeezes the seats, for one. A
+  four-player seat that rescales to fit its cards glides them too
+  (`FitBoard`). The stack panel measures its entries within itself
+  (`spotsIn`/`glide` with `relative`), so they don't glide a second time when
+  the life totals carrying it glide.
+- **The four-player phase bar's buttons** (Pause, Key, Log) stood halfway
+  between the step names and the settings button, so they shifted every time
+  the step or priority text changed length. They now keep to the right.
+
+Checked in a browser (four players, seed 11). Before: the life totals and
+every seat jumped once (22-44 px), each header's hand of backs once (18 px),
+and, in a 90-second run, the phase bar's buttons 11 times and the piles of a
+seat rescaling to fit its cards up to 20 times. Now, after the first two
+seconds (the web font loading), none of them jump. Battlefield and hand jumps
+stay at 0 for two and four players, and the stack still fades with no replays.
+
+Tests: `packages/client/test/table-steady.test.ts` (the pieces marked to glide,
+the mana line there from the start, the targeting bar's place and the phase
+bar's buttons) and `board-glide.test.ts` (a glide measured within its panel
+doesn't move an entry a second time).
+
 ### Smoother casting: the life totals stay put, the stack fades and slides (2026-12-18)
 
 The user asked for smoother casting, after the board and combat work.
