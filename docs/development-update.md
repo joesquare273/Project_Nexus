@@ -18,6 +18,32 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow: packs, the Collection binder and drafts (2026-12-19)
+
+- Play and Collector Boosters from MTGJSON's print sheets, as Strixhaven's:
+  `mtgjson-boosters.ts blb` saves `data/blb-boosters.json`; `BLB_POSITIONS`
+  and `BLB_BOOSTERS` in `cards/src/boosters.ts` open them
+  (`openSetPack('blb', ...)`), and the Pack odds screen reads the same sheets.
+  A Play Booster is 14 cards (a Special Guest in 15 of 1000, a foil land in 1
+  of 5); a Collector Booster is 15 with 12+ foils, three Booster Fun rares or
+  mythics and a Commander card. See docs/bloomburrow.md.
+- `booster-data.ts` can now fetch only named searches and merge them into
+  `booster-cards.json` (`npm run scryfall:boosters -- blb blc tblb ablb "spg
+  cn>=54 cn<=63"`), so a new set doesn't refetch the others: 847 Bloomburrow
+  printings added (4,672 in all).
+- The Collector Boosters' Commander cards include 18 borderless reprints that
+  weren't defined yet (Karn, the Great Creator, Jace, the Mind Sculptor,
+  Teferi, Time Raveler and others): the import now takes BLC 1-104, so they
+  show with their images, marked Not built. Birds of Paradise was built
+  automatically (321 Bloomburrow definitions, 6 built).
+- Packs tab: Bloomburrow in the set choice (drawn pack fronts with Mabel,
+  Heir to Cragflame and Maha, Its Feathers Night until there are photos).
+  Collection: a Bloomburrow tab (main set, Booster Fun, Commander cards,
+  Special Guests, tokens and art cards). Drafts: Bloomburrow in `DRAFT_SETS`.
+- Tests: `boosters.test.ts` ("Bloomburrow boosters": every layout fills the
+  positions card for card, Play and Collector contents, odds add up to 100%)
+  and `draft.test.ts` (a Bloomburrow draft of six packs a seat).
+
 ### Bloomburrow: the main set imported (2026-12-18)
 
 - The user's next set. BLB 1-281 imported from MTGJSON (`import-sets.ts blb`

@@ -81,8 +81,8 @@ this repo, not only in local memory.
   players keep what they draft on their accounts. Roadmap S1-S4 in `docs/sealed.md`; the set's 320 imported
   cards (`data/fin-set.json`) are the next card target after the precons.
   Every set with imported boosters can be drafted (user, 2026-12-02): Final
-  Fantasy, Edge of Eternities, Reality Fracture and Secrets of Strixhaven
-  (`packages/cards/src/draftSets.ts`).
+  Fantasy, Edge of Eternities, Reality Fracture, Secrets of Strixhaven and
+  Bloomburrow (`packages/cards/src/draftSets.ts`).
 - **Computer opponents attack planeswalkers (user, 2026-12-02):** when an
   attacker's chosen opponent controls a planeswalker it can attack, it goes
   after it about 60% of the time (`bots/src/ai.ts`, PLANESWALKER_ATTACK_CHANCE).

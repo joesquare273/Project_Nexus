@@ -23,6 +23,7 @@ const PACK_PHOTOS: Record<BoosterSet, Record<PackKind, string>> = {
   eoe: { play: '/packs/eoe-play-booster.png', collector: '/packs/eoe-collector-booster.png' },
   fra: { play: '/packs/fra-play-booster.png', collector: '/packs/fra-collector-booster.png' },
   sos: { play: '/packs/sos-play-booster.png', collector: '/packs/sos-collector-booster.png' },
+  blb: { play: '/packs/blb-play-booster.png', collector: '/packs/blb-collector-booster.png' },
 };
 
 /** Each set's name on the shop's set choice and on the drawn pack. */
@@ -31,6 +32,7 @@ const SET_NAMES: Record<BoosterSet, { name: string; brand: string }> = {
   eoe: { name: 'Edge of Eternities', brand: 'EDGE OF ETERNITIES' },
   fra: { name: 'Reality Fracture', brand: 'REALITY FRACTURE' },
   sos: { name: 'Secrets of Strixhaven', brand: 'SECRETS OF STRIXHAVEN' },
+  blb: { name: 'Bloomburrow', brand: 'BLOOMBURROW' },
 };
 
 const PRICES: Record<PackKind, number> = { play: ECONOMY.playBoosterPrice, collector: ECONOMY.collectorBoosterPrice };
@@ -99,6 +101,22 @@ const PACKS: Record<BoosterSet, PackInfo[]> = {
       title: 'Collector Booster',
       blurb: '15 cards: 10+ foils, three Mystical Archive cards, Booster Fun rares and mythics, and a Commander card.',
       art: 'Quandrix, the Proof',
+      ready: true,
+    },
+  ],
+  blb: [
+    {
+      kind: 'play',
+      title: 'Play Booster',
+      blurb: '14 cards: one rare or mythic (sometimes a showcase), a wildcard, one foil, a land that is foil in 1 of 5 packs, and a chance at Special Guests.',
+      art: 'Mabel, Heir to Cragflame',
+      ready: true,
+    },
+    {
+      kind: 'collector',
+      title: 'Collector Booster',
+      blurb: '15 cards: 12+ foils, three Booster Fun rares or mythics (one foil, sometimes a Special Guest), a foil rare or mythic, and a Commander card.',
+      art: 'Maha, Its Feathers Night',
       ready: true,
     },
   ],
@@ -338,7 +356,7 @@ function Odds({ mod, set, kind, onClose }: { mod: Boosters; set: BoosterSet; kin
           </div>
         ))}
         <p className="fineprint">
-          {set === 'sos' ? (
+          {set === 'sos' || set === 'blb' ? (
             <>
               Odds follow the set's print sheets as MTGJSON lists them: each pack is one of a few layouts, chosen by weight, and each card by its weight on its sheet. A pack never has the same card twice from one sheet.
             </>
@@ -652,7 +670,16 @@ const SOS_GROUPS: Group[] = [
   { name: 'Special Guests', test: (c) => c.set === 'spg' && n(c) >= 149 && n(c) <= 158 },
   { name: 'Tokens and art cards', test: (c) => c.set === 'tsos' || c.set === 'asos' },
 ];
-const GROUPS_BY_SET: Record<BinderSet, Group[]> = { fin: GROUPS, eoe: EOE_GROUPS, fra: FRA_GROUPS, sos: SOS_GROUPS };
+/** Bloomburrow, sheet by sheet (data/blb-boosters.json). */
+const BLB_GROUPS: Group[] = [
+  { name: 'Main set', test: (c) => c.set === 'blb' && n(c) <= 281 },
+  { name: 'Booster Fun', test: (c) => c.set === 'blb' && n(c) >= 282 },
+  // The Commander cards in Collector Boosters (BLC 1-4 and 41-104).
+  { name: 'Commander cards', test: (c) => c.set === 'blc' && (n(c) <= 4 || (n(c) >= 41 && n(c) <= 104)) },
+  { name: 'Special Guests', test: (c) => c.set === 'spg' && n(c) >= 54 && n(c) <= 63 },
+  { name: 'Tokens and art cards', test: (c) => c.set === 'tblb' || c.set === 'ablb' },
+];
+const GROUPS_BY_SET: Record<BinderSet, Group[]> = { fin: GROUPS, eoe: EOE_GROUPS, fra: FRA_GROUPS, sos: SOS_GROUPS, blb: BLB_GROUPS };
 
 const SHOWS: { show: Show; label: string }[] = [
   { show: 'all', label: 'All' },

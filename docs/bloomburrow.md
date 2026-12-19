@@ -15,27 +15,30 @@ main set:
   Plowshares (already defined, so 9 new), Ledger Shredder, Rat Colony,
   Relentless Rats, Kindred Charge, Sylvan Tutor, Toski, Bearer of Secrets,
   Frogmite, Sword of Fire and Ice and Secluded Courtyard.
-- **Bloomburrow Commander BLC 1-40**, the Commander decks' new cards, which
-  also come in Collector Boosters (one in each).
+- **Bloomburrow Commander BLC 1-104**: the Commander decks' new cards (1-40)
+  and the Commander cards in Collector Boosters (one in each): the four face
+  commanders (borderless, 1-4 and 101-104), extended-art printings of the
+  other new cards (41-72) and 28 borderless reprints (73-100). Eighteen of those reprints weren't defined
+  yet (added with the packs, 2026-12-19): Karn, the Great Creator; Jace, the
+  Mind Sculptor; Narset, Parter of Veils; Ink-Eyes, Servant of Oni; Liliana
+  of the Dark Realms; Marrow-Gnawer; Ant Queen; Birds of Paradise;
+  Chatterfang, Squirrel General; Nissa, Who Shakes the World; Squirrel Mob;
+  Derevi, Empyrial Tactician; Kwain, Itinerant Meddler; Kykar, Wind's Fury;
+  Teferi, Time Raveler; Domri, Anarch of Bolas; Garruk, Cursed Huntsman; and
+  Tamiyo, Field Researcher.
 
-303 new definitions in all (254 from the main set; its basics and reprints
-were defined already). Five were built automatically: Brightblade Stoat,
-Shrike Force, Quaketusk Boar, Galewind Moose and Three Tree Rootweaver. The
-40 token kinds the rest make are in `pending-tokens.json`, each with its exact
-printing.
+321 new definitions in all (254 from the main set; its basics and reprints
+were defined already). Six were built automatically: Brightblade Stoat,
+Shrike Force, Quaketusk Boar, Galewind Moose, Three Tree Rootweaver and Birds
+of Paradise. The token kinds the rest make are in `pending-tokens.json`, each
+with its exact printing.
 
 ## Steps
 
 1. **The main set imported** (2026-12-18, this file).
-2. **Packs:** Play and Collector Boosters from MTGJSON's print sheets
-   (`mtgjson-boosters.ts blb`, as Strixhaven's), the Packs tab, the
-   Collection's Bloomburrow binder, and Bloomburrow drafts
-   (`draftSets.ts`). From MTGJSON: a Play Booster is 7 commons (6 with a
-   Special Guest), 3 uncommons, a rare or mythic (showcase ones included), a
-   wildcard, a foil of any rarity and a basic land (foil in about 1 in 5); a
-   Collector Booster is 5 foil commons, 4 foil uncommons, a foil basic, a foil
-   rare or mythic, three showcase rares or mythics (one foil) and a Commander
-   card (BLC).
+2. **Packs** (2026-12-19, [below](#packs-2026-12-19)): Play and Collector
+   Boosters, the Packs tab, the Collection's Bloomburrow binder, and
+   Bloomburrow drafts.
 3. **Commander decks:** `import-precons.ts blc`, the four decks with their
    exact lists, sold in the Store; each becomes a free starter once all its
    cards are built.
@@ -48,6 +51,37 @@ printing.
 | Squirreled Away | Hazel of the Rootbloom | BG |
 
 4. **The cards, in groups** (below), then the decks' cards.
+
+## Packs (2026-12-19)
+
+The Packs tab sells Bloomburrow Play and Collector Boosters (`set: 'blb'`,
+the usual prices). Like Strixhaven's, they open from MTGJSON's print sheets:
+`node packages/cards/scripts/mtgjson-boosters.ts blb` saves the weighted pack
+layouts and the sheets (each card by Scryfall id and weight) to
+`data/blb-boosters.json`, and `BLB_POSITIONS` in `cards/src/boosters.ts` puts
+the sheets in reveal order. The test checks that every layout fills the
+positions card for card and that every sheet card has a printing in
+`booster-cards.json`.
+
+- **Play Booster, 14 cards:** 6 commons; a common, or a Special Guest (SPG
+  54-63) in 15 of 1000 packs; 3 uncommons; a wildcard (any rarity, showcases
+  included); a rare or mythic (a Booster Fun showcase, BLB 282-342, about 22%
+  of the time); a basic land, foil in 1 of 5 packs; and a foil of any rarity.
+- **Collector Booster, 15 cards:** 5 foil commons, 4 foil uncommons, a foil
+  basic land, a foil rare or mythic, 2 Booster Fun rares or mythics (BLB
+  282-368 or a borderless Commander reprint, BLC 73-92), a foil Booster Fun
+  rare or mythic (also the foil Special Guests and BLC 73-104), and a
+  Commander card (BLC 1-4, 41-72 and 97-100; in 2 of 71 packs, a foil
+  extended-art secondary commander, BLC 41-44).
+
+MTGJSON's packs have no token or art card, so none is added. The Pack odds
+screen labels the showcase printings "Booster Fun" and the BLC printings
+"Commander". The pack fronts show Mabel, Heir to Cragflame and Maha, Its
+Feathers Night until the user adds photos (`public/packs/blb-play-booster.png`,
+`blb-collector-booster.png`, and `blb-showcase.jpg` for the backdrop).
+
+Bloomburrow is in `DRAFT_SETS` (`cards/src/draftSets.ts`), so a draft event
+can use its Play Boosters; the draft test deals and drafts six packs a seat.
 
 ## Mechanics the engine needs
 

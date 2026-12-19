@@ -7,19 +7,25 @@
 // Commander set (FRC), tokens (TFRA), art cards (AFRA) and its ten Special Guests (SPG 159-168).
 // Secrets of Strixhaven: the main set (SOS), its Mystical Archive (SOA), the Commander set (SOC),
 // tokens (TSOS), art cards (ASOS) and its ten Special Guests (SPG 149-158).
+// Bloomburrow: the main set (BLB), the Commander set (BLC), tokens (TBLB), art
+// cards (ABLB) and its ten Special Guests (SPG 54-63).
 // The Packs tab opens boosters from this file, so
 // the game itself never calls api.scryfall.com.
 //
-//   npm run scryfall:boosters
+//   npm run scryfall:boosters                                  # every set, file rewritten
+//   npm run scryfall:boosters -- blb blc tblb ablb "spg cn>=54 cn<=63"   # only these, merged in
 //
 // Rate limits: /cards/search pages hold 175 cards; the script waits 600 ms
 // between requests and gives up after a second HTTP 429.
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { BoosterCard } from '../src/boosters.ts';
 
 /** Scryfall searches: a whole set, or part of one (`spg cn>=119 cn<=128`: Edge of Eternities' Special Guests). */
-const SETS = ['fin', 'fca', 'fic', 'tfin', 'afin', 'afic', 'eoe', 'eos', 'eoc', 'teoe', 'aeoe', 'spg cn>=119 cn<=128', 'fra', 'frc', 'tfra', 'afra', 'spg cn>=159 cn<=168', 'sos', 'soa', 'soc', 'tsos', 'asos', 'spg cn>=149 cn<=158'];
+const SETS = ['fin', 'fca', 'fic', 'tfin', 'afin', 'afic', 'eoe', 'eos', 'eoc', 'teoe', 'aeoe', 'spg cn>=119 cn<=128', 'fra', 'frc', 'tfra', 'afra', 'spg cn>=159 cn<=168', 'sos', 'soa', 'soc', 'tsos', 'asos', 'spg cn>=149 cn<=158', 'blb', 'blc', 'tblb', 'ablb', 'spg cn>=54 cn<=63'];
+/** Searches named on the command line: fetch only those and merge them into the saved file (a new set without refetching the others). */
+const only = process.argv.slice(2);
+for (const q of only) if (!SETS.includes(q)) throw new Error(`"${q}" isn't one of the searches: ${SETS.join(', ')}.`);
 const HEADERS = { 'User-Agent': 'ProjectNexus/0.1 (personal project; card data script)', Accept: 'application/json' };
 const DELAY_MS = 600;
 const LOCKOUT_MS = 31_000;
@@ -92,8 +98,9 @@ function toBoosterCard(c: ScryfallCard): BoosterCard {
   };
 }
 
+const FILE = new URL('../data/booster-cards.json', import.meta.url);
 const cards: BoosterCard[] = [];
-for (const set of SETS) {
+for (const set of only.length ? only : SETS) {
   let url: string | undefined = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`e:${set}`)}&unique=prints&order=set&include_extras=true&include_variations=true`;
   let n = 0;
   while (url) {
@@ -104,5 +111,14 @@ for (const set of SETS) {
   }
   console.log(`${set}: ${n} printings`);
 }
-writeFileSync(new URL('../data/booster-cards.json', import.meta.url), `[\n${cards.map((c) => '  ' + JSON.stringify(c)).join(',\n')}\n]\n`);
-console.log(`Saved ${cards.length} printings to data/booster-cards.json`);
+// Merging: the saved printings stay in order, a fetched one replaces its old copy, and new ones go at the end.
+let saved = cards;
+if (only.length) {
+  const fetched = new Map(cards.map((c) => [c.id, c]));
+  const before = JSON.parse(readFileSync(FILE, 'utf8')) as BoosterCard[];
+  const kept = before.map((c) => fetched.get(c.id) ?? c);
+  const known = new Set(before.map((c) => c.id));
+  saved = [...kept, ...cards.filter((c) => !known.has(c.id))];
+}
+writeFileSync(FILE, `[\n${saved.map((c) => '  ' + JSON.stringify(c)).join(',\n')}\n]\n`);
+console.log(`Saved ${saved.length} printings to data/booster-cards.json`);

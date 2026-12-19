@@ -5,6 +5,7 @@
 // the game itself never downloads anything.
 //
 //   node packages/cards/scripts/mtgjson-boosters.ts sos   # Secrets of Strixhaven -> data/sos-boosters.json
+//   node packages/cards/scripts/mtgjson-boosters.ts blb   # Bloomburrow -> data/blb-boosters.json
 //
 // MTGJSON's set files are static downloads (no API rate limit). The cards on
 // the sheets must be in data/booster-cards.json (npm run scryfall:boosters).
@@ -14,6 +15,8 @@ import { writeFileSync } from 'node:fs';
 /** Each set: its booster file and the MTGJSON sets its sheets draw from. */
 const SETS = {
   sos: { code: 'SOS', sources: ['SOS', 'SOA', 'SOC', 'SPG'], file: 'sos-boosters.json' },
+  // Bloomburrow: the main set, its Commander set (the Collector Booster's Commander card) and Special Guests.
+  blb: { code: 'BLB', sources: ['BLB', 'BLC', 'SPG'], file: 'blb-boosters.json' },
 } as const;
 
 interface MtgjsonCard {

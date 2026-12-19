@@ -19,7 +19,7 @@ export const SORTS: { by: SortBy; label: string }[] = [
 ];
 
 /** Sets in the collection; ones that aren't finished show greyed out as Coming soon. */
-export type BinderSet = 'fin' | 'eoe' | 'fra' | 'sos';
+export type BinderSet = 'fin' | 'eoe' | 'fra' | 'sos' | 'blb';
 export const SETS: { code: BinderSet; name: string; ready: boolean }[] = [
   { code: 'fin', name: 'Final Fantasy', ready: true },
   { code: 'eoe', name: 'Edge of Eternities', ready: true },
@@ -27,6 +27,8 @@ export const SETS: { code: BinderSet; name: string; ready: boolean }[] = [
   { code: 'fra', name: 'Reality Fracture', ready: true },
   // The main set (SOS) with its Mystical Archive, Special Guests and Collector Booster Commander cards.
   { code: 'sos', name: 'Secrets of Strixhaven', ready: true },
+  // The main set (BLB) with its Booster Fun, Special Guests and Collector Booster Commander cards.
+  { code: 'blb', name: 'Bloomburrow', ready: true },
 ];
 
 /** Every printing the game knows (precons, Starter Kits), shown like booster cards. */

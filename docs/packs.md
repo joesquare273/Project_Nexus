@@ -302,6 +302,17 @@ table: see [strixhaven.md](strixhaven.md#packs-2026-11-20). The Collection
 binder's tab groups the main set, Booster Fun, the Mystical Archive, the
 Collector Boosters' Commander cards, Special Guests, and tokens and art cards.
 
+## Bloomburrow (packs added 2026-12-19)
+
+The set choice has Bloomburrow too (same prices; `set: 'blb'`). Like
+Strixhaven's, its packs come from MTGJSON's print sheets
+(`mtgjson-boosters.ts blb`, `data/blb-boosters.json`): see
+[bloomburrow.md](bloomburrow.md#packs-2026-12-19). The Collection binder's
+tab groups the main set, Booster Fun, the Collector Boosters' Commander cards,
+Special Guests, and tokens and art cards. `npm run scryfall:boosters -- blb blc
+tblb ablb "spg cn>=54 cn<=63"` fetched only these sets and merged them into
+`booster-cards.json`; with no names it refetches every set.
+
 ## Japanese printings (2026-12-02)
 
 The Secrets of Strixhaven Mystical Archive has Japanese printings (SOA 66-195:

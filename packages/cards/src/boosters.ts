@@ -11,6 +11,7 @@ import type { CardFinish } from '@nexus/engine';
 import data from '../data/booster-cards.json' with { type: 'json' };
 import secretLair from '../data/secret-lair.json' with { type: 'json' };
 import sosBoosters from '../data/sos-boosters.json' with { type: 'json' };
+import blbBoosters from '../data/blb-boosters.json' with { type: 'json' };
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'mythic' | 'special' | 'bonus';
 
@@ -133,8 +134,8 @@ export interface Pack {
 }
 
 /** The sets with boosters on the Packs tab. */
-export type BoosterSet = 'fin' | 'eoe' | 'fra' | 'sos';
-export const BOOSTER_SETS: readonly BoosterSet[] = ['fin', 'eoe', 'fra', 'sos'];
+export type BoosterSet = 'fin' | 'eoe' | 'fra' | 'sos' | 'blb';
+export const BOOSTER_SETS: readonly BoosterSet[] = ['fin', 'eoe', 'fra', 'sos', 'blb'];
 
 /** A random number in [0, 1). Tests pass a seeded one. */
 export type Rng = () => number;
@@ -703,12 +704,14 @@ export function openEoePack(kind: PackKind, rng: Rng = Math.random, sheets: EoeS
 /** Opens one pack of a set's booster. */
 export function openSetPack(set: BoosterSet, kind: PackKind, rng: Rng = Math.random): Pack {
   if (set === 'sos') return openSheetPack('sos', kind, SOS_BOOSTERS[kind], SOS_POSITIONS[kind], rng);
+  if (set === 'blb') return openSheetPack('blb', kind, BLB_BOOSTERS[kind], BLB_POSITIONS[kind], rng);
   return set === 'fra' ? openFraPack(kind, rng) : set === 'eoe' ? openEoePack(kind, rng) : openPack(kind, rng);
 }
 
 /** A set's slots as percentages, for the "Pack odds" screen. */
 export function setPackOdds(set: BoosterSet, kind: PackKind): ReturnType<typeof packOdds> {
   if (set === 'sos') return sheetPackOdds(SOS_BOOSTERS[kind], SOS_POSITIONS[kind]);
+  if (set === 'blb') return sheetPackOdds(BLB_BOOSTERS[kind], BLB_POSITIONS[kind]);
   if (set === 'fra') return oddsOf(kind === 'play' ? FRA_PLAY_BOOSTER : FRA_COLLECTOR_BOOSTER, (cachedFraSheets ??= buildFraSheets()));
   if (set !== 'eoe') return packOdds(kind);
   const sheets = (cachedEoeSheets ??= buildEoeSheets());
@@ -1050,6 +1053,42 @@ export const SOS_POSITIONS: Record<PackKind, SheetPosition[]> = {
 
 export const SOS_BOOSTERS = sosBoosters as unknown as Record<PackKind, SheetBooster>;
 
+// ---------------------------------------------------------------------------
+// Bloomburrow (MTGJSON's print sheets, 2026)
+// ---------------------------------------------------------------------------
+
+/**
+ * Bloomburrow packs, in reveal order (14 cards in a Play Booster, 15 in a
+ * Collector Booster). A Special Guest (SPG 54-63) takes a common's place in
+ * 15 of 1000 Play Boosters; the land is foil in 1 of 5. The rare slot, the
+ * wildcard and the foil can be a Booster Fun printing (BLB 282-342).
+ */
+export const BLB_POSITIONS: Record<PackKind, SheetPosition[]> = {
+  play: [
+    ...pos('Common', ['common'], 6),
+    ...pos('Common or Special Guest', ['common', 'specialGuest']),
+    ...pos('Uncommon', ['uncommon'], 3),
+    ...pos('Wildcard', ['wildcard']),
+    ...pos('Rare or mythic', ['rareMythicWithShowcase']),
+    ...pos('Land', ['land', 'foilLand']),
+    ...pos('Foil', ['foil']),
+  ],
+  collector: [
+    ...pos('Foil common', ['foilCommon'], 5),
+    ...pos('Foil uncommon', ['foilUncommon'], 4),
+    ...pos('Foil land', ['foilLand']),
+    ...pos('Foil rare or mythic', ['foilRareMythic']),
+    ...pos('Booster Fun rare or mythic', ['showcaseRareMythic'], 2),
+    ...pos('Foil Booster Fun rare or mythic', ['foilShowcaseRareMythic']),
+    ...pos('Commander card', ['commanderCard', 'foilCommander']),
+  ],
+};
+
+export const BLB_BOOSTERS = blbBoosters as unknown as Record<PackKind, SheetBooster>;
+
+/** A Bloomburrow Booster Fun printing: the main set's showcase and borderless cards (BLB 282+). */
+const blbBoosterFun = (card: BoosterCard) => card.set === 'blb' && num(card) > 281;
+
 let cardsById: Map<string, BoosterCard> | undefined;
 const boosterCard = (id: string) => (cardsById ??= new Map(BOOSTER_CARDS.map((c) => [c.id, c]))).get(id)!;
 
@@ -1070,14 +1109,23 @@ export function sheetsForVariant(positions: readonly SheetPosition[], contents: 
 /** What a card is, for the odds screen and the reveal: its rarity, or the Mystical Archive or a Special Guest. */
 function sheetCardLabel(card: BoosterCard, foil: boolean): string {
   const rarity = card.rarity === 'mythic' ? 'mythic' : card.rarity === 'rare' ? 'rare' : card.rarity === 'uncommon' ? 'uncommon' : 'common';
-  const base = card.set === 'spg' ? 'Special Guest' : card.set === 'soa' ? `Mystical Archive ${rarity}` : card.set === 'soc' ? `Commander ${rarity}` : rarity[0]!.toUpperCase() + rarity.slice(1);
+  const base =
+    card.set === 'spg'
+      ? 'Special Guest'
+      : card.set === 'soa'
+        ? `Mystical Archive ${rarity}`
+        : card.set === 'soc' || card.set === 'blc'
+          ? `Commander ${rarity}`
+          : blbBoosterFun(card)
+            ? `Booster Fun ${rarity}`
+            : rarity[0]!.toUpperCase() + rarity.slice(1);
   return foil ? `${base} (foil)` : base;
 }
 
 function sheetCardHype(card: BoosterCard, position: string): Pull['hype'] {
   if (card.set === 'spg') return 3;
   const base = card.rarity === 'mythic' ? 2 : card.rarity === 'rare' ? 1 : 0;
-  const special = card.set === 'soa' || /Booster Fun/.test(position) ? 1 : 0;
+  const special = card.set === 'soa' || blbBoosterFun(card) || /Booster Fun/.test(position) ? 1 : 0;
   return Math.min(3, base + special) as Pull['hype'];
 }
 

@@ -106,7 +106,7 @@ describe('the AI drafter', () => {
   });
 });
 
-describe.each(['eoe', 'fra', 'sos'] as const)('a %s draft', (set) => {
+describe.each(['eoe', 'fra', 'sos', 'blb'] as const)('a %s draft', (set) => {
   it('deals six real Play Boosters of 14 Magic cards each, and the AI drafts every card once', () => {
     const seats = ['P1', 'P2', 'P3', 'P4'];
     let s = createDraft(seats, 11, set);

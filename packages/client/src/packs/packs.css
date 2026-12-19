@@ -27,6 +27,9 @@
 .packs.set-sos {
   --set-showcase: url('/packs/sos-showcase.jpg');
 }
+.packs.set-blb {
+  --set-showcase: url('/packs/blb-showcase.jpg');
+}
 /* The set choice above the boosters. */
 .pack-sets {
   display: inline-flex;

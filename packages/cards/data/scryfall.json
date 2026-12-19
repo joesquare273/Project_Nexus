@@ -1372,6 +1372,28 @@
     "scryfallId": "4feeebea-aa55-4599-ab5a-4e41a54d0dfd",
     "relatedTokens": []
   },
+  "ant-queen": {
+    "name": "Ant Queen",
+    "typeLine": "Creature — Insect",
+    "oracleText": "{1}{G}: Create a 1/1 green Insect creature token.",
+    "set": "blc",
+    "number": "80",
+    "artist": "Andrew Mar",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/6/565438a2-3b2f-4bfa-9af0-69fbcbcef99d.jpg?1783910712",
+      "normal": "https://cards.scryfall.io/normal/front/5/6/565438a2-3b2f-4bfa-9af0-69fbcbcef99d.jpg?1783910712",
+      "large": "https://cards.scryfall.io/large/front/5/6/565438a2-3b2f-4bfa-9af0-69fbcbcef99d.jpg?1783910712",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/6/565438a2-3b2f-4bfa-9af0-69fbcbcef99d.jpg?1783910712"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/80/ant-queen?utm_source=api",
+    "scryfallId": "565438a2-3b2f-4bfa-9af0-69fbcbcef99d",
+    "relatedTokens": [
+      {
+        "name": "Insect",
+        "scryfallId": "98d54f5e-1584-48e7-bb8e-5bb1520c2d93"
+      }
+    ]
+  },
   "anticausal-vestige": {
     "name": "Anticausal Vestige",
     "typeLine": "Creature — Eldrazi",
@@ -3542,6 +3564,23 @@
         "scryfallId": "2a3d4bf9-2107-4686-8df5-cd7c934d0691"
       }
     ]
+  },
+  "birds-of-paradise": {
+    "name": "Birds of Paradise",
+    "typeLine": "Creature — Bird",
+    "oracleText": "Flying\n{T}: Add one mana of any color.",
+    "set": "blc",
+    "number": "81",
+    "artist": "Javier Charro",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/4/c/4c72e177-d95d-41df-91b3-4e489175b6aa.jpg?1783910712",
+      "normal": "https://cards.scryfall.io/normal/front/4/c/4c72e177-d95d-41df-91b3-4e489175b6aa.jpg?1783910712",
+      "large": "https://cards.scryfall.io/large/front/4/c/4c72e177-d95d-41df-91b3-4e489175b6aa.jpg?1783910712",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/4/c/4c72e177-d95d-41df-91b3-4e489175b6aa.jpg?1783910712"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/81/birds-of-paradise?utm_source=api",
+    "scryfallId": "4c72e177-d95d-41df-91b3-4e489175b6aa",
+    "relatedTokens": []
   },
   "bitter-triumph": {
     "name": "Bitter Triumph",
@@ -5828,6 +5867,28 @@
       {
         "name": "Squid",
         "scryfallId": "660d8e43-13e1-464b-b251-c7c2d77732ca"
+      }
+    ]
+  },
+  "chatterfang-squirrel-general": {
+    "name": "Chatterfang, Squirrel General",
+    "typeLine": "Legendary Creature — Squirrel Warrior",
+    "oracleText": "Forestwalk (This creature can't be blocked as long as defending player controls a Forest.)\nIf one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.\n{B}, Sacrifice X Squirrels: Target creature gets +X/-X until end of turn.",
+    "set": "blc",
+    "number": "82",
+    "artist": "Olivier Bernard",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/2/b/2bb8c103-37c3-4c5f-9b3f-48d8b2292783.jpg?1783910712",
+      "normal": "https://cards.scryfall.io/normal/front/2/b/2bb8c103-37c3-4c5f-9b3f-48d8b2292783.jpg?1783910712",
+      "large": "https://cards.scryfall.io/large/front/2/b/2bb8c103-37c3-4c5f-9b3f-48d8b2292783.jpg?1783910712",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/2/b/2bb8c103-37c3-4c5f-9b3f-48d8b2292783.jpg?1783910712"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/82/chatterfang-squirrel-general?utm_source=api",
+    "scryfallId": "2bb8c103-37c3-4c5f-9b3f-48d8b2292783",
+    "relatedTokens": [
+      {
+        "name": "Squirrel",
+        "scryfallId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0"
       }
     ]
   },
@@ -9145,6 +9206,23 @@
     "scryfallId": "972f3582-ad7c-4fe9-af29-90fa695a623f",
     "relatedTokens": []
   },
+  "derevi-empyrial-tactician": {
+    "name": "Derevi, Empyrial Tactician",
+    "typeLine": "Legendary Creature — Bird Wizard",
+    "oracleText": "Flying\nWhen Derevi enters and whenever a creature you control deals combat damage to a player, you may tap or untap target permanent.\n{1}{G}{W}{U}: Put Derevi onto the battlefield from the command zone.",
+    "set": "blc",
+    "number": "87",
+    "artist": "Nathaniel Himawan",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/f/5f538b4e-6ad4-4d30-8699-88bcbde8bf69.jpg?1783910711",
+      "normal": "https://cards.scryfall.io/normal/front/5/f/5f538b4e-6ad4-4d30-8699-88bcbde8bf69.jpg?1783910711",
+      "large": "https://cards.scryfall.io/large/front/5/f/5f538b4e-6ad4-4d30-8699-88bcbde8bf69.jpg?1783910711",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/f/5f538b4e-6ad4-4d30-8699-88bcbde8bf69.jpg?1783910711"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/87/derevi-empyrial-tactician?utm_source=api",
+    "scryfallId": "5f538b4e-6ad4-4d30-8699-88bcbde8bf69",
+    "relatedTokens": []
+  },
   "desculpting-blast": {
     "name": "Desculpting Blast",
     "typeLine": "Instant",
@@ -9762,6 +9840,23 @@
     },
     "scryfallUri": "https://scryfall.com/card/eoe/11/dockworker-drone?utm_source=api",
     "scryfallId": "eeff069f-427b-42ad-afb1-36f0e547fb74",
+    "relatedTokens": []
+  },
+  "domri-anarch-of-bolas": {
+    "name": "Domri, Anarch of Bolas",
+    "typeLine": "Legendary Planeswalker — Domri",
+    "oracleText": "Creatures you control get +1/+0.\n+1: Add {R} or {G}. Creature spells you cast this turn can't be countered.\n−2: Target creature you control fights target creature you don't control.",
+    "set": "blc",
+    "number": "98",
+    "artist": "Edgar Sánchez Hidalgo",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/c/3/c3aa2926-050c-460d-b26d-e44a39258dcc.jpg?1783910707",
+      "normal": "https://cards.scryfall.io/normal/front/c/3/c3aa2926-050c-460d-b26d-e44a39258dcc.jpg?1783910707",
+      "large": "https://cards.scryfall.io/large/front/c/3/c3aa2926-050c-460d-b26d-e44a39258dcc.jpg?1783910707",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/c/3/c3aa2926-050c-460d-b26d-e44a39258dcc.jpg?1783910707"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/98/domri-anarch-of-bolas?utm_source=api",
+    "scryfallId": "c3aa2926-050c-460d-b26d-e44a39258dcc",
     "relatedTokens": []
   },
   "doomwake-giant": {
@@ -14965,6 +15060,28 @@
       }
     ]
   },
+  "garruk-cursed-huntsman": {
+    "name": "Garruk, Cursed Huntsman",
+    "typeLine": "Legendary Planeswalker — Garruk",
+    "oracleText": "0: Create two 2/2 black and green Wolf creature tokens with \"When this token dies, put a loyalty counter on each Garruk you control.\"\n−3: Destroy target creature. Draw a card.\n−6: You get an emblem with \"Creatures you control get +3/+3 and have trample.\"",
+    "set": "blc",
+    "number": "99",
+    "artist": "Michele Giorgi",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/3/8/3874f322-9847-4a63-b7e1-718abbe1e0bd.jpg?1783910706",
+      "normal": "https://cards.scryfall.io/normal/front/3/8/3874f322-9847-4a63-b7e1-718abbe1e0bd.jpg?1783910706",
+      "large": "https://cards.scryfall.io/large/front/3/8/3874f322-9847-4a63-b7e1-718abbe1e0bd.jpg?1783910706",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/3/8/3874f322-9847-4a63-b7e1-718abbe1e0bd.jpg?1783910706"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/99/garruk-cursed-huntsman?utm_source=api",
+    "scryfallId": "3874f322-9847-4a63-b7e1-718abbe1e0bd",
+    "relatedTokens": [
+      {
+        "name": "Wolf",
+        "scryfallId": "61ea0e0e-13cf-4de3-80bf-89e66fa9b200"
+      }
+    ]
+  },
   "garruk-veiled-butcher": {
     "name": "Garruk, Veiled Butcher",
     "typeLine": "Legendary Planeswalker — Garruk",
@@ -19135,6 +19252,23 @@
       }
     ]
   },
+  "ink-eyes-servant-of-oni": {
+    "name": "Ink-Eyes, Servant of Oni",
+    "typeLine": "Legendary Creature — Rat Ninja",
+    "oracleText": "Ninjutsu {3}{B}{B} ({3}{B}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever Ink-Eyes deals combat damage to a player, you may put target creature card from that player's graveyard onto the battlefield under your control.\n{1}{B}: Regenerate Ink-Eyes.",
+    "set": "blc",
+    "number": "77",
+    "artist": "Alex Horley-Orlandelli",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/2/e/2e8a6a7e-7628-4cd8-ac5b-f3be93caaf81.jpg?1783910713",
+      "normal": "https://cards.scryfall.io/normal/front/2/e/2e8a6a7e-7628-4cd8-ac5b-f3be93caaf81.jpg?1783910713",
+      "large": "https://cards.scryfall.io/large/front/2/e/2e8a6a7e-7628-4cd8-ac5b-f3be93caaf81.jpg?1783910713",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/2/e/2e8a6a7e-7628-4cd8-ac5b-f3be93caaf81.jpg?1783910713"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/77/ink-eyes-servant-of-oni?utm_source=api",
+    "scryfallId": "2e8a6a7e-7628-4cd8-ac5b-f3be93caaf81",
+    "relatedTokens": []
+  },
   "inkling-mascot": {
     "name": "Inkling Mascot",
     "typeLine": "Creature — Inkling Cat",
@@ -19909,6 +20043,23 @@
       }
     ]
   },
+  "jace-the-mind-sculptor": {
+    "name": "Jace, the Mind Sculptor",
+    "typeLine": "Legendary Planeswalker — Jace",
+    "oracleText": "+2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.\n0: Draw three cards, then put two cards from your hand on top of your library in any order.\n−1: Return target creature to its owner's hand.\n−12: Exile all cards from target player's library, then that player shuffles their hand into their library.",
+    "set": "blc",
+    "number": "75",
+    "artist": "Justin Gerard",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/c/b/cbe639bb-5797-4bec-b55b-aed296337e92.jpg?1783910714",
+      "normal": "https://cards.scryfall.io/normal/front/c/b/cbe639bb-5797-4bec-b55b-aed296337e92.jpg?1783910714",
+      "large": "https://cards.scryfall.io/large/front/c/b/cbe639bb-5797-4bec-b55b-aed296337e92.jpg?1783910714",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/c/b/cbe639bb-5797-4bec-b55b-aed296337e92.jpg?1783910714"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/75/jace-the-mind-sculptor?utm_source=api",
+    "scryfallId": "cbe639bb-5797-4bec-b55b-aed296337e92",
+    "relatedTokens": []
+  },
   "jace-token-fra": {
     "name": "Jace",
     "typeLine": "Token Planeswalker — Jace",
@@ -20602,6 +20753,23 @@
     },
     "scryfallUri": "https://scryfall.com/card/fra/272/karn-gilded-guardian?utm_source=api",
     "scryfallId": "3abcae65-5b21-4c98-adad-34b8bc76ea3a",
+    "relatedTokens": []
+  },
+  "karn-the-great-creator": {
+    "name": "Karn, the Great Creator",
+    "typeLine": "Legendary Planeswalker — Karn",
+    "oracleText": "Activated abilities of artifacts your opponents control can't be activated.\n+1: Until your next turn, up to one target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value.\n−2: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.",
+    "set": "blc",
+    "number": "73",
+    "artist": "Mike Burns",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/8/8/88c3afd5-2957-46b0-9544-5b864dbcc0f7.jpg?1783910716",
+      "normal": "https://cards.scryfall.io/normal/front/8/8/88c3afd5-2957-46b0-9544-5b864dbcc0f7.jpg?1783910716",
+      "large": "https://cards.scryfall.io/large/front/8/8/88c3afd5-2957-46b0-9544-5b864dbcc0f7.jpg?1783910716",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/8/8/88c3afd5-2957-46b0-9544-5b864dbcc0f7.jpg?1783910716"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/73/karn-the-great-creator?utm_source=api",
+    "scryfallId": "88c3afd5-2957-46b0-9544-5b864dbcc0f7",
     "relatedTokens": []
   },
   "karns-bastion": {
@@ -21557,6 +21725,23 @@
       }
     ]
   },
+  "kwain-itinerant-meddler": {
+    "name": "Kwain, Itinerant Meddler",
+    "typeLine": "Legendary Creature — Rabbit Wizard",
+    "oracleText": "{T}: Each player may draw a card, then each player who drew a card this way gains 1 life.",
+    "set": "blc",
+    "number": "90",
+    "artist": "Mike Burns",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/9/4/941f5231-5620-45e5-9f00-a7f64f0385dc.jpg?1783910708",
+      "normal": "https://cards.scryfall.io/normal/front/9/4/941f5231-5620-45e5-9f00-a7f64f0385dc.jpg?1783910708",
+      "large": "https://cards.scryfall.io/large/front/9/4/941f5231-5620-45e5-9f00-a7f64f0385dc.jpg?1783910708",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/9/4/941f5231-5620-45e5-9f00-a7f64f0385dc.jpg?1783910708"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/90/kwain-itinerant-meddler?utm_source=api",
+    "scryfallId": "941f5231-5620-45e5-9f00-a7f64f0385dc",
+    "relatedTokens": []
+  },
   "kwia-vigorbloom": {
     "name": "Kwia Vigorbloom",
     "typeLine": "Legendary Creature — Elder Sphinx",
@@ -21576,6 +21761,28 @@
       {
         "name": "Lotus",
         "scryfallId": "c59b7223-00a9-4c0d-896d-1cd463860c40"
+      }
+    ]
+  },
+  "kykar-winds-fury": {
+    "name": "Kykar, Wind's Fury",
+    "typeLine": "Legendary Creature — Bird Wizard",
+    "oracleText": "Flying\nWhenever you cast a noncreature spell, create a 1/1 white Spirit creature token with flying.\nSacrifice a Spirit: Add {R}.",
+    "set": "blc",
+    "number": "91",
+    "artist": "Johan Grenier",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/0/1/013fdf2d-8fa5-4d84-9a4d-e39dbed1c31b.jpg?1783910711",
+      "normal": "https://cards.scryfall.io/normal/front/0/1/013fdf2d-8fa5-4d84-9a4d-e39dbed1c31b.jpg?1783910711",
+      "large": "https://cards.scryfall.io/large/front/0/1/013fdf2d-8fa5-4d84-9a4d-e39dbed1c31b.jpg?1783910711",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/0/1/013fdf2d-8fa5-4d84-9a4d-e39dbed1c31b.jpg?1783910711"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/91/kykar-winds-fury?utm_source=api",
+    "scryfallId": "013fdf2d-8fa5-4d84-9a4d-e39dbed1c31b",
+    "relatedTokens": [
+      {
+        "name": "Spirit",
+        "scryfallId": "5e981782-d6ca-4d84-a69c-7571df51e9f3"
       }
     ]
   },
@@ -22156,6 +22363,23 @@
     },
     "scryfallUri": "https://scryfall.com/card/eoe/24/lightstall-inquisitor?utm_source=api",
     "scryfallId": "635245e9-c27f-4a51-a6f1-bae62e696542",
+    "relatedTokens": []
+  },
+  "liliana-of-the-dark-realms": {
+    "name": "Liliana of the Dark Realms",
+    "typeLine": "Legendary Planeswalker — Liliana",
+    "oracleText": "+1: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.\n−3: Target creature gets +X/+X or -X/-X until end of turn, where X is the number of Swamps you control.\n−6: You get an emblem with \"Swamps you control have '{T}: Add {B}{B}{B}{B}.'\"",
+    "set": "blc",
+    "number": "78",
+    "artist": "Javier Charro",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/0/0/00e73c6f-bdbb-474b-9b24-44cb3fd5f751.jpg?1783910714",
+      "normal": "https://cards.scryfall.io/normal/front/0/0/00e73c6f-bdbb-474b-9b24-44cb3fd5f751.jpg?1783910714",
+      "large": "https://cards.scryfall.io/large/front/0/0/00e73c6f-bdbb-474b-9b24-44cb3fd5f751.jpg?1783910714",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/0/0/00e73c6f-bdbb-474b-9b24-44cb3fd5f751.jpg?1783910714"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/78/liliana-of-the-dark-realms?utm_source=api",
+    "scryfallId": "00e73c6f-bdbb-474b-9b24-44cb3fd5f751",
     "relatedTokens": []
   },
   "liliana-the-faultless": {
@@ -23651,6 +23875,28 @@
       {
         "name": "Map",
         "scryfallId": "91613970-c25c-4959-b5b0-b6e2a7657634"
+      }
+    ]
+  },
+  "marrow-gnawer": {
+    "name": "Marrow-Gnawer",
+    "typeLine": "Legendary Creature — Rat Rogue",
+    "oracleText": "All Rats have fear.\n{T}, Sacrifice a Rat: Create X 1/1 black Rat creature tokens, where X is the number of Rats you control.",
+    "set": "blc",
+    "number": "79",
+    "artist": "Néstor Ossandón Leal",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/0/7/073a04e9-7c18-469d-ac3b-941eb50a6f01.jpg?1788263425",
+      "normal": "https://cards.scryfall.io/normal/front/0/7/073a04e9-7c18-469d-ac3b-941eb50a6f01.jpg?1788263425",
+      "large": "https://cards.scryfall.io/large/front/0/7/073a04e9-7c18-469d-ac3b-941eb50a6f01.jpg?1788263425",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/0/7/073a04e9-7c18-469d-ac3b-941eb50a6f01.jpg?1788263425"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/79/marrow-gnawer?utm_source=api",
+    "scryfallId": "073a04e9-7c18-469d-ac3b-941eb50a6f01",
+    "relatedTokens": [
+      {
+        "name": "Rat",
+        "scryfallId": "d32015d8-9441-4ba6-a59d-a2b6d9f0979c"
       }
     ]
   },
@@ -25785,6 +26031,23 @@
     "scryfallId": "3eeae8c3-7939-4c79-92f0-fbdb9c1b71d3",
     "relatedTokens": []
   },
+  "narset-parter-of-veils": {
+    "name": "Narset, Parter of Veils",
+    "typeLine": "Legendary Planeswalker — Narset",
+    "oracleText": "Each opponent can't draw more than one card each turn.\n−2: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "set": "blc",
+    "number": "76",
+    "artist": "Adam Vehige",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/a/6/a609f37f-4466-45eb-93b1-01b649f8a0a1.jpg?1783910714",
+      "normal": "https://cards.scryfall.io/normal/front/a/6/a609f37f-4466-45eb-93b1-01b649f8a0a1.jpg?1783910714",
+      "large": "https://cards.scryfall.io/large/front/a/6/a609f37f-4466-45eb-93b1-01b649f8a0a1.jpg?1783910714",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/a/6/a609f37f-4466-45eb-93b1-01b649f8a0a1.jpg?1783910714"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/76/narset-parter-of-veils?utm_source=api",
+    "scryfallId": "a609f37f-4466-45eb-93b1-01b649f8a0a1",
+    "relatedTokens": []
+  },
   "natures-claim": {
     "name": "Nature's Claim",
     "typeLine": "Instant",
@@ -26043,6 +26306,23 @@
     },
     "scryfallUri": "https://scryfall.com/card/frc/2/nissa-leyline-tamer?utm_source=api",
     "scryfallId": "e969d1f3-9595-498b-81cb-6cf4df2cad5d",
+    "relatedTokens": []
+  },
+  "nissa-who-shakes-the-world": {
+    "name": "Nissa, Who Shakes the World",
+    "typeLine": "Legendary Planeswalker — Nissa",
+    "oracleText": "Whenever you tap a Forest for mana, add an additional {G}.\n+1: Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that's still a land.\n−8: You get an emblem with \"Lands you control have indestructible.\" Search your library for any number of Forest cards, put them onto the battlefield tapped, then shuffle.",
+    "set": "blc",
+    "number": "84",
+    "artist": "Adam Vehige",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/1/d/1dadea9c-1f50-4e5e-9fb0-ab20c707150f.jpg?1783910712",
+      "normal": "https://cards.scryfall.io/normal/front/1/d/1dadea9c-1f50-4e5e-9fb0-ab20c707150f.jpg?1783910712",
+      "large": "https://cards.scryfall.io/large/front/1/d/1dadea9c-1f50-4e5e-9fb0-ab20c707150f.jpg?1783910712",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/1/d/1dadea9c-1f50-4e5e-9fb0-ab20c707150f.jpg?1783910712"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/84/nissa-who-shakes-the-world?utm_source=api",
+    "scryfallId": "1dadea9c-1f50-4e5e-9fb0-ab20c707150f",
     "relatedTokens": []
   },
   "nita-forum-conciliator": {
@@ -36424,6 +36704,23 @@
     "scryfallId": "2a0accba-85d4-4aa4-a70c-80fcce48c261",
     "relatedTokens": []
   },
+  "squirrel-mob": {
+    "name": "Squirrel Mob",
+    "typeLine": "Creature — Squirrel",
+    "oracleText": "This creature gets +1/+1 for each other Squirrel on the battlefield.",
+    "set": "blc",
+    "number": "85",
+    "artist": "Justin Gerard",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/7/d/7db8f11d-19c4-4b5b-8cb8-2ca86534ad2c.jpg?1783910710",
+      "normal": "https://cards.scryfall.io/normal/front/7/d/7db8f11d-19c4-4b5b-8cb8-2ca86534ad2c.jpg?1783910710",
+      "large": "https://cards.scryfall.io/large/front/7/d/7db8f11d-19c4-4b5b-8cb8-2ca86534ad2c.jpg?1783910710",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/7/d/7db8f11d-19c4-4b5b-8cb8-2ca86534ad2c.jpg?1783910710"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/85/squirrel-mob?utm_source=api",
+    "scryfallId": "7db8f11d-19c4-4b5b-8cb8-2ca86534ad2c",
+    "relatedTokens": []
+  },
   "sram-senior-edificer": {
     "name": "Sram, Senior Edificer",
     "typeLine": "Legendary Creature — Dwarf Advisor",
@@ -39291,6 +39588,23 @@
     "scryfallId": "6529d399-677e-45a6-ac3e-12a0b10f6c37",
     "relatedTokens": []
   },
+  "tamiyo-field-researcher": {
+    "name": "Tamiyo, Field Researcher",
+    "typeLine": "Legendary Planeswalker — Tamiyo",
+    "oracleText": "+1: Choose up to two target creatures. Until your next turn, whenever either of those creatures deals combat damage, you draw a card.\n−2: Tap up to two target nonland permanents. They don't untap during their controller's next untap step.\n−7: Draw three cards. You get an emblem with \"You may cast spells from your hand without paying their mana costs.\"",
+    "set": "blc",
+    "number": "100",
+    "artist": "Justin Gerard",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/8/5899d4c5-e6b8-48e9-9044-b5b34a1284f9.jpg?1783910707",
+      "normal": "https://cards.scryfall.io/normal/front/5/8/5899d4c5-e6b8-48e9-9044-b5b34a1284f9.jpg?1783910707",
+      "large": "https://cards.scryfall.io/large/front/5/8/5899d4c5-e6b8-48e9-9044-b5b34a1284f9.jpg?1783910707",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/8/5899d4c5-e6b8-48e9-9044-b5b34a1284f9.jpg?1783910707"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/100/tamiyo-field-researcher?utm_source=api",
+    "scryfallId": "5899d4c5-e6b8-48e9-9044-b5b34a1284f9",
+    "relatedTokens": []
+  },
   "tamiyo-upriser-crowned": {
     "name": "Tamiyo, Upriser Crowned",
     "typeLine": "Legendary Creature — Moonfolk Warrior",
@@ -39537,6 +39851,23 @@
     },
     "scryfallUri": "https://scryfall.com/card/fca/32/teferi-mage-of-zhalfir?utm_source=api",
     "scryfallId": "9ca8fdd4-7e62-4475-9aed-c227ab3977f7",
+    "relatedTokens": []
+  },
+  "teferi-time-raveler": {
+    "name": "Teferi, Time Raveler",
+    "typeLine": "Legendary Planeswalker — Teferi",
+    "oracleText": "Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card.",
+    "set": "blc",
+    "number": "92",
+    "artist": "Dmitry Burmak",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/a/5a47d968-bba0-4277-b5d7-eb9e1acd7953.jpg?1783910709",
+      "normal": "https://cards.scryfall.io/normal/front/5/a/5a47d968-bba0-4277-b5d7-eb9e1acd7953.jpg?1783910709",
+      "large": "https://cards.scryfall.io/large/front/5/a/5a47d968-bba0-4277-b5d7-eb9e1acd7953.jpg?1783910709",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/a/5a47d968-bba0-4277-b5d7-eb9e1acd7953.jpg?1783910709"
+    },
+    "scryfallUri": "https://scryfall.com/card/blc/92/teferi-time-raveler?utm_source=api",
+    "scryfallId": "5a47d968-bba0-4277-b5d7-eb9e1acd7953",
     "relatedTokens": []
   },
   "teferis-reproach": {

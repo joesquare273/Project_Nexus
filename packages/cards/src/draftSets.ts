@@ -10,6 +10,7 @@ export const DRAFT_SETS = [
   { code: 'eoe', name: 'Edge of Eternities', booster: 'Edge of Eternities Play Booster', icon: 'https://svgs.scryfall.io/sets/eoe.svg' },
   { code: 'fra', name: 'Reality Fracture', booster: 'Reality Fracture Play Booster', icon: 'https://svgs.scryfall.io/sets/fra.svg' },
   { code: 'sos', name: 'Secrets of Strixhaven', booster: 'Secrets of Strixhaven Play Booster', icon: 'https://svgs.scryfall.io/sets/sos.svg' },
+  { code: 'blb', name: 'Bloomburrow', booster: 'Bloomburrow Play Booster', icon: 'https://svgs.scryfall.io/sets/blb.svg' },
 ] as const;
 export type DraftSetCode = (typeof DRAFT_SETS)[number]['code'];
 export const DRAFT_SET_CODES = DRAFT_SETS.map((s) => s.code) as [DraftSetCode, ...DraftSetCode[]];

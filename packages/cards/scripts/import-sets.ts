@@ -39,9 +39,10 @@ const IMPORTS = {
   // the Commander cards in Collector Boosters. All of them can come in packs.
   sos: { sets: [{ code: 'SOS', maxNumber: 281 }, { code: 'SOA', maxNumber: 999 }, { code: 'SPG', minNumber: 149, maxNumber: 158 }, { code: 'SOC', maxNumber: 108 }], file: 'sos-set.json' },
   // 1-281: the main set with its basics (262-281); 282+ are showcase and other variants.
-  // SPG 54-63: the set's Special Guests (Play Boosters); BLC 1-40: the Commander decks'
-  // new cards, which also come in Collector Boosters. All of them can come in packs.
-  blb: { sets: [{ code: 'BLB', maxNumber: 281 }, { code: 'SPG', minNumber: 54, maxNumber: 63 }, { code: 'BLC', maxNumber: 40 }], file: 'blb-set.json' },
+  // SPG 54-63: the set's Special Guests (Play Boosters); BLC 1-104: the Commander decks'
+  // new cards (1-40) and the Commander cards in Collector Boosters (their extended-art
+  // and borderless printings, and the borderless reprints 73-104). All of them can come in packs.
+  blb: { sets: [{ code: 'BLB', maxNumber: 281 }, { code: 'SPG', minNumber: 54, maxNumber: 63 }, { code: 'BLC', maxNumber: 104 }], file: 'blb-set.json' },
 } as const;
 const which = (process.argv[2] ?? 'fin') as keyof typeof IMPORTS;
 if (!IMPORTS[which]) throw new Error(`Unknown import "${which}"; use ${Object.keys(IMPORTS).join(' or ')}.`);

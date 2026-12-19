@@ -1,4 +1,4 @@
-# Card audit: 2076 built cards
+# Card audit: 2077 built cards
 
 ## tooManyTargets (20)
 - Armory Automaton (fic) — asks 2, text says "target" 1x

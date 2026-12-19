@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOSTER_CARDS, COLLECTOR_BOOSTER, EOE_PLAY_BOOSTER, FRA_ECHOED_PAIRS, FRA_PLAY_BOOSTER, PLAY_BOOSTER, buildEoeSheets, buildFraSheets, buildSheets, openPack, openSetPack, SOS_BOOSTERS, SOS_POSITIONS, sheetsForVariant, otherFace, packOdds, setPackOdds } from '../src/boosters.ts';
+import { BLB_BOOSTERS, BLB_POSITIONS, BOOSTER_CARDS, COLLECTOR_BOOSTER, EOE_PLAY_BOOSTER, FRA_ECHOED_PAIRS, FRA_PLAY_BOOSTER, PLAY_BOOSTER, buildEoeSheets, buildFraSheets, buildSheets, openPack, openSetPack, SOS_BOOSTERS, SOS_POSITIONS, sheetsForVariant, otherFace, packOdds, setPackOdds } from '../src/boosters.ts';
 
 /** A small seeded generator (mulberry32), so the tests are repeatable. */
 function seeded(seed: number) {
@@ -307,5 +307,66 @@ describe('Secrets of Strixhaven boosters', () => {
     // 5 of 275 packs have a Special Guest.
     const guest = play.find((s) => s.slot === 'Common or Special Guest')!;
     expect(guest.outcomes.find((x) => x.label === 'Special Guest')!.percent).toBeCloseTo((100 * 5) / 275, 5);
+  });
+});
+
+describe('Bloomburrow boosters', () => {
+  it("every pack layout fills each position from MTGJSON's sheets, card for card", () => {
+    for (const kind of ['play', 'collector'] as const) {
+      for (const v of BLB_BOOSTERS[kind].variants) expect(sheetsForVariant(BLB_POSITIONS[kind], v.contents)).toHaveLength(kind === 'play' ? 14 : 15);
+    }
+    const ids = new Set(BOOSTER_CARDS.map((c) => c.id));
+    for (const kind of ['play', 'collector'] as const) for (const sheet of Object.values(BLB_BOOSTERS[kind].sheets)) for (const [id] of sheet.cards) expect(ids.has(id)).toBe(true);
+  });
+
+  it('opens Play Boosters: 14 cards, three uncommons, a rare or mythic, a basic land and one foil', () => {
+    let guests = 0;
+    let foilLands = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const pack = openSetPack('blb', 'play', seeded(seed));
+      expect(pack.set).toBe('blb');
+      expect(pack.cards).toHaveLength(14);
+      for (const p of pack.cards) expect(['blb', 'spg']).toContain(p.card.set);
+      expect(pack.cards.slice(7, 10).every((p) => p.card.rarity === 'uncommon')).toBe(true);
+      expect(pack.cards[11]!.card.rarity).toMatch(/rare|mythic/);
+      expect(pack.cards[12]!.card.typeLine).toMatch(/Basic Land/);
+      expect(pack.cards.at(-1)!.finish).toBe('foil');
+      const commons = pack.cards.slice(0, 6).map((p) => p.card.id);
+      expect(new Set(commons).size).toBe(6);
+      if (pack.cards[6]!.card.set === 'spg') guests++;
+      if (pack.cards[12]!.finish === 'foil') foilLands++;
+    }
+    // A Special Guest in 15 of 1000 packs; a foil land in 1 of 5.
+    expect(guests).toBeLessThan(20);
+    expect(foilLands).toBeGreaterThan(30);
+    expect(foilLands).toBeLessThan(100);
+  });
+
+  it('opens Collector Boosters: 15 cards, 12+ foils, three Booster Fun rares or mythics and a Commander card', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const pack = openSetPack('blb', 'collector', seeded(seed));
+      expect(pack.cards).toHaveLength(15);
+      expect(pack.cards.filter((p) => p.finish === 'foil').length).toBeGreaterThanOrEqual(12);
+      expect(pack.cards[10]!.card.rarity).toMatch(/rare|mythic/);
+      for (const p of pack.cards.slice(11, 14)) expect(p.card.rarity).toMatch(/rare|mythic/);
+      expect(pack.cards.at(-1)!.card.set).toBe('blc');
+    }
+  });
+
+  it("each position's odds add up to 100%, and Special Guests and showcases show by name", () => {
+    for (const kind of ['play', 'collector'] as const) {
+      for (const slot of setPackOdds('blb', kind)) expect(slot.outcomes.reduce((n, x) => n + x.percent, 0)).toBeCloseTo(100, 5);
+    }
+    const play = setPackOdds('blb', 'play');
+    expect(play.find((s) => s.slot === 'Common')!.count).toBe(6);
+    // 15 of 1000 packs have a Special Guest.
+    const guest = play.find((s) => s.slot === 'Common or Special Guest')!;
+    expect(guest.outcomes.find((x) => x.label === 'Special Guest')!.percent).toBeCloseTo(1.5, 5);
+    const land = play.find((s) => s.slot === 'Land')!;
+    expect(land.outcomes.find((x) => x.label === 'Common (foil)')!.percent).toBeCloseTo(20, 5);
+    const rare = play.find((s) => s.slot === 'Rare or mythic')!;
+    expect(rare.outcomes.some((x) => x.label.startsWith('Booster Fun'))).toBe(true);
+    const commander = setPackOdds('blb', 'collector').find((s) => s.slot === 'Commander card')!;
+    expect(commander.outcomes.every((x) => x.label.startsWith('Commander'))).toBe(true);
   });
 });

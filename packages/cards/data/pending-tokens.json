@@ -3723,5 +3723,114 @@
     "colors": [
       "R"
     ]
+  },
+  "d32015d8-9441-4ba6-a59d-a2b6d9f0979c": {
+    "name": "Rat",
+    "typeLine": "Token Creature — Rat",
+    "oracleText": "",
+    "set": "tblc",
+    "number": "19",
+    "artist": "Mike Bierek",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756",
+      "normal": "https://cards.scryfall.io/normal/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756",
+      "large": "https://cards.scryfall.io/large/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/19/rat?utm_source=api",
+    "scryfallId": "d32015d8-9441-4ba6-a59d-a2b6d9f0979c",
+    "relatedTokens": [
+      {
+        "name": "Rat",
+        "scryfallId": "d32015d8-9441-4ba6-a59d-a2b6d9f0979c"
+      }
+    ],
+    "power": "1",
+    "toughness": "1",
+    "colors": [
+      "B"
+    ]
+  },
+  "98d54f5e-1584-48e7-bb8e-5bb1520c2d93": {
+    "name": "Insect",
+    "typeLine": "Token Creature — Insect",
+    "oracleText": "",
+    "set": "ttrc",
+    "number": "12",
+    "artist": "Kevin Glint",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/9/8/98d54f5e-1584-48e7-bb8e-5bb1520c2d93.jpg?1793363638",
+      "normal": "https://cards.scryfall.io/normal/front/9/8/98d54f5e-1584-48e7-bb8e-5bb1520c2d93.jpg?1793363638",
+      "large": "https://cards.scryfall.io/large/front/9/8/98d54f5e-1584-48e7-bb8e-5bb1520c2d93.jpg?1793363638",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/9/8/98d54f5e-1584-48e7-bb8e-5bb1520c2d93.jpg?1793363638"
+    },
+    "scryfallUri": "https://scryfall.com/card/ttrc/12/insect?utm_source=api",
+    "scryfallId": "98d54f5e-1584-48e7-bb8e-5bb1520c2d93",
+    "relatedTokens": [
+      {
+        "name": "Insect",
+        "scryfallId": "98d54f5e-1584-48e7-bb8e-5bb1520c2d93"
+      }
+    ],
+    "power": "1",
+    "toughness": "1",
+    "colors": [
+      "G"
+    ]
+  },
+  "5e981782-d6ca-4d84-a69c-7571df51e9f3": {
+    "name": "Spirit",
+    "typeLine": "Token Creature — Spirit",
+    "oracleText": "Flying",
+    "set": "tblc",
+    "number": "9",
+    "artist": "Jason A. Engle",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760",
+      "normal": "https://cards.scryfall.io/normal/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760",
+      "large": "https://cards.scryfall.io/large/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/9/spirit?utm_source=api",
+    "scryfallId": "5e981782-d6ca-4d84-a69c-7571df51e9f3",
+    "relatedTokens": [
+      {
+        "name": "Spirit",
+        "scryfallId": "5e981782-d6ca-4d84-a69c-7571df51e9f3"
+      }
+    ],
+    "power": "1",
+    "toughness": "1",
+    "colors": [
+      "W"
+    ]
+  },
+  "61ea0e0e-13cf-4de3-80bf-89e66fa9b200": {
+    "name": "Wolf",
+    "typeLine": "Token Creature — Wolf",
+    "oracleText": "When this creature dies, put a loyalty counter on each Garruk you control.",
+    "set": "tblc",
+    "number": "35",
+    "artist": "David Gaillet",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/6/1/61ea0e0e-13cf-4de3-80bf-89e66fa9b200.jpg?1783909750",
+      "normal": "https://cards.scryfall.io/normal/front/6/1/61ea0e0e-13cf-4de3-80bf-89e66fa9b200.jpg?1783909750",
+      "large": "https://cards.scryfall.io/large/front/6/1/61ea0e0e-13cf-4de3-80bf-89e66fa9b200.jpg?1783909750",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/6/1/61ea0e0e-13cf-4de3-80bf-89e66fa9b200.jpg?1783909750"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/35/wolf?utm_source=api",
+    "scryfallId": "61ea0e0e-13cf-4de3-80bf-89e66fa9b200",
+    "relatedTokens": [
+      {
+        "name": "Wolf",
+        "scryfallId": "61ea0e0e-13cf-4de3-80bf-89e66fa9b200"
+      }
+    ],
+    "power": "2",
+    "toughness": "2",
+    "colors": [
+      "B",
+      "G"
+    ]
   }
 }
