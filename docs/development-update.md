@@ -18,6 +18,26 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow: the four Commander decks imported (2026-12-19)
+
+- `import-precons.ts blc` imports Animated Army (Bello, Bard of the
+  Brambles), Family Matters (Zinnia, Valley's Voice), Peace Offering (Ms.
+  Bumbleflower) and Squirreled Away (Hazel of the Rootbloom) from MTGJSON with
+  their exact lists: `blc-precons.json` (`BLC_PRECONS`) and `blc.json`, the
+  133 cards no other file defines (7 built automatically). 128 of the decks'
+  309 distinct cards are built; the rest are `notBuilt`. Card data, images
+  and each deck's printings cached.
+- Store: a Bloomburrow tab sells the four decks (precon price, saved as a
+  deck). Collection: the Bloomburrow tab has a "Commander decks" group. The
+  free starter choice takes each deck once it's fully built.
+- Tests: `cards/test/blc-precons.test.ts` (the four decks, 100 cards each,
+  every printing cached, legal Commander decks, a game starts with Hazel's
+  own printing); `server/test/collection.test.ts` (the Store's Bloomburrow
+  tab; the decks aren't starters yet).
+- `bots/test/mana-abilities.test.ts` now has a 60-second limit: it walks
+  every built mana card, and with the seven new ones it passed vitest's
+  default 5 seconds on a busy machine (5.4 s; about 2 s alone).
+
 ### Bloomburrow: packs, the Collection binder and drafts (2026-12-19)
 
 - Play and Collector Boosters from MTGJSON's print sheets, as Strixhaven's:

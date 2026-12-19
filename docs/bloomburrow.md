@@ -39,18 +39,45 @@ with its exact printing.
 2. **Packs** (2026-12-19, [below](#packs-2026-12-19)): Play and Collector
    Boosters, the Packs tab, the Collection's Bloomburrow binder, and
    Bloomburrow drafts.
-3. **Commander decks:** `import-precons.ts blc`, the four decks with their
-   exact lists, sold in the Store; each becomes a free starter once all its
-   cards are built.
-
-| Deck | Commander | Colors |
-|---|---|---|
-| Animated Army | Bello, Bard of the Brambles | RG |
-| Family Matters | Zinnia, Valley's Voice | URW |
-| Peace Offering | Ms. Bumbleflower | GWU |
-| Squirreled Away | Hazel of the Rootbloom | BG |
+3. **Commander decks** (2026-12-19, [below](#commander-decks-imported-2026-12-19)):
+   the four decks with their exact lists, sold in the Store; each becomes a
+   free starter once all its cards are built.
 
 4. **The cards, in groups** (below), then the decks' cards.
+
+## Commander decks (imported 2026-12-19)
+
+The four decks, imported with
+`node packages/cards/scripts/import-precons.ts blc` into
+`packages/cards/data/blc.json` (133 cards no other file defines; 7 built
+automatically: Temple of Abandon, the Talismans of Impulse and Resilience,
+Forgotten Cave, Tranquil Thicket, Barren Moor and Ornithopter of Paradise)
+and `blc-precons.json` (the exact decklists, from MTGJSON). The decks' new
+cards (BLC 1-40) and the reprints the Collector Boosters also hold are in
+`blb-set.json` already, so they aren't defined twice. `npm run scryfall`
+cached their data, images and each deck's own printings (129 reprint
+printings in `precon-printings.json`). Each commander is its borderless
+printing (BLC 1-4).
+
+| Deck | Commander | Colors | Built |
+|---|---|---|---|
+| Animated Army | Bello, Bard of the Brambles | RG | 55/100 |
+| Family Matters | Zinnia, Valley's Voice | URW | 54/100 |
+| Peace Offering | Ms. Bumbleflower | GWU | 53/100 |
+| Squirreled Away | Hazel of the Rootbloom | BG | 54/100 |
+
+181 of the decks' 309 distinct cards still need building: 126 in `blc.json`
+and 55 in `blb-set.json` (the decks' new cards and the Bloomburrow cards they
+reprint). Only three of them are in more than one deck. By what the
+importer saw they need: triggers (65), static abilities (51), activated
+abilities (41), spell effects (20), Treasure (6), and a few each of landfall,
+alliance, Auras, cycling, Food, X costs and others; the 55 from `blb-set.json`
+are counted as "abilities".
+
+The decks are sold in the Store's Bloomburrow tab (precon price, saved as a
+deck) and shown in the Collection's Bloomburrow tab ("Commander decks"). Each
+joins the free starter choice once all of its cards are built
+(`preconFullyBuilt`), as the Strixhaven decks did.
 
 ## Packs (2026-12-19)
 
@@ -125,6 +152,6 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB7 | Threshold and the Season pawprint spells | 12 |
 | BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' new cards (40) and the decks' other cards | |
+| BLC | The Commander decks' cards: 181 distinct (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done | 181 |
 
 Counts are the cards not built yet (2026-12-18).

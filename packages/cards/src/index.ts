@@ -18,6 +18,8 @@ import frc from '../data/frc.json' with { type: 'json' };
 import frcPrecons from '../data/frc-precons.json' with { type: 'json' };
 import soc from '../data/soc.json' with { type: 'json' };
 import socPrecons from '../data/soc-precons.json' with { type: 'json' };
+import blc from '../data/blc.json' with { type: 'json' };
+import blcPrecons from '../data/blc-precons.json' with { type: 'json' };
 import lands from '../data/lands.json' with { type: 'json' };
 import preconPrintings from '../data/precon-printings.json' with { type: 'json' };
 import scryfall from '../data/scryfall.json' with { type: 'json' };
@@ -43,8 +45,9 @@ export { validateCardDefinition, validateCardList } from './validate.ts';
 // blb-set.json: the Bloomburrow main set, its Special Guests and its Commander decks' new cards (import-sets.ts blb).
 // frc.json: the Reality Fracture Commander precon's cards no other file defines (import-precons.ts frc).
 // soc.json: the Secrets of Strixhaven Commander decks' cards no other file defines (import-precons.ts soc).
+// blc.json: the Bloomburrow Commander decks' cards no other file defines (import-precons.ts blc).
 // Each file is read as plain data (their JSON types together are too complex for TypeScript to combine); validateCardList checks them.
-const all = ([lands, fin, fic, finSet, storeCards, eoc, eoeSet, frc, fraSet, sosSet, soc, blbSet, tokens] as unknown as CardDefinition[][]).flat();
+const all = ([lands, fin, fic, finSet, storeCards, eoc, eoeSet, frc, fraSet, sosSet, soc, blbSet, blc, tokens] as unknown as CardDefinition[][]).flat();
 const errors = validateCardList(all);
 if (errors.length > 0) throw new Error(`Invalid card data:\n${errors.join('\n')}`);
 
@@ -129,8 +132,11 @@ export const FRC_PRECONS = frcPrecons.decks as PreconDeck[];
 /** The five Secrets of Strixhaven Commander decks (one per college), being built. */
 export const SOC_PRECONS = socPrecons.decks as PreconDeck[];
 
+/** The four Bloomburrow Commander decks (Animated Army, Family Matters, Peace Offering, Squirreled Away), being built. */
+export const BLC_PRECONS = blcPrecons.decks as PreconDeck[];
+
 /** Every Commander precon the game knows, for looking one up by name. */
-export const ALL_PRECONS = [...FIN_PRECONS, ...EOC_PRECONS, ...FRC_PRECONS, ...SOC_PRECONS];
+export const ALL_PRECONS = [...FIN_PRECONS, ...EOC_PRECONS, ...FRC_PRECONS, ...SOC_PRECONS, ...BLC_PRECONS];
 
 /** Whether every card of a precon is built, so a computer opponent can play all of it. */
 export function preconFullyBuilt(deck: PreconDeck): boolean {

@@ -33,6 +33,13 @@ The five college decks (`import-precons.ts soc`; `soc.json`,
 Silverquill Influence and Witherbloom Pestilence. Status and build groups are
 in [strixhaven.md](strixhaven.md#commander-decks-imported-2026-11-20).
 
+## Bloomburrow Commander decks (imported 2026-12-19)
+
+The four decks (`import-precons.ts blc`; `blc.json`, `blc-precons.json`):
+Animated Army, Family Matters, Peace Offering and Squirreled Away. Status and
+build groups are in
+[bloomburrow.md](bloomburrow.md#commander-decks-imported-2026-12-19).
+
 ## Reality Fracture Commander precon (imported 2026-11-16)
 
 Reality Fracture has one Commander deck. It was imported with the same script

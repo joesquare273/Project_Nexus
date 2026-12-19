@@ -58,9 +58,11 @@ this repo, not only in local memory.
   SOS1-SOS6k), and so are the pack-only SOA and SPG cards (2026-12-04, SOA1-SOA6).
   Next set (user, 2026-12-18): **Bloomburrow** (BLB). Its main set is imported
   (`import-sets.ts blb`, `blb-set.json`, cards 1-281, plus the pack-only
-  Special Guests SPG 54-63 and the Commander decks' new cards BLC 1-40); its
-  packs and four Commander decks come next, then its card groups
-  (docs/bloomburrow.md).
+  Special Guests SPG 54-63 and the Commander cards BLC 1-104); its packs are
+  in (MTGJSON print sheets, `blb-boosters.json`, 2026-12-19); its four
+  Commander decks are imported (`import-precons.ts blc`, `blc.json`,
+  `blc-precons.json`; in the Store; each becomes a free starter once fully
+  built). Its card groups come next (docs/bloomburrow.md).
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

@@ -4,7 +4,7 @@
 
 import { finishLook, finishName, type BoosterCard, type Finish } from '@nexus/cards/boosters';
 import type { CardFinish } from '@nexus/engine';
-import { CARD_DEFS, CARD_IDS_BY_NAME, FIN_PRECONS, FRC_PRECONS, SCRYFALL_PRINTINGS, SOC_PRECONS, type PreconDeck } from '@nexus/cards';
+import { BLC_PRECONS, CARD_DEFS, CARD_IDS_BY_NAME, FIN_PRECONS, FRC_PRECONS, SCRYFALL_PRINTINGS, SOC_PRECONS, type PreconDeck } from '@nexus/cards';
 import { manaValue, parseManaCost } from '@nexus/engine';
 import { owned, type Collection } from './collection.ts';
 
@@ -27,7 +27,7 @@ export const SETS: { code: BinderSet; name: string; ready: boolean }[] = [
   { code: 'fra', name: 'Reality Fracture', ready: true },
   // The main set (SOS) with its Mystical Archive, Special Guests and Collector Booster Commander cards.
   { code: 'sos', name: 'Secrets of Strixhaven', ready: true },
-  // The main set (BLB) with its Booster Fun, Special Guests and Collector Booster Commander cards.
+  // The main set (BLB) with its Booster Fun, Special Guests and Collector Booster Commander cards, and the four Commander decks (BLC).
   { code: 'blb', name: 'Bloomburrow', ready: true },
 ];
 
@@ -55,6 +55,8 @@ export const PRECON_CARDS: BoosterCard[] = preconCards(FIN_PRECONS);
 export const FRC_PRECON_CARDS: BoosterCard[] = preconCards(FRC_PRECONS);
 /** The five Secrets of Strixhaven Commander decks' printings, once each. */
 export const SOC_PRECON_CARDS: BoosterCard[] = preconCards(SOC_PRECONS);
+/** The four Bloomburrow Commander decks' printings, once each. */
+export const BLC_PRECON_CARDS: BoosterCard[] = preconCards(BLC_PRECONS);
 
 /** A card that isn't built in the engine yet: shown, but it can't be used in games. Tokens and art cards are never "unbuilt". */
 export function isUnbuilt(c: BoosterCard): boolean {

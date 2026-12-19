@@ -3,7 +3,7 @@
 // as the database functions.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { SOC_PRECONS, preconFullyBuilt } from '@nexus/cards';
+import { BLC_PRECONS, SOC_PRECONS, preconFullyBuilt } from '@nexus/cards';
 import { MemoryAccounts } from '../src/accounts.ts';
 import { deckProblem, type DeckInput } from '../src/collection.ts';
 import { ECONOMY, FIRST_DAY_SHARDS } from '../src/economy.ts';
@@ -166,12 +166,13 @@ describe('the free starter precon', () => {
     const { accounts, call } = await withAccounts();
     const before = await (await call('token-alice', '/api/starter')).json();
     expect(before.claimed).toBe(false);
-    // Every set's precons: Final Fantasy's four, Edge of Eternities' two, Reality Fracture's one, and the Strixhaven decks built so far.
+    // Every set's precons: Final Fantasy's four, Edge of Eternities' two, Reality Fracture's one, and the Strixhaven and Bloomburrow decks built so far.
     const strixhaven = SOC_PRECONS.filter(preconFullyBuilt).map((d) => d.name);
     expect(strixhaven).toEqual(['Lorehold Spirit', 'Prismari Artistry', 'Quandrix Unlimited', 'Silverquill Influence', 'Witherbloom Pestilence']);
-    expect(before.choices).toHaveLength(7 + strixhaven.length);
-    expect(before.choices.map((c: { set: string }) => c.set)).toEqual(['Final Fantasy', 'Final Fantasy', 'Final Fantasy', 'Final Fantasy', 'Edge of Eternities', 'Edge of Eternities', 'Reality Fracture', ...strixhaven.map(() => 'Secrets of Strixhaven')]);
-    expect(before.choices.slice(7).map((c: { name: string }) => c.name)).toEqual(strixhaven);
+    const bloomburrow = BLC_PRECONS.filter(preconFullyBuilt).map((d) => d.name);
+    expect(before.choices).toHaveLength(7 + strixhaven.length + bloomburrow.length);
+    expect(before.choices.map((c: { set: string }) => c.set)).toEqual(['Final Fantasy', 'Final Fantasy', 'Final Fantasy', 'Final Fantasy', 'Edge of Eternities', 'Edge of Eternities', 'Reality Fracture', ...strixhaven.map(() => 'Secrets of Strixhaven'), ...bloomburrow.map(() => 'Bloomburrow')]);
+    expect(before.choices.slice(7).map((c: { name: string }) => c.name)).toEqual([...strixhaven, ...bloomburrow]);
     const name = before.choices[1].name;
     const r = await call('token-alice', '/api/starter', 'POST', { precon: name });
     expect(r.status).toBe(200);
@@ -201,8 +202,9 @@ describe('the free starter precon', () => {
 
   it('refuses anything but one of the precons', async () => {
     const { call } = await withAccounts();
-    // Secrets of Strixhaven's decks are sold, but aren't a starter until their cards are built.
-    for (const precon of ['Cloud', '', 5, undefined, 'Not A Deck']) expect((await call('token-alice', '/api/starter', 'POST', { precon })).status).toBe(400);
+    // Bloomburrow's decks are sold, but aren't a starter until their cards are built.
+    expect(BLC_PRECONS.some(preconFullyBuilt)).toBe(false);
+    for (const precon of ['Cloud', '', 5, undefined, 'Not A Deck', 'Animated Army']) expect((await call('token-alice', '/api/starter', 'POST', { precon })).status).toBe(400);
     expect((await (await call('token-alice', '/api/starter')).json()).claimed).toBe(false);
   });
 });
@@ -246,6 +248,7 @@ describe('the Store', () => {
       ['Edge of Eternities', true],
       ['Reality Fracture', true],
       ['Secrets of Strixhaven', true],
+      ['Bloomburrow', true],
     ]);
     const items: Item[] = sets[0].items;
     const singles = items.filter((i) => i.line === 'Chocobo Track foil');
@@ -280,6 +283,10 @@ describe('the Store', () => {
     const soc: Item[] = sets[3].items;
     expect(soc.map((i) => i.name)).toEqual(['Lorehold Spirit', 'Prismari Artistry', 'Quandrix Unlimited', 'Silverquill Influence', 'Witherbloom Pestilence']);
     for (const p of soc) expect([p.price, p.cards.reduce((n, c) => n + ((c as { count?: number }).count ?? 1), 0)]).toEqual([ECONOMY.storePrices.precon, 100]);
+    // Bloomburrow: the four Commander decks, 100 cards each.
+    const blc: Item[] = sets[4].items;
+    expect(blc.map((i) => i.name)).toEqual(['Animated Army', 'Family Matters', 'Peace Offering', 'Squirreled Away']);
+    for (const p of blc) expect([p.price, p.cards.reduce((n, c) => n + ((c as { count?: number }).count ?? 1), 0)]).toEqual([ECONOMY.storePrices.precon, 100]);
     expect(sldSingles.every((i) => i.price === ECONOMY.storePrices.secretLairSingle)).toBe(true);
     // The Final Fantasy tab doesn't list them, and its Secret Lair cards are foil too.
     expect(items.some((i) => i.name === 'Arcbound Ravager')).toBe(false);

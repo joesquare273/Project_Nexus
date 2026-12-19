@@ -50,5 +50,6 @@ describe('mana abilities', () => {
       }
     }
     expect(problems).toEqual([]);
-  });
+    // It walks every built mana card (more with each set), so it gets more than the default 5 seconds.
+  }, 60_000);
 });

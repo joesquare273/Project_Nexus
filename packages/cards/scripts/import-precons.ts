@@ -7,6 +7,7 @@
 //   node packages/cards/scripts/import-precons.ts eoc    # Edge of Eternities (eoc)
 //   node packages/cards/scripts/import-precons.ts frc    # Reality Fracture (frc)
 //   node packages/cards/scripts/import-precons.ts soc    # Secrets of Strixhaven (soc)
+//   node packages/cards/scripts/import-precons.ts blc    # Bloomburrow (blc)
 //
 // MTGJSON's deck files are static downloads (no API rate limit). Card data
 // comes from them too; run `npm run scryfall` afterwards for images.
@@ -31,6 +32,8 @@ import eoeSet from '../data/eoe-set.json' with { type: 'json' };
 import frc from '../data/frc.json' with { type: 'json' };
 import fraSet from '../data/fra-set.json' with { type: 'json' };
 import sosSet from '../data/sos-set.json' with { type: 'json' };
+import soc from '../data/soc.json' with { type: 'json' };
+import blbSet from '../data/blb-set.json' with { type: 'json' };
 import tokens from '../data/tokens.json' with { type: 'json' };
 
 const SETS = {
@@ -56,6 +59,12 @@ const SETS = {
     files: ['LoreholdSpirit_SOC', 'PrismariArtistry_SOC', 'QuandrixUnlimited_SOC', 'SilverquillInfluence_SOC', 'WitherbloomPestilence_SOC'],
     // The SOC cards that come in Collector Boosters are in sos-set.json already.
     existing: [...lands, ...fin, ...fic, ...finSet, ...storeCards, ...eoc, ...eoeSet, ...frc, ...fraSet, ...sosSet, ...tokens],
+  },
+  blc: {
+    label: 'Bloomburrow Commander',
+    files: ['AnimatedArmy_BLC', 'FamilyMatters_BLC', 'PeaceOffering_BLC', 'SquirreledAway_BLC'],
+    // The decks' new cards (BLC 1-40) and the Collector Boosters' Commander reprints are in blb-set.json already.
+    existing: [...lands, ...fin, ...fic, ...finSet, ...storeCards, ...eoc, ...eoeSet, ...frc, ...fraSet, ...sosSet, ...soc, ...blbSet, ...tokens],
   },
 } as const;
 const SET = (process.argv[2] ?? 'fic') as keyof typeof SETS;
