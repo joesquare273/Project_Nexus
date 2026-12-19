@@ -2438,6 +2438,16 @@ describe('M19: Close Encounter, Terminal Velocity and Sothera', () => {
     if (s.pending.kind === 'chooseCards') s = drain(settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [theirs] })).state);
     expect([zone(s, sothera), zone(s, theirs), s.cards[theirs]!.controller, s.cards[theirs]!.counters]).toEqual(['graveyard', 'battlefield', 'P1', 2]);
   });
+
+  it('Sothera stays at your end step while every player controls a creature', () => {
+    let s = newGame();
+    const sothera = put(s, 'P1', 'sothera-the-supervoid');
+    put(s, 'P1', 'meltstrider-eulogist');
+    put(s, 'P2', 'icecave-crasher');
+    s = settle(goTo(s, 'end')).state;
+    s = drain(s);
+    expect(zone(s, sothera)).toBe('battlefield');
+  });
 });
 
 // Group M20: Famished Worldsire, Ragost and Weftwalking.

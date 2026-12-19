@@ -18,6 +18,27 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Land Tax and other "if" triggers (user report, 2026-12-19)
+
+- Land Tax searched for basic lands at every one of your upkeeps, even when
+  no opponent controlled more lands. Cause: in `triggersOn`
+  (`engine/src/triggers.ts`), step triggers ("at the beginning of your
+  upkeep / end step") and several events (life loss, draws, attacks...)
+  return early, before the checks of conditions about the game, so those
+  conditions were skipped for them.
+- Fix: those conditions moved into `conditionsHold`, which every trigger
+  passes through. The same cause also hit three other built cards, now right
+  too: Karmic Guide's echo (after paying it, it asked again each upkeep, and
+  declining sacrificed it), Sothera, the Supervoid (it sacrificed itself at
+  your end step even when every player controlled a creature), and
+  Intermediate Chirography (its level 2 and 3 abilities worked at level 1).
+- Still simplified (decisions.md): an intervening "if" isn't checked again
+  when the ability resolves.
+- Tests: `soc-cards.test.ts` (Land Tax with equal lands, and with one of two
+  opponents ahead in a three-player game; echo not asked again after paying;
+  Intermediate Chirography at level 1) and `eoe-set-cards.test.ts` (Sothera
+  stays while every player controls a creature).
+
 ### Bloomburrow: the four Commander decks imported (2026-12-19)
 
 - `import-precons.ts blc` imports Animated Army (Bello, Bard of the

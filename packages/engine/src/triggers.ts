@@ -348,6 +348,23 @@ function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, con
     if (n < atLeast) return false;
   }
   if (spec.ifCount && countOf(s, spec.ifCount.count, controller, source) < spec.ifCount.atLeast) return false;
+  // These are about the game, not the event, so every kind of trigger checks them here: triggersOn returns early for
+  // step triggers ("at the beginning of your upkeep") and several events, so a check placed after those returns was
+  // skipped for them (Land Tax, echo, Sothera and Intermediate Chirography triggered when they shouldn't; 2026-12-19).
+  if (spec.ifLastPowerAtLeast !== undefined && (s.cards[source]?.lastPower ?? 0) < spec.ifLastPowerAtLeast) return false;
+  if (spec.ifCast && s.cards[source]?.manaSpentToCast === undefined) return false;
+  if (spec.ifAPlayerControlsNoCreatures && !Object.keys(s.players).some((pid) => !s.players[pid]!.eliminated && !battlefield(s).some((c) => c.controller === pid && !c.phasedOut && defOf(s, c).types.includes('creature')))) return false;
+  if (spec.ifEchoDue && !s.cards[source]?.echoDue) return false;
+  if (spec.ifClassLevelAtLeast !== undefined && (s.cards[source]?.classLevel ?? 1) < spec.ifClassLevelAtLeast) return false;
+  if (spec.duringYourTurn && s.activePlayer !== controller) return false;
+  if (spec.ifSourceUntapped && s.cards[source]?.tapped) return false;
+  if (spec.ifModifiedCreatureDiedThisTurn && p.modifiedCreatureDiedTurn !== s.turnNumber) return false;
+  // "If an opponent controls more lands than you" (Land Tax, Sunstar Expansionist).
+  if (spec.ifOpponentHasMoreLands) {
+    const lands = (pid: PlayerId) => battlefield(s).filter((c) => c.controller === pid && defOf(s, c).types.includes('land')).length;
+    const mine = lands(controller);
+    if (!Object.keys(s.players).some((pid) => pid !== controller && !s.players[pid]!.eliminated && lands(pid) > mine)) return false;
+  }
   return true;
 }
 
@@ -474,27 +491,14 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
     const lands = (pid: PlayerId) => battlefield(s).filter((c) => c.controller === pid && defOf(s,c).types.includes('land')).length;
     if (lands(o.subjectController) <= lands(controller)) return false;
   }
-  if (spec.ifLastPowerAtLeast !== undefined && (s.cards[source]!.lastPower ?? 0) < spec.ifLastPowerAtLeast) return false;
-  if (spec.ifCast && s.cards[source]!.manaSpentToCast === undefined) return false;
-  if (spec.ifAPlayerControlsNoCreatures && !Object.keys(s.players).some((pid) => !s.players[pid]!.eliminated && !battlefield(s).some((c) => c.controller === pid && !c.phasedOut && defOf(s, c).types.includes('creature')))) return false;
-  if (spec.ifEchoDue && !s.cards[source]?.echoDue) return false;
-  if (spec.ifClassLevelAtLeast !== undefined && (s.cards[source]?.classLevel ?? 1) < spec.ifClassLevelAtLeast) return false;
-  if (spec.ifOpponentHasMoreLands) {
-    const lands = (pid: PlayerId) => battlefield(s).filter((c) => c.controller === pid && defOf(s,c).types.includes('land')).length;
-    const mine = lands(controller);
-    if (!Object.keys(s.players).some((pid) => pid !== controller && !s.players[pid]!.eliminated && lands(pid) > mine)) return false;
-  }
-  if (spec.duringYourTurn && s.activePlayer !== controller) return false;
   if (spec.nthSpellThisTurn !== undefined && o.spellNumber !== spec.nthSpellThisTurn) return false;
   if (spec.nthNoncreatureSpellThisTurn !== undefined && o.noncreatureSpellNumber !== spec.nthNoncreatureSpellThisTurn) return false;
   if (spec.firstXSpellThisTurn && (o.when !== 'SpellCast' || o.copied || o.xSpellNumber !== 1)) return false;
   // Intervening "if" (rule 603.4).
   if (spec.ifManaSpentAtLeast !== undefined && (o.manaSpent ?? 0) < spec.ifManaSpentAtLeast) return false;
   if (o.when === 'SpellCast' && o.copied && !spec.orCopied) return false;
-  if (spec.ifSourceUntapped && s.cards[source]?.tapped) return false;
   if (spec.ifSpellTargetsCreature && !spellTargetsCreature(s, o.subject)) return false;
   if (spec.ifSubjectWasEnchanted && !(o.subject && s.cards[o.subject]?.lastAurasBy?.length)) return false;
-  if (spec.ifModifiedCreatureDiedThisTurn && s.players[controller]!.modifiedCreatureDiedTurn !== s.turnNumber) return false;
   if (spec.ifSpellTargetsMatching) {
     const item = s.stack.find((x) => x.kind === 'spell' && x.card === o.subject);
     if (!(item?.targets ?? []).some((t) => t.kind === 'card' && s.cards[t.card]?.zone === 'battlefield' && matchesObject(s, spec.ifSpellTargetsMatching, s.cards[t.card]!, { controller, source }))) return false;

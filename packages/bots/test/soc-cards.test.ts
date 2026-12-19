@@ -173,6 +173,9 @@ describe('SOC1b: Lorehold Spirit (recursion and creatures)', () => {
     mana(v, 'P1', { W: 2, C: 3 });
     v = settle(v, { accept: true }).state;
     expect([v.cards[guide]!.zone, v.cards[guide]!.echoDue]).toEqual(['battlefield', undefined]);
+    // Echo is paid once: the upkeep after that doesn't ask again (declining would have sacrificed it).
+    v = settle(nextUpkeep(v), { accept: false }).state;
+    expect(v.cards[guide]!.zone).toBe('battlefield');
   });
 
   it('Angel of Indemnity returns a permanent card with mana value 4 or less', () => {
@@ -2129,6 +2132,38 @@ describe('SOC4d: Silverquill Influence (Auras and upkeep enchantments)', () => {
     expect(s.players.P2!.hand.length - hand).toBe(3 + 1); // three Plains, and its own revealed card
   });
 
+  it("Land Tax doesn't trigger unless an opponent controls more lands than you (user report, 2026-12-19)", () => {
+    // Equal lands: nothing happens at its controller's upkeep.
+    let s = newGame();
+    put(s, 'P2', 'land-tax');
+    put(s, 'P1', 'plains');
+    put(s, 'P2', 'plains');
+    const found = [0, 1, 2].map(() => put(s, 'P2', 'plains', 'library'));
+    const hand = s.players.P2!.hand.length;
+    s = goTo(s, 'end');
+    s = goTo(s, 'upkeep');
+    expect(s.activePlayer).toBe('P2');
+    expect(s.players.P2!.hand.length).toBe(hand);
+    expect(found.map((id) => s.cards[id]!.zone)).toEqual(['library', 'library', 'library']);
+    // One opponent of two with more lands is enough.
+    let t = newGame(3);
+    put(t, 'P1', 'land-tax');
+    put(t, 'P1', 'plains');
+    put(t, 'P2', 'plains');
+    put(t, 'P3', 'plains');
+    put(t, 'P3', 'plains');
+    const basics = [0, 1, 2].map(() => put(t, 'P1', 'plains', 'library'));
+    t = goTo(t, 'end');
+    for (const next of ['P2', 'P3']) {
+      t = goTo(t, 'upkeep');
+      expect(t.activePlayer).toBe(next);
+      t = goTo(t, 'end');
+    }
+    t = goTo(t, 'upkeep');
+    expect(t.activePlayer).toBe('P1');
+    expect(basics.map((id) => t.cards[id]!.zone)).toEqual(['hand', 'hand', 'hand']);
+  });
+
   it('Shielded by Faith: indestructible, and it may move onto a creature that enters', () => {
     let s = newGame();
     const rat = put(s, 'P1', 'rank-rat');
@@ -2326,6 +2361,27 @@ describe('SOC4f: Silverquill Influence (Scriv, prepared cards, Chirography, Inks
     s = goTo(s, 'end');
     s = settle(s).state;
     expect(inklings().length).toBe(2);
+  });
+
+  it("Intermediate Chirography's level 2 and 3 abilities do nothing at level 1", () => {
+    let s = newGame();
+    const chiro = put(s, 'P1', 'intermediate-chirography', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: chiro }).state;
+    const inklings = () => Object.values(s.cards).filter((c) => c.defId === 'inkling-token-soc' && c.zone === 'battlefield');
+    expect([s.cards[chiro]!.classLevel ?? 1, inklings().length]).toEqual([1, 1]);
+    const rat = put(s, 'P1', 'rank-rat', 'battlefield', { counters: 1 });
+    const unmaking = put(s, 'P1', 'anguished-unmaking', 'hand');
+    const foe = put(s, 'P2', 'ghostly-prison');
+    mana(s, 'P1', { W: 1, B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: unmaking, targets: [card(foe)] }).state;
+    expect([s.players.P1!.life, s.cards[rat]!.counters]).toEqual([17, 1]); // no counter for the first life loss
+    s.cards[rat]!.damage = 99;
+    s = settle(act(s, { type: 'PassPriority', player: 'P1' })).state;
+    expect(s.cards[rat]!.zone).toBe('graveyard');
+    s = goTo(s, 'end');
+    s = settle(s).state;
+    expect(inklings().length).toBe(1); // a modified creature died, but it's not level 3
   });
 
   it('Inkshield prevents combat damage to you and makes an Inkling for each 1 prevented', () => {
