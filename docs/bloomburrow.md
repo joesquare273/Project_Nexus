@@ -137,13 +137,13 @@ spells), Lizards (BR opponents losing life), Raccoons (RG expend), Squirrels
 (BG forage), Rabbits (GW tokens), Mice (RW valiant) and Frogs (GU returning
 creatures).
 
-## Card groups (planned)
+## Card groups
 
 Grouped by shared mechanic first, so one engine change finishes several cards.
 
 | Group | Cards | Count |
 |---|---|---|
-| BLB1 | Lands: the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven | 9 |
+| BLB1 | Lands: the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven | 9 (done 2026-12-20) |
 | BLB2 | Offspring | 17 |
 | BLB3 | Gift (in two parts) | 23 |
 | BLB4 | Valiant | 8 |
@@ -155,3 +155,39 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLC | The Commander decks' cards: 181 distinct (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done | 181 |
 
 Counts are the cards not built yet (2026-12-18).
+
+## BLB1: lands (built 2026-12-20)
+
+- **The Villages** (Lilypad, Lupinflower, Mudflat, Oakhollow, Rockface):
+  {T}: Add {C}, or {T}: Add their color, which can be spent only to cast a
+  creature spell. That mana goes to its own pool (`ManaRestriction`
+  `'creatureSpell'`), shown in the mana pool as "Only for creature spells";
+  the land's menu says so too. The computer uses it for creature spells
+  (`forCreatureSpell` in the tap planner) and never for anything else.
+  - Lilypad: {U}, {T}: Surveil 2, only if a Bird, Frog, Otter, or Rat entered
+    the battlefield under your control this turn. Each player keeps the
+    subtypes of the permanents that entered under their control this turn
+    (`PlayerState.enteredSubtypes`; a changeling counts as every creature
+    type), so the creature can be gone since (`ifSubtypeEnteredThisTurn`).
+  - Lupinflower: {1}{W}, {T}, sacrifice it: look at the top six, you may
+    reveal a Bat, Bird, Mouse, or Rabbit card and put it into your hand; the
+    rest go on the bottom in a random order.
+  - Mudflat: {1}{B}, {T}, sacrifice it: return target Bat, Lizard, Rat, or
+    Squirrel card from your graveyard to your hand.
+  - Oakhollow: {G}, {T}: a +1/+1 counter on each Frog, Rabbit, Raccoon, or
+    Squirrel you control that entered this turn.
+  - Rockface: {R}, {T}: target Lizard, Mouse, Otter, or Raccoon you control
+    gets +1/+0 and gains haste until end of turn; only as a sorcery.
+- **Fountainport**: {T}: Add {C}; {2}, {T}, sacrifice a token: draw a card;
+  {3}, {T}, pay 1 life: a 1/1 blue Fish token; {4}, {T}: a Treasure token
+  (the Bloomburrow printings, `fish-token-blb` and `treasure-token-blb`).
+- **Hidden Grotto**: surveil 1 when it enters; {T}: Add {C}; {1}, {T}: one
+  mana of any color.
+- **Three Tree City** (legendary): as it enters, choose a creature type;
+  {T}: Add {C}; {2}, {T}: choose a color and add that much of it, one for each
+  creature of the chosen type you control (changelings count). With none, the
+  ability isn't offered (it would add no mana; decisions.md).
+- **Uncharted Haven**: enters tapped; as it enters, choose a color; it taps
+  for that color.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`.

@@ -3,7 +3,7 @@ import type { BattlefieldCopy, ManaRestriction } from './types.ts';
 // of the state (`ctx.s`) and record events in order (`ctx.ev`). applyAction
 // clones the input first, so callers never see partial mutations.
 
-import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, definitionHasSubtype, faceDownCharacteristics, lostAllAbilitiesAt } from './cardface.ts';
+import { backFaceDefinition, copiableDefinition, copyLook, currentDefinition as defOf, definitionHasSubtype, faceDownCharacteristics, isEveryCreatureType, lostAllAbilitiesAt } from './cardface.ts';
 import { allCounters, characteristics, countOf, countersOf, effectLasts, hasFlag, hasKeyword, isModified, KEYWORD_COUNTERS, protectedFrom, protectedFromType, staticAffects, powerOf, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
 import { matchesObject } from './filters.ts';
 import { canReveal, entersTapped, objectManaValue } from './typerules.ts';
@@ -683,6 +683,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
     }
     if (d.types.includes('land')) landEntered(s, c.controller);
     if (d.types.includes('artifact') && s.players[c.controller]) s.players[c.controller]!.artifactEnteredTurn = s.turnNumber;
+    subtypesEntered(s, c.controller, d);
     queueEntryChoices(ctx, id);
   }
 }
@@ -1383,6 +1384,7 @@ export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, co
   }
   if(d.types.includes('land')) landEntered(s,controller);
   if(d.types.includes('artifact')) player(s,controller).artifactEnteredTurn=s.turnNumber;
+  subtypesEntered(s, controller, d);
   ctx.ev.push({ type: 'TokenCreated', card: id, defId, controller });
   // A Saga token's first lore counter comes after it exists, so its own chapter I sees it (rule 714.3a; Esper Terra's copies).
   if(d.saga) addCounters(ctx,id,1,controller,'lore');
@@ -1438,7 +1440,7 @@ export function attach(ctx: Ctx, equipment: InstanceId, creature: InstanceId): v
 /** Adds one mana; `restricted` mana goes to its own pool and can only pay for what it says. */
 export function addMana(ctx: Ctx, playerId: PlayerId, mana: ManaType, source: InstanceId, restricted?: 'equipment' | 'noncreatureSpell' | 'artifact' | ManaRestriction): void {
   const p = player(ctx.s, playerId);
-  if (restricted === 'artifactSpell' || restricted === 'artifactAbility' || restricted === 'notFromHand' || restricted === 'planeswalkerSpell' || restricted === 'instantOrSorcerySpell' || restricted === 'bigOrXSpell' || restricted === 'xCost') ((p.restrictedMana ??= {})[restricted] ??= emptyManaPool())[mana] += 1;
+  if (restricted === 'artifactSpell' || restricted === 'artifactAbility' || restricted === 'notFromHand' || restricted === 'planeswalkerSpell' || restricted === 'instantOrSorcerySpell' || restricted === 'bigOrXSpell' || restricted === 'xCost' || restricted === 'creatureSpell') ((p.restrictedMana ??= {})[restricted] ??= emptyManaPool())[mana] += 1;
   else if (restricted === 'equipment') p.equipmentMana[mana] += 1;
   else if (restricted === 'artifact') (p.artifactMana ??= emptyManaPool())[mana] += 1;
   else if (restricted === 'noncreatureSpell') p.noncreatureSpellMana[mana] += 1;
@@ -1533,6 +1535,16 @@ export function removeFromCombat(s: GameState, id: InstanceId): void {
 }
 
 /** Counts a land entering under a player's control this turn (Bioengineered Future). */
+/** Records the subtypes of a permanent entering under `pid`'s control this turn (Lilypad Village). */
+function subtypesEntered(s: GameState, pid: PlayerId, d: CardDefinition): void {
+  const p = s.players[pid];
+  if (!p) return;
+  if (p.enteredSubtypes?.turn !== s.turnNumber) p.enteredSubtypes = { turn: s.turnNumber, subtypes: [] };
+  const seen = p.enteredSubtypes;
+  for (const t of d.subtypes ?? []) if (!seen.subtypes.includes(t)) seen.subtypes.push(t);
+  if (isEveryCreatureType(d)) seen.everyCreatureType = true;
+}
+
 function landEntered(s: GameState, pid: PlayerId): void {
   const p = s.players[pid];
   if (!p) return;

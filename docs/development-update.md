@@ -18,6 +18,30 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB1: the nine lands (2026-12-20)
+
+- Built: the five Villages (Lilypad, Lupinflower, Mudflat, Oakhollow,
+  Rockface), Fountainport, Hidden Grotto, Three Tree City and Uncharted Haven.
+  What each does is in `docs/bloomburrow.md` (BLB1).
+- New in the engine:
+  - `ManaRestriction` `'creatureSpell'`: "Spend this mana only to cast a
+    creature spell". The mana goes to `restrictedMana.creatureSpell`, and a
+    creature spell can spend it (`spellManaRestrictions`). The mana pool's
+    tooltip and a land's "add which mana?" menu say "only for creature
+    spells". The computer's tap planner takes `forCreatureSpell` and uses a
+    Village's colored mana for creature spells only.
+  - `PlayerState.enteredSubtypes`: the subtypes of the permanents that
+    entered the battlefield under each player's control this turn (a
+    changeling: every creature type). `ActivatedSpec.ifSubtypeEnteredThisTurn`
+    uses it (Lilypad Village's "activate only if a Bird, Frog, Otter, or Rat
+    entered the battlefield under your control this turn"). Redaction: `copy`.
+  - Two tokens: `fish-token-blb` (1/1 blue Fish, tblb 7) and
+    `treasure-token-blb` (tblb 29), with their cached printings.
+- Still simplified (decisions.md): Three Tree City's {2}, {T} isn't offered
+  when you control no creature of the chosen type (it would add no mana).
+- Tests: `packages/bots/test/blb-set-cards.test.ts` (14, one with the computer casting a creature with Village mana). `mana-abilities.test.ts`
+  lists Uncharted Haven with the lands that need a color chosen first.
+
 ### Land Tax and other "if" triggers (user report, 2026-12-19)
 
 - Land Tax searched for basic lands at every one of your upkeeps, even when

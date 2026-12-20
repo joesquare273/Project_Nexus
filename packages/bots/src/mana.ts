@@ -31,8 +31,9 @@ export function optionTapPlanner(s: GameState, playerId: PlayerId, reserve: read
   return (o) => {
     // `reserve`: mana sources kept untapped for something else (a combat trick).
     const exclude = [...reserve, ...(o.action.type === 'CastSpell' ? [...(o.action.improvise ?? []), ...(o.action.convoke ?? []), ...(o.action.tapCreatures ?? [])] : [])].sort();
-    const key = JSON.stringify([o.cost, o.forEquipment, o.forNoncreatureSpell, o.forArtifact, exclude]);
-    if (!plans.has(key)) plans.set(key, planTaps(s, playerId, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude }));
+    const forCreatureSpell = !!o.restricted?.includes('creatureSpell');
+    const key = JSON.stringify([o.cost, o.forEquipment, o.forNoncreatureSpell, o.forArtifact, forCreatureSpell, exclude]);
+    if (!plans.has(key)) plans.set(key, planTaps(s, playerId, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, forCreatureSpell, exclude }));
     return plans.get(key)!;
   };
 }
@@ -61,6 +62,8 @@ export interface TapOptions {
   forNoncreatureSpell?: boolean;
   /** The mana is for an artifact spell or an artifact's ability, so artifact-only mana counts. */
   forArtifact?: boolean;
+  /** The mana is for a creature spell, so creature-only mana counts (Lilypad Village's "{T}: Add {U}. Spend this mana only to cast a creature spell"). */
+  forCreatureSpell?: boolean;
 }
 
 /** Untapped permanents this player can tap for mana right now. */
@@ -109,12 +112,32 @@ export function paidManaSources(s: GameState, playerId: PlayerId): CardInstance[
     });
 }
 
-/** A source option can tap a creature through a Relic instead of tapping itself. */
-interface TapSource extends CardInstance { manaVia?: InstanceId; grantedBy?: InstanceId }
-function sourceTap(src: TapSource, mana: ManaType): ManaTap {
+/**
+ * A source option can tap a creature through a Relic instead of tapping itself. `creatureOnly`: for a creature spell,
+ * a land's free "{T}: Add {U}. Spend this mana only to cast a creature spell" (the Villages) is one more choice: the
+ * mana each of its paid outputs makes.
+ */
+interface TapSource extends CardInstance { manaVia?: InstanceId; grantedBy?: InstanceId; creatureOnly?: ManaType[] }
+function sourceTap(s: GameState, src: TapSource, mana: ManaType): ManaTap {
+  if (src.creatureOnly && !manaChoices(s, src).includes(mana)) return { card: src.id, mana, output: src.creatureOnly.indexOf(mana), payWith: 0 };
   return src.manaVia ? { card: src.manaVia, mana, tapCreature: src.id } : { card: src.id, mana, ...(src.grantedBy ? { grantedBy: src.grantedBy } : {}) };
 }
+/** A land's free creature-spell-only mana ability: the one mana type each output makes. */
+function creatureOnlyOutputs(s: GameState, c: CardInstance): ManaType[] | undefined {
+  const ability = currentDefinition(s, c).manaAbility;
+  if (ability?.paidRestricted !== 'creatureSpell' || !ability.paid || ability.paid.costs.some((cost) => cost !== '{0}') || paidManaTimes(s, c) !== 1) return undefined;
+  const outputs = ability.paid.outputs.map((o) => parseManaCost(o));
+  const single = outputs.map((m) => MANA_TYPES.filter((t) => (m[t] ?? 0) > 0));
+  if (outputs.some((m, i) => single[i]!.length !== 1 || m[single[i]![0]!] !== 1 || m.generic)) return undefined;
+  return single.map((t) => t[0]!);
+}
+function withoutCreatureOnly(src: TapSource): TapSource {
+  if (!src.creatureOnly) return src;
+  const { creatureOnly: _, ...rest } = src;
+  return rest;
+}
 function sourceChoices(s: GameState, src: TapSource): ManaType[] {
+  if (src.creatureOnly) return [...new Set([...manaChoices(s, src), ...src.creatureOnly])];
   if (src.manaVia) return tapOtherManaTypes(s, s.cards[src.manaVia]!);
   if (src.grantedBy) return grantedManaAbilities(s, src).find((a) => a.source === src.grantedBy)?.mana ?? [];
   // Mana paid for with life that's restricted (Great Hall of the Biblioplex) is only ever made by hand.
@@ -155,7 +178,13 @@ export function planTaps(
   if (opts.forEquipment) for (const t of MANA_TYPES) pool[t] += p.equipmentMana[t];
   if (opts.forNoncreatureSpell) for (const t of MANA_TYPES) pool[t] += p.noncreatureSpellMana[t];
   if (opts.forArtifact && p.artifactMana) for (const t of MANA_TYPES) pool[t] += p.artifactMana[t];
-  const sources: TapSource[] = [...manaSources(s, playerId, opts), ...legendarySources(s, playerId, opts), ...grantedSources(s, playerId, opts)].sort((a, b) => reluctance(s, a) - reluctance(s, b));
+  const creaturePool = opts.forCreatureSpell ? p.restrictedMana?.creatureSpell : undefined;
+  if (creaturePool) for (const t of MANA_TYPES) pool[t] += creaturePool[t];
+  const plain = manaSources(s, playerId, opts).map((c): TapSource => {
+    const only = opts.forCreatureSpell ? creatureOnlyOutputs(s, c) : undefined;
+    return only && !c.tapped ? { ...c, creatureOnly: only } : c;
+  });
+  const sources: TapSource[] = [...plain, ...legendarySources(s, playerId, opts), ...grantedSources(s, playerId, opts)].sort((a, b) => reluctance(s, a) - reluctance(s, b));
   // Paid abilities spend the normal pool, so they're left out when Equipment-only mana is in play.
   const paid = opts.forEquipment ? [] : paidManaSources(s, playerId).filter((c) => !opts.exclude?.includes(c.id));
   // Which floating mana pays a paid ability's cost is chosen only when the planner's pool is the real one
@@ -200,7 +229,8 @@ function planWith(
     const others = paid.filter((c) => c !== conv);
     for (let payWith = 0; payWith < ability.costs.length; payWith++) {
       const cost = parseManaCost(ability.costs[payWith]);
-      const first = planDirect(s, cost, pool, sources.filter((c) => c.id !== conv.id));
+      // Creature-only mana can't pay a mana ability's cost.
+      const first = planDirect(s, cost, pool, sources.filter((c) => c.id !== conv.id).map(withoutCreatureOnly));
       if (!first) continue;
       // The pool once those taps are made and the ability's cost is paid (the engine pays the same way).
       const after = { ...pool };
@@ -307,7 +337,7 @@ function planDirect(s: GameState, need: ManaCost, startPool: ManaPool, sources: 
   for (const u of used.values()) generic -= u.cap - u.units.length;
 
   const taps: ManaTap[] = [...used.values()].map((u) => {
-    const tap = sourceTap(u.src, u.units[0]!);
+    const tap = sourceTap(s, u.src, u.units[0]!);
     if (!u.any || u.cap < 2 || u.units.every((m) => m === u.units[0])) return tap;
     return { ...tap, mix: [...u.units, ...Array.from({ length: u.cap - u.units.length }, () => u.units[0]!)] };
   });
@@ -319,7 +349,7 @@ function planDirect(s: GameState, need: ManaCost, startPool: ManaPool, sources: 
     const choices = sourceChoices(s, src);
     const ability = currentDefinition(s, src).manaAbility;
     const pain = src.grantedBy ? [] : [...(ability?.painFor ?? []), ...(ability?.lifeFor ?? [])];
-    taps.push(sourceTap(src, choices.find((m) => !pain.includes(m)) ?? choices[0]!));
+    taps.push(sourceTap(s, src, choices.find((m) => !pain.includes(m)) ?? choices[0]!));
     generic -= amountFrom(s, src);
   }
   return generic <= 0 ? taps : null;

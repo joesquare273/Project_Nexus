@@ -1012,9 +1012,9 @@ export function payMana(ctx: Ctx, playerId: PlayerId, cost: ManaCost, use: ManaU
 }
 
 /** Whether the pool can pay a cost (counting restricted mana that's allowed to pay for it). */
-/** The restricted mana that can pay for a spell: artifact-spell mana, and mana for spells cast from anywhere other than your hand. */
+/** The restricted mana that can pay for a spell: artifact-spell mana, creature-spell mana, and mana for spells cast from anywhere other than your hand. */
 export function spellManaRestrictions(def: CardDefinition, from: string): ManaRestriction[] {
-  return [...(def.types.includes('artifact') ? ['artifactSpell' as const] : []), ...(def.types.includes('planeswalker') ? ['planeswalkerSpell' as const] : []), ...(def.types.includes('instant') || def.types.includes('sorcery') ? ['instantOrSorcerySpell' as const] : []), ...(from !== 'hand' ? ['notFromHand' as const] : []),
+  return [...(def.types.includes('artifact') ? ['artifactSpell' as const] : []), ...(def.types.includes('creature') ? ['creatureSpell' as const] : []), ...(def.types.includes('planeswalker') ? ['planeswalkerSpell' as const] : []), ...(def.types.includes('instant') || def.types.includes('sorcery') ? ['instantOrSorcerySpell' as const] : []), ...(from !== 'hand' ? ['notFromHand' as const] : []),
     // Troyan: "spells with mana value 5 or greater or spells with {X} in their mana costs".
     ...(manaValue(parseManaCost(def.manaCost)) >= 5 || (parseManaCost(def.manaCost).x ?? 0) > 0 ? ['bigOrXSpell' as const] : []),
     // Elementalist's Palette: "Spend this mana only on costs that contain {X}."
@@ -2302,6 +2302,11 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (spec.exhaust && index !== undefined && c.exhausted?.includes(index)) return 'That exhaust ability has already been activated.';
   if (spec.ifLoyaltyAmongAtLeast && battlefield(s).filter((x) => x.controller === playerId && !x.phasedOut && subtypesOf(s, x).includes(spec.ifLoyaltyAmongAtLeast!.subtype)).reduce((n, x) => n + (x.namedCounters?.loyalty ?? 0), 0) < spec.ifLoyaltyAmongAtLeast.atLeast) return 'Not enough loyalty among your planeswalkers of that type.';
   if (spec.ifThreshold && player(s, playerId).graveyard.length < 7) return 'That can be activated only if there are seven or more cards in your graveyard.';
+  if (spec.ifSubtypeEnteredThisTurn) {
+    const seen = player(s, playerId).enteredSubtypes;
+    const entered = seen?.turn === s.turnNumber && (seen.everyCreatureType || spec.ifSubtypeEnteredThisTurn.some((t) => seen.subtypes.includes(t)));
+    if (!entered) return `That can be activated only if a ${spec.ifSubtypeEnteredThisTurn.slice(0, -1).join(', ')}${spec.ifSubtypeEnteredThisTurn.length > 1 ? ', or ' : ''}${spec.ifSubtypeEnteredThisTurn.at(-1)} entered the battlefield under your control this turn.`;
+  }
   if (spec.yourTurn && s.activePlayer !== playerId) return 'That can only be activated during your turn.';
   if (spec.duringCombat && !['beginCombat', 'declareAttackers', 'declareBlockers', 'combatDamage', 'endCombat'].includes(s.step)) return 'That can be activated only during combat.';
   if (spec.ifAttackedThisTurn && c.attackedTurn !== s.turnNumber) return 'That can be activated only if this creature attacked this turn.';

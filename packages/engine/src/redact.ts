@@ -350,6 +350,7 @@ const PLAYER_FIELDS = {
   cardLeftGraveyardTurn: 'copy',
   permanentLeftTurn: 'copy',
   artifactEnteredTurn: 'copy',
+  enteredSubtypes: 'copy',
   spacecraftAttackedTurn: 'copy',
   landsEntered: 'copy',
   landsEnteredTurn: 'copy',

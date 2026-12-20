@@ -64,7 +64,7 @@ import { RewardScreen } from './RewardScreen.tsx';
 import type { Lesson } from '../tutorial/lesson.ts';
 import { currentTip } from '../tutorial/tips.ts';
 import { GameLog, Inspector } from './Sidebar.tsx';
-import { CardList, ExileList, Hand, OpponentZone, PlayerHeader, YourZone, type Mark, type ZoneHandlers } from './Zones.tsx';
+import { CardList, ExileList, Hand, OpponentZone, PlayerHeader, RESTRICTED_TITLES, YourZone, type Mark, type ZoneHandlers } from './Zones.tsx';
 
 /** How long a triggering card stays in the middle of the table. */
 const SPOTLIGHT_MS = 2000;
@@ -130,7 +130,9 @@ function paidManaLabel(s: GameState, c: CardInstance, def: CardDefinition, outpu
   const ability = def.manaAbility!;
   const cost = ability.paid!.costs[payWith] ?? '{0}';
   const made = (ability.paid!.outputs[output] ?? '').repeat(paidManaTimes(s, c));
-  return cost === '{0}' ? `Add ${made}` : `Pay ${cost}: add ${made}`;
+  // Lilypad Village: "Spend this mana only to cast a creature spell."
+  const only = ability.paidRestricted && RESTRICTED_TITLES[ability.paidRestricted] ? ` (${RESTRICTED_TITLES[ability.paidRestricted]!.toLowerCase()})` : '';
+  return cost === '{0}' ? `Add ${made}${only}` : `Pay ${cost}: add ${made}${only}`;
 }
 
 /** What an action costs right now, e.g. "{3}{R}" (commander tax and discounts included), as the engine lists it. */

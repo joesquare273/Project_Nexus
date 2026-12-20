@@ -62,7 +62,8 @@ this repo, not only in local memory.
   in (MTGJSON print sheets, `blb-boosters.json`, 2026-12-19); its four
   Commander decks are imported (`import-precons.ts blc`, `blc.json`,
   `blc-precons.json`; in the Store; each becomes a free starter once fully
-  built). Its card groups come next (docs/bloomburrow.md).
+  built). Its card groups come next (docs/bloomburrow.md); BLB1, the nine
+  lands, is built (2026-12-20).
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

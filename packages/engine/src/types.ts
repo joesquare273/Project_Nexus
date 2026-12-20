@@ -55,8 +55,12 @@ export const PHYREXIAN_COLORS = ['W', 'U', 'R', 'G'] as const;
 export type PhyrexianColor = (typeof PHYREXIAN_COLORS)[number];
 export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the {B} may be paid with 2 life each instead. */ phyrexianB?: number; /** {W/P}, {U/P}, {R/P}, {G/P}: how many of that color may be paid with 2 life each instead (rule 107.4f). */ phyrexian?: Partial<Record<PhyrexianColor, number>>; /** Hybrid symbols ({U/R}): each is paid with either color (rule 107.4e). */ hybrid?: [ManaType, ManaType][]; /** Monocolored hybrid ({2/W}): each is paid with that color or with two generic mana (rule 107.4e); mana value 2. */ monoHybrid?: ManaType[] } & Partial<Record<ManaType, number>>;
 
-/** What some mana can only be spent on: artifact spells (Steelswarm Operator), abilities of artifact sources, or spells cast from anywhere other than your hand (Mmmenon). */
-export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost';
+/**
+ * What some mana can only be spent on: artifact spells (Steelswarm Operator), abilities of artifact sources, spells cast
+ * from anywhere other than your hand (Mmmenon), or creature spells ("Spend this mana only to cast a creature spell":
+ * Bloomburrow's Villages).
+ */
+export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost' | 'creatureSpell';
 
 /**
  * Card types (rule 300.1). Kindred (rule 308) is always printed with another type ("Kindred Enchantment — Eldrazi
@@ -2366,6 +2370,8 @@ export interface ActivatedSpec {
   ifOpponentDealtNoncombatDamageThisTurn?: boolean;
   /** "Activate only if you've scried or surveilled this turn" (Proctor of Potential). */
   /** "Activate only if you've cast an instant or sorcery spell this turn" (Sanar, Unfinished Genius). */
+  /** "Activate only if a Bird, Frog, Otter, or Rat entered the battlefield under your control this turn" (Lilypad Village): any of these creature types. */
+  ifSubtypeEnteredThisTurn?: string[];
   /** A Class's level-up ability: to this level, from the level just below it. */
   classLevelTo?: number;
   ifCastInstantOrSorceryThisTurn?: boolean;
@@ -3624,6 +3630,12 @@ export interface PlayerState {
   permanentLeftTurn?: number;
   /** The last turn an artifact entered the battlefield under this player's control (Mechan Shieldmate). */
   artifactEnteredTurn?: number;
+  /**
+   * The subtypes of permanents that entered the battlefield under this player's control during turn `turn`, as each
+   * entered (Lilypad Village: "if a Bird, Frog, Otter, or Rat entered the battlefield under your control this turn").
+   * `everyCreatureType`: a changeling entered, so every creature type did.
+   */
+  enteredSubtypes?: { turn: number; subtypes: string[]; everyCreatureType?: boolean };
   /** The last turn this player attacked with a Spacecraft (Thaumaton Torpedo). */
   spacecraftAttackedTurn?: number;
   /** How many lands entered the battlefield under this player's control during turn `landsEnteredTurn`. */

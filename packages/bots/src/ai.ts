@@ -450,7 +450,7 @@ function combatTricks(s: GameState, me: PlayerId, exclude: readonly InstanceId[]
     const end = later.findIndex((x) => x.target !== 'PreviousTarget');
     const buff = tempBuff(s, me, chosen[0]!, c, end < 0 ? later : later.slice(0, end));
     if (!buff || buff.power < 0 || buff.toughness < 0) continue;
-    if (!planTaps(s, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude: [...exclude] })) continue;
+    if (!planTaps(s, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, forCreatureSpell: !!o.restricted?.includes('creatureSpell'), exclude: [...exclude] })) continue;
     out.push({ card: card.id, target: c.id, buff, option: o });
   }
   if (exclude.length === 0) trickCache.set(s, out);
@@ -863,7 +863,7 @@ function reserveFor(s: GameState, me: PlayerId, trick: Trick, worth: number, exc
   const pool = Object.fromEntries(MANA_TYPES.map((m) => [m, 0])) as Record<(typeof MANA_TYPES)[number], number>;
   const empty = { ...s, players: { ...s.players, [me]: { ...s.players[me]!, manaPool: pool, restrictedMana: {} } } };
   const o = trick.option;
-  const taps = planTaps(empty, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, exclude: [...exclude, trick.target] });
+  const taps = planTaps(empty, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, forCreatureSpell: !!o.restricted?.includes('creatureSpell'), exclude: [...exclude, trick.target] });
   return taps && taps.length > 0 ? { cards: taps.map((t) => t.card), worth } : undefined;
 }
 
