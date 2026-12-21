@@ -452,6 +452,16 @@ export function chooseCopyTargets(ctx: Ctx, playerId: PlayerId, targets: Target[
   continueResolving(ctx);
 }
 
+/**
+ * Gift (rule 702.174): the opponent the gift was promised to, for a spell, or for the permanent whose ability this
+ * is (as it last existed, if it has left the battlefield: rule 603.10).
+ */
+function giftRecipient(s: GameState, item: StackItem): PlayerId | undefined {
+  if (item.kind === 'spell') return item.gift;
+  const src = s.cards[item.source];
+  return src && src.zone === 'battlefield' && (item.sourceObject ?? 0) === (src.zoneChanges ?? 0) ? src.giftTo : item.lastSourceGiftTo;
+}
+
 export function effectsOf(s: GameState, item: StackItem): EffectSpec[] {
   if (item.kind === 'ability') {
     const spec = abilitySpec(s, item);
@@ -3055,7 +3065,7 @@ function queueChoices(s: GameState, effect: EffectSpec, r: Resolving, players: P
   queueEachPlayerChoices(s, effect, r, players, amount);
   // Several players choosing for one effect: each chooses in turn order, then it's all done at once (rule 101.4).
   const queued = (r.choiceQueue ?? []).slice(queuedBefore);
-  if (queued.length >= 2 && !queued.some((c) => c.exileToCastWithThreshold || c.exileToPlayTaxed)) for (const c of queued) c.together = r.next;
+  if (queued.length >= 2 && !queued.some((c) => c.exileToCastWithThreshold || c.exileToPlayTaxed || c.exileChosen)) for (const c of queued) c.together = r.next;
 }
 
 function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, players: PlayerId[], amount: number): void {
@@ -3089,7 +3099,7 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
       // "Reveals their hand. You choose a nonland card from it" (Grief).
       const able = s.players[pid]!.hand.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: pid }));
       const n = Math.min(Math.max(1, amount), able.length);
-      if (n > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: r.item.controller, purpose: 'discard', cards: able, min: n, max: n, ...(effect.exileToCastWithThreshold ? { exileToCastWithThreshold: true } : {}) }];
+      if (n > 0) r.choiceQueue = [...(r.choiceQueue ?? []), { player: r.item.controller, purpose: 'discard', cards: able, min: n, max: n, ...(effect.exileToCastWithThreshold ? { exileToCastWithThreshold: true } : {}), ...(effect.exileChosen ? { exileChosen: true } : {}), ...(effect.exileChosen && effect.castWhileExiled ? { castWhileExiled: true } : {}) }];
       continue;
     }
     if (effect.effect === 'Discard') {
@@ -3518,7 +3528,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'ReturnDestroyedThisWay': {
-      const back = (r.destroyedCards ?? []).filter((id) => s.cards[id]?.zone === 'graveyard' && defOf(s, s.cards[id]!).types.includes('creature'));
+      // "A creature card put into a graveyard this way" (Zero Point Ballad), "... into your graveyard" (Starfall Invocation,
+      // `filter: {controller: 'You'}`): a card, so not a token.
+      const back = (r.destroyedCards ?? []).filter((id) => s.cards[id]?.zone === 'graveyard' && !s.cards[id]!.isToken && defOf(s, s.cards[id]!).types.includes('creature') && (!effect.filter || matchesObject(s, effect.filter, s.cards[id]!, { controller: item.controller, source })));
       if (back.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'battlefield', cards: back, min: 1, max: 1 }];
       return;
     }
@@ -4498,12 +4510,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // Gift (rule 702.174): the opponent the gift was promised to gets it. A permanent's "when it enters"
       // trigger looks back at the permanent if it has left (rule 603.10).
       const src = s.cards[source];
-      const to = item.kind === 'spell' ? item.gift
-        : src && src.zone === 'battlefield' && (item.sourceObject ?? 0) === (src.zoneChanges ?? 0) ? src.giftTo : item.lastSourceGiftTo;
+      const to = giftRecipient(s, item);
       const def = src ? defOf(s, src) : undefined;
       const gift = def?.gift;
       if (!to || !gift || s.players[to]?.eliminated) return;
       if (gift === 'card') drawCards(ctx, to, 1);
+      // Perch Protection: "they take an extra turn after this one" (extra turns are taken last-made first, rule 500.7).
+      else if (gift === 'extraTurn') s.extraTurns = [...(s.extraTurns ?? []), to];
       else {
         const token = createToken(ctx, def!.giftToken!, to);
         if (gift === 'tappedFish' && s.cards[token]) s.cards[token]!.tapped = true;
@@ -4825,7 +4838,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const p = player(s, pid);
         if (p.eliminated) continue;
         p.shielded = true;
-        phaseOutAll(ctx, battlefield(s).filter((c) => c.controller === pid && !hasType(s, c, 'land')).map((c) => c.id));
+        // Teferi's Reproach: their nonland permanents; Perch Protection: all of them, lands too.
+        phaseOutAll(ctx, battlefield(s).filter((c) => c.controller === pid && !c.phasedOut && (effect.phaseOutLands || !hasType(s, c, 'land'))).map((c) => c.id));
       }
       return;
     case 'RevealCreaturesToBattlefield': {
@@ -6267,6 +6281,8 @@ function continueResolving(ctx: Ctx): void {
     if (effect.if === 'controlChanged' && !r.controlChanged) continue;
     const kicked = item.kind === 'spell' && (item.kicks ?? 0) > 0;
     if ((effect.if === 'kicked' && !kicked) || (effect.if === 'notKicked' && kicked)) continue;
+    // Kitnap: "If the gift wasn't promised".
+    if ((effect.if === 'giftPromised' || effect.if === 'giftNotPromised') && !!giftRecipient(s, item) !== (effect.if === 'giftPromised')) continue;
     // "If you do": something was chosen in the last choice (of the right kind, for Mog).
     if (effect.ifSacrificed && !r.sacrificedAny) continue;
     if (effect.ifYouSacrificed && !r.sacrificedBy?.includes(item.controller)) continue;
@@ -6763,6 +6779,13 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     for (const id of cards) {
       moveCard(ctx, id, 'exile');
       if (s.cards[id]?.zone === 'exile') s.cards[id]!.playableFromExile = { player: pending.player, source: sourceOf(r.item), whileThreshold: true, castOnly: true, anyManaType: true };
+    }
+  } else if (pending.purpose === 'discard' && pending.exileChosen) {
+    // Cruelclaw's Heist: "Exile that card. If the gift was promised, you may cast that card for as long as it remains
+    // exiled, and mana of any type can be spent to cast it."
+    for (const id of cards) {
+      moveCard(ctx, id, 'exile');
+      if (pending.castWhileExiled && s.cards[id]?.zone === 'exile') s.cards[id]!.playableFromExile = { player: pending.player, source: sourceOf(r.item), whileExiled: true, castOnly: true, anyManaType: true };
     }
   } else if (pending.purpose === 'discard' && pending.exileToPlayTaxed) {
     for (const id of cards) {

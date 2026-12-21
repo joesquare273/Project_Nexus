@@ -444,6 +444,7 @@ const GAME_FIELDS = {
   endAfterCombat: 'copy',
   extraCombatUntaps: 'copy',
   extraTurns: 'copy',
+  normalTurnOf: 'copy',
   damageUnpreventableTurn: 'copy',
   deferredOwnerLoss: 'copy',
   replayAfterChoice: 'drop',

@@ -110,7 +110,18 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
       if (!w) continue;
       const source = s.cards[w.source];
       // A phased-out source is treated as though it doesn't exist: the effect can't see it and ends (rule 702.26f).
-      if (source?.zone === 'battlefield' && !source.phasedOut && (source.zoneChanges ?? 0) === w.sourceObject && source.controller === w.controller && c.controller === w.controller) continue;
+      const stillThere = source?.zone === 'battlefield' && !source.phasedOut && (source.zoneChanges ?? 0) === w.sourceObject && (!w.attached || source.attachedTo === c.id);
+      if (stillThere && source.controller === w.controller && c.controller === w.controller) continue;
+      // Kitnap: another player has gained control of the Aura, so they control the creature it's still attached to.
+      if (stillThere && w.attached && c.controller === w.controller && !s.players[source.controller]!.eliminated) {
+        const from = c.controller;
+        c.controller = w.controller = source.controller;
+        c.summoningSick = true;
+        removeFromCombat(s, c.id);
+        ctx.ev.push({ type: 'ControlChanged', card: c.id, controller: source.controller, from });
+        changed = true;
+        continue;
+      }
       delete c.controlWhile;
       if (c.controller !== w.controller) continue;
       const back = s.players[w.previous]?.eliminated ? c.owner : w.previous;

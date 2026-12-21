@@ -60,8 +60,11 @@ export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the
  * from anywhere other than your hand (Mmmenon), or creature spells ("Spend this mana only to cast a creature spell":
  * Bloomburrow's Villages).
  */
-/** What a gift gives the promised opponent (rule 702.174): a card to draw, a Food, a tapped 1/1 blue Fish, or a Treasure. */
-export type GiftKind = 'card' | 'food' | 'tappedFish' | 'treasure';
+/**
+ * What a gift gives the promised opponent (rule 702.174): a card to draw, a Food, a tapped 1/1 blue Fish, a Treasure,
+ * an 8/8 blue Octopus (Octomancer), or an extra turn after this one (Perch Protection).
+ */
+export type GiftKind = 'card' | 'food' | 'tappedFish' | 'treasure' | 'octopus' | 'extraTurn';
 export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost' | 'creatureSpell';
 
 /**
@@ -1605,7 +1608,8 @@ export interface EffectSpec {
   toBattlefieldIfBehindOnLands?: boolean;
   /** Only happens if this is true ("if this spell was cast from a graveyard", "... from exile"). */
   /** `controlChanged`: only if an earlier GainControl of the same ability changed a permanent's controller ("if they do"). */
-  if?: 'castFromGraveyard' | 'notCastFromGraveyard' | 'castFromExile' | 'castFromHand' | 'notCastFromHand' | 'kicked' | 'notKicked' | 'controlChanged';
+  /** `giftPromised` / `giftNotPromised`: whether its spell's gift was promised (Kitnap's "if the gift wasn't promised"). */
+  if?: 'castFromGraveyard' | 'notCastFromGraveyard' | 'castFromExile' | 'castFromHand' | 'notCastFromHand' | 'kicked' | 'notKicked' | 'controlChanged' | 'giftPromised' | 'giftNotPromised';
   /** AddMana without manaType: the colors the player may choose from (default any color). */
   manaTypes?: Color[];
   /** AddMana: one mana of any color in your commander's color identity (Opal Palace); none if it has no colors. */
@@ -1778,6 +1782,12 @@ export interface EffectSpec {
   damageIfTop?: number;
   /** Discard (chooser You): the chosen card is exiled instead; you may cast it while you have threshold, spending mana as though it were any type (Null Summoner). */
   exileToCastWithThreshold?: boolean;
+  /** Discard (chooser You): "Exile that card" instead (Cruelclaw's Heist). */
+  exileChosen?: boolean;
+  /** With `exileChosen`: "you may cast that card for as long as it remains exiled, and mana of any type can be spent to cast it". */
+  castWhileExiled?: boolean;
+  /** ShieldPlayerUntilNextTurn: all permanents they control phase out, lands too (Perch Protection; Teferi's Reproach's are nonland). */
+  phaseOutLands?: boolean;
   /** Discard: at random (Curse-Marred Demon). */
   atRandom?: boolean;
   /** CreateTokenCopy: "At the beginning of the end step, if you don't control a planeswalker, sacrifice this token" (Face Yourself; `copyKeywords` gives it haste). */
@@ -2686,6 +2696,11 @@ export interface StaticSpec {
   noMinusCountersOnYourCreatures?: boolean;
   /** "Doesn't untap during its controller's untap step" (Sleep Magic). */
   doesntUntap?: boolean;
+  /**
+   * With `affects: 'EquippedCreature'` on an Aura: "You control enchanted creature" (Kitnap, Tractor Beam). The Aura's
+   * controller controls the permanent it's attached to for as long as it stays attached and they control the Aura.
+   */
+  controlAffected?: boolean;
   /** "Its activated abilities can't be activated", mana abilities included (Stuck in Summoner's Sanctum). */
   cantActivateAbilities?: boolean;
   /** Propaganda: creatures can't attack you unless their controller pays this much generic mana for each. */
@@ -3281,7 +3296,8 @@ export interface BattlefieldCopy {
 /** A unique physical card, or a token, in a game. */
 export interface CardInstance {
   /** "For as long as you control [source]": control returns to `previous` once that ends (Yuffie). */
-  controlWhile?: { source: InstanceId; sourceObject: number; controller: PlayerId; previous: PlayerId };
+  /** `attached`: only while that source (an Aura with `controlAffected`) is attached to this permanent (Kitnap). */
+  controlWhile?: { source: InstanceId; sourceObject: number; controller: PlayerId; previous: PlayerId; attached?: true };
   /** Control gained until end of turn: who gets it back at cleanup. */
   controlUntilEndOfTurn?: { previous: PlayerId };
   /** Equipment attached "until the next end step" (Unexpected Request): unattached at cleanup. */
@@ -4205,6 +4221,9 @@ export interface CardChoice {
   damageIfTop?: number;
   /** discard: exile the card instead; the chooser may cast it while they have threshold (Null Summoner). */
   exileToCastWithThreshold?: boolean;
+  /** discard: exile the card instead (Cruelclaw's Heist); `castWhileExiled`: the chooser may cast it while it stays exiled. */
+  exileChosen?: boolean;
+  castWhileExiled?: boolean;
   /** handToTop: on the bottom instead. */
   toBottom?: boolean;
   amassType?: string;
@@ -4509,6 +4528,11 @@ export interface GameState {
   extraCombats?: number;
   /** Extra turns still to come, taken from the end of the list first (rule 500.7). */
   extraTurns?: PlayerId[];
+  /**
+   * During an extra turn: the player whose normal turn came before it. The normal turn order goes on from
+   * them, so an opponent given an extra turn (Perch Protection's gift) still takes their own turn after it.
+   */
+  normalTurnOf?: PlayerId;
   /** The turn on which damage can't be prevented (Impractical Joke). */
   damageUnpreventableTurn?: number;
   /** Kefka: "Then each player who owns a spell you cast this way loses life": owed once the caster is done casting. */

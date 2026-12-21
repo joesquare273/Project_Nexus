@@ -687,7 +687,7 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   if (a.type === 'CastSpell') {
     if (d.types.includes('creature') || d.types.includes('artifact') || d.types.includes('enchantment')) {
       // Permanents: bigger is better; Equipment needs creatures to be worth much (Job select brings one).
-      return 2 + manaValue(o.cost) + (isEquipment(s, card) ? 1 : 0) + (a.gift ? permanentGiftUpside(s, me, d) - giftCost(d) : 0);
+      return 2 + manaValue(o.cost) + (isEquipment(s, card) ? 1 : 0) + (a.gift ? permanentGiftUpside(s, me, d) - giftCost(d) : 0) + auraTargetScore(s, me, d, targets[0]);
     }
     effects = spellEffects(d, a);
   } else {
@@ -799,9 +799,24 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   return score;
 }
 
-/** What promising a gift hands the opponent: a card most, a Treasure, Food or tapped Fish less. */
+/** An Aura that hurts what it enchants (or takes it: Kitnap, Tractor Beam) belongs on an opponent's permanent. */
+function harmfulAura(d: CardDefinition): boolean {
+  return (d.statics ?? []).some((st) => (typeof st.power === 'number' && st.power < 0) || st.goaded || st.doesntUntap || st.losesAllAbilities || st.cantAttackOrBlock || st.controlAffected);
+}
+
+/** An Aura spell's target: a harmful one on an opponent's best permanent, a helpful one on ours. */
+function auraTargetScore(s: GameState, me: PlayerId, d: CardDefinition, target: Target | undefined): number {
+  if (!d.enchant || d.enchantGraveyardCreature || target?.kind !== 'card') return 0;
+  const c = s.cards[target.card];
+  if (!c || c.zone !== 'battlefield') return 0;
+  const mine = c.controller === me;
+  if (harmfulAura(d)) return mine ? -6 : value(s, c) / 2;
+  return mine ? value(s, c) / 4 : -6;
+}
+
+/** What promising a gift hands the opponent: a card most, a Treasure, Food or tapped Fish less; an extra turn or an 8/8 far more. */
 function giftCost(d: CardDefinition): number {
-  return d.gift === 'card' ? 1.5 : d.gift === 'treasure' ? 1.2 : 1;
+  return d.gift === 'extraTurn' ? 8 : d.gift === 'octopus' ? 5 : d.gift === 'card' ? 1.5 : d.gift === 'treasure' ? 1.2 : 1;
 }
 
 /**
@@ -811,6 +826,8 @@ function giftCost(d: CardDefinition): number {
 function permanentGiftUpside(s: GameState, me: PlayerId, d: CardDefinition): number {
   let upside = 0;
   for (const t of d.triggers ?? []) {
+    // Kitnap: promising it spares the stolen creature its three stun counters.
+    if (t.effects.some((x) => x.if === 'giftNotPromised')) upside += 2.5;
     if (!t.ifGiftPromised) continue;
     const e = t.effects.find((x) => CHOSEN_TARGET_KINDS.includes(x.target));
     if (!e) continue;
@@ -1629,8 +1646,7 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     const it = p.attachCard ? s.cards[p.attachCard] : undefined;
     // Animate Dead: the best creature card in any graveyard (it comes back under our control).
     if (it && def(s, it).enchantGraveyardCreature) return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
-    const statics = it ? def(s, it).statics ?? [] : [];
-    const harmful = statics.some((st) => (typeof st.power === 'number' && st.power < 0) || st.goaded || st.doesntUntap || st.losesAllAbilities || st.cantAttackOrBlock);
+    const harmful = it ? harmfulAura(def(s, it)) : false;
     const mine = (id: string) => s.cards[id]!.controller === me;
     const pool = p.cards.filter((id) => (harmful ? !mine(id) : mine(id)));
     return pick([...(pool.length ? pool : p.cards)].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));

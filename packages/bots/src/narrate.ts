@@ -132,6 +132,8 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   // "with total mana value 6 or less" (Phoenix, Warden of Fire; Scout for Survivors).
   const total = e.groupManaValueAtMost !== undefined ? ` with total mana value ${e.groupManaValueAtMost} or less` : '';
   if (e.target === 'TargetPermanent' && e.filter) return `${lead}${e.filter.other ? 'other ' : ''}target ${subjectText(e.filter, 'permanent', !!many)}${total}`;
+  // "Target creature spell" (Long River's Pull).
+  if (e.target === 'TargetSpell' && e.filter?.types?.length && !e.filter.controller) return `target ${subjectText(e.filter, 'spell')} spell`;
   if (e.target === 'TargetSpellOrAbility' && e.filter) return `target activated ability, triggered ability, or ${subjectText(e.filter, 'spell')}`;
   if (e.target === 'TargetCardInGraveyard' && e.filter) {
     const cards = subjectText({ ...e.filter, controller: undefined }, 'card', !!many, true);
@@ -139,6 +141,18 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   }
   if (many && e.target === 'TargetCreature') return `${many} target creatures${total}`;
   return TARGET_TEXT[e.target];
+}
+
+/** A token's name from its id: "bird-token-blc" reads "bird", "elemental-5-5-token-eoc" reads "elemental 5/5". */
+function tokenWord(id: string | undefined): string {
+  return (id ?? '').replace(/-token(-[a-z0-9]+)?$/, '').replace(/-(\d+)-(\d+)$/, ' $1/$2').replace(/-/g, ' ');
+}
+
+/** Gift conditions on one effect (Kitnap: "If the gift wasn't promised, put three stun counters on it"). */
+function conditioned(e: EffectSpec, text: string): string {
+  if (e.if === 'giftPromised') return `if the gift was promised, ${text}`;
+  if (e.if === 'giftNotPromised') return `if the gift wasn't promised, ${text}`;
+  return text;
 }
 
 /** The texts of a list of effects, reading repeated "up to one" slots of one group together. */
@@ -150,10 +164,10 @@ function effectTexts(effects: readonly EffectSpec[]): string[] {
     let n = 1;
     if (e.upTo && e.group) while (i + n < effects.length && JSON.stringify(effects[i + n]) === JSON.stringify(e)) n++;
     if (e.perAnyTarget && e.target === 'PreviousTarget') {
-      out.push(effectText(e, { each: several }));
+      out.push(conditioned(e, effectText(e, { each: several })));
       continue;
     }
-    out.push(effectText(e, { slots: n }));
+    out.push(conditioned(e, effectText(e, { slots: n })));
     several = n > 1 || !!e.anyNumberOfTargets || e.repeatSlots !== undefined;
     i += n - 1;
   }
@@ -250,6 +264,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'Discard':
       if (e.wholeHand) return `${who} may discard their hand`;
       if (e.entireHand) return `${you ? 'discard your' : `${who} discards their`} hand`;
+      // Cruelclaw's Heist: "reveals their hand. You choose a nonland card from it. Exile that card."
+      if (e.chooser === 'You' && e.exileChosen) return `${who} reveals their hand; you choose a ${e.filter ? subjectText(e.filter, 'card') : 'card'} from it and exile it${e.castWhileExiled ? '; you may cast it while it stays exiled, spending mana as though it were mana of any type' : ''}`;
       return `${you ? 'discard' : `${who} discards`} ${e.anyNumber ? `any number of ${e.filter ? subjectText(e.filter, 'card', true, true) : 'cards'}` : (e.optional ? 'up to ' : '') + plural('card')}`;
     case 'Sacrifice': {
       const what = subjectText({ ...e.filter, controller: undefined }, 'permanent');
@@ -396,7 +412,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'AttachOneOfPut':
       return `you may attach one of the Equipment put onto the battlefield this way to a ${e.filter?.subtypes?.[0] ?? 'creature'} you control`;
     case 'CreateToken':
-      return `create ${plural(`${e.token?.replace(/-token$/, '').replace(/-/g, ' ')} token`)}${e.attackingChosenDefender ? " that's tapped and attacking" : ''}`;
+      return `create ${plural(`${tokenWord(e.token)} token`)}${e.attackingChosenDefender ? " that's tapped and attacking" : ''}`;
     case 'CreateTokenCopy':
       // Offspring: "create a 1/1 token copy of it".
       return `create a token that's a copy of ${who}${e.copyBasePT ? `, except it's ${e.copyBasePT[0]}/${e.copyBasePT[1]}` : ''}`;
@@ -435,7 +451,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return 'exile the top card of your library; you may play it for as long as you control this';
     case 'AddMana': return who + ' adds ' + n + ' mana of any color (chosen when this resolves)';
     case 'CopyCreature': return 'you may have this creature become a copy of ' + who + (e.copyName ? ', except its name is ' + e.copyName : '') + (e.copyUntilEndOfTurn ? ' until end of turn' : '') + (e.copyKeepTrigger ? ', retaining this ability and vigilance' : '') + (e.copyBuffBoth ? '; if you do, both creatures get +2/+0, haste, and must attack this turn if able' : '');
-    case 'MillAndGrantOneCast': return who + ' mills ' + n + (e.token ? '; if a land was milled, create one ' + e.token.replace(/-token$/, '').replaceAll('-', ' ') + ' token' : '') + '; until end of turn, you may cast one spell from those cards';
+    case 'MillAndGrantOneCast': return who + ' mills ' + n + (e.token ? '; if a land was milled, create one ' + tokenWord(e.token) + ' token' : '') + '; until end of turn, you may cast one spell from those cards';
     case 'Mill':
       return `mill ${n}`;
     case 'LookAndExileTop': return 'look at the top card of your library; you may exile it face down';
@@ -696,7 +712,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'PhaseOut':
       return `${who} phase out`;
     case 'ShieldPlayerUntilNextTurn':
-      return `until ${who}'s next turn, they have protection from everything, their life total can't change, and their nonland permanents phase out`;
+      // Teferi's Reproach shields a target player; Perch Protection shields you.
+      if (e.target === 'You') return `until your next turn, you have protection from everything, your life total can't change, and your ${e.phaseOutLands ? '' : 'nonland '}permanents phase out`;
+      return `until ${who}'s next turn, they have protection from everything, their life total can't change, and their ${e.phaseOutLands ? '' : 'nonland '}permanents phase out`;
     case 'CastMilledFree':
       return 'for each player, you may cast a spell they milled this way without paying its mana cost';
     case 'RevealCreaturesToBattlefield':
@@ -785,7 +803,9 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   const types = f.types?.length ? f.types : anyTypes;
   // `cards`: "creature cards", "nonland permanent cards" (graveyard targets).
   const card = cards && base !== 'card' ? ' card' : '';
-  const nouns = types?.length ? types.map((t) => `${prefix}${t}${cards ? ' card' : ''}${s}`).join(' or ') : `${prefix}${base}${card}${s}`;
+  // "creature token" (Octomancer).
+  const tok = f.token === true ? ' token' : '';
+  const nouns = types?.length ? types.map((t) => `${prefix}${t}${tok}${cards ? ' card' : ''}${s}`).join(' or ') : `${prefix}${base}${tok}${card}${s}`;
   const owner = f.controller === 'You' ? ' you control' : f.controller === 'Opponent' ? (plural ? ' your opponents control' : ' an opponent controls') : '';
   const qualities = [
     f.powerAtLeast !== undefined && `power ${f.powerAtLeast} or greater`,
@@ -799,7 +819,8 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   const withText = qualities.length ? ` with ${qualities.join(' and ')}` : '';
   const counters = f.noCounters ? ` with no counters on ${plural ? 'them' : 'it'}` : '';
   const colorClause = f.colors && f.colors.length > 1 ? ` that${plural ? ' are' : "'s"} ${f.colors.map((c) => COLOR_NAMES[c]).join(' or ')}` : '';
-  return `${nouns}${owner}${colorClause}${withText}${counters}`;
+  const entered = f.enteredThisTurn ? ' that entered the battlefield this turn' : '';
+  return `${nouns}${owner}${colorClause}${withText}${counters}${entered}`;
 }
 
 function triggerCondition(t: TriggerSpec): string {
@@ -920,7 +941,7 @@ export function triggerText(t: TriggerSpec): string {
 
 /** A plain summary of what a card does, generated from its data. */
 /** "Gift a card", "Gift a tapped Fish" (rule 702.174). */
-export const GIFT_NAMES: Record<GiftKind, string> = { card: 'a card', food: 'a Food', tappedFish: 'a tapped Fish', treasure: 'a Treasure' };
+export const GIFT_NAMES: Record<GiftKind, string> = { card: 'a card', food: 'a Food', tappedFish: 'a tapped Fish', treasure: 'a Treasure', octopus: 'an Octopus', extraTurn: 'an extra turn' };
 
 export function rulesSummary(def: CardDefinition): string {
   const parts: string[] = [];
@@ -935,8 +956,18 @@ export function rulesSummary(def: CardDefinition): string {
     if (st.setCreatureTypes) parts.push('Enchanted creature is a ' + (st.setColors ?? []).join('/') + ' ' + st.setCreatureTypes.join(' '));
     if (st.basePowerToughness) parts.push('Base power/toughness ' + st.basePowerToughness.join('/'));
     if (st.goaded) parts.push('Enchanted creature is goaded');
+    // Kitnap, Tractor Beam (an Aura's EquippedCreature is the permanent it enchants).
+    if (st.controlAffected) parts.push('You control equipped creature');
+    if (st.doesntUntap && st.affects === 'EquippedCreature') parts.push("Equipped creature doesn't untap during its controller's untap step");
   }
   for (const text of effectTexts(def.effects ?? [])) parts.push(capitalize(text));
+  // Gift spells: what the promise adds, or what it does instead.
+  if (def.giftEffects) {
+    const base = new Set((def.effects ?? []).map((e) => JSON.stringify(e)));
+    const added = def.giftEffects.filter((e) => !base.has(JSON.stringify(e)));
+    const instead = added.length > 0 && def.giftEffects.length === added.length;
+    if (added.length) parts.push(`If the gift was promised, ${instead ? 'instead ' : 'also '}${effectTexts(added).join(' and ')}`);
+  }
   if (def.modes && def.chooseModes) {
     const { min, max } = def.chooseModes;
     parts.push(min === max ? `Choose ${min}` : max === def.modes.length ? `Choose ${min} or more` : `Choose ${min} to ${max}`);
@@ -978,7 +1009,9 @@ export function rulesSummary(def: CardDefinition): string {
         : "Not built yet: can't be cast",
     );
   }
-  const body = parts.join('. ');
+  let body = parts.join('. ');
+  // An Aura's "equipped creature" is the one it enchants.
+  if (def.subtypes?.includes('Aura')) body = body.replace(/([Ee])quipped creature/g, (_, e: string) => (e === 'E' ? 'Enchanted ' : 'enchanted ') + (def.enchant?.types?.length === 1 && def.enchant.types[0] === 'creature' && !def.enchant.anyOf ? 'creature' : 'permanent'));
   const stats = def.types.includes('creature') ? `${def.power}/${def.toughness}` : '';
   return [stats, body && `${body}.`].filter(Boolean).join(' ');
 }

@@ -63,10 +63,12 @@ printing (BLC 1-4).
 |---|---|---|---|
 | Animated Army | Bello, Bard of the Brambles | RG | 56/100 |
 | Family Matters | Zinnia, Valley's Voice | URW | 55/100 |
-| Peace Offering | Ms. Bumbleflower | GWU | 54/100 |
+| Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 54/100 |
 
-(Built counts as of BLB3 part 1, 2026-12-21; none of its cards are in the decks.)
+(Built counts as of BLB3 part 2, 2026-12-21. Peace Offering holds six Gift
+cards: Wear Down, Peerless Recycling, Jolly Gerbils and Long River's Pull from
+part 1, which the part 1 count missed, and Perch Protection and Octomancer.)
 
 181 of the decks' 309 distinct cards still need building: 126 in `blc.json`
 and 55 in `blb-set.json` (the decks' new cards and the Bloomburrow cards they
@@ -115,15 +117,17 @@ can use its Play Boosters; the draft test deals and drafts six packs a seat.
 ## Mechanics the engine needs
 
 None of these was in the engine at import (Threshold and Food were).
-Offspring is in since BLB2 (2026-12-21), and Gift since BLB3 part 1
-(2026-12-21: a card, a Food, a tapped Fish or a Treasure; an extra turn and an
-Octopus come with part 2).
+Offspring is in since BLB2 (2026-12-21), and Gift since BLB3 (2026-12-21:
+a card, a Food, a tapped Fish or a Treasure in part 1; an extra turn and an
+Octopus in part 2).
 
-- **Gift** (23 cards): as you cast the spell, you may promise an opponent a
-  gift (a card, a Food, a tapped 1/1 Fish or a Treasure). If you do, they get
-  it before the spell's other effects (or when the permanent enters), and the
-  spell's "if the gift was promised" part happens too. Built in BLB3
-  ([below](#blb3-gift-part-1-built-2026-12-21)).
+- **Gift** (23 cards in the set, 2 more in the Commander decks): as you
+  cast the spell, you may promise an opponent a gift (a card, a Food, a
+  tapped 1/1 Fish, a Treasure, an 8/8 Octopus or an extra turn). If you do,
+  they get it before the spell's other effects (or when the permanent
+  enters), and the spell's "if the gift was promised" part happens too.
+  Built in BLB3 ([part 1](#blb3-gift-part-1-built-2026-12-21),
+  [part 2](#blb3-gift-part-2-built-2026-12-21)).
 - **Offspring {cost}** (17 in the set, 3 more in the Commander decks): an
   optional additional cost; when the creature enters, if it was paid, create
   a 1/1 token copy of it. Built in BLB2 ([below](#blb2-offspring-built-2026-12-21)).
@@ -152,14 +156,14 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 |---|---|---|
 | BLB1 | Lands: the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven | 9 (done 2026-12-20) |
 | BLB2 | Offspring: 15 of the set's 17 (Flowerfoot Swordmaster waits for valiant, Bushy Bodyguard for forage), plus the decks' Steelburr Champion, Agate Instigator and Prosperous Bandit | 18 (done 2026-12-21) |
-| BLB3 | Gift, in two parts. Part 1, 19 cards, done 2026-12-21; part 2: Starfall Invocation, Kitnap, Coiling Rebirth and Cruelclaw's Heist, with the decks' Perch Protection and Octomancer (gifts of an extra turn and an Octopus) | 4 (19 done 2026-12-21) |
+| BLB3 | Gift, in two parts: 19 cards in part 1; Starfall Invocation, Kitnap, Coiling Rebirth and Cruelclaw's Heist in part 2, with the decks' Perch Protection and Octomancer (gifts of an extra turn and an Octopus) | 25 (done 2026-12-21) |
 | BLB4 | Valiant (with Flowerfoot Swordmaster) | 9 |
 | BLB5 | Forage and Food (with Bushy Bodyguard) | 18 |
 | BLB6 | Expend | 10 |
 | BLB7 | Threshold and the Season pawprint spells | 12 |
 | BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them | 178 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2) | 172 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -344,3 +348,56 @@ The 19 cards:
   +3/+3 and loses flying; equip {3}.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB3: Gift).
+
+## BLB3: Gift, part 2 (built 2026-12-21)
+
+Two more gifts and the last six Gift cards (four from the set, two new cards
+from the Peace Offering deck).
+
+- **An extra turn** (`gift: 'extraTurn'`): the opponent takes an extra turn
+  after this one. The normal turn order then goes on from the player whose
+  turn it was (`normalTurnOf`, rule 500.7), so the opponent also takes their
+  own turn next. Before this, the order went on from whoever took the extra
+  turn, which skipped a turn when the extra turn wasn't your own.
+- **An Octopus** (`gift: 'octopus'`): the opponent creates an 8/8 blue
+  Octopus (TBLC 14, new).
+- "If the gift was promised" or "wasn't promised" on one instruction of an
+  ability (`if: 'giftPromised'` / `'giftNotPromised'`): Kitnap's stun
+  counters.
+- **"You control enchanted creature"** (`controlAffected` on an Aura's
+  static ability): you control the creature as soon as the Aura is attached,
+  before its enters trigger. Control goes back when the Aura leaves the
+  battlefield, phases out or is no longer attached to it, and moves with the
+  Aura if someone else gains control of the Aura. Tractor Beam now works the
+  same way (it used to take control when its enters trigger resolved).
+
+The six cards:
+
+- **Starfall Invocation** {3}{W}{W} (card): destroy all creatures; promised,
+  you choose a creature card put into your graveyard this way (one you own,
+  not a token) and return it under your control (`ReturnDestroyedThisWay`
+  with a filter; it now skips tokens, which also fixes Zero Point Ballad).
+- **Kitnap** {2}{U}{U} (card), Aura: when it enters, tap the enchanted
+  creature; not promised, put three stun counters on it. You control the
+  enchanted creature.
+- **Coiling Rebirth** {3}{B}{B} (card): return target creature card from
+  your graveyard to the battlefield; promised and not legendary, also create
+  a 1/1 token copy of it.
+- **Cruelclaw's Heist** {B}{B} (card): target opponent reveals their hand;
+  you choose a nonland card and exile it (`exileChosen`); promised, you may
+  cast it for as long as it stays exiled, spending mana as though it were
+  mana of any type (`castWhileExiled`).
+- **Perch Protection** {4}{W}{W} (extra turn): create four 2/2 blue flying
+  Birds (TBLC 11, new); promised, all your permanents phase out (lands and
+  the new Birds too, `phaseOutLands`), and until your next turn your life
+  total can't change and you have protection from everything. Exile it.
+- **Octomancer** {3}{G}{U} (Octopus), 3/3: at the beginning of each end
+  step, create a token copy of target creature token that entered the
+  battlefield this turn.
+
+The computer puts an Aura that takes control (or holds a creature down) on
+an opponent's creature, and a helpful one on its own. It counts an extra turn
+or an Octopus as a big gift, and promises Kitnap's gift, since sparing the
+creature three stun counters is worth more than the opponent's card.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB3: Gift, part 2).

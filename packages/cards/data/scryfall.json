@@ -50376,5 +50376,53 @@
         "scryfallId": "365b2234-c29d-42db-a8e0-80685a4b6434"
       }
     ]
+  },
+  "bird-token-blc": {
+    "name": "Bird",
+    "typeLine": "Token Creature — Bird",
+    "oracleText": "Flying",
+    "set": "tblc",
+    "number": "11",
+    "artist": "Tuan Duong Chu",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
+      "normal": "https://cards.scryfall.io/normal/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
+      "large": "https://cards.scryfall.io/large/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/11/bird?utm_source=api",
+    "scryfallId": "e0796ccd-b8ba-49c9-b76b-4fce55c242dc",
+    "relatedTokens": [
+      {
+        "name": "Bird",
+        "scryfallId": "e0796ccd-b8ba-49c9-b76b-4fce55c242dc"
+      }
+    ],
+    "power": "2",
+    "toughness": "2"
+  },
+  "octopus-token-blc": {
+    "name": "Octopus",
+    "typeLine": "Token Creature — Octopus",
+    "oracleText": "",
+    "set": "tblc",
+    "number": "14",
+    "artist": "Craig J Spearing",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
+      "normal": "https://cards.scryfall.io/normal/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
+      "large": "https://cards.scryfall.io/large/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/14/octopus?utm_source=api",
+    "scryfallId": "9fc10475-5eaf-47ea-a45c-3948a632f365",
+    "relatedTokens": [
+      {
+        "name": "Octopus",
+        "scryfallId": "9fc10475-5eaf-47ea-a45c-3948a632f365"
+      }
+    ],
+    "power": "8",
+    "toughness": "8"
   }
 }

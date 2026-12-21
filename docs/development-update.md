@@ -18,6 +18,44 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB3, part 2: Gift (2026-12-21)
+
+- Two more gifts: an extra turn (`gift: 'extraTurn'`, added to
+  `extraTurns`) and an 8/8 blue Octopus (`octopus`, TBLC 14). Kitnap's "if
+  the gift wasn't promised" is a condition on one instruction (`if:
+  'giftPromised' | 'giftNotPromised'`, which reads the spell's promise or the
+  permanent's `giftTo`).
+- Fixed: after an extra turn, the normal turn order went on from the player
+  who took it, so an opponent given an extra turn lost their own next turn.
+  It now goes on from the player whose turn came before the extra turns
+  (`GameState.normalTurnOf`, rule 500.7).
+- "You control enchanted creature" is an Aura static (`controlAffected`):
+  control changes as the Aura is attached (`attach()` in state.ts) and the
+  state-based check ends it when the Aura leaves, phases out or is no longer
+  attached, or hands it to the Aura's new controller (`controlWhile.attached`).
+  Tractor Beam uses it now instead of a GainControl on its enters trigger.
+- Built 6 cards: Starfall Invocation (`ReturnDestroyedThisWay` with a filter,
+  and no longer offering tokens, which also fixes Zero Point Ballad), Kitnap,
+  Coiling Rebirth, Cruelclaw's Heist (`exileChosen`, `castWhileExiled` on a
+  chooser-picks discard), and the Peace Offering deck's Perch Protection
+  (`phaseOutLands`, Bird token TBLC 11) and Octomancer. Peace Offering is
+  60/100 built (part 1 also built four of its cards, which its count
+  missed).
+- The computer scores an Aura by whose permanent it goes on (a harmful one on
+  an opponent's, a helpful one on its own), and counts an extra turn or an
+  Octopus as a big gift.
+- Card summaries: token names lose their set suffix ("4 bird tokens"), an
+  instruction's gift condition is shown, a gift spell says what the promise
+  adds or does instead, "target creature spell" and "creature token that
+  entered the battlefield this turn" read their filters, and an Aura reads
+  "enchanted" where its data says EquippedCreature.
+- Tests (`blb-set-cards.test.ts`, "BLB3: Gift, part 2", 10 tests): each
+  card with and without the promise, Kitnap's control before its trigger and
+  after the Aura leaves or changes controller, Tractor Beam's control as it
+  enters, the extra turn's order in 2 and 3 players with Perch Protection's
+  phasing and protection, Octomancer's targets, the card summaries, and the
+  computer's Kitnap.
+
 ### Bloomburrow group BLB3, part 1: Gift (2026-12-21)
 
 - Gift (rule 702.174) is in: a card's `gift` (`card`, `food`, `tappedFish`,

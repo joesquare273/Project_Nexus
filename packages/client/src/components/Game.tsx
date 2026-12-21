@@ -1448,12 +1448,16 @@ export function Game({
       {choosing?.purpose === 'discard' && choosing.cards.some((id) => view.cards[id]?.owner !== ME) && (
         <CardList
           view={view}
-          title={`Their revealed hand: choose ${choosing.min} for them to discard (${bottomPicks.length} chosen)`}
+          title={
+            choosing.exileChosen
+              ? `Their revealed hand: choose ${choosing.min} to exile${choosing.castWhileExiled ? ' (you may cast it while it stays exiled, with mana of any type)' : ''} (${bottomPicks.length} chosen)`
+              : `Their revealed hand: choose ${choosing.min} for them to discard (${bottomPicks.length} chosen)`
+          }
           ids={choosing.cards}
           h={h}
           actions={
             <button className="primary" disabled={!!choiceProblem(s, choosing, bottomPicks)} onClick={() => submit([{ type: 'ChooseCards', player: ME, cards: bottomPicks }])}>
-              Discard
+              {choosing.exileChosen ? 'Exile' : 'Discard'}
             </button>
           }
         />

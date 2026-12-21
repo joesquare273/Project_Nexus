@@ -1440,6 +1440,20 @@ export function attach(ctx: Ctx, equipment: InstanceId, creature: InstanceId): v
   e.attachedTo = creature;
   e.attachedTimestamp = newTimestamp(ctx.s);
   ctx.ev.push({ type: 'Attached', equipment, creature });
+  // "You control enchanted creature" (Kitnap, Tractor Beam): from the moment it's attached, for as long as it stays
+  // attached and its controller controls it (the state-based check in sba.ts ends it).
+  if ((defOf(ctx.s, e).statics ?? []).some((st) => st.controlAffected)) gainControlWhileAttached(ctx, e, creature);
+}
+
+function gainControlWhileAttached(ctx: Ctx, aura: CardInstance, id: InstanceId): void {
+  const c = ctx.s.cards[id];
+  if (!c || c.zone !== 'battlefield' || aura.phasedOut || c.controller === aura.controller) return;
+  const previous = c.controller;
+  c.controller = aura.controller;
+  c.summoningSick = true;
+  c.controlWhile = { source: aura.id, sourceObject: aura.zoneChanges ?? 0, controller: aura.controller, previous, attached: true };
+  removeFromCombat(ctx.s, id);
+  ctx.ev.push({ type: 'ControlChanged', card: id, controller: aura.controller, from: previous });
 }
 
 /** Adds one mana; `restricted` mana goes to its own pool and can only pay for what it says. */

@@ -64,9 +64,9 @@ this repo, not only in local memory.
   `blc-precons.json`; in the Store; each becomes a free starter once fully
   built). Its card groups come next (docs/bloomburrow.md); BLB1, the nine
   lands, is built (2026-12-20), and BLB2, Offspring (18 cards), too (2026-12-21).
-  BLB3, Gift, is in two parts: part 1 (the mechanic and 19 cards) is built
-  (2026-12-21); part 2 is Starfall Invocation, Kitnap, Coiling Rebirth,
-  Cruelclaw's Heist, Perch Protection and Octomancer.
+  BLB3, Gift, is built too (2026-12-21): part 1 (the mechanic and 19 cards)
+  and part 2 (Starfall Invocation, Kitnap, Coiling Rebirth, Cruelclaw's
+  Heist, Perch Protection and Octomancer). BLB4, Valiant, is next.
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

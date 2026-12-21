@@ -341,13 +341,15 @@ export function startNextTurn(ctx: Ctx): void {
   const s = ctx.s;
   delete s.cleanupCheck;
   delete s.cleanupNeedsPriority;
-  // An extra turn comes before the normal next turn; the newest is taken first (rule 500.7).
+  // An extra turn comes before the normal next turn; the newest is taken first (rule 500.7). The normal turn
+  // order then goes on from the player whose normal turn came before the extra turns, not from their taker.
+  const normalFrom = s.normalTurnOf ?? s.activePlayer;
   let extra: PlayerId | undefined;
   while (s.extraTurns?.length && !extra) {
     const pid = s.extraTurns.pop()!;
     if (!s.players[pid]!.eliminated) extra = pid;
   }
-  let next = extra ?? nextAlive(s, s.activePlayer);
+  let next = extra ?? nextAlive(s, normalFrom);
   // Rule 500.11: a player who skips turns doesn't take them; an extra turn can be the one skipped.
   for (let guard = 0; guard < 1000 && (s.players[next]!.skipTurns ?? 0) > 0; guard++) {
     const p = s.players[next]!;
@@ -359,9 +361,11 @@ export function startNextTurn(ctx: Ctx): void {
         const pid = s.extraTurns.pop()!;
         if (!s.players[pid]!.eliminated) extra = pid;
       }
-      next = extra ?? nextAlive(s, s.activePlayer);
+      next = extra ?? nextAlive(s, normalFrom);
     } else next = nextAlive(s, next);
   }
+  if (extra) s.normalTurnOf = normalFrom;
+  else delete s.normalTurnOf;
   s.activePlayer = next;
   s.turnNumber += 1;
   // Rule 722: control of a player lasts their next turn, then ends.

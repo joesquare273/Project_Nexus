@@ -272,9 +272,10 @@ export function validateCardDefinition(raw: unknown): string[] {
   if (c.offspring && !(c.types ?? []).includes('creature')) err('offspring is for creature cards.');
   if (c.offspringToken && !c.offspring) err('offspringToken needs offspring.');
   // Gift (rule 702.174): a card, a Food, a tapped Fish or a Treasure.
-  if (c.gift !== undefined && !['card', 'food', 'tappedFish', 'treasure'].includes(c.gift)) err('gift is card, food, tappedFish or treasure.');
-  if (c.gift && c.gift !== 'card' && !c.giftToken) err('a gift of a token names its giftToken.');
-  if (c.giftToken && (!c.gift || c.gift === 'card')) err('giftToken is for a gift of a token.');
+  if (c.gift !== undefined && !['card', 'food', 'tappedFish', 'treasure', 'octopus', 'extraTurn'].includes(c.gift)) err('gift is card, food, tappedFish, treasure, octopus or extraTurn.');
+  const giftOfToken = !!c.gift && c.gift !== 'card' && c.gift !== 'extraTurn';
+  if (giftOfToken && !c.giftToken) err('a gift of a token names its giftToken.');
+  if (c.giftToken && !giftOfToken) err('giftToken is for a gift of a token.');
   if (c.giftEffects && !c.gift) err('giftEffects need a gift.');
   if (c.giftEffects && !isSpell) err('giftEffects are for instants and sorceries; a permanent uses a trigger with ifGiftPromised.');
   if (c.giftEffects && (c.modes || c.kickedEffects)) err('giftEffects cannot be combined with modes or kickedEffects.');
@@ -375,6 +376,9 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (AMOUNT_EFFECTS.has(e.effect) && e.amount === undefined && !(e.effect === 'Mill' && e.halfLibrary) && !(e.effect === 'LoseLife' && e.halfLifeRoundedDown)) err(`${e.effect} needs an amount.`);
   validateAmount(e.amount, (m) => err(`${e.effect}: ${m}`));
   if (PLAYER_ONLY_EFFECTS.has(e.effect) && !PLAYER_TARGETS.has(e.target)) err(`${e.effect} can only affect players.`);
+  if (e.exileChosen && (e.effect !== 'Discard' || e.chooser !== 'You')) err('exileChosen is for Discard with chooser You.');
+  if (e.castWhileExiled && !e.exileChosen) err('castWhileExiled needs exileChosen.');
+  if (e.phaseOutLands && e.effect !== 'ShieldPlayerUntilNextTurn') err('phaseOutLands is for ShieldPlayerUntilNextTurn.');
   if (e.effect === 'Discard' && e.amount === undefined && !e.anyNumber && !e.wholeHand && !e.entireHand && !e.halfOfMatching) err('Discard needs an amount (or anyNumber, wholeHand, entireHand or halfOfMatching).');
   if ((e.effect === 'Sacrifice' || e.effect === 'KeepAndSacrificeRest') && !e.filter) err(`${e.effect} needs a filter saying what qualifies.`);
   if (e.effect === 'Sacrifice' && e.amount === undefined && !e.halfOfMatching && !e.anyNumber) err('Sacrifice needs an amount (or halfOfMatching, anyNumber).');
@@ -436,7 +440,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.effect === 'PutFromHand' && !e.filter) err('PutFromHand needs a filter.');
   if (e.effect === 'RevealUntil' && !e.filter) err('RevealUntil needs a filter.');
   if (e.effect === 'Counter' && e.target !== 'TargetSpell' && e.target !== 'TargetAbility' && e.target !== 'TargetSpellOrAbility') err('Counter needs a TargetSpell, TargetAbility or TargetSpellOrAbility target.');
-  if (e.if !== undefined && !['castFromGraveyard', 'notCastFromGraveyard', 'castFromExile', 'castFromHand', 'notCastFromHand', 'kicked', 'notKicked', 'controlChanged'].includes(e.if)) err(`unknown condition "${String(e.if)}".`);
+  if (e.if !== undefined && !['castFromGraveyard', 'notCastFromGraveyard', 'castFromExile', 'castFromHand', 'notCastFromHand', 'kicked', 'notKicked', 'controlChanged', 'giftPromised', 'giftNotPromised'].includes(e.if)) err(`unknown condition "${String(e.if)}".`);
   if (e.entireHand && e.effect !== 'Discard') err('entireHand is only for Discard.');
   if (e.whileYouControlSource && e.effect !== 'GrantKeywords' && e.effect !== 'GainControl') err('whileYouControlSource is only for GrantKeywords and GainControl.');
   if (e.effect === 'Fight' && !inAbility && e.damageSource !== 'PreviousTarget') err('Fight in a spell needs damageSource PreviousTarget (a chosen creature fights).');
@@ -574,6 +578,7 @@ function validateStatic(st: StaticSpec, err: Err): void {
   dependent('ifYouControlAtLeast', layeredRead(st.ifYouControlAtLeast?.filter));
   dependent('its power', layeredAmount(st.power));
   dependent('its toughness', layeredAmount(st.toughness));
+  if (st.controlAffected && st.affects !== 'EquippedCreature') e('controlAffected ("you control enchanted creature") needs affects EquippedCreature.');
   if (st.noncreatureIfGraveyardBelow !== undefined && (st.affects !== 'Self' || !isNonNegativeInt(st.noncreatureIfGraveyardBelow) || st.noncreatureIfGraveyardBelow === 0)) e('noncreatureIfGraveyardBelow needs a positive whole number on Self.');
   // The engine applies these to the permanent itself or what it's attached to (layers 4-6 in typeLayerStatics).
   if ((st.setColors || st.setCreatureTypes || st.setCardTypes || st.losesAllAbilities) && (st.affects === 'EachMatching' || st.zone)) e('type/color setters and "loses all abilities" need a battlefield Self or EquippedCreature ability.');
