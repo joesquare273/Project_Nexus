@@ -268,6 +268,9 @@ export function validateCardDefinition(raw: unknown): string[] {
   if (c.rebound && !isSpell) err('only instants and sorceries have rebound.');
   validateCost(c.kicker, (m) => err(`kicker: ${m}`));
   validateCost(c.multikicker, (m) => err(`multikicker: ${m}`));
+  validateCost(c.offspring, (m) => err(`offspring: ${m}`));
+  if (c.offspring && !(c.types ?? []).includes('creature')) err('offspring is for creature cards.');
+  if (c.offspringToken && !c.offspring) err('offspringToken needs offspring.');
   if (c.kicker && c.multikicker) err('a card has kicker or multikicker, not both.');
   validateCounterKind(c.entersWithCountersPerKick, err);
   if (c.entersWithCountersPerKick && !c.kicker && !c.multikicker) err('entersWithCountersPerKick needs kicker or multikicker.');
@@ -375,6 +378,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.effect === 'ChooseCounterRecipients' && (e.target !== 'You' || !e.filter || typeof e.amount !== 'number' || !isNonNegativeInt(e.amount))) err('ChooseCounterRecipients needs You, a filter, and a nonnegative whole-number amount.');
   if (e.effect === 'MillAndGrantOneCast' && e.token !== undefined && typeof e.token !== 'string') err('MillAndGrantOneCast token must be a token id.');
   if (e.effect === 'CreateToken' && typeof e.token !== 'string') err('CreateToken needs a token id.');
+  if (e.attackingChosenDefender && (e.effect !== 'CreateToken' || (e.amount !== undefined && e.amount !== 1))) err('attackingChosenDefender is for CreateToken making one token.');
   // AddMana takes `manaType` (a misspelled key would be ignored and the player asked to choose).
   if (e.effect === 'AddMana' && 'mana' in (e as object)) err('AddMana takes manaType, not mana.');
   if (e.effect === 'ChooseFate' && (!inAbility || e.target !== 'You')) err('ChooseFate needs You in an ability.');
@@ -629,6 +633,7 @@ export function validateCardList(cards: readonly unknown[]): string[] {
       ...(c.backFace?.triggers ?? []).flatMap((t) => t.effects ?? []),
       ...(c.backFace?.activated ?? []).flatMap((a) => a.effects ?? []),
     ];
+    if (c.offspringToken && !tokens.has(c.offspringToken)) errors.push(`${c.id}: its offspring token "${c.offspringToken}" isn't a token in the card data.`);
     for (const e of effects) {
       if (e.effect === 'CreateToken' && e.token && !tokens.has(e.token)) {
         errors.push(`${c.id}: creates "${e.token}", which isn't a token in the card data.`);

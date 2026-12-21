@@ -338,6 +338,7 @@ function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, con
   if (spec.ifNotPrepared && s.cards[source]?.prepared) return false;
   if (spec.ifYourGraveyardAtLeast !== undefined && p.graveyard.length < spec.ifYourGraveyardAtLeast) return false;
   if (spec.ifKicked && !(s.cards[source]?.kicksPaid ?? 0)) return false;
+  if (spec.ifOffspringPaid && !s.cards[source]?.offspringPaid) return false;
   if (spec.ifNotEnteredThisTurn && s.cards[source]?.enteredTurn === s.turnNumber) return false;
   if (spec.ifCardLeftYourGraveyardThisTurn && p.cardLeftGraveyardTurn !== s.turnNumber) return false;
   if (spec.ifOpponentDealtNoncombatDamageLastTurn && !s.turnOrder.some((pid) => pid !== controller && (s.players[pid]!.noncombatDamageTurn === s.turnNumber - 1 || s.players[pid]!.noncombatDamagePreviousTurn === s.turnNumber - 1))) return false;

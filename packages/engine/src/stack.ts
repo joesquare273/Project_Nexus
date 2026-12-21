@@ -316,6 +316,8 @@ export interface SpellChoice {
   delve?: InstanceId[];
   /** Times kicker or multikicker is paid. */
   kicks?: number;
+  /** Offspring: its additional cost is paid. */
+  offspring?: boolean;
   /** Escalate: creatures tapped, one per mode beyond the first. */
   tapCreatures?: InstanceId[];
   /** Casualty: the creature sacrificed for it (rule 702.153a). */
@@ -1492,7 +1494,7 @@ export function spellCost(
   card?: CardInstance,
   alternative = false,
   x = 0,
-  extra: { kicks?: number; mode?: number; modes?: number[]; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId; payNormally?: boolean } = {},
+  extra: { kicks?: number; offspring?: boolean; mode?: number; modes?: number[]; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId; payNormally?: boolean } = {},
 ): ManaCost {
   const permission = !extra.castGroup && !extra.graveyardSource && card?.castPermission && card.castPermission.turn === s.turnNumber && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!card.castPermission.fromHand))
     ? card.castPermission
@@ -1536,6 +1538,8 @@ export function spellCost(
   // Kicker, multikicker and tiered modes add to the cost (rules 601.2f, 702.33).
   const kicker = def.kicker ?? def.multikicker;
   for (let i = 0; i < (extra.kicks ?? 0) && kicker; i++) cost = addCosts(cost, parseManaCost(kicker));
+  // Offspring (rule 702.175a): an additional cost.
+  if (extra.offspring && def.offspring) cost = addCosts(cost, parseManaCost(def.offspring));
   const tier = extra.mode !== undefined ? def.modeCosts?.[extra.mode] : undefined;
   if (tier) cost = addCosts(cost, parseManaCost(tier));
   // Spree (rule 702.172): each chosen mode's additional cost.
@@ -1805,6 +1809,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   if (!Number.isInteger(kicks) || kicks < 0) reject('Kick a whole number of times.');
   if (kicks > 0 && !def.kicker && !def.multikicker) reject(`${def.name} has no kicker.`);
   if (kicks > 1 && !def.multikicker) reject('Kicker can be paid only once.');
+  if (choice.offspring && !def.offspring) reject(`${def.name} has no offspring.`);
   // Escalate: tap an untapped creature you control for each mode beyond the first.
   const escalated = (choice.tapCreatures ?? []).map((cid) => card(s, cid));
   const extraModes = def.escalateTapCreature ? Math.max(0, (choice.modes?.length ?? 1) - 1) : 0;
@@ -1825,7 +1830,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (n === undefined) reject(`${def.name} doesn't have casualty.`);
     if (!casualtyCandidates(s, playerId, n).includes(casualty) || (choice.costCards ?? []).includes(casualty)) reject(`For casualty ${n}, sacrifice another creature you control with power ${n} or greater.`);
   }
-  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(choice.payNormally ? { payNormally: true } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
+  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, ...(choice.offspring ? { offspring: true } : {}), player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(choice.payNormally ? { payNormally: true } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
   const additionalMana = additionalManaFor(def, costCards);
   if (additionalMana) cost = addCosts(cost, parseManaCost(additionalMana));
   const sacrificing = !!def.additionalCost?.sacrifice || (!!def.kickerSacrifice && kicks > 0);
@@ -2010,6 +2015,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     ...(x > 0 ? { x } : {}),
     ...(convoked.length > 0 ? { convoked: convoked.map((k) => k.id), convokedObjects: convoked.map((k) => k.zoneChanges ?? 0) } : {}),
     ...(kicks > 0 ? { kicks } : {}),
+    ...(choice.offspring ? { offspringPaid: true } : {}),
     ...(casualty !== undefined ? { casualtyPaid: true } : {}),
     ...(permission?.exileAfter || group?.exileAfter ? { exileAfter: true } : {}),
     ...(permission?.asCopy ? { asTokenCopy: true } : {}),
@@ -3540,6 +3546,19 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         r.lifeLostThisWay = (r.lifeLostThisWay ?? 0) + (before - s.players[t.player]!.life);
       }
       return;
+    case 'LoseLifeUnlessSacrificeOrDiscard': {
+      // Thornplate Intimidator: "target opponent loses 3 life unless they sacrifice a nonland permanent of their choice
+      // or discard a card". They choose; what they can't do isn't offered.
+      const pid = targetPlayers(targets).find((p) => !s.players[p]!.eliminated);
+      if (!pid) return;
+      const options = punisherOptions(s, pid, amount);
+      if (options.length === 1) {
+        changeLife(ctx, pid, -amount);
+        return;
+      }
+      s.pending = { kind: 'chooseOption', player: pid, card: source, options, resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'punisher', lifeLoss: amount };
+      return;
+    }
     case 'DamageCantBePreventedThisTurn':
       s.damageUnpreventableTurn = s.turnNumber;
       return;
@@ -4675,6 +4694,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       const size = effect.tokenSizeFromCount ? countOf(s, effect.tokenSizeFromCount, item.controller, source) : effect.tokenSizeFromAmount !== undefined ? resolvedAmount(s, { ...effect, amount: effect.tokenSizeFromAmount }, r) : undefined;
       const createdBefore = r.createdTokens.length;
+      let chooseDefenderFor: { card: InstanceId; defenders: PlayerId[]; player: PlayerId } | undefined;
       for (const pid of players.length > 0 ? players : [item.controller]) {
         for (let i = 0; i < amount; i++) {
           const id = createToken(ctx, effect.token!, pid);
@@ -4694,6 +4714,15 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
             s.combat.attacks.push({ attacker: id, defender });
             ctx.ev.push({ type: 'CreatureEnteredAttacking', card: id, defender });
           }
+          // Warren Warleader: "tapped and attacking": its controller chooses which opponent (rule 508.4).
+          if (effect.attackingChosenDefender && s.combat) {
+            s.cards[id]!.tapped = true;
+            const defenders = alivePlayers(s).filter((p) => p !== pid);
+            if (defenders.length === 1) {
+              s.combat.attacks.push({ attacker: id, defender: defenders[0]! });
+              ctx.ev.push({ type: 'CreatureEnteredAttacking', card: id, defender: defenders[0]! });
+            } else if (defenders.length > 1) chooseDefenderFor = { card: id, defenders, player: pid };
+          }
           // Scriv: the Contract enters attached to the creature chosen as the target.
           const host = effect.attachToPreviousTarget && r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
           if (host && canAttach(s, s.cards[id]!, host)) attach(ctx, id, host.id);
@@ -4701,6 +4730,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         }
         // Quina, Qu Gourmet: "those tokens plus a 1/1 green Frog" (one Frog per Quina, per creation).
         if (amount > 0) quinaFrogs(ctx, pid, r);
+      }
+      if (chooseDefenderFor && s.cards[chooseDefenderFor.card]?.zone === 'battlefield') {
+        s.pending = { kind: 'chooseDefender', player: chooseDefenderFor.player, card: chooseDefenderFor.card, defenders: chooseDefenderFor.defenders, entered: true };
+        return;
       }
       // Kavaron Harrier: "Sacrifice that token at end of combat": a delayed triggered ability (rule 603.7).
       const made = r.createdTokens.slice(createdBefore).filter((id) => s.cards[id]?.zone === 'battlefield' && s.cards[id]!.defId === effect.token);
@@ -5078,6 +5111,23 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const options = battlefield(s).filter((c) => !c.phasedOut && c.controller === item.controller && matchesObject(s, effect.filter, c, { controller: item.controller, source })).map((c) => c.id);
         if (options.length === 1) r.createdTokens.push(createTokenCopy(ctx, options[0]!, item.controller));
         else if (options.length > 1) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'copyToken', cards: options, min: 1, max: 1 }];
+        return;
+      }
+      // Offspring: "create a 1/1 token copy of it" even after it has left the battlefield, as it last existed there
+      // (rule 608.2h). Left and back: a new object, so the last known copy too.
+      if (effect.copyLastKnown && effect.target === 'This' && item.kind === 'ability') {
+        const c = s.cards[source];
+        const here = !!c && c.zone === 'battlefield' && !c.phasedOut && (c.zoneChanges ?? 0) === (item.sourceObject ?? 0);
+        const from = here ? { definition: copiableDefinition(s, c), ...copyLook(s, c) } : item.lastSourceCopy;
+        if (!from) return;
+        const definition = structuredClone(from.definition);
+        if (effect.copyBasePT) { definition.power = effect.copyBasePT[0]; definition.toughness = effect.copyBasePT[1]; }
+        if (effect.copyKeywords) definition.keywords = [...new Set([...(definition.keywords ?? []), ...effect.copyKeywords])];
+        // The token shows the card's own printed 1/1 token (Intrepid Rabbit's is TBLB 2), not the card.
+        const art = definition.offspringToken ? s.cardDefs[definition.offspringToken] : undefined;
+        const artDefId = art ? art.id : from.artDefId, printing = art ? art.printing : from.printing;
+        r.createdTokens.push(createToken(ctx, from.defId, item.controller, { definition, artDefId, copiedName: definition.name, ...(printing ? { printing } : {}) }));
+        quinaFrogs(ctx, item.controller, r);
         return;
       }
       // "For each creature target player controls, create a token that's a copy of that creature" (Face Yourself).
@@ -6373,6 +6423,7 @@ export function resolveTop(ctx: Ctx): void {
       if (item.paragonRider) c.paragonRider = true;
       c.colorsSpentToCast = item.colorsSpent ?? 0;
       if (item.kicks) c.kicksPaid = item.kicks;
+      if (item.offspringPaid) c.offspringPaid = true;
       // X counters, Slumbering Trudge's stun counters, converge, sunburst and multikicker came with it (moveCard's `cast`).
       if (item.castFrom === 'graveyard') c.castFromGraveyard = true;
       c.controller = item.controller;
@@ -7666,6 +7717,21 @@ function askMyriad(ctx: Ctx, r: Resolving, controller: PlayerId, source: Instanc
   s.delayedTriggers = [...(s.delayedTriggers ?? []), { source: m.creature, sourceObject: m.object, controller, turn: s.turnNumber, next: true, spec: { when: 'EndCombat', turn: 'Each', effects: [{ effect: 'EndStepLeave', target: 'You', endStepAction: 'exile', leaveCards }] } }];
 }
 
+/** The punisher choice's options (Thornplate Intimidator). */
+const PUNISHER_SACRIFICE = 'Sacrifice a nonland permanent';
+const PUNISHER_DISCARD = 'Discard a card';
+function nonlandPermanentsOf(s: GameState, pid: PlayerId): InstanceId[] {
+  return battlefield(s).filter((c) => c.controller === pid && !c.phasedOut && !defOf(s, c).types.includes('land')).map((c) => c.id);
+}
+/** What a player can choose for "loses N life unless they sacrifice a nonland permanent of their choice or discard a card". */
+function punisherOptions(s: GameState, pid: PlayerId, life: number): string[] {
+  return [
+    ...(nonlandPermanentsOf(s, pid).length ? [PUNISHER_SACRIFICE] : []),
+    ...(player(s, pid).hand.length ? [PUNISHER_DISCARD] : []),
+    `Lose ${life} life`,
+  ];
+}
+
 /** "This spell can't be countered", or a creature spell of a player with Frenzied Baloth. */
 function cantBeCountered(s: GameState, id: InstanceId): boolean {
   const c = s.cards[id]!;
@@ -7804,6 +7870,19 @@ export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: str
     const spells = r.piles.other.filter((id) => isSpellCard(defOf(s, s.cards[id]!)));
     if (spells.length) r.choiceQueue = [{ player: caster, purpose: 'castOneFree', cards: spells, min: 0, max: 1 }, ...(r.choiceQueue ?? [])];
     else for (const id of r.piles.other) moveCard(ctx, id, 'hand');
+    s.pending = pending.resume;
+    continueResolving(ctx);
+    return;
+  }
+  if (pending.forResolution === 'punisher') {
+    // Thornplate Intimidator: sacrifice a nonland permanent, discard a card, or lose the life.
+    ctx.ev.push({ type: 'OptionChosen', player: playerId, card: pending.card, option });
+    const options = punisherOptions(s, playerId, pending.lifeLoss ?? 0);
+    if (option === PUNISHER_SACRIFICE && options.includes(option)) {
+      r.choiceQueue = [{ player: playerId, purpose: 'sacrifice', cards: nonlandPermanentsOf(s, playerId), min: 1, max: 1 }, ...(r.choiceQueue ?? [])];
+    } else if (option === PUNISHER_DISCARD && options.includes(option)) {
+      r.choiceQueue = [{ player: playerId, purpose: 'discard', cards: [...player(s, playerId).hand], min: 1, max: 1 }, ...(r.choiceQueue ?? [])];
+    } else changeLife(ctx, playerId, -(pending.lifeLoss ?? 0));
     s.pending = pending.resume;
     continueResolving(ctx);
     return;

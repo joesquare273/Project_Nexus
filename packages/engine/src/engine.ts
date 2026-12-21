@@ -182,6 +182,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
           ...(action.freeCastSource ? { freeCastSource: action.freeCastSource } : {}),
           ...(action.payNormally ? { payNormally: true } : {}),
           ...(action.kicks ? { kicks: action.kicks } : {}),
+          ...(action.offspring ? { offspring: true } : {}),
           ...(action.tapCreatures ? { tapCreatures: action.tapCreatures } : {}),
           ...(action.casualty !== undefined ? { casualty: action.casualty } : {}),
           ...(action.division ? { division: action.division } : {}),

@@ -255,6 +255,8 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
        const xs = free ? [undefined] : xChoices(s, playerId, def, alternative, c);
        for (const x of xs) {
         for (const kicks of kickChoices(s, playerId, def, c)) {
+        // Offspring: an optional additional cost (rule 702.175a), cast with or without it.
+        for (const offspring of def.offspring ? [false, true] : [false]) {
         // Weftwalking's "pay normally" only differs from the free cast at X = 0 without an alternative cost.
         if (permission.payNormally && ((x ?? 0) > 0 || alternative)) continue;
         // Escalate ("Tap an untapped creature you control", one per extra mode): any untapped creatures you
@@ -273,6 +275,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           ...(x !== undefined ? { x } : {}),
           ...xMaxFor(xs, x),
           ...(kicks > 0 ? { kicks } : {}),
+          ...(offspring ? { offspring: true } : {}),
           ...(extraModes > 0 ? { tapCreatures } : {}),
           ...(extraModes > 0 && tappable.length > extraModes ? { tapCreaturesPool: tappable.map((k) => k.id) } : {}),
         };
@@ -313,7 +316,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
         const found = targetCombosWithSlots(s, spellEffects(def, choice, count), playerId, c.id, x);
         for (const targets of found.combos) {
           if (divideProblem(def, choice, targets)) continue;
-          const baseCost = spellCost(s, def, from, targets, c, alternative, x ?? 0, { kicks, player: playerId, ...permission, ...(adventure ? { adventure: true } : {}), ...(modes.mode !== undefined ? { mode: modes.mode } : {}), ...(modes.modes ? { modes: modes.modes } : {}) });
+          const baseCost = spellCost(s, def, from, targets, c, alternative, x ?? 0, { kicks, ...(offspring ? { offspring: true } : {}), player: playerId, ...permission, ...(adventure ? { adventure: true } : {}), ...(modes.mode !== undefined ? { mode: modes.mode } : {}), ...(modes.modes ? { modes: modes.modes } : {}) });
           for (const costCards of discards) {
             // "Or pay {2}": the extra mana when nothing is sacrificed.
             const extra = additionalManaFor(def, costCards);
@@ -331,6 +334,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
               });
             }
           }
+        }
         }
         }
         }

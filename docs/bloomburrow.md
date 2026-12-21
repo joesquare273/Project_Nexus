@@ -61,10 +61,12 @@ printing (BLC 1-4).
 
 | Deck | Commander | Colors | Built |
 |---|---|---|---|
-| Animated Army | Bello, Bard of the Brambles | RG | 55/100 |
-| Family Matters | Zinnia, Valley's Voice | URW | 54/100 |
-| Peace Offering | Ms. Bumbleflower | GWU | 53/100 |
+| Animated Army | Bello, Bard of the Brambles | RG | 56/100 |
+| Family Matters | Zinnia, Valley's Voice | URW | 55/100 |
+| Peace Offering | Ms. Bumbleflower | GWU | 54/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 54/100 |
+
+(Built counts as of BLB2, 2026-12-21.)
 
 181 of the decks' 309 distinct cards still need building: 126 in `blc.json`
 and 55 in `blb-set.json` (the decks' new cards and the Bloomburrow cards they
@@ -112,14 +114,16 @@ can use its Play Boosters; the draft test deals and drafts six packs a seat.
 
 ## Mechanics the engine needs
 
-None of these is in the engine yet (Threshold and Food are).
+None of these was in the engine at import (Threshold and Food were).
+Offspring is in since BLB2 (2026-12-21).
 
 - **Gift** (23 cards): as you cast the spell, you may promise an opponent a
   gift (a card, a Food, a tapped 1/1 Fish or a Treasure). If you do, they get
   it before the spell's other effects (or when the permanent enters), and the
   spell's "if the gift was promised" part happens too.
-- **Offspring {cost}** (17): an optional additional cost; when the creature
-  enters, if it was paid, create a 1/1 token copy of it.
+- **Offspring {cost}** (17 in the set, 3 more in the Commander decks): an
+  optional additional cost; when the creature enters, if it was paid, create
+  a 1/1 token copy of it. Built in BLB2 ([below](#blb2-offspring-built-2026-12-21)).
 - **Valiant** (8): "Whenever this creature becomes the target of a spell or
   ability you control for the first time each turn".
 - **Forage** (7) and **Food** (10): forage is to exile three cards from your
@@ -144,17 +148,18 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | Group | Cards | Count |
 |---|---|---|
 | BLB1 | Lands: the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven | 9 (done 2026-12-20) |
-| BLB2 | Offspring | 17 |
+| BLB2 | Offspring: 15 of the set's 17 (Flowerfoot Swordmaster waits for valiant, Bushy Bodyguard for forage), plus the decks' Steelburr Champion, Agate Instigator and Prosperous Bandit | 18 (done 2026-12-21) |
 | BLB3 | Gift (in two parts) | 23 |
-| BLB4 | Valiant | 8 |
-| BLB5 | Forage and Food | 17 |
+| BLB4 | Valiant (with Flowerfoot Swordmaster) | 9 |
+| BLB5 | Forage and Food (with Bushy Bodyguard) | 18 |
 | BLB6 | Expend | 10 |
 | BLB7 | Threshold and the Season pawprint spells | 12 |
 | BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done | 181 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them | 178 |
 
-Counts are the cards not built yet (2026-12-18).
+Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
+2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
 
 ## BLB1: lands (built 2026-12-20)
 
@@ -191,3 +196,70 @@ Counts are the cards not built yet (2026-12-18).
   for that color.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts`.
+
+## BLB2: Offspring (built 2026-12-21)
+
+**Offspring {cost}** (rule 702.175) is a field on the card (`offspring`). The
+board offers the card twice, once as usual and once "paying offspring
+{cost}" (the extra mana added to its cost), and the computer pays it when it
+can afford it. The spell remembers it was paid (`offspringPaid`; a copy of
+the spell keeps it, rule 707.10), and so does the creature. The engine adds
+the triggered ability: "when this creature enters, if its offspring cost was
+paid, create a 1/1 token copy of it" (an intervening if, `ifOffspringPaid`).
+The token copies the creature as it is when the trigger resolves, or, if it
+has left the battlefield, as it last existed there (rule 608.2h,
+`copyLastKnown`). The token's own spell wasn't paid for, so it makes no
+token of its own, but its other abilities work (its enters triggers too).
+Each card's printed 1/1 token (`offspringToken`, for example TBLB 2 for
+Intrepid Rabbit) is the image the token shows.
+
+The 18 cards:
+
+- **Intrepid Rabbit** {1}: when it enters, target creature you control gets
+  +1/+1 until end of turn.
+- **Warren Warleader** {2}: whenever you attack, choose one: a 1/1 white
+  Rabbit token (TBLB 3) that's tapped and attacking (with more than one
+  opponent you choose which; `attackingChosenDefender`), or attacking
+  creatures you control get +1/+1 until end of turn.
+- **Finch Formation** {3}: flying; when it enters, target creature you
+  control gains flying until end of turn.
+- **Splash Lasher** {1}{U}: when it enters, tap up to one target creature
+  and put a stun counter on it.
+- **Thundertrap Trainer** {4}: when it enters, look at the top four; you may
+  reveal a noncreature, nonland card and put it into your hand; the rest go on
+  the bottom in a random order.
+- **Darkstar Augur** {B}: flying; at the beginning of your upkeep, reveal
+  the top card, put it into your hand, and lose life equal to its mana value.
+- **Iridescent Vinelasher** {2}: landfall, 1 damage to target opponent.
+- **Starscape Cleric** {2}{B}: flying, can't block; whenever you gain life,
+  each opponent loses 1 life.
+- **Thornplate Intimidator** {3}: when it enters, target opponent loses 3
+  life unless they sacrifice a nonland permanent of their choice or discard a
+  card. They choose (a new effect, `LoseLifeUnlessSacrificeOrDiscard`, with
+  the choice `forResolution: 'punisher'`); what they can't do isn't offered,
+  and with neither they simply lose the life.
+- **Coruscation Mage** {2}: whenever you cast a noncreature spell, 1 damage
+  to each opponent.
+- **Manifold Mouse** {2}: at the beginning of combat on your turn, target
+  Mouse you control gains your choice of double strike or trample until end of
+  turn.
+- **Steampath Charger** {2}: when it dies, 1 damage to target player.
+- **Pawpatch Recruit** {2}: trample; whenever a creature you control becomes
+  the target of a spell or ability an opponent controls, a +1/+1 counter on
+  target creature you control other than that creature (a new filter,
+  `notSubject`).
+- **Rust-Shield Rampager** {2}: can't be blocked by creatures with power 2 or
+  less.
+- **Tender Wildguide** {2}: {T}: one mana of any color; {T}: a +1/+1 counter
+  on it.
+- **Steelburr Champion** {1}{W} (Commander decks): vigilance; whenever an
+  opponent casts a noncreature spell, a +1/+1 counter on it.
+- **Agate Instigator** {1}{R} (Commander decks): whenever another creature
+  you control enters, 1 damage to each opponent (its own offspring counts).
+- **Prosperous Bandit** {1} (Commander decks): first strike; whenever it
+  deals combat damage to a player, that many tapped Treasure tokens.
+
+Flowerfoot Swordmaster (offspring and valiant) is in BLB4 and Bushy
+Bodyguard (offspring and forage) in BLB5, with their other mechanic.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB2: Offspring).

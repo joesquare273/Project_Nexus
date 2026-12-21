@@ -1,4 +1,4 @@
-import type { BattlefieldCopy, ManaRestriction } from './types.ts';
+import type { BattlefieldCopy, EffectSpec, ManaRestriction } from './types.ts';
 // Low-level helpers shared by the rules modules. They mutate a working copy
 // of the state (`ctx.s`) and record events in order (`ctx.ev`). applyAction
 // clones the input first, so callers never see partial mutations.
@@ -427,7 +427,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   // Myriad: the tokens copy the creature as it last existed on the battlefield (rule 608.2h), so its copiable values
   // are kept for its triggers waiting to resolve.
   const object = c.zoneChanges ?? 0;
-  const lastCopy = from === 'battlefield' && [...s.stack, ...s.triggerQueue, ...(s.resolving ? [s.resolving.item] : [])].some((i) => 'source' in i && i.source === id && (i.sourceObject ?? 0) === object && !!i.spec?.effects.some((e) => e.effect === 'Myriad'))
+  const lastCopy = from === 'battlefield' && [...s.stack, ...s.triggerQueue, ...(s.resolving ? [s.resolving.item] : [])].some((i) => 'source' in i && i.source === id && (i.sourceObject ?? 0) === object && !!i.spec?.effects.some(wantsLastSourceCopy))
     ? { definition: structuredClone(copiableDefinition(s, c)), ...copyLook(s, c) }
     : undefined;
   const lastTypes = from === 'battlefield' ? [...defOf(s, c).types] : undefined;
@@ -505,7 +505,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
       if ('rule' in item && item.rule === 'monarch' && item.subject === id && item.subjectObject === c.zoneChanges! - 1) item.subjectController = controller;
       if ('source' in item && item.source === id && (item.sourceObject ?? 0) === c.zoneChanges! - 1) {
         item.lastSourceCounterKinds = allCounters(c).length;
-        if (lastCopy && item.spec?.effects.some((e) => e.effect === 'Myriad')) item.lastSourceCopy = lastCopy;
+        if (lastCopy && item.spec?.effects.some(wantsLastSourceCopy)) item.lastSourceCopy = lastCopy;
       }
     }
   }
@@ -555,6 +555,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   delete c.manaSpentToCast;
   delete c.colorsSpentToCast;
   delete c.kicksPaid;
+  delete c.offspringPaid;
   delete c.revealedInHand;
   delete c.foretoldTurn;
   delete c.suspended;
@@ -1534,7 +1535,11 @@ export function removeFromCombat(s: GameState, id: InstanceId): void {
   combat.blocks = combat.blocks.filter(b=>b.attacker!==id && b.blocker!==id);
 }
 
-/** Counts a land entering under a player's control this turn (Bioengineered Future). */
+/** Myriad and offspring make token copies of their source even after it has left the battlefield (rule 608.2h). */
+function wantsLastSourceCopy(e: EffectSpec): boolean {
+  return e.effect === 'Myriad' || (e.effect === 'CreateTokenCopy' && e.target === 'This' && !!e.copyLastKnown);
+}
+
 /** Records the subtypes of a permanent entering under `pid`'s control this turn (Lilypad Village). */
 function subtypesEntered(s: GameState, pid: PlayerId, d: CardDefinition): void {
   const p = s.players[pid];
@@ -1545,6 +1550,7 @@ function subtypesEntered(s: GameState, pid: PlayerId, d: CardDefinition): void {
   if (isEveryCreatureType(d)) seen.everyCreatureType = true;
 }
 
+/** Counts a land entering under a player's control this turn (Bioengineered Future). */
 function landEntered(s: GameState, pid: PlayerId): void {
   const p = s.players[pid];
   if (!p) return;

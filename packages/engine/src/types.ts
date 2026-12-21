@@ -638,6 +638,11 @@ export const EFFECT_KINDS = [
   /** Ward—Discard a card (rule 702.21): counter the spell or ability that targeted the source unless its controller discards a card (Gideon, the Oathless). */
   'CounterUnlessDiscard',
   /**
+   * "Target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card"
+   * (Thornplate Intimidator): the player chooses, with only what they can do offered. `amount`: the life.
+   */
+  'LoseLifeUnlessSacrificeOrDiscard',
+  /**
    * Ward (rule 702.21a): "counter that spell or ability unless that player pays [cost]". The engine's own trigger for
    * each instance of ward (`ward` holds the cost); cards don't list it.
    */
@@ -1265,6 +1270,11 @@ export interface EffectSpec {
   halfOfMatching?: boolean;
   /** CreateToken: one for each opponent, tapped and attacking that player (Adeline). */
   attackingEachOpponent?: boolean;
+  /**
+   * CreateToken: "a token that's tapped and attacking" (Warren Warleader): its controller chooses the opponent it
+   * attacks as it enters (rules 508.4 and 802.2: every opponent is a defending player). One token.
+   */
+  attackingChosenDefender?: boolean;
   /** "Up to X targets" (Pest Infestation): the effect is repeated once per X chosen, each an "up to one" target of one group. */
   repeatX?: boolean;
   /**
@@ -1765,7 +1775,13 @@ export interface EffectSpec {
   copyAddSubtypes?: string[];
   /** CreateTokenCopy: "except it's a 0/0 Fractal creature in addition to its other types" (Applied Geometry): these types too, and this base power and toughness. */
   copyAddTypes?: CardType[];
+  /** CreateTokenCopy: "except it's 1/1" (offspring): this base power and toughness. */
   copyBasePT?: [number, number];
+  /**
+   * CreateTokenCopy of this permanent: if it has left the battlefield, the token copies it as it last existed there
+   * (rule 608.2h; offspring: the token is still made).
+   */
+  copyLastKnown?: boolean;
   /** CreateTokenCopy of an exiled card: the token has "When this token leaves the battlefield, return the exiled card to its owner's graveyard" (Hofri). */
   copyReturnsExiledCard?: boolean;
   /** CreateTokenCopy with a player target: a copy of each creature that player controls. */
@@ -2065,6 +2081,8 @@ export interface ObjectFilter {
 
   /** Has the same mana value as the triggering spell (Krile: "with mana value equal to that spell's mana value"). */
   manaValueEqualsSubject?: boolean;
+  /** Not the object the event happened to ("target creature you control other than that creature": Pawpatch Recruit). */
+  notSubject?: boolean;
   /** Is (or, with false, isn't) a token ("nontoken creature"). */
   token?: boolean;
   /** Has toxic ("creatures you control with toxic"). */
@@ -2183,6 +2201,8 @@ export interface TriggerSpec {
   ifVoid?: boolean;
   /** "When this creature enters, if it was kicked" (an intervening if on the source). */
   ifKicked?: boolean;
+  /** Offspring: "when this creature enters, if its offspring cost was paid" (an intervening if on the source). */
+  ifOffspringPaid?: boolean;
   /** Intervening "if": "if a card left your graveyard this turn". */
   ifCardLeftYourGraveyardThisTurn?: boolean;
   /** Intervening "if": "if a counter was put on this creature this turn". */
@@ -3107,6 +3127,13 @@ export interface CardDefinition {
   entersAsCopyUntilEndOfTurn?: boolean;
   /** Kicker cost (rule 702.33): pay it once as you cast the spell for an extra effect (`if: 'kicked'`). */
   kicker?: string;
+  /**
+   * Offspring [cost] (rule 702.175, Bloomburrow): "You may pay an additional [cost] as you cast this spell. If you do,
+   * when this creature enters, create a 1/1 token copy of it." The engine adds the triggered ability (cardface.ts).
+   */
+  offspring?: string;
+  /** Offspring: the card's own printed 1/1 token, whose image the token copy shows (Intrepid Rabbit: TBLB 2). */
+  offspringToken?: CardDefId;
   /** Multikicker cost: may be paid any number of times. */
   multikicker?: string;
   /** "This artifact enters with a [charge] counter on it for each time it was kicked." */
@@ -3432,6 +3459,8 @@ export interface CardInstance {
   returnsExiledCard?: InstanceId;
   /** Times this permanent's spell was kicked ("when this creature enters, if it was kicked"). */
   kicksPaid?: number;
+  /** This permanent's spell had its offspring cost paid ("when this creature enters, if its offspring cost was paid"). */
+  offspringPaid?: boolean;
   /** A card in a hand that was revealed ("reveal it and put it into your hand"): every player sees it until it leaves the hand. */
   revealedInHand?: boolean;
   /** A commander (Commander format). Stays true whatever zone it's in. */
@@ -3793,6 +3822,8 @@ export interface SpellItem {
   casualtyPaid?: boolean;
   /** How many times its kicker or multikicker was paid. */
   kicks?: number;
+  /** Its offspring cost was paid (rule 702.175a); a copy of the spell has it paid too (rule 707.10). */
+  offspringPaid?: boolean;
   /** Exiled instead of going to the graveyard (cast with a permission that says so). */
   exileAfter?: boolean;
   /** Quintorius Loremaster: on resolving, the card goes on the bottom of its owner's library instead of into a graveyard. */
@@ -4308,7 +4339,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'counterChoice' | 'myriad'; /** counterChoice (Inspirit): the counters each option puts on `onto`, in the order of the options. */ counterChoices?: { counter?: CounterKind; amount: number }[]; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number }; /** The Darkness Crystal with another effect that would exile the creature instead (a second Crystal, Hades, a finality counter, unearth, Garruk, a spell's "exile it instead"): the dying creature's controller chooses which one applies (rule 616.1). Each option's Crystal, or null for the others (exile it, nothing more); asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ darkness?: { creature: InstanceId; object: number; crystals: (InstanceId | null)[] }; /** Miracle (rule 702.94a): "You may reveal this card from your hand as you draw it": the drawn card (`card`, this object number in hand) and its miracle cost; the options are "Reveal it" and "Don't reveal it". Asked before the action that draws it, which is then applied again (`GameState.replayAfterChoice`). Other players see neither the card nor the options. */ miracle?: { object: number; cost: string }; /** Library of Leng (rule 614.1a): "If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard": the card being discarded (`card`, this object number in hand); the options are "Into your graveyard" and "On top of your library". Asked before the action that discards it, which is then applied again (`GameState.replayAfterChoice`). */ leng?: { object: number }; /** "As this land enters, you may pay 2 life" (shock lands), "you may reveal a ... card" (snarls, reveal lands) or "you may behold a ...", as a spell or ability puts it onto the battlefield: the land (`card`, this object number before it enters); the first option pays or reveals, the second lets it enter tapped. Asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ landEntry?: { object: number } }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'counterChoice' | 'myriad' | 'punisher'; /** punisher (Thornplate Intimidator): the life the player loses if they choose neither to sacrifice a nonland permanent nor to discard a card. */ lifeLoss?: number; /** counterChoice (Inspirit): the counters each option puts on `onto`, in the order of the options. */ counterChoices?: { counter?: CounterKind; amount: number }[]; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number }; /** The Darkness Crystal with another effect that would exile the creature instead (a second Crystal, Hades, a finality counter, unearth, Garruk, a spell's "exile it instead"): the dying creature's controller chooses which one applies (rule 616.1). Each option's Crystal, or null for the others (exile it, nothing more); asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ darkness?: { creature: InstanceId; object: number; crystals: (InstanceId | null)[] }; /** Miracle (rule 702.94a): "You may reveal this card from your hand as you draw it": the drawn card (`card`, this object number in hand) and its miracle cost; the options are "Reveal it" and "Don't reveal it". Asked before the action that draws it, which is then applied again (`GameState.replayAfterChoice`). Other players see neither the card nor the options. */ miracle?: { object: number; cost: string }; /** Library of Leng (rule 614.1a): "If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard": the card being discarded (`card`, this object number in hand); the options are "Into your graveyard" and "On top of your library". Asked before the action that discards it, which is then applied again (`GameState.replayAfterChoice`). */ leng?: { object: number }; /** "As this land enters, you may pay 2 life" (shock lands), "you may reveal a ... card" (snarls, reveal lands) or "you may behold a ...", as a spell or ability puts it onto the battlefield: the land (`card`, this object number before it enters); the first option pays or reveals, the second lets it enter tapped. Asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ landEntry?: { object: number } }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.
@@ -4541,6 +4572,8 @@ export type Action =
       casualtyPool?: InstanceId[];
       /** Times kicker (or multikicker) is paid. */
       kicks?: number;
+      /** Offspring: its additional cost is paid (rule 702.175a). */
+      offspring?: boolean;
       /** Escalate: untapped creatures you control to tap, one per mode beyond the first. */
       tapCreatures?: InstanceId[];
       /**

@@ -280,6 +280,7 @@ const CARD_FIELDS = {
   paragonRider: 'copy',
   returnsExiledCard: 'refs',
   kicksPaid: 'copy',
+  offspringPaid: 'copy',
   revealedInHand: 'copy',
   isCommander: 'copy',
   commanderStays: 'copy',

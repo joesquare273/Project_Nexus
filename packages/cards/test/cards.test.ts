@@ -53,7 +53,10 @@ describe('card data', () => {
       const printed = /This token's mana cost is (\{[^}]*\}(?:\{[^}]*\})*)\./.exec(SCRYFALL[t.id]?.oracleText ?? '')?.[1];
       expect([t.id, t.manaCost]).toEqual([t.id, printed]);
     }
-    expect(tokens.filter((t) => t.manaCost).map((t) => t.id)).toEqual(['gingerbrute-token-frc']);
+    // The Gingerbrute and Bloomburrow's offspring tokens ("This token's mana cost is {2}{W}.").
+    const offspring = tokens.filter((t) => CARDS.some((c) => c.offspringToken === t.id)).map((t) => t.id);
+    expect(offspring).toHaveLength(18);
+    expect(tokens.filter((t) => t.manaCost).map((t) => t.id)).toEqual(['gingerbrute-token-frc', ...offspring]);
   });
 
   it('checks tokens, filters and abilities', () => {

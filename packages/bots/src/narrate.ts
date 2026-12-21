@@ -189,6 +189,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `choose ${(e.keywords ?? []).join(', ')}`;
     case 'CounterUnlessDiscard':
       return 'counter that spell or ability unless its controller discards a card';
+    case 'LoseLifeUnlessSacrificeOrDiscard':
+      return `${who} loses ${n} life unless they sacrifice a nonland permanent of their choice or discard a card`;
     case 'CounterUnlessPaysWard': {
       const w = e.ward ?? {};
       const pays = w.discardRandom ? 'discards a card at random' : `pays ${w.generic ? `{${w.generic}}` : w.lifeEqualsPower ? 'life equal to its power' : `${w.life ?? 0} life`}`;
@@ -389,9 +391,10 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'AttachOneOfPut':
       return `you may attach one of the Equipment put onto the battlefield this way to a ${e.filter?.subtypes?.[0] ?? 'creature'} you control`;
     case 'CreateToken':
-      return `create ${plural(`${e.token?.replace(/-token$/, '').replace(/-/g, ' ')} token`)}`;
+      return `create ${plural(`${e.token?.replace(/-token$/, '').replace(/-/g, ' ')} token`)}${e.attackingChosenDefender ? " that's tapped and attacking" : ''}`;
     case 'CreateTokenCopy':
-      return `create a token that's a copy of ${who}`;
+      // Offspring: "create a 1/1 token copy of it".
+      return `create a token that's a copy of ${who}${e.copyBasePT ? `, except it's ${e.copyBasePT[0]}/${e.copyBasePT[1]}` : ''}`;
     case 'Myriad':
       return `for each opponent other than the defending player, you may create a token copy of ${who}, tapped and attacking that player or a planeswalker they control`;
     case 'SetBasePT':
@@ -950,6 +953,7 @@ export function rulesSummary(def: CardDefinition): string {
   const sac = def.additionalCost?.sacrifice;
   if (sac) parts.push(`As an additional cost, sacrifice ${costSubject(sac)}${def.additionalCost?.orMana ? ` or pay ${def.additionalCost.orMana}` : ''}`);
   if (def.multikicker) parts.push(`Multikicker ${def.multikicker}`);
+  if (def.offspring) parts.push(`Offspring ${def.offspring}`);
   if (def.escalateTapCreature) parts.push('Escalate: tap an untapped creature you control for each mode beyond the first');
   if (def.modeCosts) parts.push(`Tiered: each mode costs ${def.modeCosts.join(', ')} more`);
   if (def.convoke) parts.push('Convoke');

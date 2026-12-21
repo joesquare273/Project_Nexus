@@ -18,6 +18,45 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB2: Offspring (2026-12-21)
+
+- Built 18 cards with offspring: Intrepid Rabbit, Warren Warleader, Finch
+  Formation, Splash Lasher, Thundertrap Trainer, Darkstar Augur, Iridescent
+  Vinelasher, Starscape Cleric, Thornplate Intimidator, Coruscation Mage,
+  Manifold Mouse, Steampath Charger, Pawpatch Recruit, Rust-Shield Rampager,
+  Tender Wildguide, and the Commander decks' Steelburr Champion, Agate
+  Instigator and Prosperous Bandit. The plan listed 17 set cards; Flowerfoot
+  Swordmaster moved to BLB4 (valiant) and Bushy Bodyguard to BLB5 (forage).
+  What each does is in `docs/bloomburrow.md` (BLB2).
+- New in the engine:
+  - Offspring (rule 702.175): `CardDefinition.offspring` (its cost) and
+    `offspringToken` (the printed 1/1 token whose image the copy shows).
+    `CastSpell.offspring` pays it (legal actions offer both ways; the board
+    labels the second "paying offspring {cost}"); the spell and then the
+    permanent keep `offspringPaid` (redaction: `copy`). The engine adds the
+    trigger (`cardface.ts`, `TriggerSpec.ifOffspringPaid`): a
+    `CreateTokenCopy` with `copyBasePT: [1, 1]` and `copyLastKnown`, which
+    copies the creature as it last existed if it has left the battlefield
+    (rule 608.2h).
+  - `LoseLifeUnlessSacrificeOrDiscard` (Thornplate Intimidator): the target
+    opponent chooses to sacrifice a nonland permanent, discard a card, or lose
+    the life (`chooseOption` with `forResolution: 'punisher'` and
+    `lifeLoss`); only what they can do is offered. The computer gives up its
+    least valuable card or permanent unless the life is cheap.
+  - `CreateToken.attackingChosenDefender` (Warren Warleader): the token
+    enters tapped and attacking; with more than one opponent its controller
+    chooses which (`chooseDefender`, `entered`).
+  - `ObjectFilter.notSubject`: "other than that creature" (Pawpatch Recruit).
+  - 19 tokens: each card's printed offspring token (with the mana cost it
+    prints) and the Rabbit `rabbit-token-blb` (TBLB 3).
+- Still simplified (decisions.md): Warren Warleader's attacking Rabbit attacks
+  a player, not a planeswalker or battle. Colorstorm Stallion, Leitmotif
+  Composer and Scouring Swarm (built earlier) still copy themselves only while
+  on the battlefield; offspring uses last known information.
+- Tests: `packages/bots/test/blb-set-cards.test.ts` (19 more, 33 in all, one
+  with the computer paying offspring). `cards.test.ts` counts the offspring
+  tokens among the tokens with a printed mana cost.
+
 ### Bloomburrow group BLB1: the nine lands (2026-12-20)
 
 - Built: the five Villages (Lilypad, Lupinflower, Mudflat, Oakhollow,

@@ -2142,6 +2142,8 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: choose which kind of counter to move from ${pending.moving ? cardName(s, pending.moving) : 'it'} onto ${pending.onto ? cardName(s, pending.onto) : 'the other permanent'}.`
       : pending.forResolution === 'counterChoice'
       ? `${cardName(s, pending.card)}: choose the counters to put on ${pending.onto ? cardName(s, pending.onto) : 'the target'}.`
+      : pending.forResolution === 'punisher'
+      ? `${cardName(s, pending.card)}: you lose ${pending.lifeLoss ?? 0} life unless you sacrifice a nonland permanent of your choice or discard a card. Choose one.`
       : pending.forResolution === 'revealAgain'
       ? `${cardName(s, pending.card)}: reveal the next card and put it into your hand, losing life equal to its mana value (you have ${s.players[ME]?.life ?? 0} life), or stop?`
       : pending.forResolution === 'exileMore'

@@ -2011,6 +2011,21 @@ export function basicAi(seed = 0): Bot {
         const i = pending.counterChoices.findIndex((c) => (c.counter === 'charge') === charge);
         return options.find((a) => a.option === pending.options[i]) ?? options[0] ?? legal[0]!;
       }
+      // Thornplate Intimidator (as the opponent): lose the life while it's comfortable; otherwise give up the least
+      // valuable card in hand or nonland permanent, whichever is worth less.
+      if (pending.forResolution === 'punisher') {
+        const me = s.players[pending.player]!;
+        const worst = (ids: string[]) => Math.min(...ids.map((id) => value(s, s.cards[id]!)));
+        const life = pending.lifeLoss ?? 0;
+        const permanents = me.battlefield.filter((id) => !s.cards[id]!.phasedOut && !def(s, s.cards[id]!).types.includes('land'));
+        const choices: { option: string; cost: number }[] = [
+          { option: `Lose ${life} life`, cost: me.life - life <= 5 ? Infinity : life * (me.life <= 10 ? 1.5 : 0.6) },
+          ...(permanents.length ? [{ option: 'Sacrifice a nonland permanent', cost: worst(permanents) }] : []),
+          ...(me.hand.length ? [{ option: 'Discard a card', cost: worst(me.hand) * 0.8 }] : []),
+        ];
+        const pick = choices.filter((c) => pending.options.includes(c.option)).sort((a, b) => a.cost - b.cost)[0]?.option;
+        return options.find((a) => a.option === pick) ?? options[options.length - 1] ?? legal[0]!;
+      }
       // Run Behind: our own creature goes on top to draw it again.
       if (pending.forResolution === 'topOrBottom') return options.find((a) => a.option === 'Top') ?? options[0] ?? legal[0]!;
       // Myriad: always make the token (it's exiled at end of combat anyway). Like a declared attacker, it goes after

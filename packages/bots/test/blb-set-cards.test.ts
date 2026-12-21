@@ -1,11 +1,13 @@
 // Bloomburrow main set cards, built group by group (docs/bloomburrow.md).
 // Group BLB1: the nine lands (the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven).
+// Group BLB2: Offspring (rule 702.175) and the 18 Offspring cards built with it.
 
 import { describe, expect, it } from 'vitest';
 import { getLegalActions, hasKeyword, powerOf, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
-import { act, card, cast, goTo, mana, newGame, put, rejected, settle } from './kit-helpers.ts';
+import { playableCards } from '../src/human.ts';
+import { act, card, cast, goTo, mana, newGame, nextStep, put, rejected, settle } from './kit-helpers.ts';
 
 const zone = (s: GameState, id: string) => s.cards[id]!.zone;
 
@@ -285,5 +287,307 @@ describe('BLB1: Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven', 
     expect(s.cards[haven]!.tapped).toBe(true);
     s.cards[haven]!.tapped = false;
     expect(manaWays(s, haven).map((a) => a.mana)).toEqual(['R']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Group BLB2: Offspring
+// ---------------------------------------------------------------------------
+
+type Cast = Extract<Action, { type: 'CastSpell' }>;
+/** The 1/1 token copies of a card a player controls. */
+const offspringOf = (s: GameState, pid: string, defId: string) => s.players[pid]!.battlefield.filter((id) => s.cards[id]!.isToken && s.cards[id]!.defId === defId);
+const castWays = (s: GameState, id: string) => getLegalActions(s).filter((a): a is Cast => a.type === 'CastSpell' && a.card === id);
+/** Answers whatever the triggers need (order, targets) until a player simply has priority. */
+function answerAll(s: GameState): GameState {
+  while (s.pending.kind !== 'priority') s = act(s, getLegalActions(s)[0]!);
+  return s;
+}
+/** Casts it and lets it resolve, leaving its enters triggers on the stack. */
+function castAndResolve(s: GameState, action: Cast): GameState {
+  s = act(s, action);
+  s = act(s, { type: 'PassPriority', player: 'P1' });
+  for (const pid of s.turnOrder.slice(1)) if (s.pending.kind === 'priority' && s.pending.player === pid) s = act(s, { type: 'PassPriority', player: pid });
+  return answerAll(s);
+}
+/** Passes turns until `pid`'s next upkeep (its triggers resolved). */
+function upkeepOf(s: GameState, pid: string): GameState {
+  s = goTo(s, 'upkeep');
+  while (s.activePlayer !== pid) s = goTo(act(s, { type: 'PassPriority', player: (s.pending as { player: string }).player }), 'upkeep');
+  return s;
+}
+
+describe('BLB2: Offspring', () => {
+  it('Intrepid Rabbit: offspring {1} is a second way to cast it; paid, a 1/1 token copy enters too, with its own printed token image', () => {
+    let s = game();
+    const rabbit = put(s, 'P1', 'intrepid-rabbit', 'hand');
+    put(s, 'P1', 'test-bear');
+    mana(s, 'P1', { W: 1, C: 2 });
+    expect(castWays(s, rabbit).map((a) => !!a.offspring)).toEqual([false]);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: rabbit, targets: [], offspring: true })).toBeTruthy();
+    mana(s, 'P1', { C: 1 });
+    expect(castWays(s, rabbit).map((a) => !!a.offspring)).toEqual([false, true]);
+    // The board offers it as its own play.
+    expect(playableCards(s, 'P1').filter((p) => p.card === rabbit).map((p) => p.detail ?? '')).toEqual(['', ', paying offspring {1}']);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rabbit, targets: [], offspring: true }).state;
+    expect(s.players.P1!.manaPool.C + s.players.P1!.manaPool.W).toBe(0);
+    const tokens = offspringOf(s, 'P1', 'intrepid-rabbit');
+    expect(tokens).toHaveLength(1); // the token's own spell wasn't paid for: no token of its own
+    const token = s.cards[tokens[0]!]!;
+    expect(token.copy?.definition.name).toBe('Intrepid Rabbit');
+    expect([token.copy?.definition.power, token.copy?.definition.toughness]).toEqual([1, 1]);
+    expect(token.copy?.artDefId).toBe('intrepid-rabbit-token');
+    expect(token.copy?.printing).toEqual({ set: 'tblb', number: '2' });
+    // Both enters triggers pumped a creature: 3 + 1 + 1 printed power, plus 2.
+    expect(s.players.P1!.battlefield.reduce((n, id) => n + powerOf(s, s.cards[id]!), 0)).toBe(7);
+  });
+
+  it('cast without offspring: no token', () => {
+    let s = game();
+    const rabbit = put(s, 'P1', 'intrepid-rabbit', 'hand');
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rabbit, targets: [] }).state;
+    expect(zone(s, rabbit)).toBe('battlefield');
+    expect(offspringOf(s, 'P1', 'intrepid-rabbit')).toEqual([]);
+    expect(s.cards[rabbit]!.offspringPaid).toBeUndefined();
+  });
+
+  it('Steampath Charger: the token is still made if the creature left before the trigger resolved (as it last existed); it dies dealing 1 damage to target player', () => {
+    let s = game();
+    const charger = put(s, 'P1', 'steampath-charger', 'hand');
+    mana(s, 'P1', { R: 1, C: 3 });
+    s = castAndResolve(s, { type: 'CastSpell', player: 'P1', card: charger, targets: [], offspring: true });
+    expect(s.stack).toHaveLength(1);
+    const kill = put(s, 'P1', 'sephiroths-intervention', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: kill, targets: [card(charger)] }, { targets: (o) => o.find((t) => t[0]?.kind === 'player' && t[0].player === 'P2')! }).state;
+    expect(zone(s, charger)).toBe('graveyard');
+    expect(s.players.P2!.life).toBe(19);
+    const [token] = offspringOf(s, 'P1', 'steampath-charger');
+    expect(token).toBeDefined();
+    expect([powerOf(s, s.cards[token!]!), toughnessOf(s, s.cards[token!]!)]).toEqual([1, 1]);
+    expect(s.cards[token!]!.copy?.artDefId).toBe('steampath-charger-token');
+  });
+
+  it('Thornplate Intimidator: target opponent loses 3 life unless they sacrifice a nonland permanent or discard a card; only what they can do is offered', () => {
+    let s = game();
+    const bear = put(s, 'P2', 'test-bear');
+    const spare = put(s, 'P2', 'island', 'hand');
+    const thorn = put(s, 'P1', 'thornplate-intimidator', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: thorn, targets: [] }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P2', forResolution: 'punisher', options: ['Sacrifice a nonland permanent', 'Discard a card', 'Lose 3 life'] });
+    s = act(s, { type: 'ChooseOption', player: 'P2', option: 'Discard a card' });
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'discard' });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [spare] })).state;
+    expect([zone(s, spare), zone(s, bear), s.players.P2!.life]).toEqual(['graveyard', 'battlefield', 20]);
+
+    // Again with offspring: the token's own enters trigger asks too. Sacrifice, then (nothing left) the life.
+    const thorn2 = put(s, 'P1', 'thornplate-intimidator', 'hand');
+    mana(s, 'P1', { B: 1, C: 6 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: thorn2, targets: [], offspring: true });
+    s = settle(s).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', options: ['Sacrifice a nonland permanent', 'Lose 3 life'] });
+    s = act(s, { type: 'ChooseOption', player: 'P2', option: 'Sacrifice a nonland permanent' });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [bear] })).state;
+    expect(zone(s, bear)).toBe('graveyard');
+    expect(offspringOf(s, 'P1', 'thornplate-intimidator')).toHaveLength(1);
+    expect(s.players.P2!.life).toBe(17); // nothing to give up: no choice
+    expect(s.pending.kind).toBe('priority');
+  });
+
+  it('Warren Warleader: whenever you attack, a 1/1 Rabbit enters tapped and attacking the opponent you choose', () => {
+    let s = game(3);
+    const warleader = put(s, 'P1', 'warren-warleader');
+    s = goTo(s, 'declareAttackers', { accept: false });
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: warleader, defender: 'P2' }] });
+    expect(s.pending.kind).toBe('chooseModes');
+    s = settle(act(s, { type: 'ChooseModes', player: 'P1', modes: [0] })).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseDefender', player: 'P1', defenders: ['P2', 'P3'], entered: true });
+    s = act(s, { type: 'ChooseDefender', player: 'P1', defender: 'P3' });
+    const [rabbit] = s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'rabbit-token-blb');
+    expect(s.cards[rabbit!]!.tapped).toBe(true);
+    expect(s.combat?.attacks).toContainEqual({ attacker: rabbit, defender: 'P3' });
+    s = goTo(s, 'endCombat');
+    expect([s.players.P2!.life, s.players.P3!.life]).toEqual([16, 19]);
+  });
+
+  it('Warren Warleader: or attacking creatures you control get +1/+1 until end of turn', () => {
+    let s = game();
+    const warleader = put(s, 'P1', 'warren-warleader');
+    const bear = put(s, 'P1', 'test-bear');
+    const home = put(s, 'P1', 'test-mouse');
+    s = goTo(s, 'declareAttackers', { accept: false });
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: warleader, defender: 'P2' }, { attacker: bear, defender: 'P2' }] });
+    s = settle(act(s, { type: 'ChooseModes', player: 'P1', modes: [1] })).state;
+    expect([powerOf(s, s.cards[warleader]!), powerOf(s, s.cards[bear]!), powerOf(s, s.cards[home]!)]).toEqual([5, 2, 1]);
+  });
+
+  it('Darkstar Augur: at the beginning of your upkeep, reveal the top card, put it into your hand, lose life equal to its mana value', () => {
+    let s = game();
+    put(s, 'P1', 'darkstar-augur');
+    s = upkeepOf(s, 'P2');
+    const top = put(s, 'P1', 'warren-warleader', 'library');
+    s = upkeepOf(s, 'P1');
+    expect([zone(s, top), s.players.P1!.life]).toEqual(['hand', 16]);
+  });
+
+  it('Pawpatch Recruit: a creature you control becomes an opponent’s target: a +1/+1 counter on another creature you control', () => {
+    let s = game();
+    const recruit = put(s, 'P1', 'pawpatch-recruit');
+    const bear = put(s, 'P1', 'test-bear');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    const kill = put(s, 'P2', 'sephiroths-intervention', 'hand');
+    mana(s, 'P2', { B: 1, C: 3 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: kill, targets: [card(bear)] });
+    // "Other than that creature": the Recruit is the only legal target, so it's chosen.
+    expect(s.stack.at(-1)).toMatchObject({ kind: 'ability', controller: 'P1', targets: [card(recruit)] });
+    s = settle(s).state;
+    expect([zone(s, bear), s.cards[recruit]!.counters]).toEqual(['graveyard', 1]);
+  });
+
+  it('Starscape Cleric can’t block; whenever you gain life, each opponent loses 1 life', () => {
+    let s = game(3);
+    const cleric = put(s, 'P1', 'starscape-cleric');
+    const victim = put(s, 'P2', 'test-bear');
+    const kill = put(s, 'P1', 'sephiroths-intervention', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: kill, targets: [card(victim)] }).state;
+    expect([s.players.P1!.life, s.players.P2!.life, s.players.P3!.life]).toEqual([22, 19, 19]);
+    expect(s.cardDefs[s.cards[cleric]!.defId]!.cantBlock).toBe(true);
+  });
+
+  it('Rust-Shield Rampager can’t be blocked by creatures with power 2 or less', () => {
+    let s = game();
+    const rampager = put(s, 'P1', 'rust-shield-rampager');
+    const small = put(s, 'P2', 'test-bear');
+    const big = put(s, 'P2', 'intrepid-rabbit');
+    s = goTo(s, 'declareAttackers', { accept: false });
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rampager, defender: 'P2' }] })).state;
+    s = nextStep(s);
+    expect(s.pending.kind).toBe('declareBlockers');
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: small, attacker: rampager }] })).toBeTruthy();
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: big, attacker: rampager }] });
+    expect(s.combat?.blocks).toHaveLength(1);
+  });
+
+  it('Tender Wildguide taps for one mana of any color, or to put a +1/+1 counter on itself', () => {
+    let s = game();
+    const guide = put(s, 'P1', 'tender-wildguide');
+    s = goTo(s, 'main1');
+    expect(manaWays(s, guide).map((a) => a.mana)).toEqual(['W', 'U', 'B', 'R', 'G']);
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: guide, ability: 0, targets: [] })).state;
+    expect([s.cards[guide]!.tapped, s.cards[guide]!.counters]).toEqual([true, 1]);
+  });
+
+  it('Steelburr Champion: a +1/+1 counter whenever an opponent casts a noncreature spell', () => {
+    let s = game();
+    const champ = put(s, 'P1', 'steelburr-champion');
+    const mine = put(s, 'P1', 'test-bear');
+    const offer = put(s, 'P1', 'chase-inspiration', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: offer, targets: [card(mine)] }).state;
+    expect(s.cards[champ]!.counters ?? 0).toBe(0);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    const theirs = put(s, 'P2', 'test-rat');
+    const spell = put(s, 'P2', 'chase-inspiration', 'hand');
+    mana(s, 'P2', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P2', card: spell, targets: [card(theirs)] }).state;
+    expect(s.cards[champ]!.counters).toBe(1);
+  });
+
+  it('Agate Instigator: another creature you control enters, 1 damage to each opponent (its own offspring counts; the token has the ability too)', () => {
+    let s = game(3);
+    const agate = put(s, 'P1', 'agate-instigator', 'hand');
+    mana(s, 'P1', { R: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: agate, targets: [], offspring: true }).state;
+    expect([s.players.P2!.life, s.players.P3!.life]).toEqual([19, 19]);
+    const frog = put(s, 'P1', 'test-frog', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: frog, targets: [] }).state;
+    expect([s.players.P2!.life, s.players.P3!.life]).toEqual([17, 17]);
+  });
+
+  it('Prosperous Bandit: combat damage to a player makes that many tapped Treasures', () => {
+    let s = game();
+    const bandit = put(s, 'P1', 'prosperous-bandit');
+    s = goTo(s, 'declareAttackers', { accept: false });
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: bandit, defender: 'P2' }] })).state;
+    s = goTo(s, 'endCombat');
+    const treasures = s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'treasure-token-blb');
+    expect(treasures).toHaveLength(2);
+    expect(treasures.every((id) => s.cards[id]!.tapped)).toBe(true);
+  });
+
+  it('Splash Lasher taps up to one target creature and puts a stun counter on it; Finch Formation gives flying', () => {
+    let s = game();
+    const victim = put(s, 'P2', 'test-bear');
+    const lasher = put(s, 'P1', 'splash-lasher', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lasher, targets: [] }, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && t[0].card === victim)! }).state;
+    expect([s.cards[victim]!.tapped, s.cards[victim]!.namedCounters?.stun]).toEqual([true, 1]);
+    const bear = put(s, 'P1', 'test-bear');
+    const finch = put(s, 'P1', 'finch-formation', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: finch, targets: [] }, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && t[0].card === bear)! }).state;
+    expect(hasKeyword(s, s.cards[bear]!, 'Flying')).toBe(true);
+  });
+
+  it('Thundertrap Trainer looks at the top four; a noncreature, nonland card may go to your hand', () => {
+    let s = game();
+    const lib = ['island', 'chase-inspiration', 'test-bear', 'island'].reverse().map((id) => put(s, 'P1', id, 'library'));
+    const trainer = put(s, 'P1', 'thundertrap-trainer', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: trainer, targets: [] });
+    s = settle(s).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', cards: [lib[2]] });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [lib[2]!] })).state;
+    expect(zone(s, lib[2]!)).toBe('hand');
+    expect(s.players.P1!.library.slice(-3).sort()).toEqual([lib[0], lib[1], lib[3]].sort());
+  });
+
+  it('Iridescent Vinelasher (landfall) and Coruscation Mage (noncreature spells) ping opponents', () => {
+    let s = game();
+    put(s, 'P1', 'iridescent-vinelasher');
+    put(s, 'P1', 'coruscation-mage');
+    const land = put(s, 'P1', 'island', 'hand');
+    s = settle(act(s, { type: 'PlayLand', player: 'P1', card: land })).state;
+    expect(s.players.P2!.life).toBe(19);
+    const bear = put(s, 'P1', 'test-bear');
+    const offer = put(s, 'P1', 'chase-inspiration', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: offer, targets: [card(bear)] }).state;
+    expect(s.players.P2!.life).toBe(18);
+  });
+
+  it('Manifold Mouse: at the beginning of combat, target Mouse you control gains double strike or trample', () => {
+    let s = game();
+    const mouse = put(s, 'P1', 'manifold-mouse');
+    const other = put(s, 'P1', 'test-mouse');
+    s = goTo(s, 'main1');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    s = settle(s, { targets: (o) => o.find((t) => t[0]?.kind === 'card' && t[0].card === other)! }).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', forResolution: 'keyword' });
+    const option = (s.pending as { options: string[] }).options.find((o) => /double/i.test(o))!;
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option })).state;
+    expect([hasKeyword(s, s.cards[other]!, 'DoubleStrike'), hasKeyword(s, s.cards[mouse]!, 'DoubleStrike')]).toEqual([true, false]);
+  });
+
+  it('the computer pays offspring when it can afford it', () => {
+    let s = game();
+    const rabbit = put(s, 'P1', 'intrepid-rabbit', 'hand');
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'plains');
+    s = goTo(s, 'main1');
+    const bot = basicAi(1);
+    let offspring: boolean | undefined;
+    for (let i = 0; i < 12 && zone(s, rabbit) === 'hand'; i++) {
+      const action = bot(s, getLegalActions(s));
+      if (action.type === 'PassPriority' && s.stack.length === 0) break;
+      if (action.type === 'CastSpell' && action.card === rabbit) offspring = action.offspring;
+      s = settle(act(s, action)).state;
+    }
+    expect(offspring).toBe(true);
+    expect(offspringOf(s, 'P1', 'intrepid-rabbit')).toHaveLength(1);
   });
 });
