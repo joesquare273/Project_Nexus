@@ -19,7 +19,7 @@ import {
   type Target,
 } from '@nexus/engine';
 import { planTaps, tapActions, optionTapPlanner } from './mana.ts';
-import { activatedText } from './narrate.ts';
+import { activatedText, GIFT_NAMES } from './narrate.ts';
 
 /** One complete way to do something: tap these, then take this action. */
 export interface PlayChoice {
@@ -114,12 +114,16 @@ export function playableCards(s: GameState, player: PlayerId): CardPlay[] {
     // Offspring: "You may pay an additional [cost] as you cast this spell."
     const offspringCost = a.type === 'CastSpell' && a.offspring ? s.cardDefs[card.defId]!.offspring : undefined;
     const offspring = offspringCost ? `, paying offspring ${offspringCost}` : '';
+    // Gift: which opponent the gift is promised to.
+    const giftTo = a.type === 'CastSpell' ? a.gift : undefined;
+    const giftKind = giftTo ? s.cardDefs[card.defId]!.gift : undefined;
+    const gift = giftTo && giftKind ? `, promising ${giftTo} a gift (${GIFT_NAMES[giftKind]})` : '';
     // "Sacrifice X creatures" (Immoral Bargain, Plumb the Forbidden): X is how many are sacrificed.
     const sacX = !isAbility && !!s.cardDefs[card.defId]!.additionalCost?.sacrificeX;
-    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${phyrexianDetail}${kicked}${offspring}${helped}${escalateNames}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
+    const detail = `${x !== undefined ? (sacX ? `, sacrificing ${x} creature${plural(x)}` : ` with X = ${x}`) : ''}${lifeForB ? `, paying ${2 * lifeForB} life for {B}` : ''}${phyrexianDetail}${kicked}${offspring}${gift}${helped}${escalateNames}${castGroup ? ' (Mug: one spell from this mill)' : ''}${freeCastSource ? ` without paying its mana cost (${s.cardDefs[s.cards[freeCastSource]!.defId]!.name}, once this turn)` : ''}${weftFree ? ' without paying its mana cost (Weftwalking)' : ''}${payNormally ? ', paying its mana cost' : ''}${permissionSource ? ` (using ${s.cardDefs[s.cards[permissionSource]!.defId]!.name}${permanentType ? `, as its ${permanentType}` : ''}${sacrificeLand ? `, sacrificing ${s.cardDefs[s.cards[sacrificeLand]!.defId]!.name}` : ''})` : ''}`;
     const key = isAbility
       ? `${a.card}#${a.ability}${a.mode !== undefined ? `#m${a.mode}` : ''}${x !== undefined ? `#x${x}` : ''}${a.counterKind ? `#ck${a.counterKind}` : ''}${phyrexianKey}`
-      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${payNormally ? '#pay' : ''}${kicks ? `#k${kicks}` : ''}${offspringCost ? '#o' : ''}${lifeForB ? `#l${lifeForB}` : ''}${phyrexianKey}`;
+      : `${a.card}${faceDown ? '#fd' : ''}${adventure ? '#adventure' : ''}${alternative ? '#alt' : ''}${x !== undefined ? `#x${x}` : ''}${convoked ? `#c${convoked}` : ''}${delved ? `#d${delved}` : ''}${improvised ? `#i${improvised}` : ''}${permissionSource ? `#g${permissionSource}` : ''}${permanentType ? `#t${permanentType}` : ''}${sacrificeLand ? `#s${sacrificeLand}` : ''}${castGroup ? `#m${castGroup}` : ''}${freeCastSource ? `#f${freeCastSource}` : ''}${payNormally ? '#pay' : ''}${kicks ? `#k${kicks}` : ''}${offspringCost ? '#o' : ''}${giftTo ? `#gift${giftTo}` : ''}${lifeForB ? `#l${lifeForB}` : ''}${phyrexianKey}`;
     let play = grouped.get(key);
     if (!play) {
       const def = currentDefinition(s,s.cards[a.card]!);

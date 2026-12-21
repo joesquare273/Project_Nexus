@@ -257,6 +257,8 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
         for (const kicks of kickChoices(s, playerId, def, c)) {
         // Offspring: an optional additional cost (rule 702.175a), cast with or without it.
         for (const offspring of def.offspring ? [false, true] : [false]) {
+        // Gift (rule 702.174): cast without a promise, or promising the gift to any one opponent.
+        for (const gift of def.gift ? [undefined, ...alivePlayers(s).filter((pid) => pid !== playerId)] : [undefined]) {
         // Weftwalking's "pay normally" only differs from the free cast at X = 0 without an alternative cost.
         if (permission.payNormally && ((x ?? 0) > 0 || alternative)) continue;
         // Escalate ("Tap an untapped creature you control", one per extra mode): any untapped creatures you
@@ -276,6 +278,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           ...xMaxFor(xs, x),
           ...(kicks > 0 ? { kicks } : {}),
           ...(offspring ? { offspring: true } : {}),
+          ...(gift ? { gift } : {}),
           ...(extraModes > 0 ? { tapCreatures } : {}),
           ...(extraModes > 0 && tappable.length > extraModes ? { tapCreaturesPool: tappable.map((k) => k.id) } : {}),
         };
@@ -334,6 +337,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
               });
             }
           }
+        }
         }
         }
         }

@@ -84,6 +84,9 @@ for (const c of Object.values(CARD_DEFS) as any[]) {
       const at = where ? `${where} ${k}` : k;
       if (k === 'modes' && modesShareTarget) (x as any[]).forEach((m, i) => walk(m, `${at} ${i}`, own, `${at}`));
       else if ((k === 'effects' || k === 'kickedEffects') && kickShares) walk(x, at, own, `${where} kicker`);
+      // Gift: its effects are the spell's own plus more ("if the gift was promised, also ..."), one set of target
+      // phrases; with "instead" the gift's are phrases of their own (Wear Down's "instead destroy two target ...").
+      else if ((k === 'effects' || k === 'giftEffects') && isEffectList(v.giftEffects) && !/\binstead\b/i.test(oracle)) walk(x, at, own, `${where} gift`);
       else walk(x, at, own, alt);
     }
   };

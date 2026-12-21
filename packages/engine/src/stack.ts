@@ -318,6 +318,8 @@ export interface SpellChoice {
   kicks?: number;
   /** Offspring: its additional cost is paid. */
   offspring?: boolean;
+  /** Gift (rule 702.174): "you may promise an opponent a gift as you cast this spell": the opponent it's promised to. */
+  gift?: PlayerId;
   /** Escalate: creatures tapped, one per mode beyond the first. */
   tapCreatures?: InstanceId[];
   /** Casualty: the creature sacrificed for it (rule 702.153a). */
@@ -355,6 +357,8 @@ function spellEffectsBase(def: CardDefinition, choice: SpellChoice): EffectSpec[
   if (def.modes && def.chooseModes) return [...(choice.modes ?? [])].sort((a, b) => a - b).flatMap((m) => def.modes![m] ?? []);
   if (def.modes) return def.modes[choice.mode ?? 0] ?? [];
   if (def.kickedEffects && (choice.kicks ?? 0) > 0) return def.kickedEffects;
+  // "If the gift was promised": its effects, and the targets they need, follow the promise (rule 601.2c).
+  if (def.giftEffects && choice.gift) return def.giftEffects;
   if (def.enchant) return [{ effect: 'Attach', target: 'TargetPermanent', filter: def.enchant }, ...(def.effects ?? [])];
   return def.effects ?? [];
 }
@@ -460,7 +464,11 @@ export function effectsOf(s: GameState, item: StackItem): EffectSpec[] {
     ];
     return paid.length ? [...paid, ...spec.effects] : spec.effects;
   }
-  return spellEffects(defOf(s, s.cards[item.card]!), item, item.targets?.length);
+  const def = defOf(s, s.cards[item.card]!);
+  const effects = spellEffects(def, item, item.targets?.length);
+  // Gift on an instant or sorcery: the opponent gets it as the spell resolves, before its other effects (rule 702.174).
+  if (item.gift && def.gift && !isPermanentCard(def)) return [{ effect: 'GiveGift', target: 'You' }, ...effects];
+  return effects;
 }
 
 /** The most modes a player may choose for a spell: more if they control a commander (Akroma's Will). */
@@ -626,6 +634,8 @@ export function isLegalTarget(
     if (source && s.cards[source] && protectedFromType(s, t.player, s.cards[source]!)) return false;
     // Veil of Summer: hexproof from blue and from black.
     if (source && hexproofFromColorsOf(s, t.player, controller, source)) return false;
+    // Dawn's Truce: "You ... gain hexproof until end of turn."
+    if (p.hexproofTurn === s.turnNumber && t.player !== controller) return false;
     if (kind === 'TargetOpponent') return t.player !== controller;
     return kind === 'AnyTarget' || kind === 'TargetPlayer';
   }
@@ -1810,6 +1820,11 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   if (kicks > 0 && !def.kicker && !def.multikicker) reject(`${def.name} has no kicker.`);
   if (kicks > 1 && !def.multikicker) reject('Kicker can be paid only once.');
   if (choice.offspring && !def.offspring) reject(`${def.name} has no offspring.`);
+  if (choice.gift !== undefined) {
+    if (!def.gift) reject(`${def.name} has no gift.`);
+    const to = s.players[choice.gift];
+    if (!to || to.id === playerId || to.eliminated) reject('Promise the gift to an opponent still in the game.');
+  }
   // Escalate: tap an untapped creature you control for each mode beyond the first.
   const escalated = (choice.tapCreatures ?? []).map((cid) => card(s, cid));
   const extraModes = def.escalateTapCreature ? Math.max(0, (choice.modes?.length ?? 1) - 1) : 0;
@@ -2016,6 +2031,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     ...(convoked.length > 0 ? { convoked: convoked.map((k) => k.id), convokedObjects: convoked.map((k) => k.zoneChanges ?? 0) } : {}),
     ...(kicks > 0 ? { kicks } : {}),
     ...(choice.offspring ? { offspringPaid: true } : {}),
+    ...(choice.gift ? { gift: choice.gift } : {}),
     ...(casualty !== undefined ? { casualtyPaid: true } : {}),
     ...(permission?.exileAfter || group?.exileAfter ? { exileAfter: true } : {}),
     ...(permission?.asCopy ? { asTokenCopy: true } : {}),
@@ -3660,7 +3676,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const powerBefore = isCreatureOnBattlefield(s, c) ? powerOf(s, c) : 0;
         moveCard(ctx, id, 'exile');
         if (effect.eachPlayerTokenOfExiledPower && s.cards[id]?.zone === 'exile') exiledPower.set(controller, (exiledPower.get(controller) ?? 0) + powerBefore);
-        if (effect.returnAtNextEndStep && s.cards[id]?.zone === 'exile') s.cards[id]!.returnFromExileAtEndStep = true;
+        if (effect.returnAtNextEndStep && s.cards[id]?.zone === 'exile') {
+          s.cards[id]!.returnFromExileAtEndStep = true;
+          // Parting Gust: "return it ... with a +1/+1 counter on it".
+          if (effect.returnCounters) s.cards[id]!.returnFromExileCounters = effect.returnCounters;
+        }
         // Skyclave Apparition: a permanent exiled with this.
         if (effect.exileLinked && s.cards[id]?.zone === 'exile') s.cards[id]!.exiledWith = { source, sourceObject: item.kind === 'ability' ? (item.sourceObject ?? 0) : (s.cards[source]?.zoneChanges ?? 0) };
         // "Incubate X, where X is the number of creatures exiled this way" (Sunfall).
@@ -4473,6 +4493,29 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     }
     case 'SpellsCantBeCounteredThisTurn':
       player(s, item.controller).spellsUncounterableTurn = s.turnNumber;
+      return;
+    case 'GiveGift': {
+      // Gift (rule 702.174): the opponent the gift was promised to gets it. A permanent's "when it enters"
+      // trigger looks back at the permanent if it has left (rule 603.10).
+      const src = s.cards[source];
+      const to = item.kind === 'spell' ? item.gift
+        : src && src.zone === 'battlefield' && (item.sourceObject ?? 0) === (src.zoneChanges ?? 0) ? src.giftTo : item.lastSourceGiftTo;
+      const def = src ? defOf(s, src) : undefined;
+      const gift = def?.gift;
+      if (!to || !gift || s.players[to]?.eliminated) return;
+      if (gift === 'card') drawCards(ctx, to, 1);
+      else {
+        const token = createToken(ctx, def!.giftToken!, to);
+        if (gift === 'tappedFish' && s.cards[token]) s.cards[token]!.tapped = true;
+        r.createdTokens.push(token);
+        quinaFrogs(ctx, to, r);
+      }
+      ctx.ev.push({ type: 'GiftGiven', player: item.controller, to, card: source, gift });
+      return;
+    }
+    case 'GainHexproofThisTurn':
+      // Dawn's Truce: "You ... gain hexproof until end of turn": your opponents' spells and abilities can't target you.
+      player(s, item.controller).hexproofTurn = s.turnNumber;
       return;
     case 'HexproofFromColorsThisTurn': {
       // "You and permanents you control": the permanents it affects are fixed now (rule 611.2c).
@@ -6405,6 +6448,8 @@ export function resolveTop(ctx: Ctx): void {
       moveCard(ctx, c.id, 'exile');
       const token = createToken(ctx, look.defId, item.controller, { definition, artDefId: look.artDefId, copiedName: definition.name, ...(look.printing ? { printing: look.printing } : {}) }, false, entryCast(item));
       if (item.x) s.cards[token]!.xPaid = item.x;
+      if (item.offspringPaid) s.cards[token]!.offspringPaid = true;
+      if (item.gift) s.cards[token]!.giftTo = item.gift;
       givePriority(ctx, s.activePlayer);
       return;
     }
@@ -6424,6 +6469,8 @@ export function resolveTop(ctx: Ctx): void {
       c.colorsSpentToCast = item.colorsSpent ?? 0;
       if (item.kicks) c.kicksPaid = item.kicks;
       if (item.offspringPaid) c.offspringPaid = true;
+      // Gift on a permanent: "when it enters, if the gift was promised, they get the gift" (rule 702.174).
+      if (item.gift) c.giftTo = item.gift;
       // X counters, Slumbering Trudge's stun counters, converge, sunburst and multikicker came with it (moveCard's `cast`).
       if (item.castFrom === 'graveyard') c.castFromGraveyard = true;
       c.controller = item.controller;

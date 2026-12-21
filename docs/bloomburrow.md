@@ -66,7 +66,7 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 54/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 54/100 |
 
-(Built counts as of BLB2, 2026-12-21.)
+(Built counts as of BLB3 part 1, 2026-12-21; none of its cards are in the decks.)
 
 181 of the decks' 309 distinct cards still need building: 126 in `blc.json`
 and 55 in `blb-set.json` (the decks' new cards and the Bloomburrow cards they
@@ -115,12 +115,15 @@ can use its Play Boosters; the draft test deals and drafts six packs a seat.
 ## Mechanics the engine needs
 
 None of these was in the engine at import (Threshold and Food were).
-Offspring is in since BLB2 (2026-12-21).
+Offspring is in since BLB2 (2026-12-21), and Gift since BLB3 part 1
+(2026-12-21: a card, a Food, a tapped Fish or a Treasure; an extra turn and an
+Octopus come with part 2).
 
 - **Gift** (23 cards): as you cast the spell, you may promise an opponent a
   gift (a card, a Food, a tapped 1/1 Fish or a Treasure). If you do, they get
   it before the spell's other effects (or when the permanent enters), and the
-  spell's "if the gift was promised" part happens too.
+  spell's "if the gift was promised" part happens too. Built in BLB3
+  ([below](#blb3-gift-part-1-built-2026-12-21)).
 - **Offspring {cost}** (17 in the set, 3 more in the Commander decks): an
   optional additional cost; when the creature enters, if it was paid, create
   a 1/1 token copy of it. Built in BLB2 ([below](#blb2-offspring-built-2026-12-21)).
@@ -149,7 +152,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 |---|---|---|
 | BLB1 | Lands: the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven | 9 (done 2026-12-20) |
 | BLB2 | Offspring: 15 of the set's 17 (Flowerfoot Swordmaster waits for valiant, Bushy Bodyguard for forage), plus the decks' Steelburr Champion, Agate Instigator and Prosperous Bandit | 18 (done 2026-12-21) |
-| BLB3 | Gift (in two parts) | 23 |
+| BLB3 | Gift, in two parts. Part 1, 19 cards, done 2026-12-21; part 2: Starfall Invocation, Kitnap, Coiling Rebirth and Cruelclaw's Heist, with the decks' Perch Protection and Octomancer (gifts of an extra turn and an Octopus) | 4 (19 done 2026-12-21) |
 | BLB4 | Valiant (with Flowerfoot Swordmaster) | 9 |
 | BLB5 | Forage and Food (with Bushy Bodyguard) | 18 |
 | BLB6 | Expend | 10 |
@@ -263,3 +266,81 @@ Flowerfoot Swordmaster (offspring and valiant) is in BLB4 and Bushy
 Bodyguard (offspring and forage) in BLB5, with their other mechanic.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB2: Offspring).
+
+## BLB3: Gift, part 1 (built 2026-12-21)
+
+**Gift** (rule 702.174) is a field on the card (`gift`: `card`, `food`,
+`tappedFish` or `treasure`, with the token in `giftToken`). The board offers
+the card once without a gift and once for each opponent still in the game,
+"promising P2 a gift (a Food)". The spell remembers who it was promised to
+(`gift`; a copy of the spell keeps the promise and gives the gift again,
+rule 707.10).
+
+- An instant or sorcery gives the gift as it resolves, before its other
+  effects (rule 702.174). When the promise changes what the spell does, the
+  card's `giftEffects` are its effects instead, so its targets follow the
+  promise as it's cast (rule 601.2c), as `kickedEffects` do for kicker.
+- A permanent remembers the promise (`giftTo`) and gets the triggered
+  ability "when it enters, if the gift was promised, the opponent gets the
+  gift" (`ifGiftPromised`). If the permanent has left the battlefield by the
+  time that trigger resolves, the gift is still given (rule 603.10,
+  `lastSourceGiftTo`). Its own "if the gift was promised" abilities use the
+  same condition.
+- The gift: the opponent draws a card, or creates a Food (TBLB 27, new), a
+  tapped 1/1 blue Fish (TBLB 7) or a Treasure (TBLB 29). An opponent who has
+  left the game gets nothing. Each gift is a `GiftGiven` event, and Jolly
+  Gerbils triggers on it ("whenever you give a gift").
+- The computer promises a gift when what the promise adds is worth more than
+  what the opponent gets (a card most).
+
+The 19 cards:
+
+- **Crumb and Get It** {W} (Food): target creature you control gets +2/+2;
+  promised, it also gains indestructible.
+- **Dawn's Truce** {1}{W} (card): you and permanents you control gain
+  hexproof until end of turn; promised, your permanents also gain
+  indestructible. Player hexproof is new (`GainHexproofThisTurn`, the
+  player's `hexproofTurn`): your opponents' spells and abilities can't
+  target you this turn.
+- **Dewdrop Cure** {2}{W} (card): up to two creature cards with mana value 2
+  or less from your graveyard to the battlefield; promised, up to three.
+- **Jolly Gerbils** {1}{W}: whenever you give a gift, draw a card.
+- **Parting Gust** {W}{W} (tapped Fish): exile target nontoken creature;
+  not promised, it returns under its owner's control with a +1/+1 counter at
+  the beginning of the next end step (`returnCounters`).
+- **Into the Flood Maw** {U} (tapped Fish): return target creature an
+  opponent controls to its owner's hand; promised, any nonland permanent an
+  opponent controls instead.
+- **Long River's Pull** {U}{U} (card): counter target creature spell;
+  promised, any spell instead.
+- **Mind Spiral** {4}{U} (tapped Fish): target player draws three cards;
+  promised, also tap target creature an opponent controls and put a stun
+  counter on it.
+- **Consumed by Greed** {1}{B}{B} (card): target opponent sacrifices a
+  creature with the greatest power among theirs; promised, also return target
+  creature card from your graveyard to your hand.
+- **Nocturnal Hunger** {2}{B} (Food): destroy target creature; not promised,
+  you lose 2 life.
+- **Blooming Blast** {1}{R} (Treasure): 2 damage to target creature;
+  promised, also 3 damage to that creature's controller.
+- **Sazacap's Brew** {1}{R} (tapped Fish): as an additional cost, discard a
+  card; target player draws two cards; promised, also target creature you
+  control gets +2/+0.
+- **Valley Rally** {2}{R} (Food): creatures you control get +2/+0; promised,
+  also target creature you control gains first strike.
+- **Wildfire Howl** {1}{R}{R} (card): 2 damage to each creature; promised,
+  1 damage to any target and 2 to each creature.
+- **Longstalk Brawl** {G} (tapped Fish): target creature you control fights
+  target creature you don't control; promised, yours gets a +1/+1 counter
+  first.
+- **Peerless Recycling** {1}{G} (card): target permanent card from your
+  graveyard to your hand; promised, two.
+- **Scrapshooter** {1}{G}{G} (card): reach; when it enters, if the gift was
+  promised, destroy target artifact or enchantment an opponent controls.
+- **Wear Down** {1}{G} (card): destroy target artifact or enchantment;
+  promised, two of them instead.
+- **Starforged Sword** {4} (tapped Fish): when it enters, if the gift was
+  promised, attach it to target creature you control; equipped creature gets
+  +3/+3 and loses flying; equip {3}.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB3: Gift).

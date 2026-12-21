@@ -50350,5 +50350,31 @@
     ],
     "power": "1",
     "toughness": "1"
+  },
+  "food-token-blb": {
+    "name": "Food",
+    "typeLine": "Token Artifact — Food",
+    "oracleText": "{2}, {T}, Sacrifice this token: You gain 3 life.",
+    "set": "tblb",
+    "number": "27",
+    "artist": "David Frasheski",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
+      "normal": "https://cards.scryfall.io/normal/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
+      "large": "https://cards.scryfall.io/large/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/27/food?utm_source=api",
+    "scryfallId": "0dce2241-e58b-41d4-b57c-9794fc8ee004",
+    "relatedTokens": [
+      {
+        "name": "Food",
+        "scryfallId": "0dce2241-e58b-41d4-b57c-9794fc8ee004"
+      },
+      {
+        "name": "Boar",
+        "scryfallId": "365b2234-c29d-42db-a8e0-80685a4b6434"
+      }
+    ]
   }
 }

@@ -687,7 +687,7 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   if (a.type === 'CastSpell') {
     if (d.types.includes('creature') || d.types.includes('artifact') || d.types.includes('enchantment')) {
       // Permanents: bigger is better; Equipment needs creatures to be worth much (Job select brings one).
-      return 2 + manaValue(o.cost) + (isEquipment(s, card) ? 1 : 0);
+      return 2 + manaValue(o.cost) + (isEquipment(s, card) ? 1 : 0) + (a.gift ? permanentGiftUpside(s, me, d) - giftCost(d) : 0);
     }
     effects = spellEffects(d, a);
   } else {
@@ -794,7 +794,32 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   if (a.type === 'ActivateAbility' && a.counterKind) score -= a.counterKind === '+1/+1' || a.counterKind === 'shield' || a.counterKind === 'loyalty' ? 0.5 : a.counterKind === 'stun' ? -0.25 : 0;
   // Ward on an opponent's target: paid as its trigger resolves, after the spell or ability's own cost.
   score -= wardPenalty(s, me, targets, o.cost, a.type === 'CastSpell' && card.zone === 'hand' ? 1 + (a.costCards?.length ?? 0) : a.costCards?.length ?? 0);
+  // Gift: what the opponent gets; its upside is in the spell's gift effects (scored above).
+  if (a.type === 'CastSpell' && a.gift) score -= giftCost(d);
   return score;
+}
+
+/** What promising a gift hands the opponent: a card most, a Treasure, Food or tapped Fish less. */
+function giftCost(d: CardDefinition): number {
+  return d.gift === 'card' ? 1.5 : d.gift === 'treasure' ? 1.2 : 1;
+}
+
+/**
+ * A permanent's "if the gift was promised" enter trigger: worth what it would do now
+ * (Scrapshooter destroys an opponent's artifact or enchantment; Starforged Sword attaches for free).
+ */
+function permanentGiftUpside(s: GameState, me: PlayerId, d: CardDefinition): number {
+  let upside = 0;
+  for (const t of d.triggers ?? []) {
+    if (!t.ifGiftPromised) continue;
+    const e = t.effects.find((x) => CHOSEN_TARGET_KINDS.includes(x.target));
+    if (!e) continue;
+    const matches = Object.values(s.cards).filter((c) => c.zone === 'battlefield' && !c.phasedOut && matchesObject(s, e.filter, c, { controller: me }));
+    if (e.effect === 'Destroy') upside += Math.max(0, ...matches.filter((c) => c.controller !== me).map((c) => value(s, c) + 1));
+    else if (e.effect === 'Attach') upside += matches.some((c) => c.controller === me) ? 2.5 : 0;
+    else upside += matches.length > 0 ? 1 : 0;
+  }
+  return upside;
 }
 
 /** Equip is worth it when it moves gear onto a better creature. */

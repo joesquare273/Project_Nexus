@@ -1,13 +1,15 @@
 // Bloomburrow main set cards, built group by group (docs/bloomburrow.md).
 // Group BLB1: the nine lands (the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven).
 // Group BLB2: Offspring (rule 702.175) and the 18 Offspring cards built with it.
+// Group BLB3, part 1: Gift (rule 702.174) and 19 cards built with it.
 
 import { describe, expect, it } from 'vitest';
 import { getLegalActions, hasKeyword, powerOf, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
-import { act, card, cast, goTo, mana, newGame, nextStep, put, rejected, settle } from './kit-helpers.ts';
+import { describe as describeEvent, rulesSummary } from '../src/narrate.ts';
+import { act, card, cast, goTo, mana, newGame, nextStep, player, put, rejected, settle } from './kit-helpers.ts';
 
 const zone = (s: GameState, id: string) => s.cards[id]!.zone;
 
@@ -591,3 +593,394 @@ describe('BLB2: Offspring', () => {
     expect(offspringOf(s, 'P1', 'intrepid-rabbit')).toHaveLength(1);
   });
 });
+
+/** The tokens of one kind a player controls. */
+const tokensOf = (s: GameState, pid: string, defId: string) => s.players[pid]!.battlefield.filter((id) => s.cards[id]!.defId === defId);
+/** Each way the card can be cast now: '-' without a gift, else the opponent it's promised to. */
+const giftWays = (s: GameState, id: string) => [...new Set(castWays(s, id).map((a) => a.gift ?? '-'))];
+const FLIER: CardDefinition = { id: 'test-flier', name: 'Test Flier', types: ['creature'], subtypes: ['Bird'], keywords: ['Flying'], manaCost: '{U}', power: 1, toughness: 1, colorIdentity: [] };
+function giftGame(players = 2): GameState {
+  const s = game(players);
+  s.cardDefs = { ...s.cardDefs, [FLIER.id]: FLIER };
+  return s;
+}
+
+describe('BLB3: Gift', () => {
+  it('Crumb and Get It: cast with no gift or promising it to any one opponent; the Food goes to that opponent, and the creature also gains indestructible', () => {
+    let s = giftGame(3);
+    const crumb = put(s, 'P1', 'crumb-and-get-it', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    mana(s, 'P1', { W: 1 });
+    expect(giftWays(s, crumb)).toEqual(['-', 'P2', 'P3']);
+    expect(playableCards(s, 'P1').filter((p) => p.card === crumb).map((p) => p.detail ?? '')).toEqual(['', ', promising P2 a gift (a Food)', ', promising P3 a gift (a Food)']);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: crumb, targets: [card(bear)], gift: 'P1' })).toMatch(/opponent/);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: crumb, targets: [card(bear)], gift: 'P9' })).toMatch(/opponent/);
+    const r = cast(s, { type: 'CastSpell', player: 'P1', card: crumb, targets: [card(bear)], gift: 'P3' });
+    s = r.state;
+    expect(tokensOf(s, 'P3', 'food-token-blb')).toHaveLength(1);
+    expect(tokensOf(s, 'P2', 'food-token-blb')).toHaveLength(0);
+    expect(r.events.find((e) => e.type === 'GiftGiven')).toMatchObject({ player: 'P1', to: 'P3', card: crumb, gift: 'food' });
+    expect(describeEvent(s, r.events.find((e) => e.type === 'GiftGiven')!, 'P3')).toBe('  You get the gift P1 promised with Crumb and Get It (a Food).');
+    expect(rulesSummary(s.cardDefs['crumb-and-get-it']!)).toContain('Gift a Food');
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!)]).toEqual([3, 3]);
+    expect(hasKeyword(s, s.cards[bear]!, 'Indestructible')).toBe(true);
+  });
+
+  it('an eliminated opponent is not offered; a card without gift rejects a promise', () => {
+    let s = giftGame(3);
+    s.players.P2!.eliminated = true;
+    const crumb = put(s, 'P1', 'crumb-and-get-it', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    const bolt = put(s, 'P1', 'burst-lightning', 'hand');
+    mana(s, 'P1', { W: 1, R: 1 });
+    expect(giftWays(s, crumb)).toEqual(['-', 'P3']);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: crumb, targets: [card(bear)], gift: 'P2' })).toMatch(/opponent/);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: bolt, targets: [player('P3')], gift: 'P3' })).toMatch(/no gift/);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: crumb, targets: [card(bear)] }).state;
+    expect(hasKeyword(s, s.cards[bear]!, 'Indestructible')).toBe(false);
+    expect(powerOf(s, s.cards[bear]!)).toBe(3);
+  });
+
+  it('Mind Spiral: the tapped Fish comes before the draws; promised, it also taps an opponent\'s creature and stuns it', () => {
+    let s = giftGame();
+    const spiral = put(s, 'P1', 'mind-spiral', 'hand');
+    const bear = put(s, 'P2', 'test-bear');
+    mana(s, 'P1', { U: 1, C: 4 });
+    expect(castWays(s, spiral).filter((a) => !a.gift).every((a) => a.targets?.length === 1)).toBe(true);
+    expect(castWays(s, spiral).filter((a) => a.gift).every((a) => a.targets?.length === 2)).toBe(true);
+    const r = cast(s, { type: 'CastSpell', player: 'P1', card: spiral, targets: [player('P1'), card(bear)], gift: 'P2' });
+    s = r.state;
+    const [fish] = tokensOf(s, 'P2', 'fish-token-blb');
+    expect(fish).toBeDefined();
+    expect(s.cards[fish!]!.tapped).toBe(true);
+    expect(s.players.P1!.hand).toHaveLength(3);
+    expect(s.cards[bear]!.tapped).toBe(true);
+    expect(s.cards[bear]!.namedCounters?.stun).toBe(1);
+    const made = r.events.findIndex((e) => e.type === 'TokenCreated' && e.card === fish);
+    const drew = r.events.findIndex((e) => e.type === 'CardDrawn' && e.player === 'P1');
+    expect(made).toBeGreaterThanOrEqual(0);
+    expect(made).toBeLessThan(drew);
+  });
+
+  it('Dawn\'s Truce: you and your permanents gain hexproof (opponents can\'t target either); promised, the opponent draws and your permanents are also indestructible', () => {
+    let s = giftGame();
+    const truce = put(s, 'P1', 'dawns-truce', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    const theirBolt = put(s, 'P2', 'burst-lightning', 'hand');
+    const myBolt = put(s, 'P1', 'burst-lightning', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: truce, targets: [], gift: 'P2' }).state;
+    expect(s.players.P2!.hand).toHaveLength(2);
+    expect(hasKeyword(s, s.cards[bear]!, 'Hexproof')).toBe(true);
+    expect(hasKeyword(s, s.cards[bear]!, 'Indestructible')).toBe(true);
+    mana(s, 'P1', { R: 1 });
+    // Your own spells can still target you.
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === myBolt && a.targets?.[0]?.kind === 'player' && a.targets[0].player === 'P1')).toBe(true);
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    expect(s.pending).toMatchObject({ kind: 'priority', player: 'P2' });
+    mana(s, 'P2', { R: 1 });
+    const theirTargets = getLegalActions(s).filter((a) => a.type === 'CastSpell' && a.card === theirBolt).map((a) => (a as Cast).targets?.[0]);
+    expect(theirTargets).toContainEqual(player('P2'));
+    expect(theirTargets).not.toContainEqual(player('P1'));
+    expect(theirTargets).not.toContainEqual(card(bear));
+    expect(rejected(s, { type: 'CastSpell', player: 'P2', card: theirBolt, targets: [player('P1')] })).toBeTruthy();
+    // It lasts until end of turn.
+    s.turnNumber += 1;
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === theirBolt && a.targets?.[0]?.kind === 'player' && a.targets[0].player === 'P1')).toBe(true);
+  });
+
+  it('Dawn\'s Truce without the gift: hexproof only', () => {
+    let s = giftGame();
+    const truce = put(s, 'P1', 'dawns-truce', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: truce, targets: [] }).state;
+    expect(s.players.P2!.hand).toHaveLength(0);
+    expect(hasKeyword(s, s.cards[bear]!, 'Hexproof')).toBe(true);
+    expect(hasKeyword(s, s.cards[bear]!, 'Indestructible')).toBe(false);
+  });
+
+  it('Dewdrop Cure: up to two creature cards with mana value 2 or less; promised, up to three', () => {
+    let s = giftGame();
+    const cure = put(s, 'P1', 'dewdrop-cure', 'hand');
+    const dead = ['test-frog', 'test-rat', 'test-bird'].map((id) => put(s, 'P1', id, 'graveyard'));
+    const big = put(s, 'P1', 'scrapshooter', 'graveyard');
+    mana(s, 'P1', { W: 1, C: 2 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: cure, targets: dead.map(card) })).toBeTruthy();
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: cure, targets: [card(big), card(dead[0]!)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: cure, targets: dead.map(card), gift: 'P2' }).state;
+    expect(dead.map((id) => zone(s, id))).toEqual(['battlefield', 'battlefield', 'battlefield']);
+    expect(s.players.P2!.hand).toHaveLength(1);
+  });
+
+  it('Jolly Gerbils: whenever you give a gift, draw a card', () => {
+    let s = giftGame();
+    put(s, 'P1', 'jolly-gerbils');
+    const bear = put(s, 'P1', 'test-bear');
+    const a = put(s, 'P1', 'crumb-and-get-it', 'hand');
+    const b = put(s, 'P1', 'crumb-and-get-it', 'hand');
+    mana(s, 'P1', { W: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: a, targets: [card(bear)] }).state;
+    expect(s.players.P1!.hand).toEqual([b]);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: b, targets: [card(bear)], gift: 'P2' }).state;
+    expect(s.players.P1!.hand).toHaveLength(1);
+  });
+
+  it('Parting Gust: not promised, the creature returns under its owner\'s control at the next end step with a +1/+1 counter; promised, it stays exiled and the opponent gets a tapped Fish', () => {
+    let s = giftGame();
+    const gust = put(s, 'P1', 'parting-gust', 'hand');
+    const bear = put(s, 'P2', 'test-bear');
+    mana(s, 'P1', { W: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: gust, targets: [card(bear)] }).state;
+    expect(zone(s, bear)).toBe('exile');
+    s = goTo(s, 'end');
+    expect(zone(s, bear)).toBe('battlefield');
+    expect(s.cards[bear]!.controller).toBe('P2');
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!)]).toEqual([2, 2]);
+
+    let t = giftGame();
+    const gust2 = put(t, 'P1', 'parting-gust', 'hand');
+    const rat = put(t, 'P2', 'test-rat');
+    mana(t, 'P1', { W: 2 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: gust2, targets: [card(rat)], gift: 'P2' }).state;
+    t = goTo(t, 'end');
+    expect(zone(t, rat)).toBe('exile');
+    const [fish] = tokensOf(t, 'P2', 'fish-token-blb');
+    expect(t.cards[fish!]!.tapped).toBe(true);
+    // A token creature can't be its target.
+    const tok = put(t, 'P2', 'fish-token-blb');
+    const gust3 = put(t, 'P1', 'parting-gust', 'hand');
+    expect(castWays(t, gust3).some((a) => (a.targets ?? []).some((x) => x.kind === 'card' && x.card === tok))).toBe(false);
+  });
+
+  it('Into the Flood Maw: a creature an opponent controls; promised, any nonland permanent an opponent controls', () => {
+    let s = giftGame();
+    const maw = put(s, 'P1', 'into-the-flood-maw', 'hand');
+    const sword = put(s, 'P2', 'starforged-sword');
+    const island = put(s, 'P2', 'island');
+    mana(s, 'P1', { U: 1 });
+    expect(giftWays(s, maw)).toEqual(['P2']);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: maw, targets: [card(sword)] })).toBeTruthy();
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: maw, targets: [card(island)], gift: 'P2' })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: maw, targets: [card(sword)], gift: 'P2' }).state;
+    expect(zone(s, sword)).toBe('hand');
+    expect(tokensOf(s, 'P2', 'fish-token-blb')).toHaveLength(1);
+  });
+
+  it('Long River\'s Pull: counters a creature spell; promised, any spell', () => {
+    let s = giftGame();
+    const wear = put(s, 'P1', 'wear-down', 'hand');
+    const pull = put(s, 'P1', 'long-rivers-pull', 'hand');
+    const sword = put(s, 'P2', 'starforged-sword');
+    mana(s, 'P1', { G: 1, C: 1, U: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: wear, targets: [card(sword)] });
+    expect(giftWays(s, pull)).toEqual(['P2']);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pull, targets: [card(wear)], gift: 'P2' }).state;
+    expect(zone(s, wear)).toBe('graveyard');
+    expect(zone(s, sword)).toBe('battlefield');
+    expect(s.players.P2!.hand).toHaveLength(1);
+  });
+
+  it('Consumed by Greed: the opponent sacrifices their greatest-power creature; promised, a creature card comes back from your graveyard to your hand', () => {
+    let s = giftGame();
+    const greed = put(s, 'P1', 'consumed-by-greed', 'hand');
+    const small = put(s, 'P2', 'test-bear');
+    const big = put(s, 'P2', 'scrapshooter');
+    const frog = put(s, 'P1', 'test-frog', 'graveyard');
+    mana(s, 'P1', { B: 2, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: greed, targets: [player('P2'), card(frog)], gift: 'P2' }).state;
+    expect([zone(s, big), zone(s, small), zone(s, frog)]).toEqual(['graveyard', 'battlefield', 'hand']);
+    expect(s.players.P2!.hand).toHaveLength(1);
+  });
+
+  it('Nocturnal Hunger: destroy target creature; not promised, you lose 2 life', () => {
+    let s = giftGame();
+    const a = put(s, 'P1', 'nocturnal-hunger', 'hand');
+    const b = put(s, 'P1', 'nocturnal-hunger', 'hand');
+    const bear = put(s, 'P2', 'test-bear');
+    const rat = put(s, 'P2', 'test-rat');
+    mana(s, 'P1', { B: 2, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: a, targets: [card(bear)] }).state;
+    expect([zone(s, bear), s.players.P1!.life]).toEqual(['graveyard', 18]);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: b, targets: [card(rat)], gift: 'P2' }).state;
+    expect([zone(s, rat), s.players.P1!.life]).toEqual(['graveyard', 18]);
+    expect(tokensOf(s, 'P2', 'food-token-blb')).toHaveLength(1);
+  });
+
+  it('Blooming Blast: 2 damage to the creature; promised, the opponent gets a Treasure and the creature\'s controller takes 3; a copy keeps the promise', () => {
+    let s = giftGame();
+    const blast = put(s, 'P1', 'blooming-blast', 'hand');
+    const mage = put(s, 'P1', 'dualcaster-mage', 'hand');
+    const big = put(s, 'P2', 'scrapshooter');
+    mana(s, 'P1', { R: 3, C: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: blast, targets: [card(big)], gift: 'P2' });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: mage, targets: [] });
+    s = settle(s, { targets: (options) => (options[0]!.length ? [options[0]!.find((t) => t.kind === 'card' && t.card === blast)!] : []) }).state;
+    // The copy and the spell each gave a Treasure, dealt 2 to the 4/4 and 3 to its controller.
+    expect(tokensOf(s, 'P2', 'treasure-token-blb')).toHaveLength(2);
+    expect(s.players.P2!.life).toBe(14);
+    expect(zone(s, big)).toBe('graveyard');
+  });
+
+  it('Sazacap\'s Brew: discard a card, target player draws two; promised, your creature gets +2/+0', () => {
+    let s = giftGame();
+    const brew = put(s, 'P1', 'sazacaps-brew', 'hand');
+    const spare = put(s, 'P1', 'island', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: brew, targets: [player('P1'), card(bear)], gift: 'P2', costCards: [spare] }).state;
+    expect(zone(s, spare)).toBe('graveyard');
+    expect(s.players.P1!.hand).toHaveLength(2);
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!)]).toEqual([3, 1]);
+    expect(tokensOf(s, 'P2', 'fish-token-blb')).toHaveLength(1);
+  });
+
+  it('Valley Rally: your creatures get +2/+0; promised, one of them also gains first strike', () => {
+    let s = giftGame();
+    const rally = put(s, 'P1', 'valley-rally', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    const rat = put(s, 'P1', 'test-rat');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rally, targets: [card(rat)], gift: 'P2' }).state;
+    expect([powerOf(s, s.cards[bear]!), powerOf(s, s.cards[rat]!)]).toEqual([3, 3]);
+    expect([hasKeyword(s, s.cards[bear]!, 'FirstStrike'), hasKeyword(s, s.cards[rat]!, 'FirstStrike')]).toEqual([false, true]);
+  });
+
+  it('Wildfire Howl: 2 damage to each creature; promised, also 1 damage to any target', () => {
+    let s = giftGame();
+    const howl = put(s, 'P1', 'wildfire-howl', 'hand');
+    const big = put(s, 'P2', 'scrapshooter');
+    const bear = put(s, 'P1', 'test-bear');
+    mana(s, 'P1', { R: 2, C: 1 });
+    expect(castWays(s, howl).filter((a) => !a.gift).every((a) => (a.targets ?? []).length === 0)).toBe(true);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: howl, targets: [player('P2')], gift: 'P2' }).state;
+    expect(s.players.P2!.life).toBe(19);
+    expect(zone(s, bear)).toBe('graveyard');
+    expect(s.cards[big]!.damage).toBe(2);
+    expect(s.players.P2!.hand).toHaveLength(1);
+  });
+
+  it('Longstalk Brawl: your creature fights one you don\'t control; promised, it gets a +1/+1 counter first', () => {
+    let s = giftGame();
+    const brawl = put(s, 'P1', 'longstalk-brawl', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    const rat = put(s, 'P2', 'test-rat');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: brawl, targets: [card(bear), card(rat)], gift: 'P2' }).state;
+    expect([zone(s, bear), zone(s, rat)]).toEqual(['battlefield', 'graveyard']);
+    expect(powerOf(s, s.cards[bear]!)).toBe(2);
+
+    let t = giftGame();
+    const brawl2 = put(t, 'P1', 'longstalk-brawl', 'hand');
+    const frog = put(t, 'P1', 'test-frog');
+    const bird = put(t, 'P2', 'test-bird');
+    mana(t, 'P1', { G: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: brawl2, targets: [card(frog), card(bird)] }).state;
+    expect([zone(t, frog), zone(t, bird)]).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('Peerless Recycling: one permanent card back to hand; promised, two', () => {
+    let s = giftGame();
+    const recycle = put(s, 'P1', 'peerless-recycling', 'hand');
+    const a = put(s, 'P1', 'test-frog', 'graveyard');
+    const b = put(s, 'P1', 'island', 'graveyard');
+    mana(s, 'P1', { G: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: recycle, targets: [card(a), card(b)] })).toBeTruthy();
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: recycle, targets: [card(a), card(a)], gift: 'P2' })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: recycle, targets: [card(a), card(b)], gift: 'P2' }).state;
+    expect([zone(s, a), zone(s, b)]).toEqual(['hand', 'hand']);
+  });
+
+  it('Wear Down: one artifact or enchantment; promised, exactly two', () => {
+    let s = giftGame();
+    const wear = put(s, 'P1', 'wear-down', 'hand');
+    const one = put(s, 'P2', 'starforged-sword');
+    mana(s, 'P1', { G: 1, C: 1 });
+    expect(giftWays(s, wear)).toEqual(['-']);
+    const two = put(s, 'P2', 'starforged-sword');
+    expect(giftWays(s, wear)).toEqual(['-', 'P2']);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: wear, targets: [card(one)], gift: 'P2' })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wear, targets: [card(one), card(two)], gift: 'P2' }).state;
+    expect([zone(s, one), zone(s, two)]).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('Scrapshooter: promised, when it enters the opponent draws and it destroys an artifact or enchantment they control; not promised, neither', () => {
+    let s = giftGame();
+    const shooter = put(s, 'P1', 'scrapshooter', 'hand');
+    const sword = put(s, 'P2', 'starforged-sword');
+    mana(s, 'P1', { G: 2, C: 1 });
+    expect(giftWays(s, shooter)).toEqual(['-', 'P2']);
+    expect(playableCards(s, 'P1').filter((p) => p.card === shooter).map((p) => p.detail ?? '')).toEqual(['', ', promising P2 a gift (a card)']);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: shooter, targets: [], gift: 'P2' }).state;
+    expect(zone(s, sword)).toBe('graveyard');
+    expect(s.players.P2!.hand).toHaveLength(1);
+    expect(s.cards[shooter]!.giftTo).toBe('P2');
+
+    let t = giftGame();
+    const shooter2 = put(t, 'P1', 'scrapshooter', 'hand');
+    const sword2 = put(t, 'P2', 'starforged-sword');
+    mana(t, 'P1', { G: 2, C: 1 });
+    t = castAndResolve(t, { type: 'CastSpell', player: 'P1', card: shooter2, targets: [] });
+    expect(t.stack).toHaveLength(0);
+    expect([zone(t, sword2), t.players.P2!.hand.length]).toEqual(['battlefield', 0]);
+  });
+
+  it('Scrapshooter: the gift is still given if it left the battlefield before that trigger resolved', () => {
+    let s = giftGame();
+    const shooter = put(s, 'P1', 'scrapshooter', 'hand');
+    mana(s, 'P1', { G: 2, C: 1 });
+    s = castAndResolve(s, { type: 'CastSpell', player: 'P1', card: shooter, targets: [], gift: 'P2' });
+    // No artifact or enchantment to destroy: only the gift trigger is on the stack.
+    expect(s.stack).toHaveLength(1);
+    const kill = put(s, 'P1', 'nocturnal-hunger', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: kill, targets: [card(shooter)] }).state;
+    expect(zone(s, shooter)).toBe('graveyard');
+    expect(s.cards[shooter]!.giftTo).toBeUndefined();
+    expect(s.players.P2!.hand).toHaveLength(1);
+  });
+
+  it('Starforged Sword: promised, it enters attached to your creature (and the opponent gets a tapped Fish); equipped creature gets +3/+3 and loses flying', () => {
+    let s = giftGame();
+    const sword = put(s, 'P1', 'starforged-sword', 'hand');
+    const flier = put(s, 'P1', 'test-flier');
+    mana(s, 'P1', { C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sword, targets: [], gift: 'P2' }).state;
+    expect(s.cards[sword]!.attachedTo).toBe(flier);
+    expect([powerOf(s, s.cards[flier]!), toughnessOf(s, s.cards[flier]!)]).toEqual([4, 4]);
+    expect(hasKeyword(s, s.cards[flier]!, 'Flying')).toBe(false);
+    expect(t_tapped(s, tokensOf(s, 'P2', 'fish-token-blb'))).toEqual([true]);
+
+    let t = giftGame();
+    const sword2 = put(t, 'P1', 'starforged-sword', 'hand');
+    put(t, 'P1', 'test-flier');
+    mana(t, 'P1', { C: 4 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: sword2, targets: [] }).state;
+    expect(t.cards[sword2]!.attachedTo).toBeUndefined();
+    expect(tokensOf(t, 'P2', 'fish-token-blb')).toEqual([]);
+    expect(getLegalActions(t).some((a) => a.type === 'ActivateAbility' && a.card === sword2)).toBe(false);
+    mana(t, 'P1', { C: 3 });
+    expect(getLegalActions(t).some((a) => a.type === 'ActivateAbility' && a.card === sword2)).toBe(true);
+  });
+
+  it('the computer promises Scrapshooter\'s gift only when there\'s something to destroy', () => {
+    for (const theirs of [true, false]) {
+      let s = giftGame();
+      const shooter = put(s, 'P1', 'scrapshooter', 'hand');
+      for (let i = 0; i < 3; i++) put(s, 'P1', 'forest');
+      if (theirs) put(s, 'P2', 'starforged-sword');
+      const bot = basicAi(1);
+      let gift: string | undefined | null = null;
+      for (let i = 0; i < 12 && zone(s, shooter) === 'hand'; i++) {
+        const action = bot(s, getLegalActions(s));
+        if (action.type === 'PassPriority' && s.stack.length === 0) break;
+        if (action.type === 'CastSpell' && action.card === shooter) gift = action.gift;
+        s = settle(act(s, action)).state;
+      }
+      expect(zone(s, shooter)).toBe('battlefield');
+      expect(gift).toBe(theirs ? 'P2' : undefined);
+    }
+  });
+});
+
+const t_tapped = (s: GameState, ids: string[]) => ids.map((id) => !!s.cards[id]!.tapped);

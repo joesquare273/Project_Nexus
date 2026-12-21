@@ -271,6 +271,13 @@ export function validateCardDefinition(raw: unknown): string[] {
   validateCost(c.offspring, (m) => err(`offspring: ${m}`));
   if (c.offspring && !(c.types ?? []).includes('creature')) err('offspring is for creature cards.');
   if (c.offspringToken && !c.offspring) err('offspringToken needs offspring.');
+  // Gift (rule 702.174): a card, a Food, a tapped Fish or a Treasure.
+  if (c.gift !== undefined && !['card', 'food', 'tappedFish', 'treasure'].includes(c.gift)) err('gift is card, food, tappedFish or treasure.');
+  if (c.gift && c.gift !== 'card' && !c.giftToken) err('a gift of a token names its giftToken.');
+  if (c.giftToken && (!c.gift || c.gift === 'card')) err('giftToken is for a gift of a token.');
+  if (c.giftEffects && !c.gift) err('giftEffects need a gift.');
+  if (c.giftEffects && !isSpell) err('giftEffects are for instants and sorceries; a permanent uses a trigger with ifGiftPromised.');
+  if (c.giftEffects && (c.modes || c.kickedEffects)) err('giftEffects cannot be combined with modes or kickedEffects.');
   if (c.kicker && c.multikicker) err('a card has kicker or multikicker, not both.');
   validateCounterKind(c.entersWithCountersPerKick, err);
   if (c.entersWithCountersPerKick && !c.kicker && !c.multikicker) err('entersWithCountersPerKick needs kicker or multikicker.');
@@ -341,6 +348,7 @@ export function validateCardDefinition(raw: unknown): string[] {
     validateFilter(c.enchant, err);
   }
   for (const e of c.effects ?? []) validateEffect(e, false, err);
+  for (const e of c.giftEffects ?? []) validateEffect(e, false, (m) => err(`giftEffects: ${m}`));
   for (const [i, mode] of (c.modes ?? []).entries()) {
     if (!Array.isArray(mode) || mode.length === 0) err(`mode ${i + 1} needs at least one effect.`);
     for (const e of mode ?? []) validateEffect(e, false, (m) => err(`mode ${i + 1}: ${m}`));
@@ -624,6 +632,7 @@ export function validateCardList(cards: readonly unknown[]): string[] {
     const c = raw as Partial<CardDefinition>;
     const effects = [
       ...(c.effects ?? []),
+      ...(c.giftEffects ?? []),
       ...(c.adventure?.effects ?? []),
       ...(c.prepare?.effects ?? []),
       ...(c.modes ?? []).flat(),
@@ -633,6 +642,7 @@ export function validateCardList(cards: readonly unknown[]): string[] {
       ...(c.backFace?.triggers ?? []).flatMap((t) => t.effects ?? []),
       ...(c.backFace?.activated ?? []).flatMap((a) => a.effects ?? []),
     ];
+    if (c.giftToken && !tokens.has(c.giftToken)) errors.push(`${c.id}: its gift token "${c.giftToken}" isn't a token in the card data.`);
     if (c.offspringToken && !tokens.has(c.offspringToken)) errors.push(`${c.id}: its offspring token "${c.offspringToken}" isn't a token in the card data.`);
     for (const e of effects) {
       if (e.effect === 'CreateToken' && e.token && !tokens.has(e.token)) {

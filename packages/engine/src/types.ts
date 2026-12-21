@@ -60,6 +60,8 @@ export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the
  * from anywhere other than your hand (Mmmenon), or creature spells ("Spend this mana only to cast a creature spell":
  * Bloomburrow's Villages).
  */
+/** What a gift gives the promised opponent (rule 702.174): a card to draw, a Food, a tapped 1/1 blue Fish, or a Treasure. */
+export type GiftKind = 'card' | 'food' | 'tappedFish' | 'treasure';
 export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost' | 'creatureSpell';
 
 /**
@@ -637,6 +639,13 @@ export const EFFECT_KINDS = [
   'ExileTopMayCastElseDamage',
   /** Ward—Discard a card (rule 702.21): counter the spell or ability that targeted the source unless its controller discards a card (Gideon, the Oathless). */
   'CounterUnlessDiscard',
+  /**
+   * Gift (rule 702.174): the opponent the gift was promised to gets it (a card, a Food, a tapped Fish, a Treasure).
+   * A spell does it first as it resolves; a permanent's "when it enters" trigger does it. Added by the engine.
+   */
+  'GiveGift',
+  /** "You ... gain hexproof until end of turn" (Dawn's Truce; the player, `PlayerState.hexproofTurn`). */
+  'GainHexproofThisTurn',
   /**
    * "Target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card"
    * (Thornplate Intimidator): the player chooses, with only what they can do offered. `amount`: the life.
@@ -1344,6 +1353,8 @@ export interface EffectSpec {
   fromDefendersLibrary?: boolean;
   /** Exile: "return that card to the battlefield under its owner's control at the beginning of the next end step" (Conciliator's Duelist). */
   returnAtNextEndStep?: boolean;
+  /** Exile with `returnAtNextEndStep`: "with a +1/+1 counter on it" (Parting Gust); this many. */
+  returnCounters?: number;
   /** ReturnToBattlefield: the returned creatures gain haste and go back to their owner's hand at the next end step (Random Encounter). */
   returnToHandAtEndStep?: boolean;
   /** GainControl: only until end of turn (it goes back at cleanup). AttachEquipmentTo: the Equipment is unattached then too. */
@@ -1933,6 +1944,8 @@ export const TRIGGER_EVENTS = [
   'YouLoseLife',
   /** You gained life (once per life-gain event; lifelink damage is one event per source). */
   'LifeGained',
+  /** "Whenever you give a gift" (Jolly Gerbils): a spell or permanent of yours gave its promised gift (rule 702.174). */
+  'GiftGiven',
   /**
    * An opponent committed a crime (rule 700.13): their spell or ability
    * targets another player, something another player controls, or a card in
@@ -2203,6 +2216,8 @@ export interface TriggerSpec {
   ifKicked?: boolean;
   /** Offspring: "when this creature enters, if its offspring cost was paid" (an intervening if on the source). */
   ifOffspringPaid?: boolean;
+  /** Gift: "when this creature enters, if the gift was promised" (an intervening if on the source; Scrapshooter). */
+  ifGiftPromised?: boolean;
   /** Intervening "if": "if a card left your graveyard this turn". */
   ifCardLeftYourGraveyardThisTurn?: boolean;
   /** Intervening "if": "if a counter was put on this creature this turn". */
@@ -2984,6 +2999,11 @@ export interface CardDefinition {
   enchantGraveyardCreature?: boolean;
   /** Kicker that changes the spell (Tear Asunder): kicked, these effects (and their targets) replace its effects. */
   kickedEffects?: EffectSpec[];
+  /**
+   * Gift: the spell's effects when the gift was promised, in place of `effects` ("If the gift was promised, instead
+   * return target nonland permanent": Into the Flood Maw). The targets follow the promise (rule 601.2c).
+   */
+  giftEffects?: EffectSpec[];
   /** Alternative characteristics used only when casting/resolving the Adventure (rule 715). */
   adventure?: { name: string; manaCost: string; types: ('instant' | 'sorcery')[]; effects: EffectSpec[] };
   /**
@@ -3134,6 +3154,13 @@ export interface CardDefinition {
   offspring?: string;
   /** Offspring: the card's own printed 1/1 token, whose image the token copy shows (Intrepid Rabbit: TBLB 2). */
   offspringToken?: CardDefId;
+  /**
+   * Gift [a card / a Food / a tapped Fish / a Treasure] (rule 702.174): as you cast the spell you may promise an opponent
+   * a gift. They get it as the spell resolves, before its other effects, or, for a permanent, when it enters.
+   */
+  gift?: GiftKind;
+  /** Gift a Food, a tapped Fish or a Treasure: the token's printing (`food-token-blb`, `fish-token-blb`, ...). */
+  giftToken?: CardDefId;
   /** Multikicker cost: may be paid any number of times. */
   multikicker?: string;
   /** "This artifact enters with a [charge] counter on it for each time it was kicked." */
@@ -3461,6 +3488,8 @@ export interface CardInstance {
   kicksPaid?: number;
   /** This permanent's spell had its offspring cost paid ("when this creature enters, if its offspring cost was paid"). */
   offspringPaid?: boolean;
+  /** Its spell's gift was promised to this opponent (rule 702.174): "if the gift was promised" and who gets it when it enters. */
+  giftTo?: PlayerId;
   /** A card in a hand that was revealed ("reveal it and put it into your hand"): every player sees it until it leaves the hand. */
   revealedInHand?: boolean;
   /** A commander (Commander format). Stays true whatever zone it's in. */
@@ -3522,6 +3551,8 @@ export interface CardInstance {
   returnToHandAtEndStep?: boolean;
   /** Exiled until the beginning of the next end step, then returned to the battlefield under its owner's control (Conciliator's Duelist). */
   returnFromExileAtEndStep?: boolean;
+  /** Parting Gust: it returns with this many +1/+1 counters on it. */
+  returnFromExileCounters?: number;
   /** Cast for its warp cost: exiled at the beginning of the next end step. */
   warped?: boolean;
   /** Exiled by warp on this turn: its owner may cast it from exile on a later turn, for as long as it stays exiled. */
@@ -3714,6 +3745,8 @@ export interface PlayerState {
   spellsUncounterableTurn?: number;
   /** Veil of Summer: on this turn, this player and these permanents have hexproof from these colors. */
   hexproofFromColors?: { turn: number; colors: Color[]; cards: InstanceId[] };
+  /** Dawn's Truce: the turn this player has hexproof ("You ... gain hexproof until end of turn"). */
+  hexproofTurn?: number;
   /** Deflecting Palm: this turn, the next damage each of these sources would deal to this player is prevented, and the shield's card deals that much to the source's controller. */
   deflections?: { turn: number; source: InstanceId; by: InstanceId }[];
   /** An effect said this player loses the game (someone else's "you win the game"). */
@@ -3824,6 +3857,8 @@ export interface SpellItem {
   kicks?: number;
   /** Its offspring cost was paid (rule 702.175a); a copy of the spell has it paid too (rule 707.10). */
   offspringPaid?: boolean;
+  /** Gift: the opponent it was promised to as it was cast (rule 702.174); a copy keeps the promise (rule 707.10). */
+  gift?: PlayerId;
   /** Exiled instead of going to the graveyard (cast with a permission that says so). */
   exileAfter?: boolean;
   /** Quintorius Loremaster: on resolving, the card goes on the bottom of its owner's library instead of into a graveyard. */
@@ -3859,6 +3894,8 @@ export interface AbilityItem {
   spec?: TriggerSpec;
   /** Last known counter kinds when this ability's source object left. */
   lastSourceCounterKinds?: number;
+  /** Gift: the opponent its source's gift was promised to, kept if the source left the battlefield first. */
+  lastSourceGiftTo?: PlayerId;
   /** Myriad: the source's copiable values as it last existed on the battlefield (rule 608.2h), for the token copies if it has left. */
   lastSourceCopy?: SourceCopy;
   sourceObject?: number;
@@ -3925,6 +3962,8 @@ export interface QueuedTrigger {
   spec?: TriggerSpec;
   /** Last known counter kinds when this ability's source object left. */
   lastSourceCounterKinds?: number;
+  /** Gift: the opponent its source's gift was promised to, kept if the source left the battlefield first. */
+  lastSourceGiftTo?: PlayerId;
   /** Myriad: the source's copiable values as it last existed on the battlefield (rule 608.2h), for the token copies if it has left. */
   lastSourceCopy?: SourceCopy;
   sourceObject?: number;
@@ -4574,6 +4613,8 @@ export type Action =
       kicks?: number;
       /** Offspring: its additional cost is paid (rule 702.175a). */
       offspring?: boolean;
+      /** Gift: promise the gift to this opponent (rule 702.174). */
+      gift?: PlayerId;
       /** Escalate: untapped creatures you control to tap, one per mode beyond the first. */
       tapCreatures?: InstanceId[];
       /**
@@ -4663,6 +4704,8 @@ export type GameEvent =
   | { type: 'Transformed'; card: InstanceId; toBack: boolean }
   /** A copy of a spell was put on the stack (it wasn't cast). */
   | { type: 'SpellCopied'; card: InstanceId; original: InstanceId; player: PlayerId; defId: CardDefId }
+  /** Gift (rule 702.174): `player`'s spell or permanent `card` gave its gift to `to`. */
+  | { type: 'GiftGiven'; player: PlayerId; to: PlayerId; card: InstanceId; gift: GiftKind }
   | { type: 'AbilityTargeted'; card: InstanceId; controller: PlayerId; source: InstanceId }
   | { type: 'GameStarted'; turnOrder: PlayerId[] }
   | { type: 'LibraryShuffled'; player: PlayerId }

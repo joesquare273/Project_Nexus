@@ -505,6 +505,8 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
       if ('rule' in item && item.rule === 'monarch' && item.subject === id && item.subjectObject === c.zoneChanges! - 1) item.subjectController = controller;
       if ('source' in item && item.source === id && (item.sourceObject ?? 0) === c.zoneChanges! - 1) {
         item.lastSourceCounterKinds = allCounters(c).length;
+        // Gift on a permanent: who the gift was promised to, for its "when it enters" trigger (rule 603.10).
+        if (c.giftTo) item.lastSourceGiftTo = c.giftTo;
         if (lastCopy && item.spec?.effects.some(wantsLastSourceCopy)) item.lastSourceCopy = lastCopy;
       }
     }
@@ -556,6 +558,8 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   delete c.colorsSpentToCast;
   delete c.kicksPaid;
   delete c.offspringPaid;
+  delete c.giftTo;
+  delete c.returnFromExileCounters;
   delete c.revealedInHand;
   delete c.foretoldTurn;
   delete c.suspended;

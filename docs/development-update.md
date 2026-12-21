@@ -18,6 +18,48 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB3, part 1: Gift (2026-12-21)
+
+- Gift (rule 702.174) is in: a card's `gift` (`card`, `food`, `tappedFish`,
+  `treasure`) and `giftToken`. Each opponent still in the game is a separate
+  way to cast it (`CastSpell.gift`, the legal actions list one per opponent,
+  labelled "promising P2 a gift (a Food)"); the spell keeps the promise
+  (`SpellItem.gift`, copies too). An instant or sorcery gives the gift as it
+  resolves, before its other effects (a `GiveGift` effect put in front); its
+  `giftEffects` replace its effects when promised, so targets follow the
+  promise. A permanent keeps `giftTo` and gets "when it enters, if the gift
+  was promised" (`ifGiftPromised`, also for its own abilities), with
+  `lastSourceGiftTo` when it has left. The `GiftGiven` event narrates the
+  gift and triggers "whenever you give a gift" (`GiftGiven` trigger).
+- Built 19 cards: Crumb and Get It, Dawn's Truce, Dewdrop Cure, Jolly
+  Gerbils, Parting Gust, Into the Flood Maw, Long River's Pull, Mind Spiral,
+  Consumed by Greed, Nocturnal Hunger, Blooming Blast, Sazacap's Brew, Valley
+  Rally, Wildfire Howl, Longstalk Brawl, Peerless Recycling, Scrapshooter,
+  Wear Down and Starforged Sword. Part 2 (an extra turn and an Octopus as
+  gifts, and Kitnap's "if the gift wasn't promised") comes next.
+- Also new: player hexproof until end of turn (Dawn's Truce,
+  `GainHexproofThisTurn`, `PlayerState.hexproofTurn`), "return it with a
+  +1/+1 counter" for an exile that returns at the next end step (Parting
+  Gust, `returnCounters`, `CardInstance.returnFromExileCounters`), and the
+  Food token TBLB 27 (`food-token-blb`).
+- A permanent spell cast as a token copy (Uldaros Theorix's permission) now
+  keeps its offspring payment and gift promise on the token.
+- The computer promises a gift when what the promise adds outweighs what
+  the opponent gets; for Scrapshooter, when there is an artifact or
+  enchantment of an opponent's to destroy.
+- The card audit treats a gift spell's two effect lists as alternatives
+  unless its text says "instead". Card validation checks gift, giftToken and
+  giftEffects.
+- Known approximation (decisions.md): Wildfire Howl's promised 1 damage and
+  2 damage are two instructions, not one.
+- Tests (`blb-set-cards.test.ts`, "BLB3: Gift", 23 tests): the cast offered
+  per opponent (none for an eliminated one, none for yourself), each kind of
+  gift, the gift before the other effects, every card with and without the
+  promise, a copy giving the gift again, Scrapshooter's gift after it left,
+  player hexproof only against opponents and only this turn, Parting Gust's
+  return with a counter, the board label and log line, and the computer's
+  choice.
+
 ### Bloomburrow group BLB2: Offspring (2026-12-21)
 
 - Built 18 cards with offspring: Intrepid Rabbit, Warren Warleader, Finch

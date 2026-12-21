@@ -136,6 +136,9 @@ function annihilatorTrigger(n: number): TriggerSpec {
 /** Offspring (rule 702.175a): "When this permanent enters, if its offspring cost was paid, create a token that's a copy of it, except it's 1/1." */
 const OFFSPRING_TRIGGER: TriggerSpec = { when: 'EntersBattlefield', what: { self: true }, ifOffspringPaid: true, effects: [{ effect: 'CreateTokenCopy', target: 'This', copyBasePT: [1, 1], copyLastKnown: true }] };
 
+/** Gift on a permanent (rule 702.174): "When this permanent enters, if the gift was promised, the chosen opponent gets the gift." */
+const GIFT_TRIGGER: TriggerSpec = { when: 'EntersBattlefield', what: { self: true }, ifGiftPromised: true, effects: [{ effect: 'GiveGift', target: 'You' }] };
+
 /** Myriad (rule 702.116a): the triggered ability the keyword stands for (the Myriad effect asks about each opponent). */
 const MYRIAD_TRIGGER: TriggerSpec = { when: 'Attacks', what: { self: true }, effects: [{ effect: 'Myriad', target: 'This' }] };
 
@@ -232,6 +235,7 @@ export function currentDefinition(s: GameState, c: CardInstance): CardDefinition
   if (increment) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(increment).fill(INCREMENT_TRIGGER)] };
   if (out.keywords?.includes('Decayed')) out = { ...out, triggers: [...(out.triggers ?? []), DECAYED_TRIGGER] };
   if (out.offspring) out = { ...out, triggers: [...(out.triggers ?? []), OFFSPRING_TRIGGER] };
+  if (out.gift && !out.types.includes('instant') && !out.types.includes('sorcery')) out = { ...out, triggers: [...(out.triggers ?? []), GIFT_TRIGGER] };
   // Myriad: each instance triggers separately (rule 702.116b).
   const myriad = out.keywords?.filter((k) => k === 'Myriad').length ?? 0;
   if (myriad) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(myriad).fill(MYRIAD_TRIGGER)] };

@@ -8,6 +8,7 @@ import type {
   CardDefinition,
   EffectSpec,
   GameEvent,
+  GiftKind,
   GameState,
   ObjectFilter,
   Target,
@@ -189,6 +190,10 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `choose ${(e.keywords ?? []).join(', ')}`;
     case 'CounterUnlessDiscard':
       return 'counter that spell or ability unless its controller discards a card';
+    case 'GiveGift':
+      return 'the opponent the gift was promised to gets it';
+    case 'GainHexproofThisTurn':
+      return `${you ? 'you gain' : `${who} gains`} hexproof until end of turn`;
     case 'LoseLifeUnlessSacrificeOrDiscard':
       return `${who} loses ${n} life unless they sacrifice a nonland permanent of their choice or discard a card`;
     case 'CounterUnlessPaysWard': {
@@ -805,6 +810,7 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'FirstMain') return 'At the beginning of your first main phase';
   if (t.when === 'MainPhase') return 'At the beginning of your next main phase';
   if (t.when === 'LifeGained') return 'Whenever you gain life';
+  if (t.when === 'GiftGiven') return 'Whenever you give a gift';
   if (t.when === 'AbilityTargetsCreature') return 'Whenever one or more creatures you control become the target of an activated ability';
   if (t.when === 'BeginCombat') return t.turn === 'Each' ? 'At the beginning of each combat' : 'At the beginning of combat on your turn';
   if (t.when === 'EndCombat') return t.turn === 'Each' ? 'At end of each combat' : 'At end of combat on your turn';
@@ -853,6 +859,7 @@ function triggerCondition(t: TriggerSpec): string {
     OpponentLosesLife: '',
     YouLoseLife: '',
     LifeGained: '',
+    GiftGiven: '',
     OpponentCommitsCrime: '',
     TurnedFaceUp: 'is turned face up',
     OpponentDealtNoncombatDamage: '',
@@ -912,6 +919,9 @@ export function triggerText(t: TriggerSpec): string {
 }
 
 /** A plain summary of what a card does, generated from its data. */
+/** "Gift a card", "Gift a tapped Fish" (rule 702.174). */
+export const GIFT_NAMES: Record<GiftKind, string> = { card: 'a card', food: 'a Food', tappedFish: 'a tapped Fish', treasure: 'a Treasure' };
+
 export function rulesSummary(def: CardDefinition): string {
   const parts: string[] = [];
   if (def.keywords?.length) parts.push(capitalize(keywordText(def.keywords)));
@@ -954,6 +964,7 @@ export function rulesSummary(def: CardDefinition): string {
   if (sac) parts.push(`As an additional cost, sacrifice ${costSubject(sac)}${def.additionalCost?.orMana ? ` or pay ${def.additionalCost.orMana}` : ''}`);
   if (def.multikicker) parts.push(`Multikicker ${def.multikicker}`);
   if (def.offspring) parts.push(`Offspring ${def.offspring}`);
+  if (def.gift) parts.push(`Gift ${GIFT_NAMES[def.gift]}`);
   if (def.escalateTapCreature) parts.push('Escalate: tap an untapped creature you control for each mode beyond the first');
   if (def.modeCosts) parts.push(`Tiered: each mode costs ${def.modeCosts.join(', ')} more`);
   if (def.convoke) parts.push('Convoke');
@@ -1059,6 +1070,8 @@ export function describe(s: GameState, e: GameEvent, viewer?: string): string | 
       return `  ${who(e.player)} put ${e.count === 1 ? 'a card' : `${e.count} cards`} on the bottom of the library.`;
     case 'TokenCreated':
       return `  ${who(e.controller)} created a ${cardName(s, e.card)} token.`;
+    case 'GiftGiven':
+      return `  ${who(e.to)} ${e.to === viewer ? 'get' : 'gets'} the gift ${e.player === viewer ? 'you' : e.player} promised with ${cardName(s, e.card)} (${GIFT_NAMES[e.gift]}).`;
     case 'CountersAdded':
       return `  ${cardName(s, e.card)} gets ${countersText(e.amount, e.counter)}.`;
     case 'CountersRemoved':
