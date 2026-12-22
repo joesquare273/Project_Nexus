@@ -3,9 +3,10 @@
 // Group BLB2: Offspring (rule 702.175) and the 18 Offspring cards built with it.
 // Group BLB3, part 1: Gift (rule 702.174) and 19 cards built with it.
 // Group BLB3, part 2: the gifts of an extra turn and an Octopus, and the last six Gift cards.
+// Group BLB4: Valiant (the "becomes the target of a spell or ability you control for the first time each turn" Mice).
 
 import { describe, expect, it } from 'vitest';
-import { getLegalActions, hasKeyword, powerOf, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
+import { countersOf, getLegalActions, hasKeyword, powerOf, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
@@ -1233,5 +1234,209 @@ describe('BLB3: Gift, part 2', () => {
     expect(action?.targets).toEqual([card(foe)]);
     expect(action?.gift).toBe('P2');
     expect([s.cards[foe]!.controller, s.cards[mine]!.controller]).toEqual(['P1', 'P1']);
+  });
+});
+
+/** "Target creature gets +1/+1 until end of turn" ({W}), and an artifact whose {1} ability targets a creature: a spell and an ability to target with. */
+const PUMP: CardDefinition = { id: 'test-pump', name: 'Test Pump', types: ['instant'], manaCost: '{W}', colorIdentity: [], effects: [{ effect: 'ModifyPT', target: 'TargetCreature', power: 1, toughness: 1 }] };
+const WAND: CardDefinition = { id: 'test-wand', name: 'Test Wand', types: ['artifact'], manaCost: '{1}', colorIdentity: [], activated: [{ cost: { mana: '{1}' }, effects: [{ effect: 'ModifyPT', target: 'TargetCreature', power: 0, toughness: 1 }] }] };
+function valiantGame(players = 2): GameState {
+  const s = game(players);
+  s.cardDefs = { ...s.cardDefs, [PUMP.id]: PUMP, [WAND.id]: WAND };
+  return s;
+}
+const plusOnes = (s: GameState, id: string) => countersOf(s.cards[id]!, '+1/+1');
+/** `who` casts a Test Pump at `target` and everything resolves. */
+function pump(s: GameState, who: string, target: string): GameState {
+  const spell = put(s, who, 'test-pump', 'hand');
+  mana(s, who, { W: 1 });
+  return cast(s, { type: 'CastSpell', player: who, card: spell, targets: [card(target)] }).state;
+}
+
+describe('BLB4: Valiant', () => {
+  it('Seedglaive Mentor: the first spell or ability of yours that targets it each turn gives it a counter; later ones, an opponent\'s, and an earlier turn\'s don\'t count', () => {
+    let s = valiantGame();
+    const mentor = put(s, 'P1', 'seedglaive-mentor');
+    s = pump(s, 'P1', mentor);
+    expect(plusOnes(s, mentor)).toBe(1);
+    // A second spell of yours this turn: no trigger.
+    s = pump(s, 'P1', mentor);
+    expect(plusOnes(s, mentor)).toBe(1);
+    expect(powerOf(s, s.cards[mentor]!)).toBe(3 + 1 + 2);
+    // An opponent's spell on their turn doesn't trigger it, and doesn't use up P1's first time next turn.
+    s = goTo(goTo(s, 'end'), 'upkeep');
+    expect(s.activePlayer).toBe('P2');
+    s = goTo(s, 'main1');
+    s = pump(s, 'P2', mentor);
+    expect(plusOnes(s, mentor)).toBe(1);
+    // P1's ability on P2's turn: P1's first this turn.
+    const wand = put(s, 'P1', 'test-wand');
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    mana(s, 'P1', { C: 1 });
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: wand, ability: 0, targets: [card(mentor)] })).state;
+    expect(plusOnes(s, mentor)).toBe(2);
+  });
+
+  it('valiant: a creature that leaves and comes back is a new object, so it can trigger again that turn', () => {
+    let s = valiantGame();
+    const hero = put(s, 'P1', 'heartfire-hero');
+    s = pump(s, 'P1', hero);
+    expect(plusOnes(s, hero)).toBe(1);
+    moveCard({ s, ev: [] }, hero, 'hand');
+    moveCard({ s, ev: [] }, hero, 'battlefield');
+    s.cards[hero]!.controller = 'P1';
+    s = pump(s, 'P1', hero);
+    expect(plusOnes(s, hero)).toBe(1);
+  });
+
+  it('Flowerfoot Swordmaster: valiant gives the Mice you control +1/+0 (changelings too, not other creatures or an opponent\'s Mice); its offspring copy has valiant too', () => {
+    let s = valiantGame();
+    const sword = put(s, 'P1', 'flowerfoot-swordmaster', 'hand');
+    const mouse = put(s, 'P1', 'test-mouse');
+    const shifter = put(s, 'P1', 'test-changeling');
+    const bear = put(s, 'P1', 'test-bear');
+    const theirs = put(s, 'P2', 'test-mouse');
+    mana(s, 'P1', { W: 1, C: 2 });
+    expect(castWays(s, sword).map((a) => !!a.offspring)).toEqual([false, true]);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sword, targets: [], offspring: true }).state;
+    const [copy] = offspringOf(s, 'P1', 'flowerfoot-swordmaster');
+    expect(s.cards[copy!]!.copy?.printing).toEqual({ set: 'tblb', number: '1' });
+    s = pump(s, 'P1', copy!);
+    expect([mouse, shifter, bear, theirs, sword].map((id) => powerOf(s, s.cards[id]!))).toEqual([2, 2, 1, 1, 2]);
+    // The copy: 1/1, +1/+1 from the pump and +1/+0 from its own valiant.
+    expect(powerOf(s, s.cards[copy!]!)).toBe(3);
+    expect(rulesSummary(s.cardDefs['flowerfoot-swordmaster']!)).toBe('1/2 Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, all Mouse creatures you control get +1/+0 until end of turn. Offspring {2}.');
+  });
+
+  it('Mouse Trapper: valiant taps target creature an opponent controls', () => {
+    let s = valiantGame();
+    const trapper = put(s, 'P1', 'mouse-trapper');
+    const foe = put(s, 'P2', 'test-bear');
+    s = pump(s, 'P1', trapper);
+    expect(s.cards[foe]!.tapped).toBe(true);
+  });
+
+  it('Nettle Guard: valiant gives it +0/+2; {1}, sacrifice it: destroy target artifact or enchantment', () => {
+    let s = valiantGame();
+    const guard = put(s, 'P1', 'nettle-guard');
+    const wand = put(s, 'P2', 'test-wand');
+    s = pump(s, 'P1', guard);
+    expect([powerOf(s, s.cards[guard]!), toughnessOf(s, s.cards[guard]!)]).toEqual([4, 4]);
+    mana(s, 'P1', { C: 1 });
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: guard, ability: 0, targets: [card(wand)] })).state;
+    expect([zone(s, guard), zone(s, wand)]).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('Whiskervale Forerunner: a creature card with mana value 3 or less from the top five; on your turn it may go onto the battlefield, otherwise into your hand; the rest go to the bottom', () => {
+    let t = valiantGame();
+    const fore2 = put(t, 'P1', 'whiskervale-forerunner');
+    put(t, 'P1', 'whiskervale-forerunner', 'library');
+    const bear2 = put(t, 'P1', 'test-bear', 'library');
+    const spell = put(t, 'P1', 'test-pump', 'hand');
+    mana(t, 'P1', { W: 1 });
+    t = settle(act(t, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(fore2)] })).state;
+    const look = choosing(t);
+    expect(look).toMatchObject({ purpose: 'lookTop', battlefieldIfYourTurn: true, revealTaken: true });
+    // The 4-mana Forerunner isn't offered; the bear is.
+    expect(look!.cards).toEqual([bear2]);
+    expect(look!.looked).toHaveLength(5);
+    t = act(t, { type: 'ChooseCards', player: 'P1', cards: [bear2] });
+    expect(choosing(t)).toMatchObject({ purpose: 'battlefieldElseHand', cards: [bear2] });
+    t = settle(act(t, { type: 'ChooseCards', player: 'P1', cards: [bear2] })).state;
+    expect([zone(t, bear2), t.cards[bear2]!.controller]).toEqual(['battlefield', 'P1']);
+    // The other four went to the bottom.
+    expect(t.players.P1!.library.slice(-4)).toHaveLength(4);
+    expect(t.players.P1!.library.slice(0, 1)).not.toContain(bear2);
+
+    // On an opponent's turn it goes into your hand.
+    let u = valiantGame();
+    const fore3 = put(u, 'P1', 'whiskervale-forerunner');
+    const bear3 = put(u, 'P1', 'test-bear', 'library');
+    u = goTo(goTo(u, 'end'), 'upkeep');
+    expect(u.activePlayer).toBe('P2');
+    const spell3 = put(u, 'P1', 'test-pump', 'hand');
+    u = act(u, { type: 'PassPriority', player: 'P2' });
+    mana(u, 'P1', { W: 1 });
+    u = act(u, { type: 'CastSpell', player: 'P1', card: spell3, targets: [card(fore3)] });
+    u = settle(u).state;
+    expect(choosing(u)).toMatchObject({ purpose: 'lookTop', cards: [bear3] });
+    u = settle(act(u, { type: 'ChooseCards', player: 'P1', cards: [bear3] })).state;
+    expect(zone(u, bear3)).toBe('hand');
+  });
+
+  it('Emberheart Challenger: valiant exiles the top card of your library, which you may play this turn only', () => {
+    let s = valiantGame();
+    const ember = put(s, 'P1', 'emberheart-challenger');
+    const top = put(s, 'P1', 'test-bear', 'library');
+    s = pump(s, 'P1', ember);
+    expect(zone(s, top)).toBe('exile');
+    mana(s, 'P1', { U: 1 });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === top)).toBe(true);
+    s = goTo(goTo(s, 'end'), 'upkeep');
+    s = goTo(goTo(s, 'end'), 'upkeep');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { U: 1 });
+    expect(getLegalActions(s).some((a) => a.type === 'CastSpell' && a.card === top)).toBe(false);
+    expect(rulesSummary(s.cardDefs['emberheart-challenger']!)).toContain('first time each turn, exile the top card of your library; until end of turn, you may play it.');
+  });
+
+  it('Heartfire Hero: valiant puts a +1/+1 counter on it; when it dies, it deals damage equal to its power to each opponent', () => {
+    let s = valiantGame(3);
+    const hero = put(s, 'P1', 'heartfire-hero');
+    s = pump(s, 'P1', hero);
+    // 1/1, +1/+1 from the pump and a +1/+1 counter.
+    expect([plusOnes(s, hero), powerOf(s, s.cards[hero]!)]).toEqual([1, 3]);
+    const before = s.turnOrder.map((pid) => s.players[pid]!.life);
+    // Lethal damage: it dies as a state-based action, and its power as it last existed (3) is dealt to each opponent.
+    s.cards[hero]!.damage = 5;
+    s = settle(act(s, { type: 'PassPriority', player: 'P1' })).state;
+    expect(zone(s, hero)).toBe('graveyard');
+    expect(s.turnOrder.map((pid) => s.players[pid]!.life)).toEqual([before[0], before[1]! - 3, before[2]! - 3]);
+  });
+
+  it('Whiskerquill Scribe: valiant lets you discard a card to draw one', () => {
+    let s = valiantGame();
+    const scribe = put(s, 'P1', 'whiskerquill-scribe');
+    const junk = put(s, 'P1', 'island', 'hand');
+    const spell = put(s, 'P1', 'test-pump', 'hand');
+    mana(s, 'P1', { W: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(scribe)] })).state;
+    expect(choosing(s)).toMatchObject({ purpose: 'discard', min: 0, max: 1 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [junk] })).state;
+    expect(zone(s, junk)).toBe('graveyard');
+    expect(s.players.P1!.hand).toHaveLength(1);
+
+    let t = valiantGame();
+    const scribe2 = put(t, 'P1', 'whiskerquill-scribe');
+    put(t, 'P1', 'island', 'hand');
+    const spell2 = put(t, 'P1', 'test-pump', 'hand');
+    mana(t, 'P1', { W: 1 });
+    t = settle(act(t, { type: 'CastSpell', player: 'P1', card: spell2, targets: [card(scribe2)] })).state;
+    t = settle(act(t, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect(t.players.P1!.hand).toHaveLength(1);
+    expect(t.players.P1!.graveyard).not.toContain(scribe2);
+    expect(rulesSummary(t.cardDefs['whiskerquill-scribe']!)).toContain('first time each turn, you may discard a card and if you do, draw a card.');
+  });
+
+  it('Veteran Guardmouse: castable for {3}{R} or {3}{W} (hybrid); valiant gives it +1/+0 and first strike, then scry 1', () => {
+    let s = valiantGame();
+    const mouse = put(s, 'P1', 'veteran-guardmouse', 'hand');
+    mana(s, 'P1', { R: 1, C: 3 });
+    expect(castWays(s, mouse)).toHaveLength(1);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mouse, targets: [] }).state;
+    expect(zone(s, mouse)).toBe('battlefield');
+    const spell = put(s, 'P1', 'test-pump', 'hand');
+    mana(s, 'P1', { W: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(mouse)] }), { surveilToGraveyard: false }).state;
+    expect([powerOf(s, s.cards[mouse]!), hasKeyword(s, s.cards[mouse]!, 'FirstStrike')]).toEqual([5, true]);
+
+    const t = valiantGame();
+    const mouse2 = put(t, 'P1', 'veteran-guardmouse', 'hand');
+    mana(t, 'P1', { W: 1, C: 3 });
+    expect(castWays(t, mouse2)).toHaveLength(1);
+    const u = valiantGame();
+    const mouse3 = put(u, 'P1', 'veteran-guardmouse', 'hand');
+    mana(u, 'P1', { U: 1, C: 3 });
+    expect(castWays(u, mouse3)).toHaveLength(0);
   });
 });

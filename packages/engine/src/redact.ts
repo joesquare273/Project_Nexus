@@ -282,6 +282,7 @@ const CARD_FIELDS = {
   kicksPaid: 'copy',
   offspringPaid: 'copy',
   giftTo: 'copy',
+  targetedThisTurn: 'copy',
   returnFromExileCounters: 'copy',
   revealedInHand: 'copy',
   isCommander: 'copy',

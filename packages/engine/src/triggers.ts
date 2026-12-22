@@ -37,6 +37,8 @@ interface Occurrence {
   copied?: boolean;
   /** BecomesTarget: the spell or ability doing the targeting (for ward). */
   targetedBy?: { kind: 'spell'; card: InstanceId } | { kind: 'ability'; item: string };
+  /** BecomesTarget: the players whose spells or abilities had already targeted it this turn (valiant). */
+  earlierTargeters?: PlayerId[];
   subjectAbility?: string;
   abilityHasX?: boolean;
   lastTypes?: CardType[];
@@ -101,6 +103,18 @@ function isCrime(s: GameState, player: PlayerId, targets: readonly Target[]): bo
 /** The cards among `targets`, each once: a permanent targeted twice by one spell becomes its target once (one event). */
 function targetedCards(targets: readonly Target[] = []): InstanceId[] {
   return [...new Set(targets.flatMap((t) => (t.kind === 'card' ? [t.card] : [])))];
+}
+
+/**
+ * A card becomes the target of a spell or ability `by` controls. It's recorded on the card, so valiant ("for the first
+ * time each turn") can tell whether that player's spells or abilities had already targeted it this turn. Each event is
+ * scanned once (stabilize), so each targeting is recorded once.
+ */
+function becameTarget(s: GameState, out: Occurrence[], at: number, card: InstanceId, by: PlayerId, targetedBy: NonNullable<Occurrence['targetedBy']>): void {
+  const c = s.cards[card];
+  const earlier = c?.targetedThisTurn?.turn === s.turnNumber ? c.targetedThisTurn.by : [];
+  if (c) c.targetedThisTurn = { turn: s.turnNumber, by: earlier.includes(by) ? earlier : [...earlier, by] };
+  out.push({ when: 'BecomesTarget', at, subject: card, by, targetedBy, earlierTargeters: earlier });
 }
 
 function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[] {
@@ -169,11 +183,11 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
           out.push({ when: 'AbilityActivated', at, subject: e.card, subjectController: e.controller, subjectAbility: e.item, abilityHasX, ...(e.loyalty !== undefined ? { loyalty: e.loyalty } : {}) });
         }
         if (isCrime(s, e.controller, e.targets)) out.push({ when: 'OpponentCommitsCrime', at, subjectController: e.controller });
-        for (const card of targetedCards(e.targets)) out.push({ when: 'BecomesTarget', at, subject: card, by: e.controller, targetedBy: { kind: 'ability', item: e.item } });
+        for (const card of targetedCards(e.targets)) becameTarget(s, out, at, card, e.controller, { kind: 'ability', item: e.item });
         break;
       case 'AbilityTriggered':
         if (isCrime(s, e.controller, e.targets)) out.push({ when: 'OpponentCommitsCrime', at, subjectController: e.controller });
-        for (const card of targetedCards(e.targets)) out.push({ when: 'BecomesTarget', at, subject: card, by: e.controller, targetedBy: { kind: 'ability', item: e.item } });
+        for (const card of targetedCards(e.targets)) becameTarget(s, out, at, card, e.controller, { kind: 'ability', item: e.item });
         break;
       case 'ManaAdded':
         // A mana ability was activated (one occurrence per source in a batch).
@@ -236,7 +250,7 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         break;
       case 'SpellCast':
         if (isCrime(s, e.player, e.targets)) out.push({ when: 'OpponentCommitsCrime', at, subjectController: e.player });
-        for (const card of targetedCards(e.targets)) out.push({ when: 'BecomesTarget', at, subject: card, by: e.player, targetedBy: { kind: 'spell', card: e.card } });
+        for (const card of targetedCards(e.targets)) becameTarget(s, out, at, card, e.player, { kind: 'spell', card: e.card });
         out.push({
           when: 'SpellCast',
           from: e.castFrom,
@@ -400,6 +414,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   }
   if (o.when === 'BecomesTarget' && spec.byOpponent && o.by === controller) return false;
   if (o.when === 'BecomesTarget' && spec.bySpell && o.targetedBy?.kind !== 'spell') return false;
+  // Valiant (with `byYou`, checked below): none of your spells or abilities had targeted it yet this turn.
+  if (o.when === 'BecomesTarget' && spec.firstTimeEachTurn && o.earlierTargeters?.includes(controller)) return false;
   if (spec.ifAbilityCostHasX && !o.abilityHasX) return false;
   if (o.when === 'OpponentsDealtCombatDamageYourTurn') return o.defender !== undefined && o.defender !== controller && s.activePlayer === controller;
   if (o.when === 'OpponentDealtNoncombatDamage') return o.defender !== undefined && o.defender !== controller;

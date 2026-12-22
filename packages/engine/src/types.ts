@@ -1404,6 +1404,11 @@ export interface EffectSpec {
   revealTop?: boolean;
   /** LookAtTopPutMatching: "you may reveal a land card from among them and put it into your hand" (Commune with Beavers): the cards taken are revealed. */
   revealTaken?: boolean;
+  /**
+   * LookAtTopPutMatching: "You may put it onto the battlefield if it's your turn. If you don't, put it into your hand"
+   * (Whiskervale Forerunner).
+   */
+  lookBattlefieldIfYourTurn?: boolean;
   /** SearchLibraryToHand, ToBattlefield, ToTop: "search your library for a creature card, reveal it" (Ranger-Captain of Eos): the cards found are revealed. Landcycling always is. */
   revealFound?: boolean;
   /** LookAtTopPutMatching: cards not taken stay on top of the library, in order ("look at the top card ... you may put it into your hand"). */
@@ -2149,7 +2154,7 @@ export interface TriggerSpec {
   fromGraveyard?: boolean;
   /** EntersBattlefield: only for permanents put onto the battlefield from your graveyard, not cast from it (Flayer of the Hatebound's "enters from your graveyard"). */
   fromYourGraveyard?: boolean;
-  /** CountersAdded: only counters put there by a spell or ability you control. */
+  /** CountersAdded: only counters put there by a spell or ability you control; BecomesTarget: only a spell or ability you control (valiant). */
   byYou?: boolean;
   /** Attacks: only creatures attacking you ("whenever an opponent attacks you"). */
   attacksYou?: boolean;
@@ -2165,7 +2170,11 @@ export interface TriggerSpec {
   blockingMatching?: ObjectFilter;
   /** SpellCast: only your Nth spell this turn ("whenever you cast your second spell each turn"). */
   nthSpellThisTurn?: number;
-  /** LifeGained or YouLoseLife: only the first time each turn (Leech Collector, Intermediate Chirography). */
+  /**
+   * LifeGained or YouLoseLife: only the first time each turn (Leech Collector, Intermediate Chirography).
+   * BecomesTarget with `byYou`: valiant, "whenever this creature becomes the target of a spell or ability you control
+   * for the first time each turn" (Bloomburrow's Mice): only if no spell or ability of yours targeted it earlier this turn.
+   */
   firstTimeEachTurn?: boolean;
   /** Intervening "if this creature isn't prepared". */
   ifNotPrepared?: boolean;
@@ -3506,6 +3515,11 @@ export interface CardInstance {
   offspringPaid?: boolean;
   /** Its spell's gift was promised to this opponent (rule 702.174): "if the gift was promised" and who gets it when it enters. */
   giftTo?: PlayerId;
+  /**
+   * The players whose spells or abilities have targeted this object this turn (`turn`), for valiant's "becomes the
+   * target of a spell or ability you control for the first time each turn". A new object starts with none (rule 400.7).
+   */
+  targetedThisTurn?: { turn: number; by: PlayerId[] };
   /** A card in a hand that was revealed ("reveal it and put it into your hand"): every player sees it until it leaves the hand. */
   revealedInHand?: boolean;
   /** A commander (Commander format). Stays true whatever zone it's in. */
@@ -4312,6 +4326,8 @@ export interface CardChoice {
   /** lookTop, search: the cards chosen are revealed as they're taken ("you may reveal a land card from among them and put
    *  it into your hand", "search your library for a creature card, reveal it"). */
   revealTaken?: boolean;
+  /** lookTop: on its controller's turn, each card taken may go onto the battlefield instead of into their hand (Whiskervale Forerunner). */
+  battlefieldIfYourTurn?: boolean;
   /** search: where the found cards go (hand, or the battlefield, tapped or not); the library is shuffled afterwards. */
   searchTo?: 'hand' | 'battlefield' | 'battlefieldTapped' | 'exileFaceDown' | 'top' | 'graveyard' | 'exileToCastFree';
   /** search: whose library is searched, when it isn't the searcher's (Praetor's Grasp). */

@@ -379,6 +379,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.exileChosen && (e.effect !== 'Discard' || e.chooser !== 'You')) err('exileChosen is for Discard with chooser You.');
   if (e.castWhileExiled && !e.exileChosen) err('castWhileExiled needs exileChosen.');
   if (e.phaseOutLands && e.effect !== 'ShieldPlayerUntilNextTurn') err('phaseOutLands is for ShieldPlayerUntilNextTurn.');
+  if (e.lookBattlefieldIfYourTurn && (e.effect !== 'LookAtTopPutMatching' || (e.lookTo ?? 'hand') !== 'hand')) err('lookBattlefieldIfYourTurn is for LookAtTopPutMatching into your hand.');
   if (e.effect === 'Discard' && e.amount === undefined && !e.anyNumber && !e.wholeHand && !e.entireHand && !e.halfOfMatching) err('Discard needs an amount (or anyNumber, wholeHand, entireHand or halfOfMatching).');
   if ((e.effect === 'Sacrifice' || e.effect === 'KeepAndSacrificeRest') && !e.filter) err(`${e.effect} needs a filter saying what qualifies.`);
   if (e.effect === 'Sacrifice' && e.amount === undefined && !e.halfOfMatching && !e.anyNumber) err('Sacrifice needs an amount (or halfOfMatching, anyNumber).');
@@ -476,6 +477,8 @@ function validateTrigger(t: TriggerSpec, err: Err): void {
   }
   validateFilter(t.what, e);
   if (t.when === 'SpellCast' && !t.what && t.zone !== 'stack') e('say which spells with "what".');
+  if (t.firstTimeEachTurn && t.when !== 'LifeGained' && t.when !== 'YouLoseLife' && t.when !== 'BecomesTarget') e('firstTimeEachTurn is for LifeGained, YouLoseLife and BecomesTarget.');
+  if (t.when === 'BecomesTarget' && t.firstTimeEachTurn && !t.byYou) e('a "first time each turn" BecomesTarget (valiant) needs byYou.');
   if (t.turn !== undefined && t.when !== 'BeginCombat' && t.when !== 'Upkeep' && t.when !== 'DrawStep' && t.when !== 'EndStep') {
     e('"turn" is only for BeginCombat, Upkeep, DrawStep and EndStep.');
   }

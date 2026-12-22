@@ -66,9 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 54/100 |
 
-(Built counts as of BLB3 part 2, 2026-12-21. Peace Offering holds six Gift
-cards: Wear Down, Peerless Recycling, Jolly Gerbils and Long River's Pull from
-part 1, which the part 1 count missed, and Perch Protection and Octomancer.)
+(Built counts as of BLB4, 2026-12-22; none of BLB4's cards are in the decks.
+Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
+Gerbils and Long River's Pull from BLB3 part 1, which that part's count
+missed, and Perch Protection and Octomancer.)
 
 181 of the decks' 309 distinct cards still need building: 126 in `blc.json`
 and 55 in `blb-set.json` (the decks' new cards and the Bloomburrow cards they
@@ -117,9 +118,9 @@ can use its Play Boosters; the draft test deals and drafts six packs a seat.
 ## Mechanics the engine needs
 
 None of these was in the engine at import (Threshold and Food were).
-Offspring is in since BLB2 (2026-12-21), and Gift since BLB3 (2026-12-21:
-a card, a Food, a tapped Fish or a Treasure in part 1; an extra turn and an
-Octopus in part 2).
+Offspring is in since BLB2 (2026-12-21), Gift since BLB3 (2026-12-21: a
+card, a Food, a tapped Fish or a Treasure in part 1; an extra turn and an
+Octopus in part 2), and Valiant since BLB4 (2026-12-22).
 
 - **Gift** (23 cards in the set, 2 more in the Commander decks): as you
   cast the spell, you may promise an opponent a gift (a card, a Food, a
@@ -131,8 +132,9 @@ Octopus in part 2).
 - **Offspring {cost}** (17 in the set, 3 more in the Commander decks): an
   optional additional cost; when the creature enters, if it was paid, create
   a 1/1 token copy of it. Built in BLB2 ([below](#blb2-offspring-built-2026-12-21)).
-- **Valiant** (8): "Whenever this creature becomes the target of a spell or
-  ability you control for the first time each turn".
+- **Valiant** (9): "Whenever this creature becomes the target of a spell or
+  ability you control for the first time each turn". Built in BLB4
+  ([below](#blb4-valiant-built-2026-12-22)).
 - **Forage** (7) and **Food** (10): forage is to exile three cards from your
   graveyard or sacrifice a Food (a cost or an effect).
 - **Expend 4 / 8** (10): "whenever you expend N": you expend 4 as you spend
@@ -157,7 +159,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB1 | Lands: the five Villages, Fountainport, Hidden Grotto, Three Tree City, Uncharted Haven | 9 (done 2026-12-20) |
 | BLB2 | Offspring: 15 of the set's 17 (Flowerfoot Swordmaster waits for valiant, Bushy Bodyguard for forage), plus the decks' Steelburr Champion, Agate Instigator and Prosperous Bandit | 18 (done 2026-12-21) |
 | BLB3 | Gift, in two parts: 19 cards in part 1; Starfall Invocation, Kitnap, Coiling Rebirth and Cruelclaw's Heist in part 2, with the decks' Perch Protection and Octomancer (gifts of an extra turn and an Octopus) | 25 (done 2026-12-21) |
-| BLB4 | Valiant (with Flowerfoot Swordmaster) | 9 |
+| BLB4 | Valiant: the set's nine valiant cards, Flowerfoot Swordmaster (offspring and valiant) among them | 9 (done 2026-12-22) |
 | BLB5 | Forage and Food (with Bushy Bodyguard) | 18 |
 | BLB6 | Expend | 10 |
 | BLB7 | Threshold and the Season pawprint spells | 12 |
@@ -401,3 +403,52 @@ or an Octopus as a big gift, and promises Kitnap's gift, since sparing the
 creature three stun counters is worth more than the opponent's card.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB3: Gift, part 2).
+
+## BLB4: Valiant (built 2026-12-22)
+
+**Valiant** is an ability word for "whenever this creature becomes the target
+of a spell or ability you control for the first time each turn". It's the
+engine's "becomes the target" trigger (`BecomesTarget`, as ward uses) with
+`byYou` and `firstTimeEachTurn`:
+
+- Each permanent records whose spells and abilities have targeted it this
+  turn (`targetedThisTurn`), as each spell is cast or ability is activated or
+  put on the stack. Valiant triggers only if none of its controller's had
+  targeted it yet this turn. An opponent's spell doesn't trigger it and
+  doesn't use up yours; a spell with it as two of its targets counts once.
+- A creature that leaves the battlefield and comes back is a new object
+  (rule 400.7), so it can trigger again that turn.
+- Its effects on "it" happen only to the same object (`sameObject`).
+
+The nine cards:
+
+- **Flowerfoot Swordmaster** {W}, 1/2, offspring {2}: Mice you control get
+  +1/+0 until end of turn. Its offspring copy has valiant too and shows its
+  own printed token (TBLB 1, new).
+- **Mouse Trapper** {2}{W}, 3/2, flash: tap target creature an opponent
+  controls.
+- **Nettle Guard** {1}{W}, 3/1: it gets +0/+2 until end of turn; {1},
+  sacrifice it: destroy target artifact or enchantment.
+- **Whiskervale Forerunner** {3}{W}, 3/4: look at the top five cards; you
+  may reveal a creature card with mana value 3 or less. On your turn you may
+  put it onto the battlefield; otherwise (or on another player's turn) it
+  goes into your hand. The rest go on the bottom in a random order
+  (`lookBattlefieldIfYourTurn`, then the existing "onto the battlefield, or
+  into your hand" choice).
+- **Emberheart Challenger** {1}{R}, 2/2, haste, prowess: exile the top card
+  of your library; you may play it until end of turn.
+- **Heartfire Hero** {R}, 1/1: a +1/+1 counter on it; when it dies, it deals
+  damage equal to its power (as it last existed) to each opponent.
+- **Whiskerquill Scribe** {1}{R}, 2/2: you may discard a card; if you do,
+  draw a card.
+- **Seedglaive Mentor** {1}{R}{W}, 3/2, vigilance, haste: a +1/+1 counter on
+  it.
+- **Veteran Guardmouse** {3}{R/W}, 3/4: it gets +1/+0 and first strike until
+  end of turn; scry 1. Its hybrid cost was left out at import (the engine
+  couldn't pay hybrid mana then); it's {3}{R/W} now, from the card.
+
+Not exact yet (docs/decisions.md): a copy of a spell that targets the
+creature doesn't make it "become the target", so valiant (and ward) don't
+trigger on copies.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB4: Valiant).

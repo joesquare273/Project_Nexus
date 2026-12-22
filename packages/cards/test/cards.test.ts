@@ -55,7 +55,7 @@ describe('card data', () => {
     }
     // The Gingerbrute and Bloomburrow's offspring tokens ("This token's mana cost is {2}{W}.").
     const offspring = tokens.filter((t) => CARDS.some((c) => c.offspringToken === t.id)).map((t) => t.id);
-    expect(offspring).toHaveLength(18);
+    expect(offspring).toHaveLength(19);
     expect(tokens.filter((t) => t.manaCost).map((t) => t.id)).toEqual(['gingerbrute-token-frc', ...offspring]);
   });
 

@@ -559,6 +559,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   delete c.kicksPaid;
   delete c.offspringPaid;
   delete c.giftTo;
+  delete c.targetedThisTurn;
   delete c.returnFromExileCounters;
   delete c.revealedInHand;
   delete c.foretoldTurn;

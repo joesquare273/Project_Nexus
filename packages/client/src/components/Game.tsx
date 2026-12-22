@@ -1482,7 +1482,7 @@ export function Game({
       {choosing?.purpose === 'lookTop' && (
         <CardList
           view={view}
-          title={`Top of your library: you may choose ${choosing.max > 1 ? 'any of' : 'one of'} ${choosing.cards.length} matching card${choosing.cards.length === 1 ? '' : 's'} to put ${choosing.lookTo === 'battlefield' ? 'onto the battlefield' : choosing.lookTo === 'landsToBattlefield' ? 'lands onto the battlefield tapped, the rest into your hand' : 'into your hand'} (${bottomPicks.length} chosen)`}
+          title={`Top of your library: you may choose ${choosing.max > 1 ? 'any of' : 'one of'} ${choosing.cards.length} matching card${choosing.cards.length === 1 ? '' : 's'} to put ${choosing.lookTo === 'battlefield' ? 'onto the battlefield' : choosing.lookTo === 'landsToBattlefield' ? 'lands onto the battlefield tapped, the rest into your hand' : choosing.battlefieldIfYourTurn && s.activePlayer === ME ? 'onto the battlefield or into your hand (you choose next)' : 'into your hand'} (${bottomPicks.length} chosen)`}
           ids={choosing.looked ?? choosing.cards}
           h={h}
           actions={
@@ -1491,7 +1491,7 @@ export function Game({
               disabled={!!choiceProblem(s, choosing, bottomPicks)}
               onClick={() => submit([{ type: 'ChooseCards', player: ME, cards: bottomPicks }])}
             >
-              {bottomPicks.length ? (choosing.lookTo === 'battlefield' ? 'Put onto the battlefield' : choosing.lookTo === 'landsToBattlefield' ? 'Take them' : 'Put into your hand') : 'Take nothing'}
+              {bottomPicks.length ? (choosing.lookTo === 'battlefield' ? 'Put onto the battlefield' : choosing.lookTo === 'landsToBattlefield' || (choosing.battlefieldIfYourTurn && s.activePlayer === ME) ? 'Take them' : 'Put into your hand') : 'Take nothing'}
             </button>
           }
         />
@@ -2042,7 +2042,7 @@ function PromptBar(p: PromptProps) {
               : c.purpose === 'digLands'
                 ? 'land cards to put onto the battlefield tapped; the rest go to your graveyard'
               : c.purpose === 'lookTop'
-                ? `from the top of your library to put ${c.lookTo === 'battlefield' ? 'onto the battlefield' : c.lookTo === 'landsToBattlefield' ? 'lands onto the battlefield tapped, creatures into your hand' : 'into your hand'} (or none); ${c.restOnTop ? 'the rest stay on top' : c.restToGraveyard ? 'the rest go into your graveyard' : c.restAnyOrder ? 'then you put the rest on the bottom in the order you choose' : 'the rest go on the bottom in a random order'}`
+                ? `from the top of your library to put ${c.lookTo === 'battlefield' ? 'onto the battlefield' : c.lookTo === 'landsToBattlefield' ? 'lands onto the battlefield tapped, creatures into your hand' : c.battlefieldIfYourTurn && s.activePlayer === ME ? 'onto the battlefield or into your hand (you choose next)' : 'into your hand'} (or none); ${c.restOnTop ? 'the rest stay on top' : c.restToGraveyard ? 'the rest go into your graveyard' : c.restAnyOrder ? 'then you put the rest on the bottom in the order you choose' : 'the rest go on the bottom in a random order'}`
               : c.purpose === 'hand'
                 ? (c.cards.every((id) => s.cards[id]?.zone === 'graveyard') ? 'from your graveyard to put into your hand' : c.restToGraveyard ? 'to put into your hand; the rest go into your graveyard' : 'to put into your hand; the rest go on the bottom of your library')
                 : c.purpose === 'fateBottom' ? 'to put on the bottom of the caster’s library; the other returns to the battlefield tapped'

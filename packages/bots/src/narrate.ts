@@ -152,6 +152,8 @@ function tokenWord(id: string | undefined): string {
 function conditioned(e: EffectSpec, text: string): string {
   if (e.if === 'giftPromised') return `if the gift was promised, ${text}`;
   if (e.if === 'giftNotPromised') return `if the gift wasn't promised, ${text}`;
+  // "You may discard a card. If you do, draw a card" (Whiskerquill Scribe).
+  if (e.ifChose === 'any') return `if you do, ${text}`;
   return text;
 }
 
@@ -266,6 +268,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.entireHand) return `${you ? 'discard your' : `${who} discards their`} hand`;
       // Cruelclaw's Heist: "reveals their hand. You choose a nonland card from it. Exile that card."
       if (e.chooser === 'You' && e.exileChosen) return `${who} reveals their hand; you choose a ${e.filter ? subjectText(e.filter, 'card') : 'card'} from it and exile it${e.castWhileExiled ? '; you may cast it while it stays exiled, spending mana as though it were mana of any type' : ''}`;
+      // "You may discard a card" (Whiskerquill Scribe); "discard up to two cards".
+      if (e.optional && (e.amount ?? 1) === 1 && !e.anyNumber) return `${you ? 'you' : who} may discard a card`;
       return `${you ? 'discard' : `${who} discards`} ${e.anyNumber ? `any number of ${e.filter ? subjectText(e.filter, 'card', true, true) : 'cards'}` : (e.optional ? 'up to ' : '') + plural('card')}`;
     case 'Sacrifice': {
       const what = subjectText({ ...e.filter, controller: undefined }, 'permanent');
@@ -423,7 +427,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `set the base power and toughness of ${who}${e.filter?.modified ? ' that are modified' : ''} to ${e.power}/${e.toughness} until end of turn`;
     case 'ModifyPT': {
       const sign = (v: number | undefined) => `${(v ?? 0) >= 0 ? '+' : ''}${v ?? 0}`;
-      return `${who} ${who.startsWith('each') ? 'gets' : 'gets'} ${sign(e.power)}/${sign(e.toughness)} until end of turn`;
+      // "Creatures you control get +2/+0" (all of them), "each creature gets", "target creature gets".
+      return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} ${sign(e.power)}/${sign(e.toughness)} until end of turn`;
     }
     case 'GrantTrigger':
       return `${who} gains "${triggerText(e.trigger!)}" until end of turn`;
@@ -448,6 +453,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ExileUntilSourceLeaves':
       return `exile ${who} until this leaves the battlefield`;
     case 'ExileTopCardToPlay':
+      // "Exile the top card of your library. Until end of turn, you may play that card" (Emberheart Challenger, Urza).
+      if (e.thisTurn) return `exile the top ${(e.amount ?? 1) === 1 ? 'card' : `${n} cards`} of your library; until end of turn, you may play ${(e.amount ?? 1) === 1 ? 'it' : 'them'}${e.free ? ' without paying its mana cost' : ''}`;
       return 'exile the top card of your library; you may play it for as long as you control this';
     case 'AddMana': return who + ' adds ' + n + ' mana of any color (chosen when this resolves)';
     case 'CopyCreature': return 'you may have this creature become a copy of ' + who + (e.copyName ? ', except its name is ' + e.copyName : '') + (e.copyUntilEndOfTurn ? ' until end of turn' : '') + (e.copyKeepTrigger ? ', retaining this ability and vigilance' : '') + (e.copyBuffBoth ? '; if you do, both creatures get +2/+0, haste, and must attack this turn if able' : '');
@@ -592,7 +599,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'LookAtTopPutMatching': {
       const rest = e.restToGraveyard ? 'the rest into your graveyard' : e.restStayOnTop ? 'the rest stay on top' : `the rest on the bottom in ${e.restAnyOrder ? 'any' : 'a random'} order`;
       const what = e.onePerType ? 'for each card type, a card of that type' : `${e.anyNumber ? 'any number of' : 'one'} ${subjectText(e.filter ?? {}, 'card')}`;
-      return `${e.revealTop ? 'reveal' : 'look at'} the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library; you may ${e.revealTaken ? 'reveal and ' : ''}put ${what} ${e.lookTo === 'battlefield' ? 'onto the battlefield' : 'into your hand'}, and ${rest}`;
+      // Whiskervale Forerunner: "You may put it onto the battlefield if it's your turn. If you don't, put it into your hand."
+      const where = e.lookTo === 'battlefield' ? 'onto the battlefield' : e.lookBattlefieldIfYourTurn ? "onto the battlefield if it's your turn or into your hand" : 'into your hand';
+      return `${e.revealTop ? 'reveal' : 'look at'} the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library; you may ${e.revealTaken ? 'reveal and ' : ''}put ${what} ${where}, and ${rest}`;
     }
     case 'DestroyAttachedEquipment': return 'destroy up to one Equipment attached to that creature';
     case 'ExileTopOfLibrary': return `exile the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of their library`;
@@ -905,6 +914,8 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'LandPlayed') return 'Whenever you play a land' + (t.fromZone ? ' from ' + t.fromZone : '');
   if (t.when === 'SpellCast' && t.fromZone) return 'Whenever you cast a spell from ' + t.fromZone;
   if (t.when === 'DealtDamage' && !t.what) return 'Whenever this creature is dealt damage';
+  // Valiant (Bloomburrow): "Whenever this creature becomes the target of a spell or ability you control for the first time each turn".
+  if (t.when === 'BecomesTarget' && t.what?.self && t.byYou) return `${t.firstTimeEachTurn ? 'Valiant — ' : ''}Whenever this creature becomes the target of a spell or ability you control${t.firstTimeEachTurn ? ' for the first time each turn' : ''}`;
   if (!t.what) return `When this ${verb}`;
   // "Only the card itself" (Loamcrafter Faun: "When this creature enters").
   if (t.what.self && t.when !== 'SpellCast') return `When this ${verb}`;
@@ -939,10 +950,10 @@ export function triggerText(t: TriggerSpec): string {
   return `${triggerCondition(t)}, ${body}.${where}${once}`;
 }
 
-/** A plain summary of what a card does, generated from its data. */
 /** "Gift a card", "Gift a tapped Fish" (rule 702.174). */
 export const GIFT_NAMES: Record<GiftKind, string> = { card: 'a card', food: 'a Food', tappedFish: 'a tapped Fish', treasure: 'a Treasure', octopus: 'an Octopus', extraTurn: 'an extra turn' };
 
+/** A plain summary of what a card does, generated from its data. */
 export function rulesSummary(def: CardDefinition): string {
   const parts: string[] = [];
   if (def.keywords?.length) parts.push(capitalize(keywordText(def.keywords)));

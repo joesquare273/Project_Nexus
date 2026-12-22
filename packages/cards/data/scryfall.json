@@ -50424,5 +50424,29 @@
     ],
     "power": "8",
     "toughness": "8"
+  },
+  "flowerfoot-swordmaster-token": {
+    "name": "Flowerfoot Swordmaster",
+    "typeLine": "Token Creature — Mouse Soldier",
+    "oracleText": "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, Mice you control get +1/+0 until end of turn.\n(This token's mana cost is {W}.)",
+    "set": "tblb",
+    "number": "1",
+    "artist": "Vincent Christiaens",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
+      "normal": "https://cards.scryfall.io/normal/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
+      "large": "https://cards.scryfall.io/large/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/1/flowerfoot-swordmaster?utm_source=api",
+    "scryfallId": "31c977b7-12cb-4e6f-8260-a7399b60940f",
+    "relatedTokens": [
+      {
+        "name": "Flowerfoot Swordmaster",
+        "scryfallId": "31c977b7-12cb-4e6f-8260-a7399b60940f"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   }
 }

@@ -5117,7 +5117,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const attacking = effect.lookAttacking && defender && s.combat ? { lookAttacking: true, attackDefender: defender } : {};
       // Atraxa: one card for each card type.
       const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : effect.takeTwoIfInstantAndSorceryInGraveyard && instantAndSorceryInGraveyard(s, item.controller) ? 2 : effect.lookTake ?? 1, matching.length);
-      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneTo ? { attachOneTo: effect.attachOneTo } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}), ...(effect.revealTop ? { revealed: true } : {}), ...(effect.revealTaken ? { revealTaken: true } : {}) }];
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneTo ? { attachOneTo: effect.attachOneTo } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}), ...(effect.revealTop ? { revealed: true } : {}), ...(effect.revealTaken ? { revealTaken: true } : {}), ...(effect.lookBattlefieldIfYourTurn ? { battlefieldIfYourTurn: true } : {}) }];
       return;
     }
     case 'DestroyAttachedEquipment': {
@@ -6795,8 +6795,11 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
   } else if (pending.purpose === 'lookTop') {
     const library = player(s, pending.player).library;
     const attachChoices: CardChoice[] = [];
+    // Whiskervale Forerunner: on your turn, the card taken may go onto the battlefield instead of into your hand; that's
+    // chosen next, and the card waits in the library (revealed) while the rest go to the bottom.
+    const onField = pending.battlefieldIfYourTurn && s.activePlayer === pending.player ? cards.filter((id) => library.includes(id)) : [];
     for (const id of cards) {
-      if (!library.includes(id)) continue;
+      if (!library.includes(id) || onField.includes(id)) continue;
       // An Aura with nothing to enchant stays in the library (rule 303.4f), and goes to the bottom with the rest.
       // Zimone's Experiment: lands onto the battlefield, the rest into your hand.
       const toField = pending.lookTo === 'battlefield' || (pending.lookTo === 'landsToBattlefield' && hasType(s, s.cards[id]!, 'land'));
@@ -6828,8 +6831,9 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     }
     // The rest go on the bottom of the library in a random order (or stay on top, or go into the graveyard).
     if (pending.restToGraveyard) for (const id of pending.looked ?? pending.cards) if (library.includes(id)) moveCard(ctx, id, 'graveyard');
-    const rest = pending.restOnTop ? [] : (pending.looked ?? pending.cards).filter((id) => library.includes(id));
+    const rest = pending.restOnTop ? [] : (pending.looked ?? pending.cards).filter((id) => library.includes(id) && !onField.includes(id));
     if (attachChoices.length) r.choiceQueue = [...attachChoices, ...(r.choiceQueue ?? [])];
+    if (onField.length) r.choiceQueue = [{ player: pending.player, purpose: 'battlefieldElseHand', cards: onField, min: 0, max: onField.length }, ...(r.choiceQueue ?? [])];
     for (const id of rest) library.splice(library.indexOf(id), 1);
     shuffleInPlace(s, rest);
     library.push(...rest);

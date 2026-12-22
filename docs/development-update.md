@@ -18,6 +18,34 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB4: Valiant (2026-12-22)
+
+- Valiant ("whenever this creature becomes the target of a spell or ability
+  you control for the first time each turn") is the existing `BecomesTarget`
+  trigger with `byYou` and `firstTimeEachTurn` (now for BecomesTarget too).
+  Each object records the players whose spells and abilities targeted it this
+  turn (`CardInstance.targetedThisTurn`, set as the targeting events are
+  scanned; cleared on a zone change).
+- Built the 9 valiant cards: Flowerfoot Swordmaster (with its offspring
+  token, TBLB 1),
+  Mouse Trapper, Nettle Guard, Whiskervale Forerunner (new
+  `lookBattlefieldIfYourTurn`: on your turn the revealed card may go onto
+  the battlefield, through the `battlefieldElseHand` choice), Emberheart
+  Challenger, Heartfire Hero, Whiskerquill Scribe, Seedglaive Mentor and
+  Veteran Guardmouse (its hybrid cost {3}{R/W}, missing since import, read
+  from the card).
+- Card text: "Valiant — Whenever this creature becomes the target …", "all
+  creatures you control get" (was "gets", Valley Rally too), "you may
+  discard a card and if you do, draw a card", and "until end of turn, you
+  may play it" for an exile-to-play that lasts this turn (Urza too).
+- Not exact yet (decisions.md): a copy of a spell doesn't make what it
+  targets "become the target" (ward and valiant).
+- Tests (`blb-set-cards.test.ts`, "BLB4: Valiant", 10 tests): the first
+  spell or ability each turn only, an opponent's not counting, the next turn
+  and a new object triggering again, an ability on an opponent's turn, and
+  each card (Whiskervale on your turn and an opponent's, Heartfire's death
+  damage to two opponents, the hybrid cost).
+
 ### Bloomburrow group BLB3, part 2: Gift (2026-12-21)
 
 - Two more gifts: an extra turn (`gift: 'extraTurn'`, added to
