@@ -18,6 +18,53 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adept, Ygra, Sugar-Coat (2026-12-22)
+
+- Bonecache Overseer: each player's `cardsLeftGraveyard` ({turn, count},
+  from every move out of a graveyard) and `sacrificedFoodTurn` (set when a
+  Food is sacrificed) back the activated ability's new
+  `ifCardsLeftGraveyardOrFoodSacrificed` condition.
+- Scavenger's Talent (a Class): an optional `Sacrifice` with `exactly` asks
+  for exactly that many or none (`noneOrMax`), and nothing when there are
+  fewer; `ReturnToBattlefield` chosen on resolution now puts its `counters`
+  (a finality counter here) on the returned creature.
+- Osteomancer Adept: the effect `ForageCastFromGraveyard` sets the player's
+  `forageCastTurn`; legal actions then offer creature cards in their
+  graveyard as `CastSpell` with `forageCast`, one way per Food and one for
+  three other graveyard cards (`costPool`). The cast pays forage as well as
+  the mana cost and the creature enters with a finality counter. Creature
+  cards whose own costs choose cards can't be cast this way yet
+  (docs/decisions.md).
+- Ygra, Eater of All: the static `otherCreaturesAreFoodArtifacts` (applied
+  after the other card-type effects and before Ragost's, each Ygra's granted
+  ability in timestamp order against "loses all abilities"); "Ward—Sacrifice
+  a Food" is Emrakul's `CounterUnlessSacrifice` with a `filter` (and it now
+  does nothing against a spell that can't be countered); "whenever a Food is
+  put into a graveyard from the battlefield" is a `Dies` trigger on Foods.
+- Sugar-Coat: the existing `setCardTypes`, `addSubtypes`, `setColors`,
+  `losesAllAbilities` and `grantsActivated` statics, enchanting a creature or
+  a Food.
+- Last known information: a permanent leaving the battlefield keeps its
+  `lastDefinition` whenever its subtypes differ from its card's (a creature
+  that was a Food, a Darksteel Mutation Insect), not only for copies,
+  transformed cards and added subtypes.
+- Computer: it pays Scavenger's Talent's level 3 with spare tokens only for
+  a creature card worth more than they are, and counts the creature it gives
+  up for a "sacrifice this creature: gain life" ability (Ygra's grant).
+- Board: a creature castable by foraging opens the forage menu, with "Cast it
+  without foraging" when another permission also allows the cast.
+- Card text: Bonecache's condition and Camellia's forage cost in ability
+  text; ward "an opponent controls" and "sacrifices a Food"; "target player
+  mills 2"; "whenever you sacrifice a permanent"; "sacrifice three other
+  nonland permanents"; "with a finality counter on it"; "whenever a Food is
+  put into a graveyard from the battlefield"; Ygra's and Sugar-Coat's
+  statics.
+- Tests (`blb-set-cards.test.ts`, "BLB5, part 2", 11 tests): each card, the
+  level 3 choice (exactly three or none, nothing asked with fewer), forage
+  casting by three cards and by a Food, the permission ending with the turn,
+  the online alias round trip for the cast's graveyard pool, Ygra's ward
+  paid and declined, and the computer's choices.
+
 ### Bloomburrow group BLB5, part 1: Forage and Food (2026-12-22)
 
 - Forage (rule 701.61, "exile three cards from your graveyard or sacrifice a

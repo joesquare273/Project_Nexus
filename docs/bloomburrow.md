@@ -66,8 +66,9 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB5 part 1, 2026-12-22: its Cache Grab and Honored
-Dreyleader are in Squirreled Away; none of BLB4's cards are in the decks.
+(Built counts as of BLB5, 2026-12-22: part 1's Cache Grab and Honored
+Dreyleader are in Squirreled Away; none of BLB4's or BLB5 part 2's cards are
+in the decks.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
 missed, and Perch Protection and Octomancer.)
@@ -122,7 +123,7 @@ None of these was in the engine at import (Threshold and Food were).
 Offspring is in since BLB2 (2026-12-21), Gift since BLB3 (2026-12-21: a
 card, a Food, a tapped Fish or a Treasure in part 1; an extra turn and an
 Octopus in part 2), Valiant since BLB4 (2026-12-22), and Forage since BLB5
-part 1 (2026-12-22).
+(2026-12-22, in two parts).
 
 - **Gift** (23 cards in the set, 2 more in the Commander decks): as you
   cast the spell, you may promise an opponent a gift (a card, a Food, a
@@ -138,9 +139,9 @@ part 1 (2026-12-22).
   ability you control for the first time each turn". Built in BLB4
   ([below](#blb4-valiant-built-2026-12-22)).
 - **Forage** (7) and **Food** (10): forage is to exile three cards from your
-  graveyard or sacrifice a Food (a cost or an effect). Built in BLB5 part 1
-  ([below](#blb5-forage-and-food-part-1-built-2026-12-22)); five cards that
-  need more rules come in part 2.
+  graveyard or sacrifice a Food (a cost or an effect). Built in BLB5
+  ([part 1](#blb5-forage-and-food-part-1-built-2026-12-22),
+  [part 2](#blb5-forage-and-food-part-2-built-2026-12-22)).
 - **Expend 4 / 8** (10): "whenever you expend N": you expend 4 as you spend
   your fourth total mana to cast spells during a turn.
 - **Season pawprints** (5): "Choose up to five {P} worth of modes. You may
@@ -164,7 +165,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB2 | Offspring: 15 of the set's 17 (Flowerfoot Swordmaster waits for valiant, Bushy Bodyguard for forage), plus the decks' Steelburr Champion, Agate Instigator and Prosperous Bandit | 18 (done 2026-12-21) |
 | BLB3 | Gift, in two parts: 19 cards in part 1; Starfall Invocation, Kitnap, Coiling Rebirth and Cruelclaw's Heist in part 2, with the decks' Perch Protection and Octomancer (gifts of an extra turn and an Octopus) | 25 (done 2026-12-21) |
 | BLB4 | Valiant: the set's nine valiant cards, Flowerfoot Swordmaster (offspring and valiant) among them | 9 (done 2026-12-22) |
-| BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 5 (part 1, 13 cards, done 2026-12-22) |
+| BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend | 10 |
 | BLB7 | Threshold and the Season pawprint spells | 12 |
 | BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
@@ -523,9 +524,62 @@ Also fixed: Pawpatch Formation, Sureshot Sower and Konstrari Charm read
 "target creature with flying" as any creature (their filter used a field the
 engine ignores); card validation now refuses that field.
 
-Part 2 (next): Sugar-Coat and Ygra, Eater of All (permanents that become
-Food artifacts), Scavenger's Talent (a Class), Osteomancer Adept (casting
-creatures from the graveyard by foraging) and Bonecache Overseer (cards
-leaving your graveyard this turn).
+Part 2 built the other five (below).
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB5, part 1: Forage and Food).
+
+## BLB5: Forage and Food, part 2 (built 2026-12-22)
+
+Five cards that needed more rules:
+
+- **Bonecache Overseer** {B}, 1/1 Squirrel Warlock: {T}, pay 1 life: draw a
+  card, activated only if three or more cards left your graveyard this turn
+  or you've sacrificed a Food this turn. Every way out of the graveyard
+  counts (exile, hand, library, the battlefield, a spell cast from it); each
+  player's count is `cardsLeftGraveyard` (per turn) and a sacrificed Food
+  sets `sacrificedFoodTurn` (the ability's `ifCardsLeftGraveyardOrFoodSacrificed`).
+- **Scavenger's Talent** {B} Class: whenever one or more creatures you
+  control die, a Food (once each turn). Level 2 ({1}{B}): whenever you
+  sacrifice a permanent, target player mills two. Level 3 ({2}{B}): at your
+  end step, you may sacrifice three other nonland permanents; if you do,
+  return a creature card from your graveyard to the battlefield with a
+  finality counter. The sacrifice is exactly three or none (an optional
+  `Sacrifice` with `exactly`), and nothing is asked with fewer than three;
+  the creature can be one just sacrificed.
+- **Osteomancer Adept** {1}{B}, 2/2 deathtouch: {T}: until end of turn, you
+  may cast creature spells from your graveyard by foraging in addition to
+  their other costs; one cast this way enters with a finality counter
+  (`ForageCastFromGraveyard`, the player's `forageCastTurn`, and a cast
+  action's `forageCast`). Its mana cost is still paid, and its timing rules
+  still apply.
+- **Ygra, Eater of All** {3}{B}{G}, 6/6 legendary: ward—sacrifice a Food
+  (Emrakul's ward-sacrifice with a filter). Other creatures, every player's,
+  are Food artifacts in addition to their other types and have "{2}, {T},
+  Sacrifice this permanent: You gain 3 life" (the static
+  `otherCreaturesAreFoodArtifacts`, applied after the other type effects).
+  Whenever a Food is put into a graveyard from the battlefield (a token, or a
+  creature that was a Food), two +1/+1 counters on Ygra.
+- **Sugar-Coat** {2}{U} Aura, flash, enchant creature or Food: the
+  enchanted permanent is a colorless Food artifact with "{2}, {T}, Sacrifice
+  this artifact: You gain 3 life" and loses all other card types and
+  abilities (the ability it gives has the Aura's timestamp, so it survives
+  the loss).
+
+A permanent leaving the battlefield now keeps its definition as it last
+existed whenever its subtypes differ from its card's (a creature that was a
+Food because of Ygra or Sugar-Coat, or an Insect from Darksteel Mutation):
+"whenever a Food is put into a graveyard" sees the Food, and its own
+leave-the-battlefield abilities are the ones it had then.
+
+On the board, a creature card that can be cast by foraging opens the forage
+menu (sacrifice a Food, or exile three graveyard cards one at a time), with
+"Cast it without foraging" when another permission also allows it. The
+computer pays Scavenger's Talent's level 3 only with spare tokens and only
+for a creature card worth more; it doesn't sacrifice its creatures for 3
+life because Ygra gives them a Food's ability.
+
+Not exact yet: a creature card whose own additional or alternative cost
+chooses cards (a sacrifice, discard or behold) can't be cast by foraging with
+Osteomancer Adept (docs/decisions.md).
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB5, part 2).

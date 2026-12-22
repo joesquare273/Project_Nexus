@@ -7,7 +7,7 @@ import { copiableDefinition, copyLook, currentDefinition, definitionHasSubtype, 
 import { allCounters, amountOf, characteristics, combatPowerOf, countOf, countersOf, isEquipment, manaSpentOverPowerOrToughness, powerOf, protectedFrom, protectedFromType, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
 import { parseManaCost, planPayment, reduceGeneric, totalMana, manaValue } from './cost.ts';
 import { matchesObject } from './filters.ts';
-import { canForage, FORAGE_EXILE, forageFoods, forageGraveyard, forageProblem, forageWays, payForage } from './forage.ts';
+import { canForage, choosesCostCards, FORAGE_EXILE, forageCastAllowed, forageFoods, forageGraveyard, forageProblem, forageWays, payForage } from './forage.ts';
 import { randomInt, shuffleInPlace } from './rng.ts';
 import {
   addCounters,
@@ -290,6 +290,8 @@ export interface SpellChoice {
   adventure?: boolean;
   improvise?: InstanceId[];
   graveyardSource?: InstanceId;
+  /** Osteomancer Adept: cast it from your graveyard by foraging, with `costCards` paying the forage. */
+  forageCast?: boolean;
   /** Muldrotha: which of the card's unused permanent types this cast uses. */
   permanentType?: string;
   /** How many {B} are paid with 2 life each ({B/P}, K'rrik); unset: only those the mana can't cover. */
@@ -1300,7 +1302,7 @@ export function addCosts(a: ManaCost, b: ManaCost): ManaCost {
 }
 
 /** How a card in a graveyard can be cast: flashback, blitz (Sabin), a permission (Gearhulk, Emet-Selch), or Edgar's static. */
-export type GraveyardWay = 'flashback' | 'retrace' | 'escape' | 'blitz' | 'permission' | 'static' | 'adventure' | 'group';
+export type GraveyardWay = 'flashback' | 'retrace' | 'escape' | 'blitz' | 'permission' | 'static' | 'adventure' | 'group' | 'forage';
 
 export function graveyardWay(s: GameState, playerId: PlayerId, c: CardInstance, adventure = false): GraveyardWay | null {
   if (c.zone !== 'graveyard') return null;
@@ -1521,15 +1523,15 @@ export function spellCost(
   card?: CardInstance,
   alternative = false,
   x = 0,
-  extra: { kicks?: number; offspring?: boolean; mode?: number; modes?: number[]; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; adventure?: boolean; freeCastSource?: InstanceId; payNormally?: boolean } = {},
+  extra: { kicks?: number; offspring?: boolean; mode?: number; modes?: number[]; player?: PlayerId; castGroup?: string; graveyardSource?: InstanceId; forageCast?: boolean; adventure?: boolean; freeCastSource?: InstanceId; payNormally?: boolean } = {},
 ): ManaCost {
-  const permission = !extra.castGroup && !extra.graveyardSource && card?.castPermission && card.castPermission.turn === s.turnNumber && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!card.castPermission.fromHand))
+  const permission = !extra.castGroup && !extra.graveyardSource && !extra.forageCast && card?.castPermission && card.castPermission.turn === s.turnNumber && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!card.castPermission.fromHand))
     ? card.castPermission
     : undefined;
   const payer = extra.player ?? permission?.player ?? card?.owner;
   // Bolas's Citadel: life instead of the mana cost (paid in castSpell).
   if (from === 'library' && payer && libraryTopCostsLife(s, payer)) return parseManaCost('');
-  const way = from === 'graveyard' && card ? extra.castGroup ? 'group' : extra.graveyardSource ? 'static' : graveyardWay(s, payer!, card, extra.adventure) : null;
+  const way = from === 'graveyard' && card ? extra.castGroup ? 'group' : extra.graveyardSource ? 'static' : extra.forageCast ? 'forage' : graveyardWay(s, payer!, card, extra.adventure) : null;
   // Weftwalking: the first spell a player casts during their own turn may be free (X is 0; they can still pay its mana cost, an alternative cost or for X instead).
   const weft = !extra.payNormally && !permission && !alternative && x === 0 && way === null && from !== 'command' && !!payer && weftwalkingFree(s, payer);
   // Omnipresence: a spell from your hand with mana value up to the number of creatures you control is free (X is 0).
@@ -1748,8 +1750,10 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   const naturalFrom = playableZone(s, playerId, c, choice.adventure, false);
   const group = choice.castGroup !== undefined
     ? castGroupsFor(s,playerId,c).find(g=>g.id===choice.castGroup) ?? reject('That shared casting permission is no longer available.')
-    : naturalFrom ? undefined : castGroupsFor(s,playerId,c)[0];
-  const from = group ? c.zone as 'graveyard'|'exile' : naturalFrom;
+    : naturalFrom || choice.forageCast ? undefined : castGroupsFor(s,playerId,c)[0];
+  // Osteomancer Adept: a creature spell from your graveyard, by foraging.
+  if (choice.forageCast && (group || choice.graveyardSource || !forageCastAllowed(s, playerId, c, def))) reject("You can't cast that from your graveyard by foraging now.");
+  const from = group ? c.zone as 'graveyard'|'exile' : choice.forageCast ? 'graveyard' : naturalFrom;
   if (!from) reject('That card is not in your hand.');
   if (def.types.includes('land')) reject('Lands are played with PlayLand, not cast.');
   if (!canEverCast(def)) reject(`${def.name} isn't built yet, so it can't be cast.`);
@@ -1768,12 +1772,12 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (problem) reject(problem);
   }
   // Native flashback cannot combine alternative costs; native blitz requires its alternative cost.
-  const way = from === 'graveyard' ? (group ? 'group' : choice.graveyardSource ? 'static' : graveyardWay(s, playerId, c, choice.adventure)) : null;
+  const way = from === 'graveyard' ? (group ? 'group' : choice.graveyardSource ? 'static' : choice.forageCast ? 'forage' : graveyardWay(s, playerId, c, choice.adventure)) : null;
   if (group && choice.graveyardSource) reject('Choose one casting permission.');
   if (choice.graveyardSource && (from !== 'graveyard' || c.owner !== playerId || !graveyardCastStatic(s, playerId, c, choice.graveyardSource, choice.adventure))) reject('That graveyard-casting permission is not available.');
   if (way === 'blitz' && !alternative) reject(`${def.name} can only be cast from your graveyard for its blitz cost.`);
   if (from === 'graveyard' && alternative && (way === 'flashback' || way === 'escape')) reject("That alternative cost can't be used from the graveyard.");
-  const permission = !group && !choice.graveyardSource && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!c.castPermission?.fromHand)) && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber
+  const permission = !group && !choice.graveyardSource && !choice.forageCast && (from === 'graveyard' || from === 'exile' || (from === 'hand' && !!c.castPermission?.fromHand)) && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber
     ? c.castPermission
     : undefined;
   if (def.maxXIsPlayers && (choice.x ?? 0) > s.turnOrder.length) reject("X can't be greater than the number of players in the game.");
@@ -1785,7 +1789,12 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   const costCards = choice.costCards ?? [];
   const exileCost = alternative && !!def.alternativeCost?.exileFromHand;
   const returnCost = alternative && !!def.alternativeCost?.returnToHand;
-  if (returnCost) {
+  if (choice.forageCast) {
+    // Osteomancer Adept: forage in addition to its other costs (a Food, or three other cards from your graveyard).
+    if (choosesCostCards(def, alternative)) reject(`${def.name}'s own costs can't be paid along with foraging yet.`);
+    const problem = forageProblem(s, playerId, costCards, id);
+    if (problem) reject(problem);
+  } else if (returnCost) {
     if (costCards.length !== 1 || !returnToHandChoices(s, def, playerId).includes(costCards[0]!)) reject(`Choose a permanent you control to return to your hand for ${def.name}.`);
   } else if (exileCost) {
     if (costCards.length !== 1 || !exileFromHandChoices(s, def, playerId, id).includes(costCards[0]!)) reject(`Choose a card in your hand to exile for ${def.name}.`);
@@ -1865,7 +1874,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (n === undefined) reject(`${def.name} doesn't have casualty.`);
     if (!casualtyCandidates(s, playerId, n).includes(casualty) || (choice.costCards ?? []).includes(casualty)) reject(`For casualty ${n}, sacrifice another creature you control with power ${n} or greater.`);
   }
-  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, ...(choice.offspring ? { offspring: true } : {}), player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(choice.payNormally ? { payNormally: true } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
+  let cost = spellCost(s, def, from, targets, c, alternative, x, { kicks, ...(choice.offspring ? { offspring: true } : {}), player: playerId, ...(choice.freeCastSource ? { freeCastSource: choice.freeCastSource } : {}), ...(choice.payNormally ? { payNormally: true } : {}), ...(group ? { castGroup: group.id } : {}), ...(choice.graveyardSource ? { graveyardSource: choice.graveyardSource } : {}), ...(choice.forageCast ? { forageCast: true } : {}), ...(choice.adventure ? { adventure: true } : {}), ...(choice.mode !== undefined ? { mode: choice.mode } : {}), ...(choice.modes ? { modes: choice.modes } : {}) });
   const additionalMana = additionalManaFor(def, costCards);
   if (additionalMana) cost = addCosts(cost, parseManaCost(additionalMana));
   const sacrificing = !!def.additionalCost?.sacrifice || (!!def.kickerSacrifice && kicks > 0);
@@ -1927,9 +1936,9 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   // "As an additional cost, pay X life" (Toxic Deluge).
   if (def.additionalCost?.lifeX && x > 0) changeLife(ctx, playerId, -x);
   if (def.additionalCost?.orLife !== undefined && costCards.length === 0) changeLife(ctx, playerId, -def.additionalCost.orLife);
-  if (def.additionalCost?.forage && costCards.length) payForage(ctx, playerId, costCards);
+  if ((def.additionalCost?.forage || choice.forageCast) && costCards.length) payForage(ctx, playerId, costCards);
   for (const paid of costCards) {
-    if (def.additionalCost?.chooseCreatureOrWarped || def.additionalCost?.forage) continue;
+    if (def.additionalCost?.chooseCreatureOrWarped || def.additionalCost?.forage || choice.forageCast) continue;
     // Behold: reveal it if it's in your hand; nothing else happens to it.
     if (def.additionalCost?.behold) {
       if (s.cards[paid]!.zone === 'hand') ctx.ev.push({ type: 'CardRevealed', player: playerId, card: paid, defId: s.cards[paid]!.defId });
@@ -2065,7 +2074,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
       return {};
     })()),
     ...(edgar?.entersTapped ? { entersTapped: true } : {}),
-    ...(edgar?.finality ? { finalityOnEnter: true as const } : {}),
+    // Noctis, and Osteomancer Adept: "that creature enters with a finality counter on it".
+    ...(edgar?.finality || choice.forageCast ? { finalityOnEnter: true as const } : {}),
     ...(sacrificeLater ? { sacrificeAtEndStep: true as const } : {}),
     ...(def.additionalCost?.chooseCreatureOrWarped && costCards[0] ? { chosenForCost: { card: costCards[0], power: s.cards[costCards[0]]!.zone === 'battlefield' ? powerOf(s, s.cards[costCards[0]]!) : (defOf(s, s.cards[costCards[0]]!).power ?? 0) } } : {}),
   };
@@ -2360,6 +2370,11 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (!spec.turnFaceUp && combatLocked(s)) return "Players can't activate abilities during combat.";
   if (spec.ifOpponentDealtNoncombatDamageThisTurn && !s.turnOrder.some((pid) => pid !== playerId && s.players[pid]!.noncombatDamageTurn === s.turnNumber)) return 'That can be activated only if an opponent has been dealt noncombat damage this turn.';
   if (spec.ifScriedOrSurveiledThisTurn && s.players[playerId]!.scriedOrSurveiledTurn !== s.turnNumber) return "That can be activated only if you've scried or surveilled this turn.";
+  if (spec.ifCardsLeftGraveyardOrFoodSacrificed !== undefined) {
+    const p = s.players[playerId]!;
+    const left = p.cardsLeftGraveyard?.turn === s.turnNumber ? p.cardsLeftGraveyard.count : 0;
+    if (left < spec.ifCardsLeftGraveyardOrFoodSacrificed && p.sacrificedFoodTurn !== s.turnNumber) return `That can be activated only if ${spec.ifCardsLeftGraveyardOrFoodSacrificed} or more cards left your graveyard this turn or if you've sacrificed a Food this turn.`;
+  }
   if (spec.classLevelTo !== undefined && (c.classLevel ?? 1) !== spec.classLevelTo - 1) return `That needs it to be level ${spec.classLevelTo - 1}.`;
   if (spec.ifCardsInHandAtLeast !== undefined && s.players[playerId]!.hand.length < spec.ifCardsInHandAtLeast) return `That can be activated only if you have ${spec.ifCardsInHandAtLeast} or more cards in your hand.`;
   if (spec.ifCardsInHandExactly !== undefined && s.players[playerId]!.hand.length !== spec.ifCardsInHandExactly) return `That can be activated only if you have exactly ${spec.ifCardsInHandExactly} cards in your hand.`;
@@ -3142,6 +3157,11 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
       .filter((c) => c.controller === pid && matchesObject(s, effect.filter, c, { controller: pid, source }) && (!shared || defOf(s, c).types.some((t) => shared.has(t))))
       .map((c) => c.id);
     if (cards.length === 0) continue;
+    // Scavenger's Talent: "you may sacrifice three other nonland permanents": three or none, and none when there aren't three.
+    if (effect.effect === 'Sacrifice' && effect.optional && effect.exactly !== undefined) {
+      if (cards.length >= effect.exactly) r.choiceQueue = [...(r.choiceQueue ?? []), { player: chooser, purpose: 'sacrifice', cards, min: 0, max: effect.exactly, noneOrMax: true }];
+      continue;
+    }
     if (effect.effect === 'Sacrifice' || effect.effect === 'ChooseAndDestroy') {
       // Zodiark: half of them, rounded down.
       const max = effect.halfOfMatching ? Math.floor(cards.length / 2) : effect.anyNumber ? cards.length : Math.min(Math.max(1, amount), cards.length);
@@ -3906,7 +3926,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       if (!by) return;
       const onStack = s.stack.find((i) => (by.kind === 'spell' ? i.kind === 'spell' && i.card === by.card : i.kind === 'ability' && i.id === by.item));
       if (!onStack) return;
-      const theirs = battlefield(s).filter((c) => c.controller === onStack.controller && !c.phasedOut).map((c) => c.id);
+      // A spell that can't be countered: nothing to pay for.
+      if (by.kind === 'spell' && cantBeCountered(s, by.card)) return;
+      // Ygra: "Ward—Sacrifice a Food": only permanents matching the filter.
+      const theirs = battlefield(s).filter((c) => c.controller === onStack.controller && !c.phasedOut && (!effect.filter || matchesObject(s, effect.filter, c, { controller: onStack.controller }))).map((c) => c.id);
       if (theirs.length >= amount) r.choiceQueue = [...(r.choiceQueue ?? []), { player: onStack.controller, purpose: 'wardSacrifice', cards: theirs, min: 0, max: amount, wardTarget: by }];
       else counterStackObject(ctx, by, source);
       return;
@@ -5825,6 +5848,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'OpponentsCreaturesLoseHexproof':
       player(s, item.controller).lighthouseTurn = s.turnNumber;
       return;
+    case 'ForageCastFromGraveyard':
+      // Osteomancer Adept: until end of turn (this turn), creature spells from your graveyard by foraging.
+      player(s, item.controller).forageCastTurn = s.turnNumber;
+      return;
     case 'Forage': {
       // "You may forage" (rule 701.61): a Food you control or three cards from your graveyard. "If you do" sees this choice.
       const pid = item.controller;
@@ -5846,7 +5873,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       if (effect.chooseOnResolution) {
         const yards = effect.fromAnyGraveyard ? alivePlayers(s).flatMap((pid) => player(s, pid).graveyard) : player(s, item.controller).graveyard;
         const options = yards.filter((id) => matchesObject(s, effect.filter, s.cards[id]!, { controller: item.controller, source }));
-        if (options.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'battlefield', cards: options, min: effect.optional ? 0 : 1, max: 1, ...(effect.entersTapped ? { enterTapped: true } : {}) }];
+        if (options.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'battlefield', cards: options, min: effect.optional ? 0 : 1, max: 1, ...(effect.entersTapped ? { enterTapped: true } : {}), ...(effect.counters ? { extraCounters: effect.counters, ...(effect.counter ? { extraCounterKind: effect.counter } : {}) } : {}) }];
         return;
       }
       for (const id of cards) {
@@ -7418,7 +7445,7 @@ function applyEachPlayerChoice(ctx: Ctx, r: Resolving, pending: CardChoice, card
       c.summoningSick = true;
       if (hosts) queueAuraHost(r, pending.player, id, hosts);
       if (((r.putTapped || pending.enterTapped) && !landEntersUntapped(s, c)) || entersTapped(s, c)) c.tapped = true;
-      if (pending.extraCounters) addCounters(ctx, id, pending.extraCounters, pending.player);
+      if (pending.extraCounters) addCounters(ctx, id, pending.extraCounters, pending.player, pending.extraCounterKind);
       if (r.putTerminal) {
         c.leavesDealsManaValueDamage = true;
         c.sacrificeAtEndStep = true;

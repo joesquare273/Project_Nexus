@@ -1017,9 +1017,9 @@ part 73 checked every same-layer pair the cards here can form:
 
 | Layer | Effects here | Pairs and their order |
 |---|---|---|
-| 4 (types) | Darksteel Mutation, "becomes a creature", crewing, station, Purphoros, impending, The Warring Triad, Ultima's blight, Equipment and added subtypes, Eye of Nidhogg, Ragost | Card types before subtypes (dependency, part 38); Ragost after anything that makes a permanent an artifact (dependency, part 38); the rest in timestamp order. No "each permanent is a ..." static exists here except Ragost's, and card validation keeps type and color setters, subtype additions and "loses all abilities" off EachMatching statics |
+| 4 (types) | Darksteel Mutation, "becomes a creature", crewing, station, Purphoros, impending, The Warring Triad, Ultima's blight, Equipment and added subtypes, Eye of Nidhogg, Sugar-Coat, Ygra, Ragost | Card types before subtypes (dependency, part 38); Ygra ("other creatures are Food artifacts") after anything that makes a permanent a creature or stops it being one (Sugar-Coat), and Ragost after anything that makes a permanent an artifact, Ygra included (dependency, part 38 and BLB5); the rest in timestamp order. No "each permanent is a ..." static exists here except Ragost's and Ygra's, and card validation keeps type and color setters, subtype additions and "loses all abilities" off EachMatching statics |
 | 5 (colors) | Eye of Nidhogg, "becomes a creature" colors | Timestamp order; nothing reads colors to decide what a color effect applies to |
-| 6 (abilities) | Keywords and abilities statics, Equipment and emblems give; Colossus Hammer's "loses flying"; "loses all abilities" (Darksteel Mutation, Observed Stasis, Infinite Coursework, Xu-Ifit, blight); Anger; Ragost's granted ability | A permanent's own static abilities depend on "loses all abilities" on it, so they're gone before they'd apply (Depthshaker Titan under Darksteel Mutation gives nothing, whichever is newer); gains and losses otherwise in timestamp order. No filter here reads keywords |
+| 6 (abilities) | Keywords and abilities statics, Equipment and emblems give; Colossus Hammer's "loses flying"; "loses all abilities" (Darksteel Mutation, Observed Stasis, Infinite Coursework, Xu-Ifit, blight, Sugar-Coat); Anger; Ragost's, Ygra's and Sugar-Coat's granted abilities | A permanent's own static abilities depend on "loses all abilities" on it, so they're gone before they'd apply (Depthshaker Titan under Darksteel Mutation gives nothing, whichever is newer); gains and losses otherwise in timestamp order. No filter here reads keywords |
 | 7a-7c (power and toughness) | Defined power, base setters (Darksteel Mutation, Wrecking Ball Arm, Eye of Nidhogg, Aettir and Priwen, "becomes"), modifications and counters | Defined power first, base setters in timestamp order, then modifications. No filter or count here reads power or toughness to decide a power/toughness effect |
 
 Rule 613.6 (an effect that started in an earlier layer keeps applying in later
@@ -1040,3 +1040,18 @@ an emblem's static ability, and a defined power or toughness
 (`powerFromCount`, `ptPlusCounts`). A new card that needs one needs its order
 built first.
 
+## 2026-12-22: Osteomancer Adept's forage casting (known simplification)
+
+Osteomancer Adept lets you cast creature spells from your graveyard "by
+foraging in addition to paying their other costs". The engine lets a player
+choose the forage cards as the spell's one list of cost cards, so a creature
+card whose own costs also choose cards (an additional sacrifice, discard,
+behold or forage cost, kicker that sacrifices, or an alternative cost that
+discards or returns or exiles cards from your hand) can't be cast this way
+yet: the cast is refused with "…'s own costs can't be paid along with
+foraging yet", and such ways aren't offered. Creature cards with only mana
+and other costs (offspring, gift, X) can. Of the built creatures, Soaring
+Stoneglider (an additional cost that exiles two graveyard cards or discards)
+can't be cast by foraging for now; with an alternative cost that chooses
+cards, only that way is held back (Solitude can still be cast by foraging
+for its mana cost).

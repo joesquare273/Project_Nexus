@@ -790,6 +790,9 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   // (Zuran Orb, Viscera Seer, Arcbound Ravager), spare tokens and lands costing little.
   if (a.type === 'CastSpell' && (d.additionalCost?.sacrifice || d.kickerSacrifice)) score -= sacrificedCost(s, me, a.costCards ?? []);
   if (a.type === 'ActivateAbility' && activatedAbilities(d)[a.ability]?.cost.sacrifice) score -= sacrificedCost(s, me, a.costCards ?? []);
+  // Ygra, Eater of All gives each other creature "{2}, {T}, Sacrifice this permanent: You gain 3 life": the creature is given up too.
+  const own = a.type === 'ActivateAbility' ? activatedAbilities(d)[a.ability] : undefined;
+  if (own?.cost.sacrificeThis && d.types.includes('creature') && own.effects.every((e) => e.effect === 'GainLife')) score -= sacrificedCost(s, me, [card.id]);
   // "Remove a counter" of a chosen kind: keep the useful ones (+1/+1, shield) if another kind will do.
   if (a.type === 'ActivateAbility' && a.counterKind) score -= a.counterKind === '+1/+1' || a.counterKind === 'shield' || a.counterKind === 'loyalty' ? 0.5 : a.counterKind === 'stun' ? -0.25 : 0;
   // Ward on an opponent's target: paid as its trigger resolves, after the spell or ability's own cost.
@@ -1740,6 +1743,16 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
     return pick([...ranked, ...byValue.filter((id) => !ranked.includes(id))].slice(0, p.min));
   }
   if (p.purpose === 'reanimate') return pick(byValue.slice(0, p.min));
+  // Scavenger's Talent: "you may sacrifice three other nonland permanents. If you do, return a creature card from your
+  // graveyard to the battlefield": only spare permanents, and only for a creature card worth more than they are.
+  if (p.purpose === 'sacrifice' && p.noneOrMax && p.min === 0) {
+    const item = s.resolving?.item;
+    if (item?.controller === me && effectsOf(s, item).some((e) => e.effect === 'ReturnToBattlefield' && e.chooseOnResolution)) {
+      const spare = sparePermanents(s, me, p.cards).slice(0, p.max);
+      const best = Math.max(0, ...s.players[me]!.graveyard.filter((id) => def(s, s.cards[id]!).types.includes('creature')).map((id) => value(s, s.cards[id]!)));
+      return pick(spare.length === p.max && best > sacrificedCost(s, me, spare) ? spare : []);
+    }
+  }
   // Braids, Arisen Nightmare and God-Eternal Bontu: sacrifice for the payoff, but only what we can spare.
   const rewarded = p.purpose === 'sacrifice' ? rewardedSacrifice(s, me, p.cards, p.min, p.max) : undefined;
   if (rewarded) return pick(rewarded);

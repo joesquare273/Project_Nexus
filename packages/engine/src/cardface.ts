@@ -77,7 +77,7 @@ export function continuousSources(s: GameState): CardInstance[] {
   const cached = sourceCache.get(s);
   if (cached?.version === version && cached.count === count && cached.defs === s.cardDefs) return cached.sources;
   const sources = s.turnOrder.flatMap(p=>s.players[p]!.battlefield.map(id=>s.cards[id]!)).filter(c=>
-    copiableDefinition(s,c).statics?.some(st=>st.goaded || st.planeswalkersHave || st.addSubtypes || st.setCreatureTypes || st.setCardTypes || st.setColors || st.losesAllAbilities || st.artifactsAreFoods || st.enchantedBecomesCreature || st.noncreatureIfGraveyardBelow !== undefined));
+    copiableDefinition(s,c).statics?.some(st=>st.goaded || st.planeswalkersHave || st.addSubtypes || st.setCreatureTypes || st.setCardTypes || st.setColors || st.losesAllAbilities || st.artifactsAreFoods || st.otherCreaturesAreFoodArtifacts || st.enchantedBecomesCreature || st.noncreatureIfGraveyardBelow !== undefined));
   sourceCache.set(s,{version,count,defs:s.cardDefs,sources});
   return sources;
 }
@@ -415,6 +415,20 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     }
   }
   if (animationAbilities) { change(); addAnimationAbilities(out, animationAbilities); }
+  // Ygra, Eater of All: "Other creatures are Food artifacts in addition to their other types and have '{2}, {T},
+  // Sacrifice this permanent: You gain 3 life.'" It applies to what is a creature after the type effects above
+  // (dependency, rule 613.8), and before Ragost's, which looks at artifacts. Each Ygra's ability is in layer 6, in
+  // timestamp order: an older Ygra's is lost to "loses all abilities" (rule 613.7).
+  if (out.types.includes('creature')) {
+    const ygras = continuousSources(s).filter((src) => src.id !== c.id && !src.phasedOut && copiableDefinition(s, src).statics?.some((st) => st.otherCreaturesAreFoodArtifacts));
+    if (ygras.length) {
+      change();
+      out.types = [...new Set([...out.types, 'artifact' as const])];
+      out.subtypes = [...new Set([...(out.subtypes ?? []), 'Food'])];
+      const lost = lostAllAbilitiesAt(s, c);
+      for (const src of ygras) if (objectTimestamp(src) >= lost) out.activated = [...(out.activated ?? []), { cost: { mana: '{2}', tap: true, sacrificeThis: true }, effects: [{ effect: 'GainLife', amount: 3, target: 'You' }] }];
+    }
+  }
   // Ragost: "Artifacts you control are Foods in addition to their other types and have '{2}, {T}, Sacrifice this
   // artifact: You gain 3 life.'" Which permanents are artifacts depends on the type effects above (Darksteel Mutation
   // makes a creature one), so this applies after them whatever the timestamps (dependency, rule 613.8). The ability

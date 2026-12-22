@@ -67,9 +67,10 @@ this repo, not only in local memory.
   BLB3, Gift, is built too (2026-12-21): part 1 (the mechanic and 19 cards)
   and part 2 (Starfall Invocation, Kitnap, Coiling Rebirth, Cruelclaw's
   Heist, Perch Protection and Octomancer). BLB4, Valiant (9 cards), is built
-  (2026-12-22). BLB5, Forage and Food, is in two parts: part 1 (forage and
-  13 cards) is built (2026-12-22); part 2 (Sugar-Coat, Ygra, Scavenger's
-  Talent, Osteomancer Adept, Bonecache Overseer) is next.
+  (2026-12-22). BLB5, Forage and Food (18 cards), is built (2026-12-22):
+  part 1 (forage and 13 cards) and part 2 (Sugar-Coat, Ygra, Scavenger's
+  Talent, Osteomancer Adept, Bonecache Overseer). BLB6, Expend (10 cards),
+  is next.
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

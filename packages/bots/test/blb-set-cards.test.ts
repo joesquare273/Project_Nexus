@@ -5,9 +5,10 @@
 // Group BLB3, part 2: the gifts of an extra turn and an Octopus, and the last six Gift cards.
 // Group BLB4: Valiant (the "becomes the target of a spell or ability you control for the first time each turn" Mice).
 // Group BLB5, part 1: Forage (rule 701.61: exile three cards from your graveyard or sacrifice a Food) and 13 Forage and Food cards.
+// Group BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adept (casting creatures from the graveyard by foraging), Ygra, Eater of All and Sugar-Coat.
 
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, countersOf, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
@@ -1832,5 +1833,292 @@ describe('BLB5, part 1: Forage and Food', () => {
     expect(cards).not.toContain(bear);
     expect(cards).not.toContain(meal);
     expect(cards.every((id) => lands.includes(id))).toBe(true);
+  });
+});
+
+type Activate = Extract<Action, { type: 'ActivateAbility' }>;
+const abilitiesOf = (s: GameState, id: string) => getLegalActions(s).filter((a): a is Activate => a.type === 'ActivateAbility' && a.card === id);
+/** P1 casts Savor (target creature gets -2/-2; you create a Food) at `target`. */
+function savor(s: GameState, target: string, pid = 'P1'): GameState {
+  const spell = put(s, pid, 'savor', 'hand');
+  mana(s, pid, { B: 1, C: 1 });
+  return cast(s, { type: 'CastSpell', player: pid, card: spell, targets: [card(target)] }).state;
+}
+const toPlayer = (pid: string) => (options: { kind: string; player?: string }[][]) => options.find((o) => o[0]?.kind === 'player' && o[0].player === pid) as never;
+
+describe("BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adept, Ygra, Sugar-Coat", () => {
+  it('Bonecache Overseer: {T}, pay 1 life: draw, only once three cards left your graveyard this turn or you sacrificed a Food', () => {
+    let s = game();
+    const overseer = put(s, 'P1', 'bonecache-overseer');
+    const yard = yardOf(s, 3);
+    put(s, 'P1', 'island', 'library');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    const draw: Action = { type: 'ActivateAbility', player: 'P1', card: overseer, ability: 0 };
+    expect(rejected(s, draw)).toMatch(/3 or more cards left your graveyard this turn or if you've sacrificed a Food this turn/);
+    // Any way out of the graveyard counts: exile, hand, library. Two isn't enough.
+    moveCard({ s, ev: [] }, yard[0]!, 'exile');
+    moveCard({ s, ev: [] }, yard[1]!, 'hand');
+    expect(rejected(s, draw)).toBeTruthy();
+    moveCard({ s, ev: [] }, yard[2]!, 'library');
+    s = cast(s, draw).state;
+    expect([s.players.P1!.life, s.players.P1!.hand.length, s.cards[overseer]!.tapped]).toEqual([19, 2, true]);
+    // Another game: sacrificing a Food (for 3 life) is enough too.
+    let t = game();
+    const second = put(t, 'P1', 'bonecache-overseer');
+    const meal = food(t);
+    put(t, 'P1', 'island', 'library');
+    t = goTo(t, 'main1');
+    mana(t, 'P1', { C: 2 });
+    t = cast(t, { type: 'ActivateAbility', player: 'P1', card: meal, ability: 0 }).state;
+    expect(t.players.P1!.life).toBe(23);
+    t = cast(t, { type: 'ActivateAbility', player: 'P1', card: second, ability: 0 }).state;
+    expect([t.players.P1!.life, t.players.P1!.hand.length]).toEqual([22, 1]);
+  });
+
+  it("Scavenger's Talent: one Food each turn when your creatures die; level 2: whenever you sacrifice a permanent, target player mills two", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'scavengers-talent');
+    const bear = put(s, 'P1', 'test-bear');
+    const frog = put(s, 'P1', 'test-frog');
+    s = goTo(s, 'main1');
+    // Each Savor makes its own Food; the Talent adds one, only for the first creature that dies this turn.
+    s = savor(s, bear);
+    expect([zone(s, bear), tokensOf(s, 'P1', 'food-token-blb').length]).toEqual(['graveyard', 2]);
+    s = savor(s, frog);
+    expect([zone(s, frog), tokensOf(s, 'P1', 'food-token-blb').length]).toEqual(['graveyard', 3]);
+    // Level 2 ({1}{B}, as a sorcery): sacrificing a Food makes the chosen player mill two.
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 0 }).state;
+    expect(s.cards[talent]!.classLevel).toBe(2);
+    const meal = tokensOf(s, 'P1', 'food-token-blb')[0]!;
+    const library = s.players.P2!.library.length;
+    mana(s, 'P1', { C: 2 });
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: meal, ability: 0 }), { targets: toPlayer('P2') }).state;
+    expect([s.players.P1!.life, s.players.P2!.graveyard.length, s.players.P2!.library.length]).toEqual([23, 2, library - 2]);
+    expect(rulesSummary(s.cardDefs['scavengers-talent']!)).toBe('Whenever one or more creatures you control die, create a food token. This triggers only once each turn. Whenever you sacrifice a permanent, target player mills 2. At the beginning of your end step, you may sacrifice three other nonland permanents and if you do, put a creature card from your graveyard onto the battlefield under your control with a finality counter on it.');
+  });
+
+  it("Scavenger's Talent, level 3: at your end step, sacrifice exactly three other nonland permanents (or none) to return a creature card with a finality counter", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'scavengers-talent', 'battlefield', { classLevel: 3 });
+    const meals = [food(s), food(s)];
+    const bear = put(s, 'P1', 'test-bear');
+    put(s, 'P1', 'island');
+    const dead = put(s, 'P1', 'treetop-sentries', 'graveyard');
+    for (let i = 0; i < 8; i++) put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'end');
+    const p = choosing(s)!;
+    expect(p).toMatchObject({ player: 'P1', purpose: 'sacrifice', min: 0, max: 3, noneOrMax: true });
+    // Not the Talent itself or a land.
+    expect([...p.cards].sort()).toEqual([...meals, bear].sort());
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: meals })).toMatch(/Choose 3 of them or none/);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [...meals, bear] });
+    // The sacrifice comes first, so the Bear just sacrificed could come back too.
+    expect(choosing(s)).toMatchObject({ purpose: 'battlefield', min: 1, max: 1 });
+    expect([...choosing(s)!.cards].sort()).toEqual([dead, bear].sort());
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [dead] })).state;
+    expect(zone(s, dead)).toBe('battlefield');
+    expect(countersOf(s.cards[dead]!, 'finality')).toBe(1);
+    expect(meals.some((id) => onField(s, id))).toBe(false);
+    expect(zone(s, talent)).toBe('battlefield');
+    // With fewer than three others, nothing is asked.
+    let t = game();
+    put(t, 'P1', 'scavengers-talent', 'battlefield', { classLevel: 3 });
+    food(t);
+    food(t);
+    put(t, 'P1', 'treetop-sentries', 'graveyard');
+    t = goTo(t, 'end');
+    expect(choosing(t)).toBeUndefined();
+  });
+
+  it("the computer pays Scavenger's Talent's level 3 with spare tokens for a creature worth more, and otherwise declines", () => {
+    let s = game();
+    put(s, 'P1', 'scavengers-talent', 'battlefield', { classLevel: 3 });
+    const meals = [food(s), food(s), food(s)];
+    const bear = put(s, 'P1', 'test-bear');
+    put(s, 'P1', 'treetop-sentries', 'graveyard');
+    s = goTo(s, 'end');
+    const pick = basicAi(1)(s, getLegalActions(s)) as { type: string; cards: string[] };
+    expect(pick.type).toBe('ChooseCards');
+    expect([...pick.cards].sort()).toEqual([...meals].sort());
+    expect(pick.cards).not.toContain(bear);
+    // Nothing worth returning: no sacrifice.
+    let t = game();
+    put(t, 'P1', 'scavengers-talent', 'battlefield', { classLevel: 3 });
+    food(t);
+    food(t);
+    food(t);
+    put(t, 'P1', 'island', 'graveyard');
+    t = goTo(t, 'end');
+    expect((basicAi(1)(t, getLegalActions(t)) as { cards: string[] }).cards).toEqual([]);
+  });
+
+  it('Osteomancer Adept: {T}: this turn, cast creature cards from your graveyard by foraging as well; they enter with a finality counter', () => {
+    let s = game();
+    const adept = put(s, 'P1', 'osteomancer-adept');
+    const overseer = put(s, 'P1', 'bonecache-overseer');
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const yard = yardOf(s, 2);
+    const spell = put(s, 'P1', 'savor', 'graveyard');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { U: 1 });
+    expect(castWays(s, bear)).toHaveLength(0);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: adept, ability: 0 }).state;
+    expect(s.players.P1!.forageCastTurn).toBe(s.turnNumber);
+    // Only creature cards; the three graveyard cards are any three others (not the card itself).
+    expect(castWays(s, spell)).toHaveLength(0);
+    const [way] = castWays(s, bear);
+    expect(way).toMatchObject({ forageCast: true, costCards: [...yard, spell] });
+    expect([...way!.costPool!].sort()).toEqual([...yard, spell].sort());
+    // Its mana cost is still paid.
+    expect(rejected(s, { ...way!, costCards: [yard[0]!, yard[1]!, yard[0]!] })).toMatch(/To forage/);
+    s = cast(s, way!).state;
+    expect(zone(s, bear)).toBe('battlefield');
+    expect(countersOf(s.cards[bear]!, 'finality')).toBe(1);
+    expect([...yard, spell].map((id) => zone(s, id))).toEqual(['exile', 'exile', 'exile']);
+    expect(s.players.P1!.manaPool.U).toBe(0);
+    // Three cards left the graveyard (and the Bear itself): Bonecache Overseer can draw.
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: overseer, ability: 0 }).state;
+    expect(s.players.P1!.hand).toHaveLength(1);
+    // A Food forages too; with a finality counter, it's exiled instead of dying.
+    const frog = put(s, 'P1', 'test-frog', 'graveyard');
+    const meal = food(s);
+    mana(s, 'P1', { U: 1 });
+    const viaFood = castWays(s, frog);
+    expect(viaFood.map((a) => a.costCards)).toEqual([[meal]]);
+    s = cast(s, viaFood[0]!).state;
+    expect([zone(s, frog), onField(s, meal), countersOf(s.cards[frog]!, 'finality')]).toEqual(['battlefield', false, 1]);
+    s = savor(s, frog);
+    expect(zone(s, frog)).toBe('exile');
+    expect(rulesSummary(s.cardDefs['osteomancer-adept']!)).toBe('2/2 Deathtouch.');
+  });
+
+  it("Osteomancer Adept's permission ends with the turn, and a creature with nothing to forage can't be cast", () => {
+    let s = game();
+    const adept = put(s, 'P1', 'osteomancer-adept');
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const yard = yardOf(s, 2);
+    for (let i = 0; i < 6; i++) { put(s, 'P1', 'island', 'library'); put(s, 'P2', 'island', 'library'); }
+    s = goTo(s, 'main1');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: adept, ability: 0 }).state;
+    mana(s, 'P1', { U: 1 });
+    // Two other graveyard cards and no Food: no way to forage.
+    expect(castWays(s, bear)).toHaveLength(0);
+    put(s, 'P1', 'island', 'graveyard');
+    expect(castWays(s, bear)).toHaveLength(1);
+    s = upkeepOf(s, 'P1');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { U: 1 });
+    expect(castWays(s, bear)).toHaveLength(0);
+    expect(yard.map((id) => zone(s, id))).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('online: a forage cast from the graveyard keeps its graveyard pool aliased, and the chosen cards map back', () => {
+    let s = game();
+    const adept = put(s, 'P1', 'osteomancer-adept');
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const yard = yardOf(s, 4);
+    s = goTo(s, 'main1');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: adept, ability: 0 }).state;
+    mana(s, 'P1', { U: 1 });
+    let n = 0;
+    const book = new AliasBook(() => `a${n++}`);
+    const update = playerUpdate(s, 'P1', book);
+    const way = update.legal.find((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && !!a.forageCast)!;
+    expect([way.card, ...way.costPool!].some((id) => id === bear || yard.includes(id))).toBe(false);
+    const chosen = resolveAction({ ...way, costCards: way.costPool!.slice(1) }, book) as Extract<Action, { type: 'CastSpell' }>;
+    expect([chosen.card, chosen.forageCast, chosen.costCards]).toEqual([bear, true, yard.slice(1)]);
+    s = cast(s, chosen).state;
+    expect([zone(s, bear), ...yard.map((id) => zone(s, id))]).toEqual(['battlefield', 'graveyard', 'exile', 'exile', 'exile']);
+  });
+
+  it('Ygra: other creatures, yours and theirs, are Food artifacts with "{2}, {T}, Sacrifice this permanent: You gain 3 life"; any Food going to a graveyard grows it', () => {
+    let s = game();
+    const ygra = put(s, 'P1', 'ygra-eater-of-all');
+    const bear = put(s, 'P1', 'test-bear');
+    const frog = put(s, 'P2', 'test-frog');
+    const land = put(s, 'P1', 'island');
+    s = goTo(s, 'main1');
+    for (const id of [bear, frog]) {
+      const d = currentDefinition(s, s.cards[id]!);
+      expect(d.types).toEqual(['creature', 'artifact']);
+      expect(d.subtypes).toContain('Food');
+    }
+    expect(currentDefinition(s, s.cards[ygra]!).types).toEqual(['creature']);
+    expect(currentDefinition(s, s.cards[land]!).subtypes ?? []).not.toContain('Food');
+    // The Bear sacrifices itself for 3 life: it was a Food, so Ygra gets two counters.
+    mana(s, 'P1', { C: 2 });
+    const [eat] = abilitiesOf(s, bear);
+    expect(eat).toBeDefined();
+    s = cast(s, eat!).state;
+    expect([zone(s, bear), s.players.P1!.life, plusOnes(s, ygra)]).toEqual(['graveyard', 23, 2]);
+    // An opponent's creature dying counts (it was a Food too), and so does a Food token (Savor makes one, then it's eaten).
+    s = savor(s, frog);
+    expect([zone(s, frog), plusOnes(s, ygra)]).toEqual(['graveyard', 4]);
+    const meal = tokensOf(s, 'P1', 'food-token-blb')[0]!;
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: meal, ability: 0 }).state;
+    expect(plusOnes(s, ygra)).toBe(6);
+    expect(powerOf(s, s.cards[ygra]!)).toBe(12);
+    expect(rulesSummary(s.cardDefs['ygra-eater-of-all']!)).toBe('6/6 Other creatures are Food artifacts in addition to their other types and have "{2}, {T}, Sacrifice this permanent: You gain 3 life". Whenever this becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller sacrifices a Food. Whenever a Food is put into a graveyard from the battlefield, put 2 +1/+1 counters on this card.');
+  });
+
+  it("Ygra's ward: an opponent's spell is countered unless they sacrifice a Food (their creatures are Foods too)", () => {
+    let s = game();
+    const ygra = put(s, 'P2', 'ygra-eater-of-all');
+    const frog = put(s, 'P1', 'test-frog');
+    const meal = food(s);
+    const land = put(s, 'P1', 'island');
+    s = goTo(s, 'main1');
+    // Sacrificing the Food: Savor resolves, and the Food going to the graveyard grows Ygra.
+    let u = savor(s, ygra);
+    if (u.pending.kind === 'priority') throw new Error('ward asked nothing');
+    expect(choosing(u)).toMatchObject({ player: 'P1', purpose: 'wardSacrifice', max: 1 });
+    expect([...choosing(u)!.cards].sort()).toEqual([frog, meal].sort());
+    expect(choosing(u)!.cards).not.toContain(land);
+    u = settle(act(u, { type: 'ChooseCards', player: 'P1', cards: [meal] })).state;
+    expect([onField(u, meal), plusOnes(u, ygra), powerOf(u, u.cards[ygra]!)]).toEqual([false, 2, 6]);
+    // Sacrificing nothing: Savor is countered.
+    u = savor(s, ygra);
+    u = settle(act(u, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect([onField(u, meal), plusOnes(u, ygra), powerOf(u, u.cards[ygra]!)]).toEqual([true, 0, 6]);
+    expect(tokensOf(u, 'P1', 'food-token-blb')).toHaveLength(1);
+  });
+
+  it("the computer doesn't sacrifice a creature for 3 life just because Ygra gives it a Food's ability", () => {
+    let s = game();
+    put(s, 'P1', 'ygra-eater-of-all');
+    const sentries = put(s, 'P1', 'treetop-sentries');
+    s = goTo(s, 'main1');
+    s.players.P1!.life = 10;
+    mana(s, 'P1', { C: 2 });
+    expect(abilitiesOf(s, sentries)).toHaveLength(1);
+    const pick = basicAi(1)(s, getLegalActions(s));
+    expect(pick.type === 'ActivateAbility' && pick.card === sentries).toBe(false);
+  });
+
+  it('Sugar-Coat (flash): the enchanted creature or Food is a colorless Food artifact with only "{2}, {T}, Sacrifice this artifact: You gain 3 life"', () => {
+    let s = game();
+    const sentries = put(s, 'P2', 'treetop-sentries');
+    const meal = food(s, 'P2');
+    const land = put(s, 'P2', 'island');
+    const coat = put(s, 'P1', 'sugar-coat', 'hand');
+    s = goTo(s, 'beginCombat');
+    mana(s, 'P1', { U: 1, C: 2 });
+    const targets = castWays(s, coat).flatMap((a) => a.targets ?? []).map((t) => ('card' in t ? t.card : t));
+    expect(targets).toContain(sentries);
+    expect(targets).toContain(meal);
+    expect(targets).not.toContain(land);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: coat, targets: [card(sentries)] }).state;
+    expect(s.cards[coat]!.attachedTo).toBe(sentries);
+    const d = currentDefinition(s, s.cards[sentries]!);
+    expect([d.types, d.subtypes, colorsOf(d)]).toEqual([['artifact'], ['Food'], []]);
+    expect(hasKeyword(s, s.cards[sentries]!, 'Reach')).toBe(false);
+    expect(d.activated).toEqual([{ cost: { mana: '{2}', tap: true, sacrificeThis: true }, effects: [{ effect: 'GainLife', amount: 3, target: 'You' }] }]);
+    // It's no longer a creature, but still a Food: the Aura stays.
+    expect([zone(s, sentries), zone(s, coat)]).toEqual(['battlefield', 'battlefield']);
+    expect(rulesSummary(s.cardDefs['sugar-coat']!)).toBe('Flash. Enchanted permanent is a colorless Food artifact with "{2}, {T}, sacrifice this: you gain 3 life" and loses all other card types and abilities.');
   });
 });

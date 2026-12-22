@@ -762,7 +762,9 @@ export function Game({
     const costKeys = [...new Set(forMode.map(costOf))];
     // Forage (rule 701.61: Feed the Cycle, Camellia): sacrifice a Food, or exile three graveyard cards chosen one at a
     // time (any three: the engine checks them), or pay the mana instead.
-    const forageCost = play.kind === 'ability' ? !!activatedAbilities(def)[play.ability ?? -1]?.cost.forage : !!def.additionalCost?.forage;
+    // Osteomancer Adept: a creature card cast from the graveyard by foraging.
+    const forageCast = forMode.some((c) => c.action.type === 'CastSpell' && !!c.action.forageCast);
+    const forageCost = play.kind === 'ability' ? !!activatedAbilities(def)[play.ability ?? -1]?.cost.forage : !!def.additionalCost?.forage || forageCast;
     const forageTriple = forMode.map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' | 'ActivateAbility' }> => (a.type === 'CastSpell' || a.type === 'ActivateAbility') && !!a.costPool && a.costCards?.length === 3);
     if (costKey === undefined && forageCost) {
       const ways = costKeys.map((k) => JSON.parse(k) as InstanceId[]);
@@ -781,7 +783,8 @@ export function Game({
             pick: () => startPlay(play, modeKey, JSON.stringify([g.members[0]!])),
           })),
           ...(forageTriple ? [{ label: 'Exile three cards from your graveyard', pick: () => pickNext([]) }] : []),
-          ...(ways.some((w) => w.length === 0) ? [{ label: `Pay ${def.additionalCost?.orMana ?? ''} instead`, pick: () => startPlay(play, modeKey, '[]') }] : []),
+          // Without foraging: the "or pay" mana instead, or another way to cast it from the graveyard (Muldrotha).
+          ...(ways.some((w) => w.length === 0) ? [{ label: def.additionalCost?.orMana ? `Pay ${def.additionalCost.orMana} instead` : 'Cast it without foraging', pick: () => startPlay(play, modeKey, '[]') }] : []),
         ],
       });
       return;

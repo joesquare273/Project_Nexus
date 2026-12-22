@@ -423,7 +423,11 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   const from = c.zone;
   // "As this land enters, you may pay 2 life / reveal / behold" (rule 614.12): chosen by the player it enters under.
   const entryReveal = to === 'battlefield' && from !== 'battlefield' && !opts.landPlay ? landEntryChoice(ctx, c, opts.controller ?? c.owner, c.zoneChanges ?? 0, !!opts.putTapped) : undefined;
-  const lastDefinition = from === 'battlefield' && (c.copy || c.transformed || c.addedSubtypes) ? defOf(s,c) : undefined;
+  // Its definition as it left, when that differs from the card's: a copy, transformed, or with other subtypes (a Food
+  // because of Ygra or Sugar-Coat, a Mutation's Insect), for "whenever a Food is put into a graveyard" and look-back triggers.
+  const current = from === 'battlefield' ? defOf(s, c) : undefined;
+  const printedSubtypes = s.cardDefs[c.defId]?.subtypes ?? [];
+  const lastDefinition = current && (c.copy || c.transformed || c.addedSubtypes || (current.subtypes ?? []).length !== printedSubtypes.length || (current.subtypes ?? []).some((t) => !printedSubtypes.includes(t))) ? current : undefined;
   // Myriad: the tokens copy the creature as it last existed on the battlefield (rule 608.2h), so its copiable values
   // are kept for its triggers waiting to resolve.
   const object = c.zoneChanges ?? 0;
@@ -515,7 +519,11 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   // A melded permanent is two cards: both go where it goes (rule 712.4c).
   const meldedWith = from === 'battlefield' ? c.meldedWith : undefined;
   delete c.meldedWith;
-  if (from === 'graveyard') player(s, c.owner).cardLeftGraveyardTurn = s.turnNumber;
+  if (from === 'graveyard') {
+    const owner = player(s, c.owner);
+    owner.cardLeftGraveyardTurn = s.turnNumber;
+    owner.cardsLeftGraveyard = { turn: s.turnNumber, count: (owner.cardsLeftGraveyard?.turn === s.turnNumber ? owner.cardsLeftGraveyard.count : 0) + 1 };
+  }
   if (s.triggeredThisTurn.length > 0) {
     // A new object: its once-each-turn abilities can trigger again.
     s.triggeredThisTurn = s.triggeredThisTurn.filter((key) => !key.startsWith(`${id}#`));
@@ -1199,6 +1207,8 @@ export function sacrifice(ctx: Ctx, id: InstanceId): void {
   const c = ctx.s.cards[id];
   // Evendo Brushrazer: "as long as you've sacrificed a nontoken permanent this turn".
   if (c?.zone === 'battlefield' && !c.isToken) player(ctx.s, c.controller).sacrificedNontokenTurn = ctx.s.turnNumber;
+  // Bonecache Overseer: "if you've sacrificed a Food this turn".
+  if (c?.zone === 'battlefield' && subtypesOf(ctx.s, c).includes('Food')) player(ctx.s, c.controller).sacrificedFoodTurn = ctx.s.turnNumber;
   putIntoGraveyard(ctx, id, true);
 }
 

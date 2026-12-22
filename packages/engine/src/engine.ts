@@ -174,6 +174,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
           ...(action.improvise ? { improvise: action.improvise } : {}),
           ...(action.delve ? { delve: action.delve } : {}),
           ...(action.graveyardSource ? { graveyardSource: action.graveyardSource } : {}),
+          ...(action.forageCast ? { forageCast: true } : {}),
           ...(action.permanentType ? { permanentType: action.permanentType } : {}),
           ...(action.lifeForB !== undefined ? { lifeForB: action.lifeForB } : {}),
           ...(action.lifeForPhyrexian ? { lifeForPhyrexian: action.lifeForPhyrexian } : {}),

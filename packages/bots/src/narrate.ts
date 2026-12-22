@@ -113,6 +113,8 @@ export function targetDescription(e: EffectSpec): string {
 }
 
 const SLOT_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** Artifact subtypes a "dies" trigger can be about: "whenever a Food is put into a graveyard from the battlefield" (Ygra). */
+const NONCREATURE_SUBTYPES = new Set(['Food', 'Treasure', 'Clue', 'Blood', 'Map', 'Gold', 'Junk', 'Powerstone', 'Incubator', 'Equipment', 'Vehicle']);
 
 /**
  * How to read one effect in a list: `slots` "up to one" slots of one group read as one
@@ -229,8 +231,12 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `exile ${who}; you may cast copies with total mana value ${e.amount ?? 6} or less without paying their mana costs`;
     case 'GrantLandManaWhileSourceExiled':
       return `${who} gains "{T}: Add {C}{C}" until this card is cast from exile; you may cast it from exile`;
-    case 'CounterUnlessSacrifice':
-      return `counter that spell or ability unless its controller sacrifices ${e.amount ?? 3} permanents`;
+    case 'CounterUnlessSacrifice': {
+      // Ygra: "Ward—Sacrifice a Food"; Emrakul: "Ward—Sacrifice three permanents".
+      const count = typeof e.amount === 'number' ? e.amount : 3;
+      const what = e.filter ? subjectText(e.filter, 'permanent', count > 1).replace(/^(\w+) permanent(s?)$/, '$1$2') : `permanent${count > 1 ? 's' : ''}`;
+      return `counter that spell or ability unless its controller sacrifices ${count === 1 ? (/^[aeiou]/i.test(what) ? 'an' : 'a') : SLOT_WORDS[count] ?? count} ${what}`;
+    }
     case 'JaceLoyaltyAnyTime':
       return "until end of turn, you may activate your Jaces' loyalty abilities any time you could cast an instant";
     case 'GrantFlashback':
@@ -276,8 +282,10 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.optional && (e.amount ?? 1) === 1 && !e.anyNumber) return `${you ? 'you' : who} may discard a card`;
       return `${you ? 'discard' : `${who} discards`} ${e.anyNumber ? `any number of ${e.filter ? subjectText(e.filter, 'card', true, true) : 'cards'}` : (e.optional ? 'up to ' : '') + plural('card')}`;
     case 'Sacrifice': {
-      const what = subjectText({ ...e.filter, controller: undefined }, 'permanent');
-      return `${you ? (e.optional ? 'you may sacrifice' : 'sacrifice') : `${who} ${e.optional ? 'may sacrifice' : 'sacrifices'}`} a ${what}`;
+      // Scavenger's Talent: "you may sacrifice three other nonland permanents".
+      const count = e.exactly ?? (typeof e.amount === 'number' ? e.amount : 1);
+      const what = `${e.filter?.other ? 'other ' : ''}${subjectText({ ...e.filter, controller: undefined }, 'permanent', count > 1)}`;
+      return `${you ? (e.optional ? 'you may sacrifice' : 'sacrifice') : `${who} ${e.optional ? 'may sacrifice' : 'sacrifices'}`} ${count > 1 ? SLOT_WORDS[count] ?? count : 'a'} ${what}`;
     }
     case 'ExileUntilManaValueCastFree':
       return `exile cards from the top of your library until their total mana value is ${n} or more; cast any of the spells free`;
@@ -466,7 +474,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'CopyCreature': return 'you may have this creature become a copy of ' + who + (e.copyName ? ', except its name is ' + e.copyName : '') + (e.copyUntilEndOfTurn ? ' until end of turn' : '') + (e.copyKeepTrigger ? ', retaining this ability and vigilance' : '') + (e.copyBuffBoth ? '; if you do, both creatures get +2/+0, haste, and must attack this turn if able' : '');
     case 'MillAndGrantOneCast': return who + ' mills ' + n + (e.token ? '; if a land was milled, create one ' + tokenWord(e.token) + ' token' : '') + '; until end of turn, you may cast one spell from those cards';
     case 'Mill':
-      return `mill ${n}`;
+      // Scavenger's Talent: "target player mills two cards".
+      return you || e.target === 'You' ? `mill ${n}` : `${who} mills ${n}`;
     case 'LookAndExileTop': return 'look at the top card of your library; you may exile it face down';
     case 'EnterAttacking':
       return 'put this onto the battlefield tapped and attacking';
@@ -580,6 +589,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `scry ${n}`;
     case 'Forage':
       return `${e.optional ? 'you may forage' : 'forage'} (exile three cards from your graveyard or sacrifice a Food)`;
+    case 'ForageCastFromGraveyard':
+      return 'until end of turn, you may cast creature spells from your graveyard by foraging in addition to paying their other costs; a creature cast this way enters with a finality counter on it';
     case 'OpponentsCreaturesLoseHexproof':
       return "until end of turn, creatures your opponents control lose hexproof and shroud and can't have hexproof or shroud";
     case 'SearchLibraryToBattlefield':
@@ -642,7 +653,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `when you do, ${e.trigger?.effects.length ? effectTexts(e.trigger.effects).join(' and ') : 'return a target creature card from your graveyard'}`;
     case 'ReturnToBattlefield':
       // Chosen as it resolves (Soul of Windgrace): "put a land card from a graveyard onto the battlefield tapped under your control".
-      if (e.chooseOnResolution) return `${e.optional ? 'you may put' : 'put'} a ${subjectText(e.filter ?? {}, 'card').replace(/(?<!\bcard)$/, ' card')} from ${e.fromAnyGraveyard ? 'a graveyard' : 'your graveyard'} onto the battlefield${e.entersTapped ? ' tapped' : ''} under your control`;
+      if (e.chooseOnResolution) return `${e.optional ? 'you may put' : 'put'} a ${subjectText(e.filter ?? {}, 'card').replace(/(?<!\bcard)$/, ' card')} from ${e.fromAnyGraveyard ? 'a graveyard' : 'your graveyard'} onto the battlefield${e.entersTapped ? ' tapped' : ''} under your control${e.counters ? ` with ${countersText(e.counters, e.counter)} on it` : ''}`;
       return `return ${who} to the battlefield${e.attachToReturnedTarget !== undefined ? ' attached to the returned creature if able' : ''}${e.counters ? ` with ${countersText(e.counters, e.counter)} on ${several ? 'each of them' : 'it'}` : ''}`;
     case 'Attach':
       return `attach this to ${who}`;
@@ -784,6 +795,8 @@ export function activatedText(a: ActivatedSpec): string {
     a.cost.sacrifice && `sacrifice ${a.cost.sacrifice.types?.includes('land') ? 'a land' : 'a permanent'}`,
     a.cost.discardThis && 'discard this card',
     a.cost.exileThis && 'exile this',
+    // Camellia, the Seedmiser: "{2}, Forage".
+    a.cost.forage && 'forage',
     // "Remove a charge counter from this" (Umezawa's Jitte).
     rc && `remove ${counters} ${rc.counter ? `${rc.counter} ` : ''}counter${counters === 'a' ? '' : 's'} from ${rc.from ? 'a permanent you control' : 'this'}`,
     // The Dominion Bracelet's ability on the equipped creature.
@@ -792,7 +805,9 @@ export function activatedText(a: ActivatedSpec): string {
   // "Choose one —" (Umezawa's Jitte): the mode chosen, or every mode before one is.
   const effects = a.modes && a.effects.length === 0 ? a.modes.map((m) => effectTexts(m).join(' and ')).join(' • ') : effectTexts(a.effects).join(' and ');
   const body = (a.stationLevel ? `(${a.stationLevel}+ charge) ` : '') + (a.modes ? 'Choose one — ' : '') + (a.equip ? 'Equip' : effects);
-  return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}`;
+  // Bonecache Overseer: "Activate only if three or more cards left your graveyard this turn or if you've sacrificed a Food this turn."
+  const only = a.ifCardsLeftGraveyardOrFoodSacrificed !== undefined ? `. Activate only if ${a.ifCardsLeftGraveyardOrFoodSacrificed} or more cards left your graveyard this turn or if you've sacrificed a Food this turn` : '';
+  return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}${only}`;
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -931,6 +946,8 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'DealtDamage' && !t.what) return 'Whenever this creature is dealt damage';
   // Valiant (Bloomburrow): "Whenever this creature becomes the target of a spell or ability you control for the first time each turn".
   if (t.when === 'BecomesTarget' && t.what?.self && t.byYou) return `${t.firstTimeEachTurn ? 'Valiant — ' : ''}Whenever this creature becomes the target of a spell or ability you control${t.firstTimeEachTurn ? ' for the first time each turn' : ''}`;
+  // Ward (Emrakul, Ygra): "Whenever this becomes the target of a spell or ability an opponent controls".
+  if (t.when === 'BecomesTarget' && t.what?.self && t.byOpponent) return 'Whenever this becomes the target of a spell or ability an opponent controls';
   if (!t.what) return `When this ${verb}`;
   // "Only the card itself" (Loamcrafter Faun: "When this creature enters").
   if (t.what.self && t.when !== 'SpellCast') return `When this ${verb}`;
@@ -938,6 +955,13 @@ function triggerCondition(t: TriggerSpec): string {
   // Camellia: "Whenever you sacrifice one or more Foods".
   if (t.when === 'Sacrificed' && t.oneOrMore && t.what.controller === 'You' && t.what.subtypes?.length && Object.keys(t.what).every((k) => k === 'subtypes' || k === 'controller')) {
     return `Whenever you sacrifice one or more ${t.what.subtypes.map((x) => `${x}s`).join(' or ')}`;
+  }
+  if (t.when === 'Sacrificed' && !t.oneOrMore && t.what.controller === 'You' && Object.keys(t.what).every((k) => ['controller', 'types', 'subtypes', 'nonTypes'].includes(k))) {
+    const what = subjectText({ ...t.what, controller: undefined }, 'permanent');
+    return `Whenever you sacrifice ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what}`;
+  }
+  if (t.when === 'Dies' && !t.oneOrMore && !t.what.types?.length && t.what.subtypes?.length && t.what.subtypes.every((x) => NONCREATURE_SUBTYPES.has(x)) && Object.keys(t.what).every((k) => k === 'subtypes')) {
+    return `Whenever a ${t.what.subtypes.join(' or ')} is put into a graveyard from the battlefield`;
   }
   if (t.oneOrMore) {
     const plural = verb === 'dies' ? 'die' : verb === 'enters' ? 'enter' : verb === 'attacks' ? 'attack' : verb.replace('deals', 'deal');
@@ -986,6 +1010,14 @@ export function rulesSummary(def: CardDefinition): string {
     if (st.setCreatureTypes) parts.push('Enchanted creature is a ' + (st.setColors ?? []).join('/') + ' ' + st.setCreatureTypes.join(' '));
     if (st.basePowerToughness) parts.push('Base power/toughness ' + st.basePowerToughness.join('/'));
     if (st.goaded) parts.push('Enchanted creature is goaded');
+    // Ygra, Eater of All.
+    if (st.otherCreaturesAreFoodArtifacts) parts.push('Other creatures are Food artifacts in addition to their other types and have "{2}, {T}, Sacrifice this permanent: You gain 3 life"');
+    // Sugar-Coat: "Enchanted permanent is a colorless Food artifact with '...' and loses all other card types and abilities".
+    if (st.setCardTypes && !st.setCreatureTypes) {
+      const kind = [st.setColors?.length === 0 ? 'colorless' : '', ...(st.addSubtypes ?? []), ...st.setCardTypes].filter(Boolean).join(' ');
+      const grants = (st.grantsActivated ?? []).map((a) => `"${capitalize(activatedText(a))}"`).join(' and ');
+      parts.push(`Equipped creature is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}${grants ? ` with ${grants}` : ''}${st.losesAllAbilities ? ' and loses all other card types and abilities' : ''}`);
+    }
     // Kitnap, Tractor Beam (an Aura's EquippedCreature is the permanent it enchants).
     if (st.controlAffected) parts.push('You control equipped creature');
     if (st.doesntUntap && st.affects === 'EquippedCreature') parts.push("Equipped creature doesn't untap during its controller's untap step");

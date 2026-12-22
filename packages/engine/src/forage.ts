@@ -2,7 +2,7 @@
 
 import { subtypesOf } from './characteristics.ts';
 import { battlefield, moveCard, player, sacrifice, type Ctx } from './state.ts';
-import type { GameState, InstanceId, PlayerId } from './types.ts';
+import type { CardDefinition, CardInstance, GameState, InstanceId, PlayerId } from './types.ts';
 
 /** How many graveyard cards foraging exiles. */
 export const FORAGE_EXILE = 3;
@@ -48,4 +48,22 @@ export function payForage(ctx: Ctx, playerId: PlayerId, cards: readonly Instance
   }
   for (const id of cards) moveCard(ctx, id, 'exile');
   ctx.ev.push({ type: 'Foraged', player: playerId, exiled: [...cards] });
+}
+
+/**
+ * Osteomancer Adept: whether `playerId` may cast this card (`def`, the spell being cast) from their graveyard by
+ * foraging this turn: a creature spell from their own graveyard.
+ */
+export function forageCastAllowed(s: GameState, playerId: PlayerId, c: CardInstance, def: CardDefinition): boolean {
+  return player(s, playerId).forageCastTurn === s.turnNumber && c.zone === 'graveyard' && c.owner === playerId && def.types.includes('creature');
+}
+
+/**
+ * Whether a spell's own costs choose cards with `costCards` (a sacrifice, a discard, behold, an exile from your
+ * graveyard, or an alternative cost that exiles or returns a card), which can't be combined with foraging's.
+ */
+export function choosesCostCards(def: CardDefinition, alternative = false): boolean {
+  const a = def.additionalCost;
+  return !!(a?.sacrifice || a?.sacrificeX || a?.discard || a?.behold || a?.chooseCreatureOrWarped || a?.exileGraveyard || a?.forage || def.kickerSacrifice)
+    || (alternative && !!(def.alternativeCost?.exileFromHand || def.alternativeCost?.returnToHand || def.alternativeCost?.discard));
 }

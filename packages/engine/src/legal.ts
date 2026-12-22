@@ -14,7 +14,7 @@ import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock, def
 import { hasFlag } from './characteristics.ts';
 import { canPay, manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
-import { FORAGE_EXILE, forageGraveyard, forageWays } from './forage.ts';
+import { canForage, choosesCostCards, FORAGE_EXILE, forageCastAllowed, forageGraveyard, forageWays } from './forage.ts';
 import {
   canChooseCopy,
   abilityCost,
@@ -210,7 +210,9 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
     const def = spellDefinition(printed, adventure);
     const naturalFrom = playableZone(s, playerId, c, adventure, false);
     const groups = castGroupsFor(s,playerId,c);
-    const from = naturalFrom ?? ((c.zone==='graveyard'||c.zone==='exile') && groups.length ? c.zone : null);
+    // Osteomancer Adept: a creature card in your graveyard, cast by foraging (its own costs mustn't choose cards too).
+    const forageCast = !adventure && forageCastAllowed(s, playerId, c, def) && canForage(s, playerId, c.id) && !choosesCostCards(def);
+    const from = naturalFrom ?? ((c.zone==='graveyard'||c.zone==='exile') && groups.length ? c.zone : forageCast ? 'graveyard' : null);
     const anyTime = (from === 'exile' || from === 'graveyard' || (from === 'hand' && !!c.castPermission?.fromHand)) && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.ignoreTiming;
     if (def.castOnlyWithThreshold && s.players[playerId]!.graveyard.length < 7) continue;
     if (def.castOnlyBeforeCombatDamage && !beforeCombatDamage(s)) continue;
@@ -239,18 +241,19 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
       }
     }
     permissions.push(...groups.map(g=>({castGroup:g.id})));
+    if (forageCast) permissions.push({ forageCast: true });
     // Zaffai and the Tempests: cast it free with a once-each-turn permission.
     if (from === 'hand') permissions.push(...freeCastSources(s, playerId, c).map((freeCastSource) => ({ freeCastSource })));
     // Weftwalking: the free first spell is a "may": paying its mana cost is offered too.
     if (permissions.some((p) => Object.keys(p).length === 0) && from !== 'command' && weftwalkingFree(s, playerId) && !(from !== 'hand' && c.castPermission?.player === playerId && c.castPermission.turn === s.turnNumber)) permissions.push({ payNormally: true });
     for (const permission of permissions) {
-    const way = permission.castGroup ? 'group' : permission.graveyardSource ? 'static' : naturalWay;
+    const way = permission.castGroup ? 'group' : permission.graveyardSource ? 'static' : permission.forageCast ? 'forage' : naturalWay;
     const alternatives = way === 'blitz' ? [true] : [false];
     // Cast without paying its mana cost: X is 0 and alternative costs cannot be combined.
-    const free = !!permission.freeCastSource || (!permission.castGroup && !permission.graveyardSource && (from === 'graveyard' || from === 'exile') && c.castPermission?.player===playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.free);
+    const free = !!permission.freeCastSource || (!permission.castGroup && !permission.graveyardSource && !permission.forageCast && (from === 'graveyard' || from === 'exile') && c.castPermission?.player===playerId && c.castPermission.turn === s.turnNumber && !!c.castPermission.free);
     // Living End: no mana cost, so only a cast without paying it (rule 202.1b).
     if (def.noManaCost && !free) continue;
-    if (def.alternativeCost && way !== 'flashback' && way !== 'escape' && way !== 'blitz' && !free && !alternativeCostProblem(s, def, playerId, c.id)) alternatives.push(true);
+    if (def.alternativeCost && way !== 'flashback' && way !== 'escape' && way !== 'blitz' && !free && !alternativeCostProblem(s, def, playerId, c.id) && !(permission.forageCast && choosesCostCards(def, true))) alternatives.push(true);
     for (const modes of modeChoices(def, s, playerId)) {
       for (const alternative of alternatives) {
        const xs = free ? [undefined] : xChoices(s, playerId, def, alternative, c);
@@ -302,7 +305,10 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           : undefined;
         const poolNeed = way === 'escape' ? def.escape!.exileOthers : exileOrPay ? def.additionalCost!.exileGraveyard! : tapFlashback ? def.flashbackTapCreatures! : (x ?? 0);
         if (escapePool && escapePool.length < poolNeed && !exileOrPay) continue;
-        const discards = escapePool
+        const discards = permission.forageCast
+          // Osteomancer Adept: each way to forage (three graveyard cards from `costPool`).
+          ? forageWays(s, playerId, c.id)
+          : escapePool
           // Soaring Stoneglider: exile the cards, or pay the mana with none.
           ? exileOrPay ? [...(escapePool.length >= poolNeed ? [escapePool.slice(0, poolNeed)] : []), []] : [escapePool.slice(0, poolNeed)]
           : alternative && def.alternativeCost?.exileFromHand
@@ -332,7 +338,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
             if (!payments.has(paymentKey)) payments.set(paymentKey, helpedPayments(s, playerId, def, c, cost, tapCreatures));
             for (const pay of payments.get(paymentKey)!) {
               out.push({
-                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...casualtyPoolFor(casualtyAll, costCards), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...(def.additionalCost?.forage && costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId, c.id) } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
+                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...casualtyPoolFor(casualtyAll, costCards), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...((def.additionalCost?.forage || permission.forageCast) && costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId, c.id) } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
                 cost: pay.cost,
                 forEquipment: isEquipment(s, c),
                 forNoncreatureSpell: !def.types.includes('creature'),

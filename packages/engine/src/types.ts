@@ -369,6 +369,12 @@ export const EFFECT_KINDS = [
    * `forage` choice). `optional`: "you may forage"; "If you do" is `ifChose: 'any'` on the effects after it.
    */
   'Forage',
+  /**
+   * Osteomancer Adept: "Until end of turn, you may cast creature spells from your graveyard by foraging in addition to
+   * paying their other costs. If you cast a spell this way, that creature enters with a finality counter on it."
+   * (`PlayerState.forageCastTurn`; the casts are `CastSpell` with `forageCast`.)
+   */
+  'ForageCastFromGraveyard',
   /** Choose up to amount matching permanents on resolution; put a +1/+1 counter on each. */
   'ChooseCounterRecipients',
   'BecomeMonarch',
@@ -637,7 +643,10 @@ export const EFFECT_KINDS = [
   'JaceLoyaltyAnyTime',
   /** Emrakul, the Exigent Doom: the target land gains "{T}: Add {C}{C}" until the (just exiled) source is cast from exile, and you may cast the source for as long as it remains exiled. */
   'GrantLandManaWhileSourceExiled',
-  /** Ward—Sacrifice N permanents: counter the spell or ability that targeted the source unless its controller sacrifices `amount` permanents (Emrakul, the Exigent Doom). */
+  /**
+   * Ward—Sacrifice N permanents: counter the spell or ability that targeted the source unless its controller sacrifices `amount` permanents
+   * (Emrakul, the Exigent Doom); with `filter`, permanents matching it ("Ward—Sacrifice a Food": Ygra, Eater of All).
+   */
   'CounterUnlessSacrifice',
   /** Uldaros Theorix: exile the target card from your graveyard; you may cast a copy of it right away without paying its mana cost, sharing a total mana value budget of `amount` with the others this ability exiled. */
   'ExileToCastCopyWithBudget',
@@ -1719,7 +1728,8 @@ export interface EffectSpec {
   hexproofColors?: Color[];
   /** ReturnToBattlefield: only if X is at least this, the permanent becomes a creature with `becomes` too, in addition to its other types (Dance of the Manse). */
   becomesIfXAtLeast?: number;
-  /** ChoosePermanent: exactly this many (none if there are fewer): "from each of two creatures you control" (Dyadrine). */
+  /** ChoosePermanent: exactly this many (none if there are fewer): "from each of two creatures you control" (Dyadrine).
+   * An optional Sacrifice: that many or none, and none if there are fewer ("you may sacrifice three other nonland permanents": Scavenger's Talent). */
   exactly?: number;
   /** PutFromHand: the permanent gains haste, "when this leaves the battlefield, it deals damage equal to its mana value to each creature" and "at the beginning of your end step, sacrifice this" (Terminal Velocity). */
   terminalVelocity?: boolean;
@@ -2441,6 +2451,8 @@ export interface ActivatedSpec {
   classLevelTo?: number;
   ifCastInstantOrSorceryThisTurn?: boolean;
   ifScriedOrSurveiledThisTurn?: boolean;
+  /** "Activate only if three or more cards left your graveyard this turn or if you've sacrificed a Food this turn" (Bonecache Overseer): the number of cards. */
+  ifCardsLeftGraveyardOrFoodSacrificed?: number;
   /** Exhaust (rule 702.177): activate only once for as long as the permanent stays (`CardInstance.exhausted`). */
   exhaust?: boolean;
   /** "Activate only if there are seven or more cards in your graveyard" (threshold). */
@@ -2656,6 +2668,8 @@ export interface StaticSpec {
   firstSpellEachTurnFree?: boolean;
   /** Ragost: artifacts you control are Foods in addition to their other types and have "{2}, {T}, Sacrifice this artifact: You gain 3 life." */
   artifactsAreFoods?: boolean;
+  /** Ygra, Eater of All: "Other creatures are Food artifacts in addition to their other types and have '{2}, {T}, Sacrifice this permanent: You gain 3 life.'" */
+  otherCreaturesAreFoodArtifacts?: boolean;
   /** Tannuk, Steadfast Second: artifact cards and red creature cards in your hand have warp with this cost. */
   grantWarpInHand?: string;
   /** "Can't be blocked by more than one creature." */
@@ -3701,6 +3715,12 @@ export interface PlayerState {
   lifeGainedThisTurn?: number;
   /** The last turn a card left this player's graveyard. */
   cardLeftGraveyardTurn?: number;
+  /** How many cards left this player's graveyard on `turn` (Bonecache Overseer: "if three or more cards left your graveyard this turn"). */
+  cardsLeftGraveyard?: { turn: number; count: number };
+  /** The last turn this player sacrificed a Food (Bonecache Overseer: "or if you've sacrificed a Food this turn"). */
+  sacrificedFoodTurn?: number;
+  /** Osteomancer Adept: on this turn the player may cast creature spells from their graveyard by foraging in addition to their other costs. */
+  forageCastTurn?: number;
   /** How many of this player's end steps have begun ("until your next end step"). */
   endStepsBegun?: number;
   /** How many turns this player has begun (Starting Town: "your first, second, or third turn of the game"). */
@@ -4312,6 +4332,8 @@ export interface CardChoice {
   maxTotalManaValue?: number;
   /** 'battlefield': each card enters with this many additional +1/+1 counters (Sothera). */
   extraCounters?: number;
+  /** 'battlefield': the kind of `extraCounters`, if not +1/+1 (Scavenger's Talent: "with a finality counter on it"). */
+  extraCounterKind?: CounterKind;
   /** 'sacrifice': exile the chosen permanents instead, linked to this source object (Sothera). */
   exileLinked?: { source: InstanceId; sourceObject: number };
   /** payToAvoidCounter: nothing is countered; if they don't pay, this player draws `drawCount` cards instead (Rhystic Study). */
@@ -4620,6 +4642,8 @@ export type Action =
       card: InstanceId;
       /** Which permanent's graveyard-casting permission is being used. */
       graveyardSource?: InstanceId;
+      /** Osteomancer Adept: cast this creature card from your graveyard by foraging (`costCards`: a Food, or three other graveyard cards); it enters with a finality counter. */
+      forageCast?: boolean;
       /** Muldrotha: which of the card's unused permanent types this cast uses (an artifact creature is either). */
       permanentType?: string;
       /** How many {B} to pay with 2 life each ({B/P}, or any {B} with K'rrik); unset: only what mana can't cover. */
