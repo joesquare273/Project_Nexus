@@ -7,6 +7,7 @@ import { copiableDefinition, copyLook, currentDefinition, definitionHasSubtype, 
 import { allCounters, amountOf, characteristics, combatPowerOf, countOf, countersOf, isEquipment, manaSpentOverPowerOrToughness, powerOf, protectedFrom, protectedFromType, subtypesOf, toughnessOf, totalCounters } from './characteristics.ts';
 import { parseManaCost, planPayment, reduceGeneric, totalMana, manaValue } from './cost.ts';
 import { matchesObject } from './filters.ts';
+import { canForage, FORAGE_EXILE, forageFoods, forageGraveyard, forageProblem, forageWays, payForage } from './forage.ts';
 import { randomInt, shuffleInPlace } from './rng.ts';
 import {
   addCounters,
@@ -1051,8 +1052,11 @@ export function canPayFromPool(s: GameState, playerId: PlayerId, cost: ManaCost,
  * A paid mana ability ("{1}, {T}: Add {R}{G}"): pays `costs[payWith]` from the
  * pool, taps, and adds `outputs[output]`.
  */
-function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, output: number, payWith: number): void {
+function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, output: number, payWith: number, costCards?: InstanceId[]): void {
   const paid = defOf(ctx.s, c).manaAbility?.paid;
+  const forage = !!defOf(ctx.s, c).manaAbility?.paidForage;
+  if (!forage && costCards?.length) reject('That mana ability has no forage cost.');
+  if (forage) { const problem = forageProblem(ctx.s, playerId, costCards ?? []); if (problem) reject(problem); }
   if (!paid) reject('That permanent has no such mana ability.');
   const out = paid.outputs[output];
   const cost = paid.costs[payWith];
@@ -1063,6 +1067,7 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
   if (times === 0) reject('That mana ability can’t be activated now.');
   payMana(ctx, playerId, parseManaCost(cost));
   tap(ctx, c);
+  if (forage) payForage(ctx, playerId, costCards!);
   // Codie: "When you next cast a spell this turn, exile cards from the top of your library until ..."
   if (defOf(ctx.s, c).manaAbility?.paidCascadeNextSpell) {
     ctx.s.delayedTriggers = [...(ctx.s.delayedTriggers ?? []), { source: c.id, sourceObject: c.zoneChanges ?? 0, controller: playerId, turn: ctx.s.turnNumber, next: true,
@@ -1090,10 +1095,12 @@ export function activateManaAbility(
   grantedBy?: InstanceId,
   sacrificed?: InstanceId,
   mix?: ManaType[],
+  costCards?: InstanceId[],
 ): void {
   const s = ctx.s;
   const c = card(s, id);
   const def = defOf(s, c);
+  if (costCards?.length && output === undefined) reject('Only a forage mana ability takes cost cards.');
   if (mix !== undefined && !def.manaAbility?.anyCombination) reject('That mana ability adds only one kind of mana.');
   if (sacrificed !== undefined && !def.manaAbility?.sacrificeLand && !def.manaAbility?.exileFromGraveyard && !def.manaAbility?.tapAnother) reject('That mana ability has no sacrifice cost.');
   if (def.manaAbility?.tapAnother && output === undefined && grantedBy === undefined && tapCreature === undefined && !manaTapOthers(s, playerId, id).includes(sacrificed!)) reject('Choose another untapped permanent you control to tap.');
@@ -1123,7 +1130,7 @@ export function activateManaAbility(
     if (hasType(s, c, 'creature') && c.summoningSick && !hasKeyword(s, c, 'Haste')) {
       reject('Creatures with summoning sickness can’t use tap abilities.');
     }
-    activatePaidManaAbility(ctx, playerId, c, output, payWith);
+    activatePaidManaAbility(ctx, playerId, c, output, payWith, costCards);
     return;
   }
   // "Activate only once each turn" (Mana Bloom, Vivi Ornitier); "only during your turn" (Vivi Ornitier).
@@ -1786,6 +1793,9 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     if (costCards.length !== 1 || !encounterChoices(s, playerId).includes(costCards[0]!)) reject(`Choose a creature you control or a warped creature card you own in exile for ${def.name}.`);
   } else if (def.additionalCost?.behold) {
     if (costCards.length > 1 || (costCards.length === 1 && !beholdChoices(s, playerId, id, def.additionalCost.behold).includes(costCards[0]!))) reject(`Behold a ${def.additionalCost.behold} or pay ${def.additionalCost.orMana ?? ''} for ${def.name}.`);
+  } else if (def.additionalCost?.forage) {
+    // Feed the Cycle: "forage or pay {B}": a Food or three other graveyard cards, or none to pay the mana instead.
+    if (costCards.length) { const problem = forageProblem(s, playerId, costCards, id); if (problem) reject(problem); }
   } else if (def.additionalCost?.sacrifice || (def.kickerSacrifice && (choice.kicks ?? 0) > 0)) {
     // A sacrifice cost (rule 601.2h): one matching permanent, or none when paying the mana instead.
     const ways = spellSacrificeChoices(s, playerId, def, id, choice.kicks ?? 0);
@@ -1917,8 +1927,9 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   // "As an additional cost, pay X life" (Toxic Deluge).
   if (def.additionalCost?.lifeX && x > 0) changeLife(ctx, playerId, -x);
   if (def.additionalCost?.orLife !== undefined && costCards.length === 0) changeLife(ctx, playerId, -def.additionalCost.orLife);
+  if (def.additionalCost?.forage && costCards.length) payForage(ctx, playerId, costCards);
   for (const paid of costCards) {
-    if (def.additionalCost?.chooseCreatureOrWarped) continue;
+    if (def.additionalCost?.chooseCreatureOrWarped || def.additionalCost?.forage) continue;
     // Behold: reveal it if it's in your hand; nothing else happens to it.
     if (def.additionalCost?.behold) {
       if (s.cards[paid]!.zone === 'hand') ctx.ev.push({ type: 'CardRevealed', player: playerId, card: paid, defId: s.cards[paid]!.defId });
@@ -2456,6 +2467,7 @@ export function costCardProblem(s: GameState, playerId: PlayerId, c: CardInstanc
     return 'There is no counter to remove for that.';
   }
   if (spec.cost.sacrifice && sacrificeCandidates(s, playerId, spec.cost.sacrifice, c.id).length < (spec.cost.sacrificeCount ?? 1)) return 'You have nothing to sacrifice for that.';
+  if (spec.cost.forage && !canForage(s, playerId)) return "You can't forage: you have no Food and fewer than three cards in your graveyard.";
   if (spec.cost.returnUnblockedAttacker && unblockedAttackers(s, playerId).length === 0) return 'You have no unblocked attacker to return.';
   if (spec.cost.returnToHand && sacrificeCandidates(s, playerId, spec.cost.returnToHand.filter, c.id).length < spec.cost.returnToHand.count) return `You don't control ${spec.cost.returnToHand.count} of them to return.`;
   if (spec.cost.tapUntapped && !spec.cost.tapUntapped.countX && tapCostCandidates(s, playerId, spec, c.id).length < spec.cost.tapUntapped.count) return 'Not enough untapped matching permanents to tap.';
@@ -2540,7 +2552,7 @@ export function casualtyCandidates(s: GameState, playerId: PlayerId, n: number):
 
 /** The mana a spell's additional cost adds for these cost cards ("or pay {2}" when nothing was sacrificed). */
 export function additionalManaFor(def: CardDefinition, costCards: readonly InstanceId[]): string | undefined {
-  return (def.additionalCost?.sacrifice || def.additionalCost?.behold || def.additionalCost?.exileGraveyard) && def.additionalCost.orMana && costCards.length === 0 ? def.additionalCost.orMana : undefined;
+  return (def.additionalCost?.sacrifice || def.additionalCost?.behold || def.additionalCost?.exileGraveyard || def.additionalCost?.forage) && def.additionalCost.orMana && costCards.length === 0 ? def.additionalCost.orMana : undefined;
 }
 
 /** Behold a [subtype] (rule 701.4x): a permanent with it you control, or a card with it in your hand (not this one). */
@@ -2606,6 +2618,8 @@ export function costCardChoices(s: GameState, playerId: PlayerId, spec: Activate
   if (spec.cost.tapUntapped) return subsets(tapCostCandidates(s, playerId, spec, source), spec.cost.tapUntapped.count, spec.cost.tapUntapped.count).slice(0, 50);
   if (spec.cost.station) return crewCandidates(s, playerId, source).map((k) => [k.id]);
   if (spec.cost.exileGraveyard) return subsets(graveyardCostCandidates(s, playerId, spec, source), spec.cost.exileGraveyard.amount, spec.cost.exileGraveyard.amount);
+  // Forage: each Food, or three graveyard cards (any three: the legal action's `costPool`).
+  if (spec.cost.forage) return forageWays(s, playerId);
   if (spec.cost.sacrifice) {
     const n = spec.cost.sacrificeCount ?? 1;
     return n === 1 ? sacrificeCandidates(s, playerId, spec.cost.sacrifice, source).map((id) => [id]) : subsets(sacrificeCandidates(s, playerId, spec.cost.sacrifice, source), n, n);
@@ -2702,6 +2716,9 @@ export function activateAbility(
     const { count, filter } = spec.cost.returnToHand;
     const able = sacrificeCandidates(s, playerId, filter, id);
     if (costCards.length !== count || new Set(costCards).size !== count || costCards.some((k) => !able.includes(k))) reject(`Choose ${count} different matching permanents you control to return.`);
+  } else if (spec.cost.forage) {
+    const problem = forageProblem(s, playerId, costCards);
+    if (problem) reject(problem);
   } else if (spec.cost.sacrifice) {
     const n = spec.cost.sacrificeCount ?? 1;
     const able = sacrificeCandidates(s, playerId, spec.cost.sacrifice, id);
@@ -2766,6 +2783,7 @@ export function activateAbility(
   if (spec.cost.returnUnblockedAttacker) moveCard(ctx, costCards[0]!, 'hand');
   else if (spec.cost.returnToHand) for (const k of costCards) moveCard(ctx, k, 'hand');
   else if (spec.cost.sacrifice) for (const k of costCards) sacrifice(ctx, k);
+  else if (spec.cost.forage) payForage(ctx, playerId, costCards);
   else if (!rc?.from && !spec.cost.returnToHand && !spec.cost.exileGraveyard && spec.cost.crew === undefined && !spec.cost.tapUntapped && !spec.cost.station) for (const discarded of costCards) discard(ctx, discarded, true);
   const sacrificedPower = spec.cost.sacrifice && costCards[0] ? Math.max(0, s.cards[costCards[0]]!.lastPower ?? 0) : undefined;
   const sacrificedManaValue = spec.cost.sacrifice && costCards[0] ? objectManaValue(s, s.cards[costCards[0]]!) : undefined;
@@ -3166,6 +3184,8 @@ export function choiceProblem(s: GameState, choice: CardChoice, cards: InstanceI
   }
   if (choice.purpose === 'revealOutside' && cards.length === 1) return 'Reveal exactly two cards, or none.';
   if (choice.purpose === 'wardSacrifice' && cards.length > 0 && cards.length < choice.max) return `Sacrifice exactly ${choice.max} permanents, or none.`;
+  // Forage: one Food, or three cards from the graveyard.
+  if (choice.purpose === 'forage' && cards.length > 0) return forageProblem(s, choice.player, cards) ?? null;
   if (choice.differentNames && new Set(cards.map((id) => defOf(s, s.cards[id]!).name)).size !== cards.length) return 'Choose cards with different names.';
   if (choice.shareLandType && cards.length > 1 && !BASIC_LAND_TYPES.some((t) => cards.every((id) => subtypesOf(s, s.cards[id]!).includes(t)))) return 'Choose lands that share a land type.';
   if (cards.length < choice.min || cards.length > choice.max) {
@@ -5805,6 +5825,15 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'OpponentsCreaturesLoseHexproof':
       player(s, item.controller).lighthouseTurn = s.turnNumber;
       return;
+    case 'Forage': {
+      // "You may forage" (rule 701.61): a Food you control or three cards from your graveyard. "If you do" sees this choice.
+      const pid = item.controller;
+      r.chosen = [];
+      if (!canForage(s, pid)) return;
+      const yard = forageGraveyard(s, pid);
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'forage', cards: [...forageFoods(s, pid), ...(yard.length >= FORAGE_EXILE ? yard : [])], min: effect.optional ? 0 : 1, max: FORAGE_EXILE }];
+      return;
+    }
     case 'Surveil':
     case 'Scry':
       if (effect.returnIfManaValueAtMostLifeGained) r.surveilReturnAtMost = player(s, item.controller).lifeGainedThisTurn ?? 0;
@@ -6293,6 +6322,11 @@ function continueResolving(ctx: Ctx): void {
       if (!creatures.some((c) => c.controller === item.controller && powerOf(s, c) === best)) continue;
     }
     if (effect.ifChoseSubtype && !(r.chosenSubtypes ?? []).includes(effect.ifChoseSubtype)) continue;
+    if (effect.ifControlOrChoseSubtype) {
+      const subtype = effect.ifControlOrChoseSubtype;
+      const controls = battlefield(s).some((c) => c.controller === item.controller && !c.phasedOut && subtypesOf(s, c).includes(subtype));
+      if (!controls && !(r.chosenSubtypes ?? []).includes(subtype)) continue;
+    }
     // "If it's the first combat phase of the turn" (Genji Glove).
     if (effect.onlyFirstCombat && effect.effect !== 'AdditionalCombat' && (s.combatsThisTurn ?? 0) !== 1) continue;
     if (effect.ifChose) {
@@ -6918,6 +6952,9 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     // Ward—Sacrifice N permanents: sacrifice them to keep the spell or ability, or let it be countered.
     if (cards.length) for (const id of cards) sacrifice(ctx, id);
     else if (pending.wardTarget) counterStackObject(ctx, pending.wardTarget, sourceOf(r.item));
+  } else if (pending.purpose === 'forage') {
+    // Forage (rule 701.61): sacrifice the Food, or exile the three graveyard cards (checked by choiceProblem).
+    if (cards.length) payForage(ctx, pending.player, cards);
   } else if (pending.purpose === 'wardDiscard') {
     // Ward—Discard a card: discard one to keep the spell or ability, or let it be countered.
     if (cards.length) for (const id of cards) discard(ctx, id, true);

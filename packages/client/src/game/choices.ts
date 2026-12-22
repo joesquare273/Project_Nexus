@@ -58,6 +58,18 @@ export function withCasualty<C extends { taps: readonly { type: string; card?: s
 }
 
 /**
+ * Forage (rule 701.61: Feed the Cycle, Camellia): the plays that exile three graveyard cards, each with the three
+ * the player chose in place of the listed ones (the engine checks them). Other plays drop out.
+ */
+export function withForageCards<C extends { action: { type: string; costCards?: readonly string[]; costPool?: readonly string[] } }>(
+  choices: readonly C[], chosen: readonly string[],
+): C[] {
+  return choices
+    .filter((c) => (c.action.type === 'CastSpell' || c.action.type === 'ActivateAbility') && !!c.action.costPool && c.action.costCards?.length === 3)
+    .map((c) => ({ ...c, action: { ...c.action, costCards: [...chosen] } }));
+}
+
+/**
  * Convoke (rule 702.51a): the plays that convoke with exactly `convoke`, with what each creature pays for
  * (`convokePays`). The planned mana taps were for the engine's own assignment; with `newPlan` (another way to
  * pay) they're dropped, for the player to pay by hand.

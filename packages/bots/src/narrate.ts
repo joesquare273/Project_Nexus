@@ -140,6 +140,8 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
     return `${lead}target ${cards}${total} from ${e.filter.controller === 'You' ? 'your' : 'a'} graveyard`;
   }
   if (many && e.target === 'TargetCreature') return `${many} target creatures${total}`;
+  // "Target creature with flying" (Pawpatch Formation, Sureshot Sower, Konstrari Charm).
+  if (e.target === 'TargetCreature' && e.filter?.withKeywords?.length) return `${lead}target creature with ${keywordText(e.filter.withKeywords)}`;
   return TARGET_TEXT[e.target];
 }
 
@@ -152,8 +154,10 @@ function tokenWord(id: string | undefined): string {
 function conditioned(e: EffectSpec, text: string): string {
   if (e.if === 'giftPromised') return `if the gift was promised, ${text}`;
   if (e.if === 'giftNotPromised') return `if the gift wasn't promised, ${text}`;
-  // "You may discard a card. If you do, draw a card" (Whiskerquill Scribe).
-  if (e.ifChose === 'any') return `if you do, ${text}`;
+  // "You may discard a card. If you do, draw a card" (Whiskerquill Scribe); a reflexive trigger says "when you do" itself.
+  if (e.ifChose === 'any' && e.effect !== 'ReflexiveTrigger') return `if you do, ${text}`;
+  // Cache Grab: "If you control a Squirrel or returned a Squirrel card to your hand this way".
+  if (e.ifControlOrChoseSubtype) return `if you control a ${e.ifControlOrChoseSubtype} or returned a ${e.ifControlOrChoseSubtype} card to your hand this way, ${text}`;
   return text;
 }
 
@@ -350,6 +354,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.ifSourceHasNoCounters) return `adapt ${n}`;
       if (e.onOneOfGroup) return `put ${countersText(n, e.counter)} on one of them`;
       if (e.orCounters) return `put your choice of ${countersText(n, e.counter)} or ${countersText(e.orCounters.amount, e.orCounters.counter)} on ${who}`;
+      // Honored Dreyleader: "put a +1/+1 counter on it for each other Squirrel and/or Food you control".
+      if (typeof e.amount === 'object' && 'matching' in e.amount && !e.amount.times) return `${e.optional ? 'you may ' : ''}put ${countersText(1, e.counter)} on ${who} for each ${e.amount.matching.other ? 'other ' : ''}${subjectText(e.amount.matching, 'permanent')}`;
       return `${e.optional ? 'you may ' : ''}put ${countersText(n, e.counter)} on ${who}${e.thenDouble ? ', then double the +1/+1 counters on it' : ''}`;
     case 'PutLastCounters':
       return `put ${e.countersOf ? "that permanent's" : "this card's"} counters on ${who}`;
@@ -572,6 +578,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `surveil ${n}`;
     case 'Scry':
       return `scry ${n}`;
+    case 'Forage':
+      return `${e.optional ? 'you may forage' : 'forage'} (exile three cards from your graveyard or sacrifice a Food)`;
     case 'OpponentsCreaturesLoseHexproof':
       return "until end of turn, creatures your opponents control lose hexproof and shroud and can't have hexproof or shroud";
     case 'SearchLibraryToBattlefield':
@@ -626,7 +634,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'KeenDuel':
       return 'you and target opponent each reveal the top card of your library, each lose life equal to the mana value of the card the other revealed, and each put yours into your hand';
     case 'RevealTopToHandLoseLife': return 'reveal the top card of your library and put it into your hand; you lose life equal to its mana value';
-    case 'ReturnFromGraveyardToHand': return `return ${e.amount === undefined || e.amount === 1 ? 'a' : e.amount} ${subjectText(e.filter ?? {}, 'card')} from your graveyard to your hand`;
+    // Something Worth Saving, Cache Grab: "You may put a permanent card from among them into your hand".
+    case 'ReturnFromGraveyardToHand': if (e.filter?.milledThisWay) return `${e.optional ? 'you may put' : 'put'} a ${subjectText({ ...e.filter, milledThisWay: undefined }, 'card').replace(/(?<!\bcard)$/, ' card')} from among the milled cards into your hand`;
+      return `return ${e.amount === undefined || e.amount === 1 ? 'a' : e.amount} ${subjectText(e.filter ?? {}, 'card')} from your graveyard to your hand`;
     case 'FlipCoin': return 'flip a coin';
     case 'ReflexiveTrigger':
       return `when you do, ${e.trigger?.effects.length ? effectTexts(e.trigger.effects).join(' and ') : 'return a target creature card from your graveyard'}`;
@@ -810,11 +820,13 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   // "anyOf: [{types: [creature]}, {types: [planeswalker]}]" names its types too: "creature or planeswalker".
   const anyTypes = !f.types?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.types?.length === 1) ? f.anyOf.map((x) => x.types![0]!) : undefined;
   const types = f.types?.length ? f.types : anyTypes;
+  // "anyOf: [{subtypes: [Squirrel]}, {subtypes: [Food]}]": "Squirrel or Food" (Honored Dreyleader).
+  const anySubtypes = !types?.length && !f.subtypes?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.subtypes?.length === 1) ? f.anyOf.map((x) => `${x.subtypes![0]!}${s}`) : undefined;
   // `cards`: "creature cards", "nonland permanent cards" (graveyard targets).
   const card = cards && base !== 'card' ? ' card' : '';
   // "creature token" (Octomancer).
   const tok = f.token === true ? ' token' : '';
-  const nouns = types?.length ? types.map((t) => `${prefix}${t}${tok}${cards ? ' card' : ''}${s}`).join(' or ') : `${prefix}${base}${tok}${card}${s}`;
+  const nouns = anySubtypes ? anySubtypes.join(' or ') : types?.length ? types.map((t) => `${prefix}${t}${tok}${cards ? ' card' : ''}${s}`).join(' or ') : `${prefix}${base}${tok}${card}${s}`;
   const owner = f.controller === 'You' ? ' you control' : f.controller === 'Opponent' ? (plural ? ' your opponents control' : ' an opponent controls') : '';
   const qualities = [
     f.powerAtLeast !== undefined && `power ${f.powerAtLeast} or greater`,
@@ -824,6 +836,7 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
     f.manaValueIsX && 'mana value X',
     f.manaValueAtMostX && 'mana value X or less',
     f.hasCounters && `a +1/+1 counter on ${plural ? 'them' : 'it'}`,
+    f.withKeywords?.length && keywordText(f.withKeywords),
   ].filter(Boolean);
   const withText = qualities.length ? ` with ${qualities.join(' and ')}` : '';
   const counters = f.noCounters ? ` with no counters on ${plural ? 'them' : 'it'}` : '';
@@ -841,6 +854,7 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'MainPhase') return 'At the beginning of your next main phase';
   if (t.when === 'LifeGained') return 'Whenever you gain life';
   if (t.when === 'GiftGiven') return 'Whenever you give a gift';
+  if (t.when === 'YouForage') return 'Whenever you forage';
   if (t.when === 'AbilityTargetsCreature') return 'Whenever one or more creatures you control become the target of an activated ability';
   if (t.when === 'BeginCombat') return t.turn === 'Each' ? 'At the beginning of each combat' : 'At the beginning of combat on your turn';
   if (t.when === 'EndCombat') return t.turn === 'Each' ? 'At end of each combat' : 'At end of combat on your turn';
@@ -890,6 +904,7 @@ function triggerCondition(t: TriggerSpec): string {
     YouLoseLife: '',
     LifeGained: '',
     GiftGiven: '',
+    YouForage: '',
     OpponentCommitsCrime: '',
     TurnedFaceUp: 'is turned face up',
     OpponentDealtNoncombatDamage: '',
@@ -920,6 +935,10 @@ function triggerCondition(t: TriggerSpec): string {
   // "Only the card itself" (Loamcrafter Faun: "When this creature enters").
   if (t.what.self && t.when !== 'SpellCast') return `When this ${verb}`;
   if (t.when === 'SpellCast') return `Whenever ${t.what.controller === 'You' ? 'you cast' : 'a player casts'} a ${subjectText({ ...t.what, controller: undefined }, 'spell')}`;
+  // Camellia: "Whenever you sacrifice one or more Foods".
+  if (t.when === 'Sacrificed' && t.oneOrMore && t.what.controller === 'You' && t.what.subtypes?.length && Object.keys(t.what).every((k) => k === 'subtypes' || k === 'controller')) {
+    return `Whenever you sacrifice one or more ${t.what.subtypes.map((x) => `${x}s`).join(' or ')}`;
+  }
   if (t.oneOrMore) {
     const plural = verb === 'dies' ? 'die' : verb === 'enters' ? 'enter' : verb === 'attacks' ? 'attack' : verb.replace('deals', 'deal');
     return `Whenever one or more ${t.what.other ? 'other ' : ''}${subjectText(t.what, 'permanent', true)} ${plural}`;
@@ -1004,6 +1023,8 @@ export function rulesSummary(def: CardDefinition): string {
   if (def.kicker) parts.push(def.kickerSacrifice ? `Kicker—${def.kickerReturnsToHand ? 'Return' : 'Sacrifice'} ${costSubject(def.kickerSacrifice)}` : `Kicker ${def.kicker}`);
   const sac = def.additionalCost?.sacrifice;
   if (sac) parts.push(`As an additional cost, sacrifice ${costSubject(sac)}${def.additionalCost?.orMana ? ` or pay ${def.additionalCost.orMana}` : ''}`);
+  // Feed the Cycle: "As an additional cost to cast this spell, forage or pay {B}."
+  if (def.additionalCost?.forage) parts.push(`As an additional cost, forage${def.additionalCost.orMana ? ` or pay ${def.additionalCost.orMana}` : ''} (exile three cards from your graveyard or sacrifice a Food)`);
   if (def.multikicker) parts.push(`Multikicker ${def.multikicker}`);
   if (def.offspring) parts.push(`Offspring ${def.offspring}`);
   if (def.gift) parts.push(`Gift ${GIFT_NAMES[def.gift]}`);
@@ -1114,6 +1135,8 @@ export function describe(s: GameState, e: GameEvent, viewer?: string): string | 
       return `  ${who(e.player)} put ${e.count === 1 ? 'a card' : `${e.count} cards`} on the bottom of the library.`;
     case 'TokenCreated':
       return `  ${who(e.controller)} created a ${cardName(s, e.card)} token.`;
+    case 'Foraged':
+      return `  ${who(e.player)} ${e.player === viewer ? 'forage' : 'forages'}${e.sacrificed ? `, sacrificing ${cardName(s, e.sacrificed)}` : `, exiling ${(e.exiled ?? []).map((id) => cardName(s, id)).join(', ')} from ${e.player === viewer ? 'your' : 'their'} graveyard`}.`;
     case 'GiftGiven':
       return `  ${who(e.to)} ${e.to === viewer ? 'get' : 'gets'} the gift ${e.player === viewer ? 'you' : e.player} promised with ${cardName(s, e.card)} (${GIFT_NAMES[e.gift]}).`;
     case 'CountersAdded':

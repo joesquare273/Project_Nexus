@@ -50,7 +50,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
+import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withForageCards, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
 import { CenterHub, seatColor } from './LifeTotals.tsx';
 import { PHASE_GROUPS, moveChip, stepState, turnBanner } from '../game/turnSteps.ts';
 import { CardFace, ManaText } from './Card.tsx';
@@ -616,11 +616,39 @@ export function Game({
         })),
       });
     };
+    // Thornvault Forager: "{T}, Forage: Add two mana in any combination of colors": how to forage, then which mana.
+    const foraging = actions.filter((a) => !!a.costCards?.length);
+    const forageMenu = () => {
+      const colors = (costCards: InstanceId[], from: ManaTap[]) => setMenu({
+        title: `${cardName(s, id)}: add which mana?`,
+        options: from.map((a) => ({ label: paidManaLabel(s, s.cards[id]!, def, a.output!, a.payWith ?? 0), pick: () => choose({ ...a, costCards }) })),
+      });
+      const triple = foraging.filter((a) => a.costCards!.length === 3);
+      const pickNext = (chosen: InstanceId[]) => {
+        if (chosen.length >= 3) { colors(chosen, triple); return; }
+        setMenu({
+          title: `${cardName(s, id)}: forage. Exile which card from your graveyard? (${chosen.length + 1} of 3)`,
+          options: (triple[0]?.costPool ?? []).filter((k) => !chosen.includes(k)).map((k) => ({ label: cardName(s, k), pick: () => pickNext([...chosen, k]) })),
+        });
+      };
+      const foods = [...new Set(foraging.filter((a) => a.costCards!.length === 1).map((a) => a.costCards![0]!))];
+      setMenu({
+        title: `${cardName(s, id)}: forage (exile three cards from your graveyard or sacrifice a Food)`,
+        options: [
+          ...groupTokenCards(foods, (k) => tokenStackKey(s, k)).map((g) => ({
+            label: `Sacrifice ${cardName(s, g.id)}${g.members.length > 1 ? ` (${g.members.length})` : ''}`,
+            pick: () => colors([g.members[0]!], foraging.filter((a) => a.costCards!.length === 1 && a.costCards![0] === g.members[0])),
+          })),
+          ...(triple.length ? [{ label: 'Exile three cards from your graveyard', pick: () => pickNext([]) }] : []),
+        ],
+      });
+    };
     if (actions.length === 1) return choose(actions[0]!);
     setMenu({
       title: `${cardName(s, id)}: add which mana?`,
       options: [
-        ...actions.filter((a) => !a.tapCreature).map((a) => ({
+        ...(foraging.length ? [{ label: 'Forage: add two mana in any combination of colors', pick: forageMenu }] : []),
+        ...actions.filter((a) => !a.tapCreature && !a.costCards?.length).map((a) => ({
           label: a.output !== undefined ? paidManaLabel(s, s.cards[id]!, def, a.output, a.payWith ?? 0)
             : a.sacrifice && def.manaAbility?.tapAnother ? `Tap ${cardName(s, a.sacrifice)}: add {${a.mana}}`
             : a.sacrifice && def.manaAbility?.exileFromGraveyard ? `Exile ${cardName(s, a.sacrifice)} from your graveyard: add ${tapManaText(s, a)}`
@@ -732,8 +760,34 @@ export function Game({
     const costOf = (c: PlayChoice) => JSON.stringify('costCards' in c.action ? (c.action.costCards ?? []) : []);
     const forMode = play.choices.filter((c) => modeKey === undefined || keyOf(c) === modeKey);
     const costKeys = [...new Set(forMode.map(costOf))];
+    // Forage (rule 701.61: Feed the Cycle, Camellia): sacrifice a Food, or exile three graveyard cards chosen one at a
+    // time (any three: the engine checks them), or pay the mana instead.
+    const forageCost = play.kind === 'ability' ? !!activatedAbilities(def)[play.ability ?? -1]?.cost.forage : !!def.additionalCost?.forage;
+    const forageTriple = forMode.map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' | 'ActivateAbility' }> => (a.type === 'CastSpell' || a.type === 'ActivateAbility') && !!a.costPool && a.costCards?.length === 3);
+    if (costKey === undefined && forageCost) {
+      const ways = costKeys.map((k) => JSON.parse(k) as InstanceId[]);
+      const pickNext = (chosen: InstanceId[]) => {
+        if (chosen.length >= 3) { startPlay(play, modeKey, JSON.stringify(chosen)); return; }
+        setMenu({
+          title: `${def.name}: forage. Exile which card from your graveyard? (${chosen.length + 1} of 3)`,
+          options: forageTriple!.costPool!.filter((id) => !chosen.includes(id)).map((id) => ({ label: cardName(s, id), pick: () => pickNext([...chosen, id]) })),
+        });
+      };
+      setMenu({
+        title: `${def.name}: forage (exile three cards from your graveyard or sacrifice a Food)`,
+        options: [
+          ...groupTokenCards(ways.filter((w) => w.length === 1).map((w) => w[0]!), (id) => tokenStackKey(s, id)).map((g) => ({
+            label: `Sacrifice ${cardName(s, g.id)}${g.members.length > 1 ? ` (${g.members.length})` : ''}`,
+            pick: () => startPlay(play, modeKey, JSON.stringify([g.members[0]!])),
+          })),
+          ...(forageTriple ? [{ label: 'Exile three cards from your graveyard', pick: () => pickNext([]) }] : []),
+          ...(ways.some((w) => w.length === 0) ? [{ label: `Pay ${def.additionalCost?.orMana ?? ''} instead`, pick: () => startPlay(play, modeKey, '[]') }] : []),
+        ],
+      });
+      return;
+    }
     // Escape: exile any other cards from your graveyard, chosen one at a time (the engine checks the set).
-    const pooled = forMode.map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && !!a.costPool);
+    const pooled = forageCost ? undefined : forMode.map((c) => c.action).find((a): a is Extract<Action, { type: 'CastSpell' }> => a.type === 'CastSpell' && !!a.costPool);
     if (costKey === undefined && pooled?.costPool) {
       const need = pooled.costCards?.length ?? 0;
       // What happens to the chosen cards: Group Project taps creatures, sacrifice-X sacrifices them, escape and Stoneglider exile.
@@ -787,7 +841,11 @@ export function Game({
       });
       return;
     }
-    const forCost = pooled?.costPool && costKey !== undefined && costKey !== '[]'
+    const chosenCost = costKey !== undefined ? (JSON.parse(costKey) as InstanceId[]) : undefined;
+    const forCost = forageCost && chosenCost?.length === 3
+      // Every target choice that forages from the graveyard, with the three cards chosen.
+      ? withForageCards(forMode, chosenCost)
+      : pooled?.costPool && costKey !== undefined && costKey !== '[]'
       ? forMode.map((c) => (c.action.type === 'CastSpell' ? { ...c, action: { ...c.action, costCards: JSON.parse(costKey) as InstanceId[] } } : c))
       : forMode.filter((c) => costKey === undefined || costOf(c) === costKey);
     // Casualty (Silverquill, rule 702.153a): "As you cast that spell, you may sacrifice a creature with power N or greater";
@@ -1957,7 +2015,7 @@ function PromptBar(p: PromptProps) {
         { label: 'Discard my hand', onClick: () => p.submit([{ type: 'ChooseCards', player: ME, cards: [...c.cards] }]), primary: true },
       ];
     } else {
-      const how = c.orOneMatching ? `${c.max} cards, or one ${(c.orOneMatching.types ?? []).join(' or ')} card instead,` : c.min === c.max ? `${c.min}` : c.min === 0 ? `up to ${c.max}` : `${c.min} to ${c.max}`;
+      const how = c.purpose === 'forage' ? 'the' : c.orOneMatching ? `${c.max} cards, or one ${(c.orOneMatching.types ?? []).join(' or ')} card instead,` : c.min === c.max ? `${c.min}` : c.min === 0 ? `up to ${c.max}` : `${c.min} to ${c.max}`;
       const verb =
         c.purpose === 'discard' || c.purpose === 'handSize'
           ? (c.purpose === 'handSize' ? 'to discard down to your maximum hand size'
@@ -1969,6 +2027,8 @@ function PromptBar(p: PromptProps) {
             ? `to sacrifice for ward: exactly ${c.max}, or none and your spell or ability is countered`
           : c.purpose === 'wardDiscard'
             ? 'to discard for ward (or none, and your spell or ability is countered)'
+          : c.purpose === 'forage'
+            ? `to forage: a Food you control, or three cards from your graveyard${c.min === 0 ? ' (or none, to not forage)' : ''}`
           : c.purpose === 'exileNamedToSearch'
             ? `to exile with this spell: exactly ${c.max}, then search your library for a Sphinx creature card to put onto the battlefield; or none`
           : c.purpose === 'revealOutside'

@@ -179,6 +179,8 @@ function validateAmount(a: Amount | undefined, err: Err): void {
 
 function validateFilter(f: ObjectFilter | undefined, err: Err): void {
   if (!f) return;
+  // "Creature with flying" is `withKeywords`; a `keywords` key would be ignored and match any creature.
+  if ('keywords' in f) err('a filter has no "keywords": use withKeywords (or withoutKeywords).');
   for (const type of [...(f.types ?? []), ...(f.nonTypes ?? [])]) {
     if (!CARD_TYPES.includes(type) && !(UNBUILT_TYPES as readonly string[]).includes(type)) err(`unknown type "${type}" in a filter.`);
   }
@@ -310,6 +312,8 @@ export function validateCardDefinition(raw: unknown): string[] {
   if (c.subtypes?.includes('Saga') && !c.notBuilt && !c.saga) err('a Saga needs "saga": its final chapter number.');
   if (c.entersWithCounterKind && !c.entersWithCounters && !c.entersWithXCounters) err('entersWithCounterKind needs entersWithCounters or entersWithXCounters.');
   const ma = c.manaAbility;
+  if (ma?.paidForage && !ma.paid) err('paidForage needs a paid mana ability.');
+  if (c.additionalCost?.forage && (c.additionalCost.discard || c.additionalCost.sacrifice || c.additionalCost.exileGraveyard || c.additionalCost.behold)) err('additionalCost forage cannot share costCards with other choices.');
   for (const key of ['amount', 'amountWithCounters', 'nextCreatureCounters'] as const) {
     if (ma?.[key] !== undefined && (!isNonNegativeInt(ma[key]) || ma[key] === 0)) err(`manaAbility ${key} must be a positive whole number.`);
   }
@@ -379,6 +383,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.exileChosen && (e.effect !== 'Discard' || e.chooser !== 'You')) err('exileChosen is for Discard with chooser You.');
   if (e.castWhileExiled && !e.exileChosen) err('castWhileExiled needs exileChosen.');
   if (e.phaseOutLands && e.effect !== 'ShieldPlayerUntilNextTurn') err('phaseOutLands is for ShieldPlayerUntilNextTurn.');
+  if (e.effect === 'Forage' && e.target !== 'You') err('Forage is done by you ("target": "You").');
   if (e.lookBattlefieldIfYourTurn && (e.effect !== 'LookAtTopPutMatching' || (e.lookTo ?? 'hand') !== 'hand')) err('lookBattlefieldIfYourTurn is for LookAtTopPutMatching into your hand.');
   if (e.effect === 'Discard' && e.amount === undefined && !e.anyNumber && !e.wholeHand && !e.entireHand && !e.halfOfMatching) err('Discard needs an amount (or anyNumber, wholeHand, entireHand or halfOfMatching).');
   if ((e.effect === 'Sacrifice' || e.effect === 'KeepAndSacrificeRest') && !e.filter) err(`${e.effect} needs a filter saying what qualifies.`);
@@ -531,6 +536,7 @@ function validateActivated(a: ActivatedSpec, err: Err): void {
     validateFilter(cost.filter, e);
     if (a.cost.discard || a.cost.sacrifice || a.cost.removeCounter?.from) e('exileGraveyard cannot share costCards with other choices.');
   }
+  if (a.cost?.forage && (a.cost.discard || a.cost.sacrifice || a.cost.exileGraveyard || a.cost.removeCounter?.from || a.cost.returnToHand || a.cost.tapUntapped || a.cost.crew !== undefined)) e('forage cannot share costCards with other choices.');
   if (a.zone !== undefined && a.zone !== 'battlefield' && a.zone !== 'hand' && a.zone !== 'graveyard') e(`unknown zone "${a.zone}".`);
   if (a.cost?.life !== undefined && (!isNonNegativeInt(a.cost.life) || a.cost.life === 0)) e('life cost must be positive.');
   validateFilter(a.ifYouControl, e);

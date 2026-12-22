@@ -64,9 +64,10 @@ printing (BLC 1-4).
 | Animated Army | Bello, Bard of the Brambles | RG | 56/100 |
 | Family Matters | Zinnia, Valley's Voice | URW | 55/100 |
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
-| Squirreled Away | Hazel of the Rootbloom | BG | 54/100 |
+| Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB4, 2026-12-22; none of BLB4's cards are in the decks.
+(Built counts as of BLB5 part 1, 2026-12-22: its Cache Grab and Honored
+Dreyleader are in Squirreled Away; none of BLB4's cards are in the decks.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
 missed, and Perch Protection and Octomancer.)
@@ -120,7 +121,8 @@ can use its Play Boosters; the draft test deals and drafts six packs a seat.
 None of these was in the engine at import (Threshold and Food were).
 Offspring is in since BLB2 (2026-12-21), Gift since BLB3 (2026-12-21: a
 card, a Food, a tapped Fish or a Treasure in part 1; an extra turn and an
-Octopus in part 2), and Valiant since BLB4 (2026-12-22).
+Octopus in part 2), Valiant since BLB4 (2026-12-22), and Forage since BLB5
+part 1 (2026-12-22).
 
 - **Gift** (23 cards in the set, 2 more in the Commander decks): as you
   cast the spell, you may promise an opponent a gift (a card, a Food, a
@@ -136,7 +138,9 @@ Octopus in part 2), and Valiant since BLB4 (2026-12-22).
   ability you control for the first time each turn". Built in BLB4
   ([below](#blb4-valiant-built-2026-12-22)).
 - **Forage** (7) and **Food** (10): forage is to exile three cards from your
-  graveyard or sacrifice a Food (a cost or an effect).
+  graveyard or sacrifice a Food (a cost or an effect). Built in BLB5 part 1
+  ([below](#blb5-forage-and-food-part-1-built-2026-12-22)); five cards that
+  need more rules come in part 2.
 - **Expend 4 / 8** (10): "whenever you expend N": you expend 4 as you spend
   your fourth total mana to cast spells during a turn.
 - **Season pawprints** (5): "Choose up to five {P} worth of modes. You may
@@ -160,12 +164,12 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB2 | Offspring: 15 of the set's 17 (Flowerfoot Swordmaster waits for valiant, Bushy Bodyguard for forage), plus the decks' Steelburr Champion, Agate Instigator and Prosperous Bandit | 18 (done 2026-12-21) |
 | BLB3 | Gift, in two parts: 19 cards in part 1; Starfall Invocation, Kitnap, Coiling Rebirth and Cruelclaw's Heist in part 2, with the decks' Perch Protection and Octomancer (gifts of an extra turn and an Octopus) | 25 (done 2026-12-21) |
 | BLB4 | Valiant: the set's nine valiant cards, Flowerfoot Swordmaster (offspring and valiant) among them | 9 (done 2026-12-22) |
-| BLB5 | Forage and Food (with Bushy Bodyguard) | 18 |
+| BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 5 (part 1, 13 cards, done 2026-12-22) |
 | BLB6 | Expend | 10 |
 | BLB7 | Threshold and the Season pawprint spells | 12 |
 | BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2) | 172 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader | 170 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -452,3 +456,76 @@ creature doesn't make it "become the target", so valiant (and ward) don't
 trigger on copies.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB4: Valiant).
+
+## BLB5: Forage and Food, part 1 (built 2026-12-22)
+
+**Forage** (rule 701.61) is "exile three cards from your graveyard or
+sacrifice a Food". It's one helper (`engine/src/forage.ts`) used two ways:
+
+- **As an effect** ("you may forage"): the `Forage` effect asks for the
+  cards (choice purpose `forage`): a Food you control, or exactly three cards
+  from your graveyard, or none when it's optional. Anything else is refused.
+  With no Food and fewer than three cards, nothing is asked. "If you do" and
+  "when you do" read that choice, as for other "you may" costs.
+- **As a cost**: an activated ability's `cost.forage`, a spell's
+  `additionalCost.forage` (with `orMana` for "forage or pay {B}"), and a paid
+  mana ability's `paidForage`. The legal actions list one way per Food and
+  one for three graveyard cards; that one carries the whole graveyard as
+  `costPool`, so any three can be chosen (as escape does).
+- Foraging makes a `Foraged` event, and "whenever you forage" is the
+  `YouForage` trigger.
+
+The 13 cards:
+
+- **Feed the Cycle** {1}{B} instant: as an additional cost, forage or pay
+  {B}; destroy target creature or planeswalker.
+- **Bushy Bodyguard** {1}{G}, 2/1, offspring {2}: when it enters, you may
+  forage; if you do, two +1/+1 counters on it. Its offspring copy shows its
+  own printed token (TBLB 20, new).
+- **Curious Forager** {2}{G}, 3/2: when it enters, you may forage; when you
+  do, return target permanent card from your graveyard to your hand (a
+  reflexive trigger, so the target is chosen after foraging).
+- **Thornvault Forager** {1}{G}, 2/2: {T}: add {G}; {T}, forage: add two
+  mana in any combination of colors; {3}{G}, {T}: search your library for a
+  Squirrel card, reveal it, put it into your hand.
+- **Treetop Sentries** {3}{G}, 2/4, reach: when it enters, you may forage;
+  if you do, draw a card.
+- **Camellia, the Seedmiser** {1}{B}{G}, 3/3 legendary, menace: other
+  Squirrels you control have menace; whenever you sacrifice one or more Foods,
+  create a 1/1 green Squirrel (TBLB 23, new); {2}, forage: a +1/+1 counter on
+  each other Squirrel you control.
+- **Corpseberry Cultivator** {1}{B/G}{B/G}, 2/3: at the beginning of combat
+  on your turn, you may forage; whenever you forage (by any effect or cost),
+  a +1/+1 counter on it. Its hybrid cost was left out at import; it's read
+  from the card now.
+- **Savor** {1}{B} instant: target creature gets -2/-2 until end of turn;
+  create a Food.
+- **Cache Grab** {1}{G} instant: mill four; you may put a permanent card
+  milled this way into your hand; if you control a Squirrel or put a Squirrel
+  card into your hand this way, create a Food (`ifControlOrChoseSubtype`).
+- **Honored Dreyleader** {2}{G}, 1/1, trample: enters with a +1/+1 counter
+  for each other Squirrel and/or Food you control; whenever another Squirrel
+  or Food you control enters, a +1/+1 counter on it.
+- **Pawpatch Formation** {1}{G} instant: destroy target creature with
+  flying, or target enchantment, or draw a card and create a Food.
+- **Vinereap Mentor** {B}{G}, 3/2: a Food when it enters and when it dies.
+- **Bumbleflower's Sharepot** {2} artifact: a Food when it enters; {5},
+  {T}, sacrifice it: destroy target nonland permanent (sorcery speed).
+
+On the board, a forage cost opens a menu: sacrifice a Food (identical Food
+tokens show once), exile three cards from your graveyard (picked one at a
+time), or, for Feed the Cycle, pay {B}. Thornvault's forage mana is a choice
+in its mana menu. The computer forages with its three least useful graveyard
+cards before it gives up a Food. It doesn't use Thornvault's forage mana
+ability when it pays for spells (it taps it for {G}).
+
+Also fixed: Pawpatch Formation, Sureshot Sower and Konstrari Charm read
+"target creature with flying" as any creature (their filter used a field the
+engine ignores); card validation now refuses that field.
+
+Part 2 (next): Sugar-Coat and Ygra, Eater of All (permanents that become
+Food artifacts), Scavenger's Talent (a Class), Osteomancer Adept (casting
+creatures from the graveyard by foraging) and Bonecache Overseer (cards
+leaving your graveyard this turn).
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB5, part 1: Forage and Food).

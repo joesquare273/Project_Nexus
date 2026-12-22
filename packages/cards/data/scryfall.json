@@ -50448,5 +50448,53 @@
     ],
     "power": "1",
     "toughness": "1"
+  },
+  "squirrel-token-blb": {
+    "name": "Squirrel",
+    "typeLine": "Token Creature — Squirrel",
+    "oracleText": "",
+    "set": "tblb",
+    "number": "23",
+    "artist": "Daria Aksenova",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
+      "normal": "https://cards.scryfall.io/normal/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
+      "large": "https://cards.scryfall.io/large/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/23/squirrel?utm_source=api",
+    "scryfallId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0",
+    "relatedTokens": [
+      {
+        "name": "Squirrel",
+        "scryfallId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
+  "bushy-bodyguard-token": {
+    "name": "Bushy Bodyguard",
+    "typeLine": "Token Creature — Squirrel Warrior",
+    "oracleText": "When this creature enters, you may forage. If you do, put two +1/+1 counters on it.\n(This token's mana cost is {1}{G}.)",
+    "set": "tblb",
+    "number": "20",
+    "artist": "Jakub Kasper",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
+      "normal": "https://cards.scryfall.io/normal/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
+      "large": "https://cards.scryfall.io/large/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/20/bushy-bodyguard?utm_source=api",
+    "scryfallId": "c247d48f-d1e9-4b28-b372-bf4eea67cb8c",
+    "relatedTokens": [
+      {
+        "name": "Bushy Bodyguard",
+        "scryfallId": "c247d48f-d1e9-4b28-b372-bf4eea67cb8c"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   }
 }

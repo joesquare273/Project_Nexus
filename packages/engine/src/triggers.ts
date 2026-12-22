@@ -203,6 +203,9 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
       case 'GiftGiven':
         out.push({ when: 'GiftGiven', at, subjectController: e.player });
         break;
+      case 'Foraged':
+        out.push({ when: 'YouForage', at, subjectController: e.player });
+        break;
       case 'AttackDeclared': {
         const subjectController = s.cards[e.attacker]!.controller;
         out.push({ when: 'Attacks', at, subject: e.attacker, subjectController, defender: e.defendingPlayer });
@@ -434,6 +437,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   if (o.when === 'ScryOrSurveil') return o.subjectController === controller;
   // Jolly Gerbils: "Whenever you give a gift".
   if (o.when === 'GiftGiven') return o.subjectController === controller;
+  // Corpseberry Cultivator: "Whenever you forage".
+  if (o.when === 'YouForage') return o.subjectController === controller;
   // "Whenever an opponent gains control of a permanent from you".
   if (o.when === 'OpponentGainsControlFromYou') return o.defender === controller && o.subjectController !== controller;
   // Blitz: "When this creature dies, draw a card" only comes with the blitz cost.

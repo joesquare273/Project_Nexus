@@ -1661,6 +1661,13 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   if (p.purpose === 'memories') return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
   // Conspiracy Theorist: exile our best card, to cast this turn.
   if (p.purpose === 'exileFromGraveyard' && p.exileToPlayThisTurn) return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, Math.max(1, p.min)));
+  // Forage (always worth it on these cards): our three least valuable graveyard cards, else a Food.
+  if (p.purpose === 'forage') {
+    const yard = p.cards.filter((id) => s.cards[id]!.zone === 'graveyard').sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!));
+    if (yard.length >= 3) return pick(yard.slice(0, 3));
+    const food = p.cards.find((id) => s.cards[id]!.zone === 'battlefield');
+    return pick(food ? [food] : []);
+  }
   // A cost: exile our least valuable graveyard cards.
   if (p.purpose === 'exileFromGraveyard') return pick([...p.cards].sort((a, b) => value(s, s.cards[a]!) - value(s, s.cards[b]!)).slice(0, p.min));
   if (p.purpose === 'addCounters' && p.counter === 'cell' && p.cards.every(id => s.cards[id]!.controller !== me)) return pick([]);

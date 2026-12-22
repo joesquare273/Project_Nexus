@@ -4,15 +4,16 @@
 // Group BLB3, part 1: Gift (rule 702.174) and 19 cards built with it.
 // Group BLB3, part 2: the gifts of an extra turn and an Octopus, and the last six Gift cards.
 // Group BLB4: Valiant (the "becomes the target of a spell or ability you control for the first time each turn" Mice).
+// Group BLB5, part 1: Forage (rule 701.61: exile three cards from your graveyard or sacrifice a Food) and 13 Forage and Food cards.
 
 import { describe, expect, it } from 'vitest';
-import { countersOf, getLegalActions, hasKeyword, powerOf, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, countersOf, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
 import { describe as describeEvent, rulesSummary } from '../src/narrate.ts';
 import { moveCard } from '../../engine/src/state.ts';
-import { act, card, cast, goTo, mana, newGame, nextStep, player, put, rejected, settle } from './kit-helpers.ts';
+import { act, actWithEvents, card, cast, goTo, mana, newGame, nextStep, player, put, rejected, settle } from './kit-helpers.ts';
 
 const zone = (s: GameState, id: string) => s.cards[id]!.zone;
 
@@ -1438,5 +1439,398 @@ describe('BLB4: Valiant', () => {
     const mouse3 = put(u, 'P1', 'veteran-guardmouse', 'hand');
     mana(u, 'P1', { U: 1, C: 3 });
     expect(castWays(u, mouse3)).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+/** A Food token of yours. */
+const food = (s: GameState, pid = 'P1') => put(s, pid, 'food-token-blb', 'battlefield', { isToken: true });
+/** `n` lands in a player's graveyard. */
+const yardOf = (s: GameState, n: number, pid = 'P1') => Array.from({ length: n }, () => put(s, pid, 'island', 'graveyard'));
+const onField = (s: GameState, id: string) => Object.values(s.players).some((p) => p.battlefield.includes(id));
+/** The pending forage choice, if there is one. */
+const forageChoice = (s: GameState) => (s.pending.kind === 'chooseCards' && s.pending.purpose === 'forage' ? s.pending : undefined);
+const forage = (s: GameState, cards: string[], pid = 'P1') => settle(act(s, { type: 'ChooseCards', player: pid, cards })).state;
+
+describe('BLB5, part 1: Forage and Food', () => {
+  it('Treetop Sentries: as it enters you may forage, a Food or exactly three graveyard cards; if you do, draw a card', () => {
+    let s = game();
+    const meal = food(s);
+    const yard = yardOf(s, 4);
+    const sentries = put(s, 'P1', 'treetop-sentries', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: sentries })).state;
+    expect(forageChoice(s)).toMatchObject({ player: 'P1', min: 0, max: 3, cards: [meal, ...yard] });
+    // Two graveyard cards, or a Food and two cards, isn't foraging.
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: yard.slice(0, 2) })).toMatch(/To forage/);
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: [meal, yard[0]!, yard[1]!] })).toMatch(/To forage/);
+    const r = actWithEvents(s, { type: 'ChooseCards', player: 'P1', cards: yard.slice(0, 3) });
+    expect(describeEvent(r.state, r.events.find((e) => e.type === 'Foraged')!, 'P1')).toBe('  You forage, exiling Island, Island, Island from your graveyard.');
+    s = settle(r.state).state;
+    expect(yard.map((id) => zone(s, id))).toEqual(['exile', 'exile', 'exile', 'graveyard']);
+    expect(s.players.P1!.hand).toHaveLength(1);
+    expect(onField(s, meal)).toBe(true);
+    // A second one sacrifices the Food; a third, with one graveyard card and no Food, can't forage: no choice, no card.
+    const second = put(s, 'P1', 'treetop-sentries', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: second })).state;
+    expect(forageChoice(s)!.cards).toEqual([meal]);
+    s = forage(s, [meal]);
+    expect(onField(s, meal)).toBe(false);
+    expect(s.players.P1!.hand).toHaveLength(2);
+    const third = put(s, 'P1', 'treetop-sentries', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: third })).state;
+    expect(forageChoice(s)).toBeUndefined();
+    expect(s.players.P1!.hand).toHaveLength(2);
+    expect(rulesSummary(s.cardDefs['treetop-sentries']!)).toBe('2/4 Reach. When this enters, you may forage (exile three cards from your graveyard or sacrifice a Food) and if you do, draw a card.');
+  });
+
+  it('forage is optional: choosing nothing keeps the Food and the cards, and "if you do" doesn\'t happen', () => {
+    let s = game();
+    const meal = food(s);
+    const yard = yardOf(s, 3);
+    const sentries = put(s, 'P1', 'treetop-sentries', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: sentries })).state;
+    s = forage(s, []);
+    expect(onField(s, meal)).toBe(true);
+    expect(yard.map((id) => zone(s, id))).toEqual(['graveyard', 'graveyard', 'graveyard']);
+    expect(s.players.P1!.hand).toHaveLength(0);
+  });
+
+  it('Bushy Bodyguard: if it forages as it enters it gets two +1/+1 counters; its offspring copy is a 1/1 with its own token image', () => {
+    let s = game();
+    const meal = food(s);
+    const guard = put(s, 'P1', 'bushy-bodyguard', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: guard })).state;
+    s = forage(s, [meal]);
+    expect(plusOnes(s, guard)).toBe(2);
+    expect([powerOf(s, s.cards[guard]!), toughnessOf(s, s.cards[guard]!)]).toEqual([4, 3]);
+    // With nothing to forage: no choice, no counters, for it or its offspring copy.
+    const second = put(s, 'P1', 'bushy-bodyguard', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    expect(castWays(s, second).map((a) => !!a.offspring)).toEqual([false, true]);
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: second, targets: [], offspring: true })).state;
+    expect(forageChoice(s)).toBeUndefined();
+    const [copy] = offspringOf(s, 'P1', 'bushy-bodyguard');
+    expect(s.cards[copy!]!.copy?.printing).toEqual({ set: 'tblb', number: '20' });
+    expect([plusOnes(s, second), plusOnes(s, copy!), powerOf(s, s.cards[copy!]!)]).toEqual([0, 0, 1]);
+  });
+
+  it('Curious Forager: when you forage as it enters, return target permanent card from your graveyard to your hand', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const spell = put(s, 'P1', 'savor', 'graveyard');
+    const lands = yardOf(s, 2);
+    const forager = put(s, 'P1', 'curious-forager', 'hand');
+    mana(s, 'P1', { G: 1, C: 2 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: forager })).state;
+    // Exiling Savor and the two lands leaves the Bear to return.
+    s = forage(s, [spell, ...lands]);
+    expect(zone(s, bear)).toBe('hand');
+    // Declined: nothing returns.
+    const again = put(s, 'P1', 'curious-forager', 'hand');
+    const other = put(s, 'P1', 'test-frog', 'graveyard');
+    food(s);
+    mana(s, 'P1', { G: 1, C: 2 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: again })).state;
+    s = forage(s, []);
+    expect(zone(s, other)).toBe('graveyard');
+    expect(rulesSummary(s.cardDefs['curious-forager']!)).toContain('and when you do, return target permanent card from your graveyard to your hand');
+  });
+
+  it('Corpseberry Cultivator: at the beginning of combat on your turn you may forage; whenever you forage, by an effect or a cost, it gets a +1/+1 counter', () => {
+    let s = game();
+    expect(s.cardDefs['corpseberry-cultivator']!.manaCost).toBe('{1}{B/G}{B/G}');
+    const cultivator = put(s, 'P1', 'corpseberry-cultivator');
+    const meal = food(s);
+    s = goTo(s, 'beginCombat');
+    expect(forageChoice(s)!.cards).toEqual([meal]);
+    s = forage(s, [meal]);
+    expect(plusOnes(s, cultivator)).toBe(1);
+    // Feed the Cycle's forage cost counts too.
+    s = goTo(s, 'main2');
+    const yard = yardOf(s, 3);
+    const victim = put(s, 'P2', 'test-bear');
+    const spell = put(s, 'P1', 'feed-the-cycle', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(victim)], costCards: yard }).state;
+    expect(plusOnes(s, cultivator)).toBe(2);
+    // Not on an opponent's turn, and an opponent's forage doesn't count.
+    s = goTo(goTo(s, 'end'), 'upkeep');
+    food(s, 'P2');
+    s = goTo(s, 'beginCombat');
+    expect(s.activePlayer).toBe('P2');
+    expect(forageChoice(s)).toBeUndefined();
+    expect(plusOnes(s, cultivator)).toBe(2);
+  });
+
+  it('Feed the Cycle: as an additional cost forage (a Food, or any three graveyard cards) or pay {B}; destroy target creature or planeswalker', () => {
+    let s = game();
+    const meal = food(s);
+    const yard = yardOf(s, 4);
+    const victim = put(s, 'P2', 'test-bear');
+    const land = put(s, 'P2', 'island');
+    const spell = put(s, 'P1', 'feed-the-cycle', 'hand');
+    mana(s, 'P1', { B: 2, C: 1 });
+    const ways = castWays(s, spell).filter((a) => a.targets?.[0] && 'card' in a.targets[0] && a.targets[0].card === victim);
+    expect(ways.map((a) => a.costCards ?? [])).toEqual([[meal], yard.slice(0, 3), []]);
+    expect(ways[1]!.costPool).toEqual(yard);
+    expect(castWays(s, spell).some((a) => a.targets?.some((t) => 'card' in t && t.card === land))).toBe(false);
+    // Any three of the four, but not two, and not a Food plus cards.
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(victim)], costCards: yard.slice(0, 2) })).toMatch(/forage|{B}|mana/i);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(victim)], costCards: [meal, yard[0]!, yard[1]!] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(victim)], costCards: yard.slice(1) }).state;
+    expect(zone(s, victim)).toBe('graveyard');
+    expect(yard.map((id) => zone(s, id))).toEqual(['graveyard', 'exile', 'exile', 'exile']);
+    expect(s.players.P1!.manaPool.B + s.players.P1!.manaPool.C).toBe(1);
+    // Paying {B} instead: {1}{B} plus {B}.
+    const second = put(s, 'P1', 'feed-the-cycle', 'hand');
+    const walker = put(s, 'P2', 'test-bear');
+    s.players.P1!.manaPool = { ...s.players.P1!.manaPool, B: 2, C: 1 };
+    s.players.P1!.manaPool.C = 0;
+    // Without foraging it needs {1}{B} plus {B}: two mana isn't enough.
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: second, targets: [card(walker)] })).toBeTruthy();
+    s.players.P1!.manaPool.C = 1;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second, targets: [card(walker)] }).state;
+    expect(zone(s, walker)).toBe('graveyard');
+    expect(onField(s, meal)).toBe(true);
+    expect(s.players.P1!.manaPool.B + s.players.P1!.manaPool.C).toBe(0);
+    expect(rulesSummary(s.cardDefs['feed-the-cycle']!)).toBe('Destroy target creature or planeswalker. As an additional cost, forage or pay {B} (exile three cards from your graveyard or sacrifice a Food).');
+  });
+
+  it('Camellia, the Seedmiser: other Squirrels you control have menace; sacrificing one or more Foods makes one Squirrel; {2}, forage: +1/+1 counters on your other Squirrels', () => {
+    let s = game();
+    const camellia = put(s, 'P1', 'camellia-the-seedmiser');
+    const squirrel = put(s, 'P1', 'test-squirrel');
+    const bear = put(s, 'P1', 'test-bear');
+    const theirs = put(s, 'P2', 'test-squirrel');
+    expect([camellia, squirrel, bear, theirs].map((id) => hasKeyword(s, s.cards[id]!, 'Menace'))).toEqual([true, true, false, false]);
+    const [a, b] = [food(s), food(s)];
+    yardOf(s, 3);
+    // Forage by sacrificing a Food: the ability's counters, and a 1/1 Squirrel for the Food.
+    mana(s, 'P1', { C: 2 });
+    const ways = getLegalActions(s).filter((x): x is Extract<Action, { type: 'ActivateAbility' }> => x.type === 'ActivateAbility' && x.card === camellia);
+    expect(ways.map((x) => x.costCards?.length)).toEqual([1, 1, 3]);
+    s = settle(act(s, ways[0]!)).state;
+    expect(onField(s, a)).toBe(false);
+    expect([plusOnes(s, squirrel), plusOnes(s, camellia), plusOnes(s, bear), plusOnes(s, theirs)]).toEqual([1, 0, 0, 0]);
+    const made = tokensOf(s, 'P1', 'squirrel-token-blb');
+    expect(made).toHaveLength(1);
+    expect(hasKeyword(s, s.cards[made[0]!]!, 'Menace')).toBe(true);
+    // The Food's trigger resolves first (it went on the stack above the ability), so the new Squirrel got a counter too.
+    expect(plusOnes(s, made[0]!)).toBe(1);
+    // Foraging from the graveyard sacrifices nothing: no Squirrel.
+    mana(s, 'P1', { C: 2 });
+    const triple = getLegalActions(s).find((x): x is Extract<Action, { type: 'ActivateAbility' }> => x.type === 'ActivateAbility' && x.card === camellia && x.costCards?.length === 3)!;
+    s = settle(act(s, triple)).state;
+    expect(tokensOf(s, 'P1', 'squirrel-token-blb')).toHaveLength(1);
+    expect([plusOnes(s, squirrel), plusOnes(s, made[0]!)]).toEqual([2, 2]);
+    // A Food's own "{2}, {T}, Sacrifice this artifact" is a sacrifice too.
+    mana(s, 'P1', { C: 2 });
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: b, ability: 0, targets: [] })).state;
+    expect(s.players.P1!.life).toBe(23);
+    expect(tokensOf(s, 'P1', 'squirrel-token-blb')).toHaveLength(2);
+    expect(rulesSummary(s.cardDefs['camellia-the-seedmiser']!)).toContain('Whenever you sacrifice one or more Foods, create a squirrel token');
+  });
+
+  it('Thornvault Forager: {T}: add {G}, or {T}, forage: add two mana in any combination of colors; {3}{G}, {T}: search for a Squirrel', () => {
+    let s = game();
+    const forager = put(s, 'P1', 'thornvault-forager');
+    const meal = food(s);
+    let ways = manaWays(s, forager);
+    // {G}, then the 15 two-color outputs for the one way to forage (the Food).
+    expect(ways[0]).toMatchObject({ mana: 'G' });
+    expect(ways[0]!.costCards).toBeUndefined();
+    const paid = ways.filter((a) => a.costCards);
+    expect(paid).toHaveLength(15);
+    expect(paid.every((a) => a.costCards![0] === meal)).toBe(true);
+    const wu = paid.find((a) => a.output === 1)!;
+    s = act(s, wu);
+    expect([s.players.P1!.manaPool.W, s.players.P1!.manaPool.U]).toEqual([1, 1]);
+    expect(onField(s, meal)).toBe(false);
+    expect(s.cards[forager]!.tapped).toBe(true);
+    // With nothing to forage, only {G} is offered, and a forage without cards is refused.
+    s.cards[forager]!.tapped = false;
+    ways = manaWays(s, forager);
+    expect(ways.map((a) => a.mana)).toEqual(['G']);
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P1', card: forager, mana: 'W', output: 0, payWith: 0 } as Action)).toBeTruthy();
+    // Three graveyard cards: any three, from the cost pool.
+    const yard = yardOf(s, 4);
+    const triple = manaWays(s, forager).filter((a) => a.costCards?.length === 3);
+    expect(triple).toHaveLength(15);
+    expect(triple[0]!.costPool).toEqual(yard);
+    s = act(s, { ...triple.find((a) => a.output === 14)!, costCards: [yard[0]!, yard[2]!, yard[3]!] });
+    expect(s.players.P1!.manaPool.G).toBe(2);
+    expect(yard.map((id) => zone(s, id))).toEqual(['exile', 'graveyard', 'exile', 'exile']);
+    // The search: a Squirrel card, revealed, to hand.
+    s.cards[forager]!.tapped = false;
+    const nut = put(s, 'P1', 'test-squirrel', 'library');
+    s.players.P1!.manaPool = { ...s.players.P1!.manaPool, G: 1, C: 3 };
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: forager, ability: 0, targets: [] }).state;
+    expect(zone(s, nut)).toBe('hand');
+  });
+
+  it('Savor: target creature gets -2/-2 until end of turn; create a Food', () => {
+    let s = game();
+    const target = put(s, 'P2', 'treetop-sentries');
+    const spell = put(s, 'P1', 'savor', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(target)] }).state;
+    expect([powerOf(s, s.cards[target]!), toughnessOf(s, s.cards[target]!)]).toEqual([0, 2]);
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(1);
+  });
+
+  it('Cache Grab: mill four, you may put a permanent card milled this way into your hand; a Food if you control a Squirrel or took a Squirrel card', () => {
+    let s = game();
+    const nut = put(s, 'P1', 'test-squirrel', 'library');
+    const spell2 = put(s, 'P1', 'savor', 'library');
+    const bear = put(s, 'P1', 'test-bear', 'library');
+    const old = put(s, 'P1', 'test-frog', 'graveyard');
+    put(s, 'P1', 'island', 'library');
+    const grab = put(s, 'P1', 'cache-grab', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: grab })).state;
+    // Only milled permanent cards: not Savor, not the Frog that was already there.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'hand', min: 0, max: 1 });
+    const offered = (s.pending as { cards: string[] }).cards;
+    expect(offered).toContain(nut);
+    expect(offered).toContain(bear);
+    expect(offered).not.toContain(spell2);
+    expect(offered).not.toContain(old);
+    // Taking the Bear, with no Squirrel: no Food.
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [bear] })).state;
+    expect(zone(s, bear)).toBe('hand');
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(0);
+    // Taking a Squirrel card makes a Food.
+    put(s, 'P1', 'island', 'library');
+    const nut2 = put(s, 'P1', 'test-squirrel', 'library');
+    const grab2 = put(s, 'P1', 'cache-grab', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: grab2 })).state;
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [nut2] })).state;
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(1);
+    // Controlling a Squirrel makes one even if you take nothing.
+    put(s, 'P1', 'test-squirrel');
+    const grab3 = put(s, 'P1', 'cache-grab', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: grab3 })).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(2);
+    expect(rulesSummary(s.cardDefs['cache-grab']!)).toBe('Mill 4. You may put a permanent card from among the milled cards into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a food token.');
+  });
+
+  it('Honored Dreyleader: enters with a counter for each other Squirrel and/or Food you control; whenever another one enters, another counter', () => {
+    let s = game();
+    put(s, 'P1', 'test-squirrel');
+    food(s);
+    food(s);
+    put(s, 'P1', 'test-bear');
+    put(s, 'P2', 'test-squirrel');
+    const leader = put(s, 'P1', 'honored-dreyleader', 'hand');
+    mana(s, 'P1', { G: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: leader }).state;
+    expect(plusOnes(s, leader)).toBe(3);
+    // A Food you make, and a Squirrel that enters: one each. Not a Bear, and not an opponent's Squirrel.
+    const savor = put(s, 'P1', 'savor', 'hand');
+    const target = put(s, 'P2', 'test-bear');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: savor, targets: [card(target)] }).state;
+    expect(plusOnes(s, leader)).toBe(4);
+    const frog = put(s, 'P1', 'test-frog', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: frog }).state;
+    expect(plusOnes(s, leader)).toBe(4);
+    const nut = put(s, 'P1', 'test-squirrel', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: nut }).state;
+    expect(plusOnes(s, leader)).toBe(5);
+    expect(rulesSummary(s.cardDefs['honored-dreyleader']!)).toBe('1/1 Trample. When this enters, put a +1/+1 counter on this card for each other Squirrel or Food you control. Whenever another Squirrel or Food you control enters, put a +1/+1 counter on this card.');
+  });
+
+  it('Pawpatch Formation: destroy target creature with flying, or target enchantment, or draw a card and make a Food', () => {
+    let s = game();
+    s.cardDefs = { ...s.cardDefs, [FLIER.id]: FLIER };
+    const flier = put(s, 'P2', 'test-flier');
+    const walker = put(s, 'P2', 'test-bear');
+    const spell = put(s, 'P1', 'pawpatch-formation', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    const firstMode = castWays(s, spell).filter((a) => a.mode === 0);
+    expect(firstMode.flatMap((a) => a.targets ?? []).map((t) => ('card' in t ? t.card : t))).toEqual([flier]);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 0, targets: [card(walker)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 0, targets: [card(flier)] }).state;
+    expect(zone(s, flier)).toBe('graveyard');
+    const second = put(s, 'P1', 'pawpatch-formation', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second, targets: [], mode: 2 }).state;
+    expect(s.players.P1!.hand).toHaveLength(1);
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(1);
+    expect(rulesSummary(s.cardDefs['pawpatch-formation']!)).toBe('Mode 1: destroy target creature with flying. Mode 2: destroy target enchantment. Mode 3: draw a card and create a food token.');
+  });
+
+  it('Vinereap Mentor makes a Food when it enters and when it dies; Bumbleflower\'s Sharepot makes one and later destroys a nonland permanent at sorcery speed', () => {
+    let s = game();
+    const mentor = put(s, 'P1', 'vinereap-mentor', 'hand');
+    mana(s, 'P1', { B: 1, G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mentor }).state;
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(1);
+    const savor = put(s, 'P1', 'savor', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: savor, targets: [card(mentor)] }).state;
+    expect(zone(s, mentor)).toBe('graveyard');
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(3);
+    const pot = put(s, 'P1', 'bumbleflowers-sharepot', 'hand');
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pot }).state;
+    expect(tokensOf(s, 'P1', 'food-token-blb')).toHaveLength(4);
+    const victim = put(s, 'P2', 'test-bear');
+    const land = put(s, 'P2', 'island');
+    mana(s, 'P1', { C: 5 });
+    const sac = getLegalActions(s).filter((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && a.card === pot);
+    expect(sac.flatMap((a) => a.targets ?? []).some((t) => 'card' in t && t.card === land)).toBe(false);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: pot, ability: 0, targets: [card(victim)] }).state;
+    expect([zone(s, victim), zone(s, pot)]).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('online: a forage cost\'s graveyard pool is aliased, and the three cards a player picks map back', () => {
+    let s = game();
+    const forager = put(s, 'P1', 'thornvault-forager');
+    const camellia = put(s, 'P1', 'camellia-the-seedmiser');
+    const yard = yardOf(s, 4);
+    mana(s, 'P1', { C: 2 });
+    let n = 0;
+    const book = new AliasBook(() => `a${n++}`);
+    const update = playerUpdate(s, 'P1', book);
+    const tap = update.legal.find((a): a is ManaTap => a.type === 'ActivateManaAbility' && a.costPool !== undefined && a.output === 0)!;
+    const ability = update.legal.find((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && a.costPool !== undefined)!;
+    expect([...tap.costPool!, ...ability.costPool!].some((id) => yard.includes(id))).toBe(false);
+    const chosen = resolveAction({ ...tap, costCards: [tap.costPool![1]!, tap.costPool![2]!, tap.costPool![3]!] }, book) as ManaTap;
+    expect([chosen.card, chosen.costCards]).toEqual([forager, yard.slice(1)]);
+    expect(applyAction(s, chosen).ok).toBe(true);
+    const activated = resolveAction({ ...ability, costCards: ability.costPool!.slice(0, 3) }, book) as Extract<Action, { type: 'ActivateAbility' }>;
+    expect([activated.card, activated.costCards]).toEqual([camellia, yard.slice(0, 3)]);
+    expect(applyAction(s, activated).ok).toBe(true);
+    s = settle(act(s, activated)).state;
+    expect(yard.slice(0, 3).map((id) => zone(s, id))).toEqual(['exile', 'exile', 'exile']);
+  });
+
+  it('the computer forages with its least useful graveyard cards before giving up a Food', () => {
+    let s = game();
+    const meal = food(s);
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const lands = yardOf(s, 3);
+    const sentries = put(s, 'P1', 'treetop-sentries', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: sentries })).state;
+    const pick = basicAi(1)(s, getLegalActions(s));
+    expect(pick).toMatchObject({ type: 'ChooseCards' });
+    const cards = (pick as { cards: string[] }).cards;
+    expect(cards).toHaveLength(3);
+    expect(cards).not.toContain(bear);
+    expect(cards).not.toContain(meal);
+    expect(cards.every((id) => lands.includes(id))).toBe(true);
   });
 });

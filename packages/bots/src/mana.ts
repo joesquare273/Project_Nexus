@@ -108,7 +108,7 @@ export function paidManaSources(s: GameState, playerId: PlayerId): CardInstance[
     .filter((c) => {
       const def = currentDefinition(s,c);
       const sick = def.types.includes('creature') && c.summoningSick && !def.keywords?.includes('Haste');
-      return !!def.manaAbility?.paid && !def.manaAbility.paidRestricted && paidManaTimes(s, c) > 0 && !c.tapped && c.controller === playerId && !sick;
+      return !!def.manaAbility?.paid && !def.manaAbility.paidRestricted && !def.manaAbility.paidForage && paidManaTimes(s, c) > 0 && !c.tapped && c.controller === playerId && !sick;
     });
 }
 

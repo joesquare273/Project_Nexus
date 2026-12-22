@@ -14,6 +14,7 @@ import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock, def
 import { hasFlag } from './characteristics.ts';
 import { canPay, manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
+import { FORAGE_EXILE, forageGraveyard, forageWays } from './forage.ts';
 import {
   canChooseCopy,
   abilityCost,
@@ -312,6 +313,9 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
             ? encounterChoices(s, playerId).map((id) => [id])
           : def.additionalCost?.behold
             ? [...beholdChoices(s, playerId, c.id, def.additionalCost.behold).slice(0, 1).map((id) => [id]), []]
+          // Feed the Cycle: forage (each Food, or three graveyard cards from `costPool`), or pay the mana with none.
+          : def.additionalCost?.forage
+            ? [...forageWays(s, playerId, c.id), ...(def.additionalCost.orMana ? [[]] : [])]
           : def.additionalCost?.sacrifice || def.kickerSacrifice
             ? spellSacrificeChoices(s, playerId, def, c.id, kicks)
             : discard > 0 ? [...subsets(discardCandidates(s, playerId, c.id, retrace ? RETRACE_DISCARD : undefined), discard, discard), ...(def.additionalCost?.orLife !== undefined && s.players[playerId]!.life >= def.additionalCost.orLife ? [[]] : [])] : [[]];
@@ -328,7 +332,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
             if (!payments.has(paymentKey)) payments.set(paymentKey, helpedPayments(s, playerId, def, c, cost, tapCreatures));
             for (const pay of payments.get(paymentKey)!) {
               out.push({
-                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...casualtyPoolFor(casualtyAll, costCards), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
+                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...casualtyPoolFor(casualtyAll, costCards), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...(def.additionalCost?.forage && costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId, c.id) } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
                 cost: pay.cost,
                 forEquipment: isEquipment(s, c),
                 forNoncreatureSpell: !def.types.includes('creature'),
@@ -582,7 +586,7 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
           // {U/P} (Tekuthal): paying 2 life even with the mana there is its own way to activate it.
           for (const pay of [{ cost }, ...phyrexianLifeChoices(s, playerId, cost)]) {
           out.push({
-            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, ...(mode !== undefined ? { mode } : {}), targets, ...(costCards.length ? { costCards } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal, ...('lifeForPhyrexian' in pay ? { lifeForPhyrexian: pay.lifeForPhyrexian } : {}) },
+            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, ...(mode !== undefined ? { mode } : {}), targets, ...(costCards.length ? { costCards } : {}), ...(spec.cost.forage && costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId) } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal, ...('lifeForPhyrexian' in pay ? { lifeForPhyrexian: pay.lifeForPhyrexian } : {}) },
             cost: pay.cost,
             forEquipment: spec.equip ?? false,
             forArtifact: hasType(s, c, 'artifact'),
@@ -648,11 +652,13 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
     const paid = def.manaAbility?.paid;
     if (!paid) continue;
     if (paidManaTimes(s, c) === 0) continue;
+    // Thornvault Forager: "{T}, Forage": each way to forage (three graveyard cards: any three from `costPool`).
+    const forage = def.manaAbility?.paidForage ? forageWays(s, player) : [undefined];
     paid.costs.forEach((cost, payWith) => {
       if (!canPayFromPool(s, player, parseManaCost(cost))) return;
-      paid.outputs.forEach((out, output) => {
+      for (const costCards of forage) paid.outputs.forEach((out, output) => {
         const mana = MANA_TYPES.find((t) => (parseManaCost(out)[t] ?? 0) > 0)!;
-        actions.push({ type: 'ActivateManaAbility', player, card: id, mana, output, payWith });
+        actions.push({ type: 'ActivateManaAbility', player, card: id, mana, output, payWith, ...(costCards ? { costCards, ...(costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, player) } : {}) } : {}) });
       });
     });
   }

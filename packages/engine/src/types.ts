@@ -364,6 +364,11 @@ export const EFFECT_KINDS = [
   'ExileAndReturn',
   'FlipCoin',
   'ReflexiveTrigger',
+  /**
+   * Forage (rule 701.61): "exile three cards from your graveyard or sacrifice a Food", chosen as it resolves (the
+   * `forage` choice). `optional`: "you may forage"; "If you do" is `ifChose: 'any'` on the effects after it.
+   */
+  'Forage',
   /** Choose up to amount matching permanents on resolution; put a +1/+1 counter on each. */
   'ChooseCounterRecipients',
   'BecomeMonarch',
@@ -1378,6 +1383,8 @@ export interface EffectSpec {
   shareLandType?: boolean;
   /** Only if a card chosen in the last choice has this subtype ("if you put a Town card into your hand this way"). */
   ifChoseSubtype?: string;
+  /** Cache Grab: "If you control a Squirrel or returned a Squirrel card to your hand this way": a permanent you control, or a card chosen in the last choice, with this subtype. */
+  ifControlOrChoseSubtype?: string;
   /** BecomeCreature: the permanent becomes a creature with this base power and toughness and these subtypes, in addition to its other types (no end). */
   becomes?: Animation;
   /** BecomeCreature: its base power and toughness are each the effect's amount (Fractalize: X plus 1). */
@@ -1961,6 +1968,8 @@ export const TRIGGER_EVENTS = [
   'LifeGained',
   /** "Whenever you give a gift" (Jolly Gerbils): a spell or permanent of yours gave its promised gift (rule 702.174). */
   'GiftGiven',
+  /** "Whenever you forage" (Corpseberry Cultivator): as a cost or as an effect (rule 701.61). */
+  'YouForage',
   /**
    * An opponent committed a crime (rule 700.13): their spell or ability
    * targets another player, something another player controls, or a card in
@@ -2365,6 +2374,8 @@ export interface ActivatedSpec {
     crew?: number;
     /** Exile this many matching cards from your graveyard as a cost. */
     exileGraveyard?: { amount: number; filter: ObjectFilter };
+    /** "{2}, Forage: ..." (Camellia, rule 701.61): a Food you control or three cards from your graveyard, chosen with `costCards`. */
+    forage?: boolean;
     /** "Return two lands you control to their owner's hand" (Multani): `count` permanents you control matching `filter`, chosen with `costCards`. */
     returnToHand?: { count: number; filter: ObjectFilter };
     /** "Pay life equal to the number of colors in your commanders' color identity" (War Room). */
@@ -2918,6 +2929,8 @@ export interface CardDefinition {
     tapAnother?: boolean;
     /** "When you next cast ... this turn, ...": a delayed trigger made by the paid ability (Brass Infiniscope). */
     paidNextSpell?: TriggerSpec;
+    /** "{T}, Forage: Add two mana in any combination of colors" (Thornvault Forager): the paid ability also forages, with the action's `costCards`. */
+    paidForage?: boolean;
     /** The paid ability's mana can be spent only this way (Tablet of Discovery: "{T}: Add {R}{R}. Spend this mana only to cast instant and sorcery spells"). */
     paidRestricted?: ManaRestriction;
     /** "{T}, Exile a card from your graveyard: Add ..." (Rubble Rouser): the card is chosen with the action's `sacrifice`. */
@@ -3111,7 +3124,7 @@ export interface CardDefinition {
    * permanent matching `sacrifice` (chosen with `costCards`); with `orMana`,
    * paying that mana instead of sacrificing ("sacrifice a legendary creature or pay {2}").
    */
-  additionalCost?: { discard?: number; /** "Discard a card or pay 3 life" (Bitter Triumph): with no card chosen, pay this much life instead of discarding. */ orLife?: number; lifeX?: boolean; sacrifice?: ObjectFilter; orMana?: string; /** "Behold a Jace or pay {1}": a permanent with this subtype you control, or a card with it in your hand (chosen with `costCards`), or `orMana`. */ behold?: string; /** "Choose a creature you control or a warped creature card you own in exile" (Close Encounter): chosen with `costCards`; nothing happens to it. */ chooseCreatureOrWarped?: boolean; /** "Sacrifice X creatures" (Immoral Bargain) or "you may sacrifice one or more creatures" (Plumb the Forbidden): X is how many, chosen with `costCards`. */ sacrificeX?: ObjectFilter; /** "Exile two cards from your graveyard or pay {1}{W}" (Soaring Stoneglider): this many other graveyard cards, chosen with `costCards`, or `orMana` with none. */ exileGraveyard?: number };
+  additionalCost?: { discard?: number; /** "Discard a card or pay 3 life" (Bitter Triumph): with no card chosen, pay this much life instead of discarding. */ orLife?: number; lifeX?: boolean; sacrifice?: ObjectFilter; orMana?: string; /** "Behold a Jace or pay {1}": a permanent with this subtype you control, or a card with it in your hand (chosen with `costCards`), or `orMana`. */ behold?: string; /** "Choose a creature you control or a warped creature card you own in exile" (Close Encounter): chosen with `costCards`; nothing happens to it. */ chooseCreatureOrWarped?: boolean; /** "Sacrifice X creatures" (Immoral Bargain) or "you may sacrifice one or more creatures" (Plumb the Forbidden): X is how many, chosen with `costCards`. */ sacrificeX?: ObjectFilter; /** "Exile two cards from your graveyard or pay {1}{W}" (Soaring Stoneglider): this many other graveyard cards, chosen with `costCards`, or `orMana` with none. */ exileGraveyard?: number; /** "Forage or pay {B}" (Feed the Cycle, rule 701.61): a Food you control or three cards from your graveyard (chosen with `costCards`), or `orMana` with none. */ forage?: boolean };
   /** "Kicker—Sacrifice an artifact or creature": with `kicker` "{0}", kicking sacrifices a permanent matching this (chosen with `costCards`). */
   kickerSacrifice?: ObjectFilter;
   /** Protection from multicolored (Stonecoil Serpent): from sources with two or more colors. */
@@ -4202,7 +4215,7 @@ export interface CardChoice {
   counterCount?: number;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'attachOneOf' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'topOrder' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder' | 'exileNamedToSearch';
+  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'attachOneOf' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'topOrder' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder' | 'exileNamedToSearch' | /** Forage (rule 701.61): one Food you control or three cards from your graveyard. */ 'forage';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;
@@ -4671,10 +4684,10 @@ export type Action =
       targetSlots?: Target[][];
     }
   /** With `output` (and `payWith`): the card's paid mana ability, adding `manaAbility.paid.outputs[output]`. */
-  | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool>; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId; /** "Any combination of {U} and/or {R}" (`anyCombination`): each mana added, in order. */ mix?: ManaType[] }
+  | { type: 'ActivateManaAbility'; player: PlayerId; card: InstanceId; mana: ManaType; output?: number; payWith?: number; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool>; tapCreature?: InstanceId; grantedBy?: InstanceId; sacrifice?: InstanceId; /** "Any combination of {U} and/or {R}" (`anyCombination`): each mana added, in order. */ mix?: ManaType[]; /** `paidForage`: the Food sacrificed, or the three graveyard cards exiled. */ costCards?: InstanceId[]; /** Only in legal actions: with three graveyard cards in `costCards`, any three of these may be submitted instead. */ costPool?: InstanceId[] }
   /** `costCards`: the cards discarded or the permanent sacrificed to pay the cost. */
   /** `x`: the value chosen for {X} in the ability's cost (Gogo); a "discard X cards" cost takes X from `costCards`. */
-  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool>; /** A modal ability's chosen mode ("Choose one —", Umezawa's Jitte). */ mode?: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[]; /** {W/P}, {U/P}, {R/P}, {G/P} in the cost (Tekuthal's "{1}{U/P}{U/P}"): how many of each color to pay with 2 life each, even with the mana there (rule 107.4f); a color left out: only what mana can't cover. */ lifeForPhyrexian?: Partial<Record<PhyrexianColor, number>> }
+  | { type: 'ActivateAbility'; player: PlayerId; card: InstanceId; ability: number; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool>; /** A modal ability's chosen mode ("Choose one —", Umezawa's Jitte). */ mode?: number; targets?: Target[]; costCards?: InstanceId[]; x?: number; /** Only in legal actions: any X up to this may be submitted, though X values past 12 aren't all listed. */ xMax?: number; /** "Remove a counter" of any kind, from a permanent with several kinds: which kind. */ counterKind?: AnyCounter; /** "Remove X counters from an artifact or creature you control" (Moxite Refinery), "Remove three counters from among other artifacts, creatures, and planeswalkers you control" (Tekuthal): which counters, one entry per counter (an entry may repeat). Without it, the least useful ones are taken. */ counterRemovals?: CounterRemoval[]; /** Only in legal actions: every counter that cost could take, by permanent and kind. */ counterPool?: CounterPoolEntry[]; /** {W/P}, {U/P}, {R/P}, {G/P} in the cost (Tekuthal's "{1}{U/P}{U/P}"): how many of each color to pay with 2 life each, even with the mana there (rule 107.4f); a color left out: only what mana can't cover. */ lifeForPhyrexian?: Partial<Record<PhyrexianColor, number>>; /** Only in legal actions: a forage cost paid with three graveyard cards (`costCards`) may use any three of these instead. */ costPool?: InstanceId[] }
   /** Foretell: pay {2} and exile a card from your hand face down (a special action during your turn). */
   | { type: 'Foretell'; player: PlayerId; card: InstanceId; /** Floating mana to keep rather than spend on what this pays for (rule 601.2h); the rest pays. */ keepMana?: Partial<ManaPool> }
   /** Suspend: pay the suspend cost and exile the card from your hand with time counters (a special action, rule 116.2f). */
@@ -4746,6 +4759,8 @@ export type GameEvent =
   | { type: 'SpellCopied'; card: InstanceId; original: InstanceId; player: PlayerId; defId: CardDefId }
   /** Gift (rule 702.174): `player`'s spell or permanent `card` gave its gift to `to`. */
   | { type: 'GiftGiven'; player: PlayerId; to: PlayerId; card: InstanceId; gift: GiftKind }
+  /** A player foraged (rule 701.61): sacrificed a Food, or exiled three cards from their graveyard. */
+  | { type: 'Foraged'; player: PlayerId; sacrificed?: InstanceId; exiled?: InstanceId[] }
   | { type: 'AbilityTargeted'; card: InstanceId; controller: PlayerId; source: InstanceId }
   | { type: 'GameStarted'; turnOrder: PlayerId[] }
   | { type: 'LibraryShuffled'; player: PlayerId }

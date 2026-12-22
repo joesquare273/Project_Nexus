@@ -18,6 +18,43 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB5, part 1: Forage and Food (2026-12-22)
+
+- Forage (rule 701.61, "exile three cards from your graveyard or sacrifice a
+  Food") is `engine/src/forage.ts`: `canForage`, `forageWays`,
+  `forageProblem` and `payForage`. As an effect it's `Forage` with the
+  `forage` card choice (a Food, exactly three graveyard cards, or none if
+  optional); as a cost it's `cost.forage` (activated), `additionalCost.forage`
+  (spells, with `orMana`) and `manaAbility.paidForage` (Thornvault Forager).
+  Paying it makes a `Foraged` event; "whenever you forage" is the
+  `YouForage` trigger.
+- Legal actions list one way per Food and one for three graveyard cards,
+  with the whole graveyard as `costPool` (now on `ActivateAbility` and
+  `ActivateManaAbility` too, which also takes `costCards`).
+- Built 13 cards: Feed the Cycle, Bushy Bodyguard (offspring token TBLB 20),
+  Curious Forager, Thornvault Forager, Treetop Sentries, Camellia, the
+  Seedmiser (Squirrel token TBLB 23), Corpseberry Cultivator (its hybrid cost
+  {1}{B/G}{B/G}, missing since import, from the card), Savor, Cache Grab (new
+  `ifControlOrChoseSubtype`), Honored Dreyleader, Pawpatch Formation,
+  Vinereap Mentor and Bumbleflower's Sharepot.
+- Board: a forage cost opens a menu (sacrifice a Food, exile three cards
+  picked one at a time, or pay {B} for Feed the Cycle); Thornvault's forage
+  mana is in its mana menu. The computer forages with its least useful
+  graveyard cards first; it doesn't use Thornvault's forage mana to pay.
+- Fixed: "target creature with flying" (Pawpatch Formation, Sureshot Sower,
+  Konstrari Charm) used a filter field the engine ignores, so any creature
+  could be targeted; it's `withKeywords` now, and validation refuses the old
+  field. The Forage effect briefly sat between Surveil and Scry in the
+  resolver's switch; it has its own case.
+- Card text: forage effects and costs, "when you do", "whenever you
+  sacrifice one or more Foods", "for each other Squirrel or Food you
+  control", "from among the milled cards" and "target creature with flying".
+- Tests (`blb-set-cards.test.ts`, "BLB5, part 1: Forage and Food", 15
+  tests): the forage choice (a Food, three cards, refused mixes, declining,
+  nothing to forage), each card, forage as an effect, a spell cost, an
+  activated cost and a mana-ability cost, Corpseberry counting each of them,
+  the online alias round trip for the cost pool, and the computer's choice.
+
 ### Bloomburrow group BLB4: Valiant (2026-12-22)
 
 - Valiant ("whenever this creature becomes the target of a spell or ability

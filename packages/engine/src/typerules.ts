@@ -8,6 +8,7 @@ import { activeCopy, currentDefinition, definitionHasSubtype, lostAllAbilitiesAt
 import { manaValue, parseManaCost } from './cost.ts';
 import { matchesObject } from './filters.ts';
 import { amountOf, powerOf } from './characteristics.ts';
+import { canForage } from './forage.ts';
 import {
   COLORS,
   MANA_TYPES,
@@ -159,6 +160,8 @@ export function paidManaTimes(s: GameState, c: CardInstance): number {
   const ability = currentDefinition(s, c).manaAbility;
   if (!ability?.paid) return 0;
   if (ability.paidStationLevel !== undefined && (c.namedCounters?.charge ?? 0) < ability.paidStationLevel) return 0;
+  // Thornvault Forager: "{T}, Forage: ..." needs a Food or three graveyard cards.
+  if (ability.paidForage && !canForage(s, c.controller)) return 0;
   return ability.paidTimes === undefined ? 1 : amountOf(s, ability.paidTimes, c.controller, c.id);
 }
 
