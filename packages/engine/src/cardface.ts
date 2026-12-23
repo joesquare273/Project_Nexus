@@ -287,7 +287,7 @@ export function objectTimestamp(c: CardInstance): number {
  */
 export function lostAllAbilitiesAt(s: GameState, c: CardInstance): number {
   if (c.zone !== 'battlefield') return -Infinity;
-  let at = c.lostAbilities || c.lostAbilitiesTurn === s.turnNumber ? c.lostAbilitiesTimestamp ?? objectTimestamp(c) : -Infinity;
+  let at = c.lostAbilities || c.lostAbilitiesTurn === s.turnNumber || c.lostAbilitiesUntilTurnOf ? c.lostAbilitiesTimestamp ?? objectTimestamp(c) : -Infinity;
   // Usually nothing attached to it makes it lose its abilities: skip the full layer look.
   const attached = continuousSources(s).some((src) => !src.phasedOut && (src.id === c.id || src.attachedTo === c.id) && copiableDefinition(s, src).statics?.some((st) => st.losesAllAbilities));
   if (!attached) return at;
@@ -338,7 +338,7 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
     out.statics = out.statics!.filter((st) => st.ifSourceCountersAtLeast === undefined || n >= st.ifSourceCountersAtLeast);
   }
   // Xu-Ifit: "It ... has no abilities."
-  if (c.lostAbilities || c.lostAbilitiesTurn === s.turnNumber) {
+  if (c.lostAbilities || c.lostAbilitiesTurn === s.turnNumber || c.lostAbilitiesUntilTurnOf) {
     change();
     const kept: CardDefinition = { id: out.id, name: out.name, types: out.types };
     for (const key of ['supertypes', 'subtypes', 'manaCost', 'colors', 'colorIdentity', 'power', 'toughness', 'printing', 'token'] as const) {

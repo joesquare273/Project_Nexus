@@ -378,6 +378,8 @@ export function startNextTurn(ctx: Ctx): void {
   s.players[s.activePlayer]!.turnsTaken = (s.players[s.activePlayer]!.turnsTaken ?? 0) + 1;
   // "Until your next turn" effects end as that player's turn begins.
   s.temporaryEffects = s.temporaryEffects.filter((e) => e.untilNextTurnOf !== s.activePlayer);
+  // Azure Beastbinder: "loses all abilities until your next turn".
+  for (const c of Object.values(s.cards)) if (c.lostAbilitiesUntilTurnOf === s.activePlayer) delete c.lostAbilitiesUntilTurnOf;
   // Stagger lasts "until your next turn".
   for (const pid of s.turnOrder) {
     const p = s.players[pid]!;

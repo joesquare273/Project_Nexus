@@ -477,6 +477,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (entryReveal !== undefined) c.entryReveal = entryReveal;
   delete c.flashbackTurn;
   delete c.lostAbilitiesTurn;
+  delete c.lostAbilitiesUntilTurnOf;
   delete c.lostAbilitiesTimestamp;
   delete c.keywordCounterTimestamps;
   delete c.exhausted;
@@ -697,6 +698,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
       }
     }
     if (d.types.includes('land')) landEntered(s, c.controller);
+    if (d.types.includes('creature')) creatureEntered(s, c.controller);
     if (d.types.includes('artifact') && s.players[c.controller]) s.players[c.controller]!.artifactEnteredTurn = s.turnNumber;
     subtypesEntered(s, c.controller, d);
     queueEntryChoices(ctx, id);
@@ -1400,6 +1402,7 @@ export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, co
     if(source.id!==id && spec.entersWithExtraCountersFromCount && staticAffects(s,source,spec,c)) addCounters(ctx,id,countOf(s,spec.entersWithExtraCountersFromCount,source.controller,source.id));
   }
   if(d.types.includes('land')) landEntered(s,controller);
+  if (d.types.includes('creature')) creatureEntered(s, controller);
   if(d.types.includes('artifact')) player(s,controller).artifactEnteredTurn=s.turnNumber;
   subtypesEntered(s, controller, d);
   ctx.ev.push({ type: 'TokenCreated', card: id, defId, controller });
@@ -1578,6 +1581,14 @@ function subtypesEntered(s: GameState, pid: PlayerId, d: CardDefinition): void {
   const seen = p.enteredSubtypes;
   for (const t of d.subtypes ?? []) if (!seen.subtypes.includes(t)) seen.subtypes.push(t);
   if (isEveryCreatureType(d)) seen.everyCreatureType = true;
+}
+
+/** Counts a creature entering under a player's control this turn (Waterspout Warden). */
+function creatureEntered(s: GameState, pid: PlayerId): void {
+  const p = s.players[pid];
+  if (!p) return;
+  if (p.creaturesEnteredTurn !== s.turnNumber) { p.creaturesEnteredTurn = s.turnNumber; p.creaturesEntered = 0; }
+  p.creaturesEntered = (p.creaturesEntered ?? 0) + 1;
 }
 
 /** Counts a land entering under a player's control this turn (Bioengineered Future). */

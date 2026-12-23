@@ -124,6 +124,8 @@ export function castsAtInstantSpeed(s: GameState, playerId: PlayerId, c: CardIns
   if (hasInstantTiming(def)) return true;
   // Alchemist's Refuge: "You may cast spells this turn as though they had flash."
   if (s.players[playerId]?.flashTurn === s.turnNumber) return true;
+  // Valley Floodcaller: "You may cast noncreature spells as though they had flash."
+  if (!def.types.includes('creature') && c.zone !== 'battlefield' && statics.some(({ st, controller }) => st.yourNoncreatureSpellsHaveFlash && controller === playerId)) return true;
   return def.types.includes('creature') && c.owner === playerId && c.zone !== 'battlefield' && statics.some(({ st, controller }) => st.ownCreatureCardsHaveFlash && controller === playerId);
 }
 
@@ -1593,6 +1595,8 @@ export function spellCost(
   const conditional = !!cr && card !== undefined && (
     (!!cr.ifTargetsInstantOrSorcerySpell && targets.some((t) => t.kind === 'card' && s.cards[t.card]?.zone === 'stack' && ['instant', 'sorcery'].some((ty) => defOf(s, s.cards[t.card]!).types.includes(ty as never)))) ||
     (!!cr.ifTargetsAttackingCreature && targets.some((t) => t.kind === 'card' && !!s.combat?.attacks.some((a) => a.attacker === t.card))) ||
+    // Dire Downdraft: "if it targets an attacking or tapped creature".
+    (!!cr.ifTargetsAttackingOrTappedCreature && targets.some((t) => t.kind === 'card' && isCreatureOnBattlefield(s, s.cards[t.card]) && (s.cards[t.card]!.tapped || !!s.combat?.attacks.some((a) => a.attacker === t.card)))) ||
     (!!cr.ifCountAtLeast && countOf(s, cr.ifCountAtLeast.count, payer!) >= cr.ifCountAtLeast.atLeast));
   if (conditional && cr) {
     cost = reduceGeneric(cost, cr.generic);
@@ -2394,6 +2398,7 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (spec.ifCardsInHandAtLeast !== undefined && s.players[playerId]!.hand.length < spec.ifCardsInHandAtLeast) return `That can be activated only if you have ${spec.ifCardsInHandAtLeast} or more cards in your hand.`;
   if (spec.ifCardsInHandExactly !== undefined && s.players[playerId]!.hand.length !== spec.ifCardsInHandExactly) return `That can be activated only if you have exactly ${spec.ifCardsInHandExactly} cards in your hand.`;
   if (spec.ifCastInstantOrSorceryThisTurn && !s.players[playerId]!.instantOrSorcerySpellsThisTurn) return "That can be activated only if you've cast an instant or sorcery spell this turn.";
+  if (spec.ifSourcePowerAtLeast !== undefined && (c.zone !== 'battlefield' || powerOf(s, c) < spec.ifSourcePowerAtLeast)) return `That can be activated only if its power is ${spec.ifSourcePowerAtLeast} or greater.`;
   if (spec.ifYouControl) {
     const meets = (x: CardInstance) => x.controller === playerId && !x.phasedOut && matchesObject(s, spec.ifYouControl, x, { controller: playerId, source: c.id });
     if (battlefield(s).filter(meets).length < (spec.ifYouControlAtLeast ?? 1)) return "You don't meet the condition to activate that.";
@@ -3325,7 +3330,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
   const item = r.item;
   const source = sourceOf(item);
   if (effect.sameObject && item.kind === 'ability' && ((s.cards[source]?.zoneChanges ?? 0) !== item.sourceObject || s.cards[source]?.phasedOut)) return;
-  const amount = resolvedAmount(s, effect, r) * (effect.doubleIfKicked && item.kind === 'spell' && (item.kicks ?? 0) > 0 ? 2 : 1);
+  const instead = effect.amountIfYouControl;
+  const amount = instead && battlefield(s).some((c) => c.controller === item.controller && !c.phasedOut && matchesObject(s, instead.filter, c, { controller: item.controller, source }))
+    ? instead.amount
+    : resolvedAmount(s, effect, r) * (effect.doubleIfKicked && item.kind === 'spell' && (item.kicks ?? 0) > 0 ? 2 : 1);
   const cards = targets.flatMap((t) => (t.kind === 'card' ? [t.card] : []));
   const onBattlefield = cards.filter((id) => s.cards[id]!.zone === 'battlefield');
   switch (effect.effect) {
@@ -3856,7 +3864,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     case 'LoseAllAbilities':
       for (const id of onBattlefield) {
-        s.cards[id]!.lostAbilitiesTurn = s.turnNumber;
+        // Azure Beastbinder: "until your next turn".
+        if (effect.untilYourNextTurn) s.cards[id]!.lostAbilitiesUntilTurnOf = item.controller;
+        else s.cards[id]!.lostAbilitiesTurn = s.turnNumber;
         s.cards[id]!.lostAbilitiesTimestamp = newTimestamp(s);
       }
       return;
@@ -5315,7 +5325,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const src = s.cards[source];
         if (effect.ptFromSource && (!src || src.zone !== 'battlefield')) return;
         const pt: [number, number] = effect.ptFromSource ? [powerOf(s, src!), toughnessOf(s, src!)] : effect.powerFromAmount ? [amount, effect.toughnessFromAmount ? amount : defOf(s, s.cards[id]!).toughness ?? 0] : [effect.power!, effect.toughness!];
-        addTemporaryEffect(s, { source, affected: id, basePowerToughness: pt, timestamp });
+        addTemporaryEffect(s, { source, affected: id, basePowerToughness: pt, timestamp, ...(effect.untilYourNextTurn ? { untilNextTurnOf: item.controller } : {}) });
       }
       return;
     }

@@ -28731,6 +28731,28 @@
     "scryfallId": "7d8238dd-858f-466c-96de-986bd66861d7",
     "relatedTokens": []
   },
+  "otter-token-blb": {
+    "name": "Otter",
+    "typeLine": "Token Creature — Otter",
+    "oracleText": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+    "set": "tblb",
+    "number": "25",
+    "artist": "Julia Griffin",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/e/6/e6b2c465-c446-4dee-9101-763105dcf813.jpg?1783909764",
+      "normal": "https://cards.scryfall.io/normal/front/e/6/e6b2c465-c446-4dee-9101-763105dcf813.jpg?1783909764",
+      "large": "https://cards.scryfall.io/large/front/e/6/e6b2c465-c446-4dee-9101-763105dcf813.jpg?1783909764",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/e/6/e6b2c465-c446-4dee-9101-763105dcf813.jpg?1783909764"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/25/otter?utm_source=api",
+    "scryfallId": "e6b2c465-c446-4dee-9101-763105dcf813",
+    "relatedTokens": [
+      {
+        "name": "Otter",
+        "scryfallId": "e6b2c465-c446-4dee-9101-763105dcf813"
+      }
+    ]
+  },
   "otterball-antics": {
     "name": "Otterball Antics",
     "typeLine": "Sorcery",

@@ -18,6 +18,48 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8b part 1: 22 blue cards (2026-12-23)
+
+22 of the set's 28 remaining blue cards are built (docs/bloomburrow.md,
+BLB8b). Part 2 is Dour-Port Mage, Eluge, Long River Lurker, Mockingbird,
+Portent of Calamity and Wishing Well.
+
+- Engine: the statics `cantBeBlockedByPowerAtLeast` (Azure Beastbinder) and
+  `yourNoncreatureSpellsHaveFlash` (Valley Floodcaller); `LoseAllAbilities`
+  and `SetBasePT` "until your next turn" (`CardInstance.lostAbilitiesUntilTurnOf`,
+  redacted as `copy`); the cost reduction
+  `ifTargetsAttackingOrTappedCreature` (Dire Downdraft);
+  `entersTappedUnless.yourTurn` (Eddymurk Crab); the activation condition
+  `ifSourcePowerAtLeast` (Kitsa); the trigger condition
+  `ifAnotherCreatureEnteredThisTurn` with a per-player count of creatures
+  that entered this turn (`PlayerState.creaturesEntered` and
+  `creaturesEnteredTurn`, redacted as `copy`; Waterspout Warden); and the
+  effect field `amountIfYouControl` (Dazzling Denial).
+- Tokens: the Otter (1/1 blue and red, prowess, tblb 25).
+- Card validation: the new cost-reduction condition.
+- Narration: spell cost reductions ("This spell costs {1} less to cast if you
+  control an Otter", "... for each instant and sorcery card in your
+  graveyard", "... if it targets an attacking or tapped creature"); "This
+  creature enters tapped if it's not your turn"; "can't be blocked by
+  creatures with power 2 or greater (or less)"; "You may cast noncreature
+  spells as though they had flash"; "until your next turn"; "pays {2}" with
+  the mana symbol; "copy target instant or sorcery spell you control. You may
+  choose new targets for the copy"; "Activate only if this creature's power
+  is 3 or greater"; "their owners' hands"; "two target creatures controlled by
+  different players"; "exile target creature you control, then return it to
+  the battlefield under its owner's control" (no longer "(front face up)");
+  "target creature's owner puts it on their choice of the top or bottom of
+  their library"; "if it's a creature" and "if that creature is a Bird,
+  Frog, Otter, or Rat"; "if this spell was cast from anywhere other than your
+  hand"; "Whenever you attack" (without "with 1 or more creatures");
+  "Whenever you cast an instant or sorcery spell"; "another nontoken Bird you
+  control"; "attacking creature with power 3 or less"; "artifact, creature,
+  or planeswalker"; "Birds, Frogs, Otters, and Rats you control ... Untap
+  them"; "an Otter token" (a or an); and a noncreature permanent's "Whenever
+  a creature you control enters" (not "this or another creature").
+
+Tests: `blb-set-cards.test.ts` (BLB8b part 1, 20 tests).
+
 ### Bloomburrow group BLB8a: the white cards (2026-12-23)
 
 The set's 22 remaining white cards are built (docs/bloomburrow.md, BLB8a).

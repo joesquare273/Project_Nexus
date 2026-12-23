@@ -1600,6 +1600,8 @@ export interface EffectSpec {
   ifYourGraveyard?: { atLeast?: number; below?: number };
   /** Only if you control at least `atLeast` (default 1) permanents matching `filter` (metalcraft). */
   ifYouControl?: { filter: ObjectFilter; atLeast?: number };
+  /** The amount is this instead if you control a permanent matching `filter` ("If you control a Bird, counter that spell unless its controller pays {4} instead": Dazzling Denial). */
+  amountIfYouControl?: { filter: ObjectFilter; amount: number };
   toughness?: number;
   /** GrantKeywords. */
   keywords?: Keyword[];
@@ -2323,6 +2325,8 @@ export interface TriggerSpec {
   classLevel?: number;
   /** Intervening "if": you gained or lost life this turn (Star Charter). */
   ifGainedOrLostLifeThisTurn?: boolean;
+  /** Intervening "if another creature entered the battlefield under your control this turn" (Waterspout Warden). */
+  ifAnotherCreatureEnteredThisTurn?: boolean;
   ifClassLevelAtLeast?: number;
   /** Magecraft: "whenever you cast or copy" (SpellCast also triggers on copies of spells). */
   orCopied?: boolean;
@@ -2466,6 +2470,8 @@ export interface ActivatedSpec {
   alsoFromCommandZone?: boolean;
   /** "Activate only as a sorcery" (equip always is). */
   sorcerySpeed?: boolean;
+  /** "Activate only if Kitsa's power is 3 or greater" (Kitsa, Otterball Elite). */
+  ifSourcePowerAtLeast?: number;
   /** "Activate only if you control a creature with power 4 or greater." */
   /** With `ifYouControl`: at least this many ("Activate only if you control two or more white permanents": Mistveil Plains). */
   ifYouControlAtLeast?: number;
@@ -2634,6 +2640,8 @@ export interface StaticSpec {
   extraManaFromNonlandTaps?: boolean;
   /** Teferi, Mage of Zhalfir: creature cards its controller owns that aren't on the battlefield have flash. */
   ownCreatureCardsHaveFlash?: boolean;
+  /** "You may cast noncreature spells as though they had flash" (Valley Floodcaller): its controller's. */
+  yourNoncreatureSpellsHaveFlash?: boolean;
   /** Teferi, Mage of Zhalfir: each opponent of its controller can cast spells only any time they could cast a sorcery. */
   opponentsCastAtSorcerySpeed?: boolean;
   /** Edgar: the first time its controller flips coins each turn, they come up heads. */
@@ -2707,6 +2715,8 @@ export interface StaticSpec {
   cantBeBlockedByMoreThanOne?: boolean;
   /** "Can't be blocked by creatures with power 2 or less." */
   cantBeBlockedByPowerAtMost?: number;
+  /** "Can't be blocked by creatures with power 2 or greater" (Azure Beastbinder). */
+  cantBeBlockedByPowerAtLeast?: number;
   /** Affected creatures can't be blocked (with `conditions`: Illvoi Infiltrator, "if you've cast two or more spells this turn"). */
   cantBeBlocked?: boolean;
   /** A blocker with greater power than the affected attacker cannot block it. */
@@ -3004,6 +3014,8 @@ export interface CardDefinition {
     beholdSubtype?: string;
     /** "unless it's your first, second, or third turn of the game". */
     yourTurnAtMost?: number;
+    /** "Enters tapped if it's not your turn" (Eddymurk Crab): untapped during its controller's turn. */
+    yourTurn?: boolean;
     /** "unless your opponents control eight or more lands" (the Turbulent lands): lands all opponents control, together. */
     opponentsLands?: number;
     /** "you may reveal a Forest or Plains card from your hand. If you don't, ...". */
@@ -3107,7 +3119,7 @@ export interface CardDefinition {
    */
   /** `perMatching`: affinity, {1} less for each permanent you control matching it ("for each Town you control"). */
   /** `ifCastAnotherSpell`: "if you've cast another spell this turn" (Gigastorm Titan). */
-  costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; /** "If it targets an instant or sorcery spell" (Brush Off). */ ifTargetsInstantOrSorcerySpell?: true; /** "If it targets an attacking creature" (Run Behind). */ ifTargetsAttackingCreature?: true; /** "If creatures you control have total toughness 10 or greater" (Orysa). */ ifCountAtLeast?: { count: CountKind; atLeast: number }; /** Colored mana it costs less too (Brush Off: {1}{U} less is generic 1 and this). */ colored?: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G', number>>; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true; /** "If one or more cards left your graveyard this turn" (Wilt in the Heat). */ ifCardLeftYourGraveyardThisTurn?: true };
+  costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; /** "If it targets an instant or sorcery spell" (Brush Off). */ ifTargetsInstantOrSorcerySpell?: true; /** "If it targets an attacking creature" (Run Behind). */ ifTargetsAttackingCreature?: true; /** "If it targets an attacking or tapped creature" (Dire Downdraft). */ ifTargetsAttackingOrTappedCreature?: true; /** "If creatures you control have total toughness 10 or greater" (Orysa). */ ifCountAtLeast?: { count: CountKind; atLeast: number }; /** Colored mana it costs less too (Brush Off: {1}{U} less is generic 1 and this). */ colored?: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G', number>>; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true; /** "If one or more cards left your graveyard this turn" (Wilt in the Heat). */ ifCardLeftYourGraveyardThisTurn?: true };
   /** "Choose two" / "Choose one or more": how many of `modes` the caster picks. Default: exactly one. */
   /** `maxWithCommander`: more modes if you control a commander as you cast it (Akroma's Will). */
   chooseModes?: {
@@ -3453,6 +3465,8 @@ export interface CardInstance {
   flashbackTurn?: number;
   /** "Loses all abilities until end of turn" (Flourishing Grapple): the turn. */
   lostAbilitiesTurn?: number;
+  /** "Loses all abilities until your next turn" (Azure Beastbinder): until this player's next turn begins. */
+  lostAbilitiesUntilTurnOf?: PlayerId;
   /**
    * When it lost all abilities (Flourishing Grapple, Xu-Ifit's Skeletons). Abilities other effects gave it before
    * then are lost too; ones given later still apply (timestamp order, rule 613.7).
@@ -3808,6 +3822,9 @@ export interface PlayerState {
   /** How many lands entered the battlefield under this player's control during turn `landsEnteredTurn`. */
   landsEntered?: number;
   landsEnteredTurn?: number;
+  /** How many creatures entered the battlefield under this player's control during turn `creaturesEnteredTurn` (Waterspout Warden). */
+  creaturesEntered?: number;
+  creaturesEnteredTurn?: number;
   /** The turn this player's first coin flip came up heads by Edgar's Two-Headed Coin. */
   coinHeadsTurn?: number;
   /** Noncreature spells this player cast this turn. Reset as each turn begins. */

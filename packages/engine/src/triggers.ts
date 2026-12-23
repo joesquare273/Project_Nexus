@@ -368,6 +368,13 @@ function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, con
   if (spec.ifYourGraveyardAtLeast !== undefined && p.graveyard.length < spec.ifYourGraveyardAtLeast) return false;
   // Star Charter: "if you gained or lost life this turn".
   if (spec.ifGainedOrLostLifeThisTurn && !((p.lifeGainedThisTurn ?? 0) > 0 || (p.lifeLostThisTurn ?? 0) > 0)) return false;
+  // Waterspout Warden: "if another creature entered the battlefield under your control this turn" (not counting this one's own entry).
+  if (spec.ifAnotherCreatureEnteredThisTurn) {
+    const self = s.cards[source];
+    const entered = p.creaturesEnteredTurn === s.turnNumber ? (p.creaturesEntered ?? 0) : 0;
+    const own = self?.zone === 'battlefield' && self.enteredTurn === s.turnNumber && self.controller === controller ? 1 : 0;
+    if (entered - own < 1) return false;
+  }
   if (spec.ifKicked && !(s.cards[source]?.kicksPaid ?? 0)) return false;
   if (spec.ifOffspringPaid && !s.cards[source]?.offspringPaid) return false;
   if (spec.ifGiftPromised && !s.cards[source]?.giftTo) return false;

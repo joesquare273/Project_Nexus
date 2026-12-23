@@ -9,6 +9,7 @@
 // Group BLB6: Expend ("whenever you expend N": as you spend your Nth total mana on spells this turn) and the 12 expend cards, Pyreswipe Hawk and Trailtracker Scout from the Commander decks among them.
 // Group BLB7: the five Seasons ("choose up to five {P} worth of modes", rule 700.2h) and seven threshold cards.
 // Group BLB8a: the set's 22 remaining white cards (Builder's and Caretaker's Talent bring "when this Class becomes level N").
+// Group BLB8b part 1: 22 of the set's 28 remaining blue cards.
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -2967,5 +2968,335 @@ describe('BLB8a: white', () => {
     s = act(s, { type: 'PassPriority', player: 'P2' });
     s = eatFood(s);
     expect([s.players.P1!.life, powerOf(s, s.cards[witness]!)]).toEqual([26, 2]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Group BLB8b part 1: the blue cards
+// ---------------------------------------------------------------------------
+
+/** Answers a pending discard with the first card (or `which`). */
+const discard = (s: GameState, which?: string) => pick(s, [which ?? choosing(s)!.cards[0]!]);
+
+describe('BLB8b part 1: blue', () => {
+  it("Azure Beastbinder: only creatures with power 1 or less can block it; its target loses all abilities and is a 2/2 until your next turn", () => {
+    let s = game();
+    const binder = put(s, 'P1', 'azure-beastbinder');
+    const duo = put(s, 'P2', 'lifecreed-duo');
+    const host = put(s, 'P2', 'harvestrite-host');
+    const bear = put(s, 'P2', 'test-bear');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: binder, defender: 'P2' }] }), { targets: toCard(duo) }).state;
+    expect([powerOf(s, s.cards[duo]!), toughnessOf(s, s.cards[duo]!), hasKeyword(s, s.cards[duo]!, 'Flying')]).toEqual([2, 2, false]);
+    s = goTo(s, 'declareBlockers');
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: host, attacker: binder }] })).toBeTruthy();
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: duo, attacker: binder }] })).toBeTruthy();
+    s = settle(act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: bear, attacker: binder }] })).state;
+    // Still a 2/2 without flying on the opponent's turn; itself again on yours.
+    s = upkeepOf(s, 'P2');
+    expect([powerOf(s, s.cards[duo]!), hasKeyword(s, s.cards[duo]!, 'Flying')]).toEqual([2, false]);
+    s = upkeepOf(s, 'P1');
+    expect([powerOf(s, s.cards[duo]!), toughnessOf(s, s.cards[duo]!), hasKeyword(s, s.cards[duo]!, 'Flying')]).toEqual([1, 2, true]);
+  });
+
+  it('Bellowing Crier and Lightshell Duo: draw then discard; surveil 2', () => {
+    let s = game();
+    const [a] = [put(s, 'P1', 'island', 'library'), put(s, 'P1', 'island', 'library'), put(s, 'P1', 'island', 'library')];
+    const crier = put(s, 'P1', 'bellowing-crier', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: crier }));
+    expect([choosing(s)?.purpose, s.players.P1!.hand.length]).toEqual(['discard', 1]);
+    s = discard(s);
+    expect([s.players.P1!.hand.length, s.players.P1!.graveyard.length]).toEqual([0, 1]);
+    const duo = put(s, 'P1', 'lightshell-duo', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: duo }));
+    expect(s.pending.kind).toBe('surveil');
+    expect(a).toBeDefined();
+  });
+
+  it("Calamitous Tide: up to two creatures back to their owners' hands; draw two, then discard one", () => {
+    let s = game();
+    const mine = put(s, 'P1', 'test-bear');
+    const theirs = put(s, 'P2', 'test-frog');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    const tide = put(s, 'P1', 'calamitous-tide', 'hand');
+    mana(s, 'P1', { U: 2, C: 4 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: tide, targets: [card(mine), card(theirs)] }));
+    expect([zone(s, mine), zone(s, theirs), s.players.P1!.hand.length]).toEqual(['hand', 'hand', 3]);
+    s = discard(s, mine);
+    expect([zone(s, mine), s.players.P1!.hand.length]).toEqual(['graveyard', 2]);
+  });
+
+  it('Daring Waverider: casts an instant or sorcery card with mana value 4 or less from your graveyard for free, then exiles it', () => {
+    let s = game();
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'graveyard');
+    const gyre = put(s, 'P1', 'spellgyre', 'graveyard');
+    put(s, 'P1', 'calamitous-tide', 'graveyard');
+    put(s, 'P1', 'test-bear', 'graveyard');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    const rider = put(s, 'P1', 'daring-waverider', 'hand');
+    mana(s, 'P1', { U: 2, C: 4 });
+    let offered: string[] = [];
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rider }, { targets: (options) => { offered = offeredIds(options); return toCard(pearl)(options); } }).state;
+    // Not Calamitous Tide (mana value 6) or a creature card.
+    expect(offered.sort()).toEqual([pearl, gyre].sort());
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pearl }).state;
+    expect([zone(s, pearl), s.players.P1!.hand.length]).toEqual(['exile', 2]);
+  });
+
+  it('Dazzling Denial: counter unless its controller pays {2}, or {4} if you control a Bird', () => {
+    const payFor = (bird: boolean) => {
+      let s = game();
+      if (bird) put(s, 'P1', 'test-bird');
+      const pearl = put(s, 'P1', 'pearl-of-wisdom', 'hand');
+      const denial = put(s, 'P1', 'dazzling-denial', 'hand');
+      mana(s, 'P1', { U: 2, C: 3 });
+      s = act(s, { type: 'CastSpell', player: 'P1', card: pearl });
+      s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: denial, targets: [card(pearl)] }));
+      return choosing(s)?.payGeneric;
+    };
+    expect([payFor(false), payFor(true)]).toEqual([2, 4]);
+  });
+
+  it('Dire Downdraft: {1} less against an attacking or tapped creature; its owner puts it on the top or bottom of their library', () => {
+    let s = game();
+    const untapped = put(s, 'P2', 'test-bear');
+    const tapped = put(s, 'P2', 'test-frog', 'battlefield', { tapped: true });
+    const draft = put(s, 'P1', 'dire-downdraft', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: draft, targets: [card(untapped)] })).toBeTruthy();
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: draft, targets: [card(tapped)] })).state;
+    expect([s.pending.kind, (s.pending as { player?: string }).player]).toEqual(['chooseOption', 'P2']);
+    s = settle(act(s, { type: 'ChooseOption', player: 'P2', option: 'Bottom' })).state;
+    expect(s.players.P2!.library.at(-1)).toBe(tapped);
+  });
+
+  it("Eddymurk Crab: {1} less per instant and sorcery card in your graveyard; enters tapped on another player's turn; taps up to two creatures", () => {
+    let s = game();
+    for (const id of ['pearl-of-wisdom', 'shore-up', 'spellgyre']) put(s, 'P1', id, 'graveyard');
+    const a = put(s, 'P2', 'test-bear');
+    const b = put(s, 'P2', 'test-frog');
+    s = upkeepOf(s, 'P2');
+    const crab = put(s, 'P1', 'eddymurk-crab', 'hand');
+    mana(s, 'P1', { U: 2, C: 2 });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: crab }, { targets: () => [card(a), card(b)] }).state;
+    expect([s.cards[crab]!.tapped, s.cards[a]!.tapped, s.cards[b]!.tapped]).toEqual([true, true, true]);
+    // On your own turn it enters untapped.
+    let t = game();
+    const mine = put(t, 'P1', 'eddymurk-crab', 'hand');
+    mana(t, 'P1', { U: 2, C: 5 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: mine }, { targets: () => [{ kind: 'none' }, { kind: 'none' }] }).state;
+    expect(t.cards[mine]!.tapped).toBe(false);
+  });
+
+  it("Gossip's Talent: surveil 1 as your creatures enter; level 2 makes an attacker with power 3 or less unblockable; level 3 flickers a creature that hit a player", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'gossips-talent');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    const frog = put(s, 'P1', 'test-frog', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: frog }));
+    expect(s.pending.kind).toBe('surveil');
+    s = settle(s).state;
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = level(s, talent, 0);
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = level(s, talent, 1);
+    const bear = put(s, 'P1', 'test-bear');
+    const blocker = put(s, 'P2', 'test-rat');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: bear, defender: 'P2' }] }), { targets: toCard(bear) }).state;
+    s = goTo(s, 'declareBlockers');
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker, attacker: bear }] })).toBeTruthy();
+    const before = s.cards[bear]!.zoneChanges ?? 0;
+    s = settle(act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [] })).state;
+    s = goTo(s, 'endCombat');
+    // Flickered: the same card, as a new object, back on the battlefield.
+    expect([zone(s, bear), (s.cards[bear]!.zoneChanges ?? 0) > before, s.players.P2!.life]).toEqual(['battlefield', true, 19]);
+  });
+
+  it("Kitsa, Otterball Elite: loots; copies your instant or sorcery spell only while its power is 3 or greater", () => {
+    let s = game();
+    const kitsa = put(s, 'P1', 'kitsa-otterball-elite');
+    put(s, 'P1', 'island', 'library');
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: kitsa, ability: 0 })).state;
+    expect(choosing(s)?.purpose).toBe('discard');
+    s = discard(s);
+    s.cards[kitsa]!.tapped = false;
+    const bear = put(s, 'P1', 'test-bear');
+    const up = put(s, 'P1', 'shore-up', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    // Shore Up on the stack (prowess's trigger above it): Kitsa is a 1/3.
+    s = act(s, { type: 'CastSpell', player: 'P1', card: up, targets: [card(bear)] });
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: kitsa, ability: 1, targets: [card(up)] })).toMatch(/power is 3 or greater/);
+    s.cards[kitsa]!.counters = 2;
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: kitsa, ability: 1, targets: [card(up)] })).state;
+    expect(powerOf(s, s.cards[bear]!)).toBe(3);
+    expect(activatedText(s.cardDefs['kitsa-otterball-elite']!.activated![1]!)).toBe("{2}, {T}: copy target instant or sorcery spell you control. You may choose new targets for the copy. Activate only if this creature's power is 3 or greater");
+  });
+
+  it('Knightfisher: a Fish whenever another nontoken Bird of yours enters', () => {
+    let s = game();
+    put(s, 'P1', 'knightfisher');
+    const bird = put(s, 'P1', 'test-bird', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bird }).state;
+    expect(tokensOf(s, 'P1', 'fish-token-blb')).toHaveLength(1);
+    const frog = put(s, 'P1', 'test-frog', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: frog }).state;
+    expect(tokensOf(s, 'P1', 'fish-token-blb')).toHaveLength(1);
+  });
+
+  it('Otterball Antics: a 1/1 Otter with prowess; cast with flashback, it gets a +1/+1 counter', () => {
+    let s = game();
+    const antics = put(s, 'P1', 'otterball-antics', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: antics }).state;
+    const [otter] = tokensOf(s, 'P1', 'otter-token-blb');
+    expect([powerOf(s, s.cards[otter!]!), hasKeyword(s, s.cards[otter!]!, 'Prowess'), colorsOf(currentDefinition(s, s.cards[otter!]!)).slice().sort()]).toEqual([1, true, ['R', 'U']]);
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: antics }).state;
+    const second = tokensOf(s, 'P1', 'otter-token-blb').find((id) => id !== otter)!;
+    expect([plusOnes(s, second), plusOnes(s, otter!), zone(s, antics)]).toEqual([1, 0, 'exile']);
+  });
+
+  it('Pearl of Wisdom: draw two; {1} less with an Otter', () => {
+    let s = game();
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'island', 'library');
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    expect(castWays(s, pearl)).toHaveLength(0);
+    put(s, 'P1', 'otter-token-blb', 'battlefield', { isToken: true });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pearl }).state;
+    expect(s.players.P1!.hand.length).toBe(2);
+  });
+
+  it('Plumecreed Escort and Shore Up: hexproof; +1/+1, hexproof and untap', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear', 'battlefield', { tapped: true });
+    s = goTo(s, 'beginCombat');
+    const escort = put(s, 'P1', 'plumecreed-escort', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: escort }, { targets: toCard(bear) }).state;
+    expect(hasKeyword(s, s.cards[bear]!, 'Hexproof')).toBe(true);
+    let t = game();
+    const tapped = put(t, 'P1', 'test-bear', 'battlefield', { tapped: true });
+    const up = put(t, 'P1', 'shore-up', 'hand');
+    mana(t, 'P1', { U: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: up, targets: [card(tapped)] }).state;
+    expect([powerOf(t, t.cards[tapped]!), hasKeyword(t, t.cards[tapped]!, 'Hexproof'), t.cards[tapped]!.tapped]).toEqual([2, true, false]);
+  });
+
+  it('Run Away Together: two creatures controlled by different players', () => {
+    let s = game();
+    const a = put(s, 'P1', 'test-bear');
+    const b = put(s, 'P1', 'test-frog');
+    const c = put(s, 'P2', 'test-rat');
+    const run = put(s, 'P1', 'run-away-together', 'hand');
+    mana(s, 'P1', { U: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: run, targets: [card(a), card(b)] })).toBeTruthy();
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: run, targets: [card(a)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: run, targets: [card(a), card(c)] }).state;
+    expect([zone(s, a), zone(s, b), zone(s, c), s.players.P2!.hand]).toEqual(['hand', 'battlefield', 'hand', [c]]);
+  });
+
+  it('Skyskipper Duo: flickers another creature of yours until the next end step', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const duo = put(s, 'P1', 'skyskipper-duo', 'hand');
+    mana(s, 'P1', { U: 1, C: 4 });
+    let offered: string[] = [];
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: duo }, { targets: (options) => { offered = offeredIds(options); return toCard(bear)(options); } }).state;
+    expect([offered, zone(s, bear)]).toEqual([[bear], 'exile']);
+    s = goTo(s, 'end');
+    expect(zone(s, bear)).toBe('battlefield');
+  });
+
+  it('Spellgyre: counter target spell, or surveil 2 and draw two', () => {
+    let s = game();
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'hand');
+    const gyre = put(s, 'P1', 'spellgyre', 'hand');
+    mana(s, 'P1', { U: 3, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: pearl });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: gyre, mode: 0, targets: [card(pearl)] })).state;
+    expect(zone(s, pearl)).toBe('graveyard');
+    expect(s.players.P1!.hand.length).toBe(0);
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'island', 'library');
+    const again = put(s, 'P1', 'spellgyre', 'hand');
+    mana(s, 'P1', { U: 2, C: 2 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: again, mode: 1 }));
+    expect(s.pending.kind).toBe('surveil');
+    s = settle(s).state;
+    expect(s.players.P1!.hand.length).toBe(2);
+  });
+
+  it('Splash Portal: flickers a creature of yours, and draws if it was a Bird, Frog, Otter or Rat', () => {
+    let s = game();
+    const frog = put(s, 'P1', 'test-frog');
+    const bear = put(s, 'P1', 'test-bear');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    const portal = put(s, 'P1', 'splash-portal', 'hand');
+    mana(s, 'P1', { U: 1 });
+    const before = s.cards[frog]!.zoneChanges ?? 0;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: portal, targets: [card(frog)] }).state;
+    expect([zone(s, frog), (s.cards[frog]!.zoneChanges ?? 0) > before, s.players.P1!.hand.length]).toEqual(['battlefield', true, 1]);
+    const again = put(s, 'P1', 'splash-portal', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: again, targets: [card(bear)] }).state;
+    expect([zone(s, bear), s.players.P1!.hand.length]).toEqual(['battlefield', 1]);
+  });
+
+  it("Stormchaser's Talent: an Otter; level 2 returns an instant or sorcery card; level 3 makes an Otter per instant or sorcery spell", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'stormchasers-talent', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: talent }).state;
+    expect(tokensOf(s, 'P1', 'otter-token-blb')).toHaveLength(1);
+    const up = put(s, 'P1', 'shore-up', 'graveyard');
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'graveyard');
+    put(s, 'P1', 'test-bear', 'graveyard');
+    mana(s, 'P1', { U: 1, C: 3 });
+    let offered: string[] = [];
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 0 }, { targets: (options) => { offered = offeredIds(options); return toCard(up)(options); } }).state;
+    expect([offered.sort(), zone(s, up)]).toEqual([[up, pearl].sort(), 'hand']);
+    mana(s, 'P1', { U: 1, C: 5 });
+    s = level(s, talent, 1);
+    const bear = put(s, 'P1', 'test-bear');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: up, targets: [card(bear)] }).state;
+    expect(tokensOf(s, 'P1', 'otter-token-blb')).toHaveLength(2);
+  });
+
+  it('Valley Floodcaller: noncreature spells as though they had flash; each one pumps and untaps your Birds, Frogs, Otters and Rats', () => {
+    let s = game();
+    put(s, 'P1', 'valley-floodcaller');
+    const frog = put(s, 'P1', 'test-frog', 'battlefield', { tapped: true });
+    const bear = put(s, 'P1', 'test-bear', 'battlefield', { tapped: true });
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    s = upkeepOf(s, 'P2');
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: pearl }).state;
+    expect([s.players.P1!.hand.length, powerOf(s, s.cards[frog]!), s.cards[frog]!.tapped, powerOf(s, s.cards[bear]!), s.cards[bear]!.tapped]).toEqual([2, 2, false, 1, true]);
+  });
+
+  it('Waterspout Warden: flying as it attacks, if another creature entered under your control this turn', () => {
+    let s = game();
+    const warden = put(s, 'P1', 'waterspout-warden');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: warden, defender: 'P2' }] })).state;
+    expect(hasKeyword(s, s.cards[warden]!, 'Flying')).toBe(false);
+    let t = game();
+    const other = put(t, 'P1', 'waterspout-warden');
+    const frog = put(t, 'P1', 'test-frog', 'hand');
+    mana(t, 'P1', { U: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: frog }).state;
+    t = goTo(t, 'declareAttackers');
+    t = settle(act(t, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: other, defender: 'P2' }] })).state;
+    expect(hasKeyword(t, t.cards[other]!, 'Flying')).toBe(true);
   });
 });

@@ -287,6 +287,7 @@ export function entersTapped(s: GameState, c: CardInstance, reveal?: boolean): b
       .reduce((n, p) => n + s.players[p]!.battlefield.filter((id) => !s.cards[id]!.phasedOut && defOf(s.cards[id]!).types.includes('land')).length, 0);
     if (theirs >= unless.opponentsLands) return false;
   }
+  if (unless.yourTurn && s.activePlayer === c.controller) return false;
   if (unless.yourTurnAtMost !== undefined && s.activePlayer === c.controller && (s.players[c.controller]!.turnsTaken ?? 0) <= unless.yourTurnAtMost) return false;
   return true;
 }

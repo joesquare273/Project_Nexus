@@ -62,13 +62,14 @@ printing (BLC 1-4).
 | Deck | Commander | Colors | Built |
 |---|---|---|---|
 | Animated Army | Bello, Bard of the Brambles | RG | 60/100 |
-| Family Matters | Zinnia, Valley's Voice | URW | 55/100 |
+| Family Matters | Zinnia, Valley's Voice | URW | 56/100 |
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8a, 2026-12-23: BLB5 part 1's Cache Grab and Honored
-Dreyleader are in Squirreled Away; none of BLB4's, BLB5 part 2's, BLB7's or
-BLB8a's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+(Built counts as of BLB8b part 1, 2026-12-23: BLB5 part 1's Cache Grab and Honored
+Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
+Family Matters; none of BLB4's, BLB5 part 2's, BLB7's or BLB8a's cards are
+in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -173,9 +174,9 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 (132 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b: part 1's 22 done 2026-12-23; part 2 is Dour-Port Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well), black 24, red 25, green 21, multicolor and colorless 34 | 154 (110 left) |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks) | 166 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort | 165 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -813,3 +814,97 @@ without using the stack, and gets its flying counter just after it enters
 `docs/decisions.md`.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8a).
+
+## BLB8b: blue (part 1 built 2026-12-23)
+
+The set's 28 remaining blue cards, in two parts. Part 1 is the 22 below;
+part 2 is the six that need more new engine work: Dour-Port Mage ("leave
+the battlefield without dying"), Eluge, the Shoreless Sea (flood counters,
+and a cost reduction of {U} or {1}), Long River Lurker ("whenever that
+creature deals combat damage this turn"), Mockingbird (a copy limited by the
+mana spent), Portent of Calamity (one card of each card type) and Wishing
+Well (a coin counter, then a free cast of that mana value).
+
+New in the engine for part 1:
+
+- The static `cantBeBlockedByPowerAtLeast` ("can't be blocked by creatures
+  with power 2 or greater").
+- The static `yourNoncreatureSpellsHaveFlash` ("you may cast noncreature
+  spells as though they had flash").
+- `LoseAllAbilities` and `SetBasePT` with `untilYourNextTurn`
+  (`CardInstance.lostAbilitiesUntilTurnOf`, cleared as that player's turn
+  begins).
+- The cost reduction `ifTargetsAttackingOrTappedCreature`.
+- `entersTappedUnless.yourTurn` ("enters tapped if it's not your turn").
+- The activation condition `ifSourcePowerAtLeast` ("activate only if
+  Kitsa's power is 3 or greater").
+- The trigger condition `ifAnotherCreatureEnteredThisTurn`, from a count of
+  creatures that entered under each player's control this turn
+  (`PlayerState.creaturesEntered`).
+- `amountIfYouControl`: an amount that changes if you control something ("if
+  you control a Bird, ... {4} instead").
+- The Otter token (1/1 blue and red, prowess, tblb 25).
+
+The cards:
+
+- **Azure Beastbinder** {1}{U}, 1/3 vigilance: can't be blocked by creatures
+  with power 2 or greater. When it attacks, up to one target artifact,
+  creature or planeswalker an opponent controls loses all abilities until
+  your next turn; a creature also has base power and toughness 2/2 until
+  then.
+- **Bellowing Crier** {1}{U}, 2/1: draw a card, then discard a card, as it
+  enters.
+- **Calamitous Tide** {4}{U}{U} sorcery: up to two target creatures return to
+  their owners' hands; draw two cards, then discard a card.
+- **Daring Waverider** {4}{U}{U}, 4/4: as it enters, you may cast target
+  instant or sorcery card with mana value 4 or less from your graveyard for
+  free; it's exiled instead of going to the graveyard.
+- **Dazzling Denial** {1}{U} instant: counter target spell unless its
+  controller pays {2}, or {4} if you control a Bird.
+- **Dire Downdraft** {3}{U} instant: {1} less if it targets an attacking or
+  tapped creature; the creature's owner puts it on the top or bottom of
+  their library.
+- **Eddymurk Crab** {5}{U}{U}, 5/5 flash: {1} less for each instant and
+  sorcery card in your graveyard; enters tapped if it's not your turn; taps
+  up to two target creatures as it enters.
+- **Gossip's Talent** {1}{U} Class: surveil 1 whenever a creature you control
+  enters. Level 2 ({1}{U}): whenever you attack, target attacking creature
+  with power 3 or less can't be blocked this turn. Level 3 ({3}{U}): whenever
+  a creature you control deals combat damage to a player, you may exile it,
+  then return it under its owner's control.
+- **Kitsa, Otterball Elite** {1}{U}, 1/3 vigilance, prowess: {T}: draw a
+  card, then discard a card. {2}, {T}: copy target instant or sorcery spell
+  you control (new targets allowed), only while Kitsa's power is 3 or
+  greater.
+- **Knightfisher** {3}{U}{U}, 4/5 flying: a 1/1 Fish whenever another nontoken
+  Bird you control enters.
+- **Lightshell Duo** {3}{U}, 3/4 prowess: surveil 2 as it enters.
+- **Otterball Antics** {1}{U} sorcery: a 1/1 Otter with prowess, with a +1/+1
+  counter if the spell wasn't cast from your hand. Flashback {3}{U}.
+- **Pearl of Wisdom** {2}{U} sorcery: {1} less if you control an Otter; draw
+  two cards.
+- **Plumecreed Escort** {1}{U}, 2/1 flash, flying: target creature you control
+  gains hexproof until end of turn as it enters.
+- **Run Away Together** {1}{U} instant: two target creatures controlled by
+  different players return to their owners' hands.
+- **Shore Up** {U} instant: target creature you control gets +1/+1 and
+  hexproof until end of turn; untap it.
+- **Skyskipper Duo** {4}{U}, 3/3 flying: as it enters, exile up to one other
+  target creature you control; it returns at the beginning of the next end
+  step.
+- **Spellgyre** {2}{U}{U} instant: counter target spell, or surveil 2, then
+  draw two cards.
+- **Splash Portal** {U} sorcery: exile target creature you control, then
+  return it; draw a card if it's a Bird, Frog, Otter or Rat.
+- **Stormchaser's Talent** {U} Class: a 1/1 Otter with prowess as it enters.
+  Level 2 ({3}{U}): as it becomes level 2, return target instant or sorcery
+  card from your graveyard to your hand. Level 3 ({5}{U}): an Otter whenever
+  you cast an instant or sorcery spell.
+- **Valley Floodcaller** {2}{U}, 2/2 flash: you may cast noncreature spells as
+  though they had flash; whenever you cast a noncreature spell, Birds, Frogs,
+  Otters and Rats you control get +1/+1 until end of turn and untap.
+- **Waterspout Warden** {2}{U}, 3/2: gains flying until end of turn when it
+  attacks, if another creature entered the battlefield under your control
+  this turn.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8b part 1).

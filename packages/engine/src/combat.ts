@@ -52,6 +52,8 @@ export function canBlock(s: GameState, blocker: CardInstance, attacker: CardInst
       if (spec.cantBeBlockedByLesserPower && staticAffects(s, source, spec, attacker) && powerOf(s, blocker) < powerOf(s, attacker)) return false;
       const most = spec.cantBeBlockedByPowerAtMost;
       if (most !== undefined && staticAffects(s, source, spec, attacker) && powerOf(s, blocker) <= most) return false;
+      const least = spec.cantBeBlockedByPowerAtLeast;
+      if (least !== undefined && staticAffects(s, source, spec, attacker) && powerOf(s, blocker) >= least) return false;
     }
   }
   // Drone tokens: "can block only creatures with flying".
