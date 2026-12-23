@@ -1047,6 +1047,12 @@ export const COUNT_KINDS = [
   'LandsYouControl',
   /** Lands you control with a flood counter on them (Eluge, the Shoreless Sea). */
   'LandsYouControlWithFloodCounters',
+  /** "Each creature card you own in exile and in your graveyard" (Huskburster Swarm); a face-down card in exile isn't one. */
+  'CreatureCardsYouOwnInExileAndGraveyard',
+  /** "Each opponent who has one or fewer cards in hand" (Bandit's Talent). */
+  'OpponentsWithOneOrFewerCardsInHand',
+  /** "For each blight counter on it" (Rottenmouth Viper). */
+  'BlightCountersOnThis',
   /** Forests you control (Roiling Canopy). */
   'ForestsYouControl',
   /** Islands you control (Jace, Reality Sculptor). */
@@ -1757,6 +1763,20 @@ export interface EffectSpec {
   /** ChoosePermanent: exactly this many (none if there are fewer): "from each of two creatures you control" (Dyadrine).
    * An optional Sacrifice: that many or none, and none if there are fewer ("you may sacrifice three other nonland permanents": Scavenger's Talent). */
   exactly?: number;
+  /**
+   * Sacrifice: "target opponent exiles an enchantment they control" (Early Winter): the player chooses, and the
+   * permanent is exiled instead of sacrificed. Discard: "target opponent exiles a card from their hand" (Ruthless
+   * Negotiation): the player chooses, and the card is exiled, not discarded.
+   */
+  exileInstead?: boolean;
+  /** "If they lost life this turn" (true) or "Otherwise" (false): the previous target player (Thought-Stalker Warlock). */
+  ifPreviousTargetLostLifeThisTurn?: boolean;
+  /** Only if you control no permanent matching this ("if you don't control a Snail": Wick, the Whorled Mind). */
+  ifYouControlNone?: ObjectFilter;
+  /** ReflexiveTrigger: only if a card was milled earlier in this resolution ("Mill three cards. When you do": Wick's Patrol). */
+  ifMilled?: boolean;
+  /** LoseLifeUnlessSacrificeOrDiscard: "for each blight counter on it" (Rottenmouth Viper): repeated this many times, each opponent choosing in turn order each time. */
+  repeat?: Amount;
   /** PutFromHand: the permanent gains haste, "when this leaves the battlefield, it deals damage equal to its mana value to each creature" and "at the beginning of your end step, sacrifice this" (Terminal Velocity). */
   terminalVelocity?: boolean;
   /** Sacrifice: each chosen permanent is exiled instead, linked to the source (Sothera: "chooses a creature they control and exiles it"). */
@@ -2341,6 +2361,8 @@ export interface TriggerSpec {
   ifGainedOrLostLifeThisTurn?: boolean;
   /** Intervening "if another creature entered the battlefield under your control this turn" (Waterspout Warden). */
   ifAnotherCreatureEnteredThisTurn?: boolean;
+  /** "If that player has one or fewer cards in hand" (Bandit's Talent, at the beginning of each opponent's upkeep): the active player's hand. */
+  ifActivePlayerHandAtMost?: number;
   ifClassLevelAtLeast?: number;
   /** Magecraft: "whenever you cast or copy" (SpellCast also triggers on copies of spells). */
   orCopied?: boolean;
@@ -2713,6 +2735,8 @@ export interface StaticSpec {
   ward?: number;
   /** "Has base power and toughness 7/7" (rule 613.4b): replaces the printed numbers; other changes still apply. */
   basePowerToughness?: [number, number];
+  /** "Creatures your opponents control have base toughness 1" (Maha, Its Feathers Night; layer 7b, rule 613.4b): only the toughness. */
+  baseToughness?: number;
   /** Tapestry Warden: each affected creature with toughness greater than its power assigns combat damage, and stations, with its toughness. */
   toughnessForDamageAndStation?: boolean;
   /** Moonlit Meditation: the first time its controller would create tokens each turn, they create that many copies of the enchanted permanent instead. */
@@ -3133,7 +3157,7 @@ export interface CardDefinition {
    */
   /** `perMatching`: affinity, {1} less for each permanent you control matching it ("for each Town you control"). */
   /** `ifCastAnotherSpell`: "if you've cast another spell this turn" (Gigastorm Titan). */
-  costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; /** "If it targets an instant or sorcery spell" (Brush Off). */ ifTargetsInstantOrSorcerySpell?: true; /** "If it targets an attacking creature" (Run Behind). */ ifTargetsAttackingCreature?: true; /** "If it targets an attacking or tapped creature" (Dire Downdraft). */ ifTargetsAttackingOrTappedCreature?: true; /** "If creatures you control have total toughness 10 or greater" (Orysa). */ ifCountAtLeast?: { count: CountKind; atLeast: number }; /** Colored mana it costs less too (Brush Off: {1}{U} less is generic 1 and this). */ colored?: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G', number>>; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true; /** "If one or more cards left your graveyard this turn" (Wilt in the Heat). */ ifCardLeftYourGraveyardThisTurn?: true };
+  costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "Costs {1} less to cast for each permanent sacrificed this way" (Rottenmouth Viper): times the number sacrificed for `additionalCost.sacrificeX`. */ perSacrificedX?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; /** "If it targets an instant or sorcery spell" (Brush Off). */ ifTargetsInstantOrSorcerySpell?: true; /** "If it targets an attacking creature" (Run Behind). */ ifTargetsAttackingCreature?: true; /** "If it targets an attacking or tapped creature" (Dire Downdraft). */ ifTargetsAttackingOrTappedCreature?: true; /** "If creatures you control have total toughness 10 or greater" (Orysa). */ ifCountAtLeast?: { count: CountKind; atLeast: number }; /** Colored mana it costs less too (Brush Off: {1}{U} less is generic 1 and this). */ colored?: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G', number>>; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true; /** "If one or more cards left your graveyard this turn" (Wilt in the Heat). */ ifCardLeftYourGraveyardThisTurn?: true };
   /** "Choose two" / "Choose one or more": how many of `modes` the caster picks. Default: exactly one. */
   /** `maxWithCommander`: more modes if you control a commander as you cast it (Akroma's Will). */
   chooseModes?: {
@@ -4251,6 +4275,10 @@ export interface Resolving {
   voteQueue?: PlayerId[];
   /** Mill: the total mana value of the cards milled so far. */
   milledManaValue?: number;
+  /** Mill: how many cards were milled so far ("When you do": Wick's Patrol). */
+  milledCount?: number;
+  /** LoseLifeUnlessSacrificeOrDiscard repeated (Rottenmouth Viper): the punisher choices still to make, in order. */
+  punisherQueue?: { player: PlayerId; life: number }[];
   /** Dance with Calamity: the cards exiled so far and their total mana value. */
   exiledAsChosen?: { cards: InstanceId[]; total: number; limit: number };
   /** Abstract Performance: the face-down and face-up piles, then the one not chosen. */
@@ -4366,6 +4394,8 @@ export interface CardChoice {
   nonlandToken?: CardDefId;
   /** 'discard': exile the cards instead; their owner may play them at a tax (Lightstall Inquisitor). */
   exileToPlayTaxed?: boolean;
+  /** discard: the chosen cards are exiled, not discarded ("target opponent exiles a card from their hand": Ruthless Negotiation). */
+  exileInstead?: boolean;
   /** exileFromGraveyard: the chosen card's owner may play it this turn, or only cast it with `castOnly`
    * (Conspiracy Theorist: "you may exile one of them from your graveyard. If you do, you may cast it this turn"). */
   exileToPlayThisTurn?: { castOnly?: boolean };

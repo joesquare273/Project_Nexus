@@ -791,7 +791,7 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
   }
   // A sacrifice cost gives up what's sacrificed: a spell's (Deadly Dispute, kicker—sacrifice) or an ability's
   // (Zuran Orb, Viscera Seer, Arcbound Ravager), spare tokens and lands costing little.
-  if (a.type === 'CastSpell' && (d.additionalCost?.sacrifice || d.kickerSacrifice)) score -= sacrificedCost(s, me, a.costCards ?? []);
+  if (a.type === 'CastSpell' && (d.additionalCost?.sacrifice || (d.additionalCost?.sacrificeX && d.costReduction?.perSacrificedX) || d.kickerSacrifice)) score -= sacrificedCost(s, me, a.costCards ?? []);
   if (a.type === 'ActivateAbility' && activatedAbilities(d)[a.ability]?.cost.sacrifice) score -= sacrificedCost(s, me, a.costCards ?? []);
   // Ygra, Eater of All gives each other creature "{2}, {T}, Sacrifice this permanent: You gain 3 life": the creature is given up too.
   const own = a.type === 'ActivateAbility' ? activatedAbilities(d)[a.ability] : undefined;

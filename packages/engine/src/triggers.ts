@@ -377,6 +377,8 @@ function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, con
     const own = self?.zone === 'battlefield' && self.enteredTurn === s.turnNumber && self.controller === controller ? 1 : 0;
     if (entered - own < 1) return false;
   }
+  // Bandit's Talent: "At the beginning of each opponent's upkeep, if that player has one or fewer cards in hand".
+  if (spec.ifActivePlayerHandAtMost !== undefined && (s.players[s.activePlayer]?.hand.length ?? 0) > spec.ifActivePlayerHandAtMost) return false;
   if (spec.ifKicked && !(s.cards[source]?.kicksPaid ?? 0)) return false;
   if (spec.ifOffspringPaid && !s.cards[source]?.offspringPaid) return false;
   if (spec.ifGiftPromised && !s.cards[source]?.giftTo) return false;

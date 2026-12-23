@@ -147,6 +147,18 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
     }
     case 'LandsYouControl':
       return battlefieldCards(s).filter((c) => c.controller === player && def(s, c).types.includes('land')).length;
+    case 'CreatureCardsYouOwnInExileAndGraveyard':
+      // Huskburster Swarm: a face-down card in exile (foretold, or linked and hidden from someone) has no card types
+      // (rule 708.2).
+      return Object.values(s.cards).filter((c) => c.owner === player && !c.isToken && (c.zone === 'graveyard' || (c.zone === 'exile' && !c.faceDown && c.foretoldTurn === undefined && !(c.linkedExile && s.turnOrder.some((pid) => !c.linkedExile!.lookers.includes(pid)))))
+        && def(s, c).types.includes('creature')).length;
+    case 'OpponentsWithOneOrFewerCardsInHand':
+      return s.turnOrder.filter((pid) => pid !== player && !s.players[pid]!.eliminated && s.players[pid]!.hand.length <= 1).length;
+    case 'BlightCountersOnThis': {
+      // As it last existed if it has left the battlefield (rule 608.2h).
+      const c = source ? s.cards[source] : undefined;
+      return !c ? 0 : c.zone === 'battlefield' ? countersOf(c, 'blight') : (c.lastCounters?.blight ?? 0);
+    }
     case 'LandsYouControlWithFloodCounters':
       return battlefieldCards(s).filter((c) => c.controller === player && def(s, c).types.includes('land') && countersOf(c, 'flood') > 0).length;
     case 'IslandsYouControl':
@@ -449,22 +461,31 @@ export function characteristics(s: GameState, c: CardInstance): Characteristics 
   // Base-setting effects share layer 7b; later timestamps win before additions/counters. The definition's base power
   // and toughness may come from a "becomes a creature" effect (Fractalize, Puppet Crafting) with its own timestamp.
   // Only looked up once something else sets base power and toughness (usually nothing does).
-  let baseTimestamp: number | undefined;
-  const baseAt = () => (baseTimestamp ??= becomesCreatureTimestamp(s, c));
+  // Each one applies in timestamp order (rule 613.7); one that sets only toughness (Maha) leaves the power as it is.
+  const base7b: { timestamp: number; power?: number; toughness: number }[] = [];
   for (const source of staticSources(s)) {
     for (const spec of def(s, source).statics ?? []) {
-      if (!(spec.basePowerToughness || spec.basePTFromLife) || (spec.zone ?? 'battlefield') !== source.zone || !staticAffects(s, source, spec, c)) continue;
+      if (!(spec.basePowerToughness || spec.basePTFromLife || spec.baseToughness !== undefined) || (spec.zone ?? 'battlefield') !== source.zone || !staticAffects(s, source, spec, c)) continue;
       const timestamp = objectTimestamp(source);
       // "Base power and toughness X/X, where X is your life total" (Aettir and Priwen).
-      const base: [number, number] = spec.basePTFromLife ? [s.players[source.controller]!.life, s.players[source.controller]!.life] : spec.basePowerToughness!;
-      if (timestamp >= baseAt()) { [out.power, out.toughness] = base; baseTimestamp = timestamp; }
+      const life = s.players[source.controller]!.life;
+      if (spec.basePTFromLife || spec.basePowerToughness) {
+        const [power, toughness] = spec.basePTFromLife ? [life, life] : spec.basePowerToughness!;
+        base7b.push({ timestamp, power, toughness });
+      }
+      // "Creatures your opponents control have base toughness 1" (Maha, Its Feathers Night).
+      if (spec.baseToughness !== undefined) base7b.push({ timestamp, toughness: spec.baseToughness });
     }
   }
   for (const effect of s.temporaryEffects) {
     if (effect.affected !== c.id || !effect.basePowerToughness || !effectLasts(s, effect)) continue;
-    if ((effect.timestamp ?? 0) >= baseAt()) {
-      [out.power, out.toughness] = effect.basePowerToughness;
-      baseTimestamp = effect.timestamp ?? 0;
+    base7b.push({ timestamp: effect.timestamp ?? 0, power: effect.basePowerToughness[0], toughness: effect.basePowerToughness[1] });
+  }
+  if (base7b.length) {
+    const from = becomesCreatureTimestamp(s, c);
+    for (const e of base7b.filter((x) => x.timestamp >= from).sort((a, b) => a.timestamp - b.timestamp)) {
+      if (e.power !== undefined) out.power = e.power;
+      out.toughness = e.toughness;
     }
   }
   for (const source of staticSources(s)) {

@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8b, 2026-12-23: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8c, 2026-12-23: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
-Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's or BLB8b part
-2's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
+2's or BLB8c's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,9 +174,9 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24, red 25, green 21, multicolor and colorless 34 | 154 (104 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25, green 21, multicolor and colorless 34 | 154 (80 left) |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort | 165 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -969,3 +969,102 @@ Not exact: Eluge's reduction takes off {U} symbols and then generic mana,
 not hybrid or Phyrexian {U} symbols (docs/decisions.md).
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8b part 2).
+
+## BLB8c: black (built 2026-12-23)
+
+The set's 24 remaining black cards: the 23 mono-black ones and Wick, the
+Whorled Mind (black, with {U}{B}{R} in its ability). None of them are in the
+Commander decks.
+
+New in the engine:
+
+- Counts: `CreatureCardsYouOwnInExileAndGraveyard` (face-down exiled cards
+  have no characteristics, so they don't count), `OpponentsWithOneOrFewerCardsInHand`
+  and `BlightCountersOnThis` (its last known counters once it has left the
+  battlefield: rule 608.2h). Blight counters.
+- The trigger condition `ifActivePlayerHandAtMost` ("if that player has one
+  or fewer cards in hand").
+- Effect fields: `exileInstead` on `Sacrifice` and `Discard` ("exiles an
+  enchantment they control", "exiles a card from their hand"; the choice
+  carries it too), `ifPreviousTargetLostLifeThisTurn` (true, or false for
+  "otherwise"), `ifYouControlNone`, `ifMilled` on `ReflexiveTrigger` ("mill
+  three cards. When you do", counted as the cards are milled), and `repeat`
+  on `LoseLifeUnlessSacrificeOrDiscard` ("for each blight counter on it,
+  each opponent loses 4 life unless..."). Each repetition is its own choice,
+  one player at a time, and a player with nothing to give up just loses the
+  life.
+- The static `baseToughness` (base toughness only, in layer 7b with the
+  other base power and toughness effects, ordered by timestamp).
+- The cost reduction `perSacrificedX` ("{1} less for each permanent
+  sacrificed this way" with `additionalCost.sacrificeX`).
+- `ChooseCounterRecipients` with `exactly` (exactly one Snail).
+- The Snail token (TBLB 14).
+
+The cards:
+
+- **Agate-Blade Assassin** {1}{B}, 1/3: whenever it attacks, defending
+  player loses 1 life and you gain 1 life.
+- **Bandit's Talent** {1}{B} Class: as it enters, each opponent discards two
+  cards unless they discard a nonland card. Level 2 ({B}): at the beginning
+  of each opponent's upkeep, if that player has one or fewer cards in hand,
+  they lose 2 life. Level 3 ({3}{B}): at the beginning of your draw step,
+  draw a card for each opponent with one or fewer cards in hand.
+- **Bonebind Orator** {1}{B}, 2/2: {3}{B}, exile it from your graveyard:
+  return another target creature card from your graveyard to your hand.
+- **Daggerfang Duo** {2}{B}, 3/2 deathtouch: as it enters, you may mill two.
+- **Diresight** {2}{B} sorcery: surveil 2, draw two, lose 2 life.
+- **Downwind Ambusher** {3}{B}, 4/2 flash: as it enters, choose one: target
+  creature an opponent controls gets -1/-1, or destroy target creature an
+  opponent controls that was dealt damage this turn.
+- **Early Winter** {4}{B} instant: exile target creature, or target opponent
+  exiles an enchantment they control.
+- **Fell** {1}{B} sorcery: destroy target creature.
+- **Glidedive Duo** {4}{B}, 3/3 flying: as it enters, each opponent loses 2
+  life and you gain 2.
+- **Hazel's Nocturne** {3}{B} instant: return up to two target creature cards
+  from your graveyard to your hand; each opponent loses 2 life and you gain 2.
+- **Huskburster Swarm** {7}{B}, 6/6 menace, deathtouch: {1} less for each
+  creature card you own in exile and in your graveyard.
+- **Maha, Its Feathers Night** {3}{B}{B}, legendary 6/5 flying, trample, ward
+  (discard a card): creatures your opponents control have base toughness 1
+  (counters and pumps still apply on top).
+- **Moonstone Harbinger** {2}{B}, 1/3 flying, deathtouch: whenever you gain
+  or lose life during your turn, Bats you control get +1/+0 and gain
+  deathtouch until end of turn; once each turn.
+- **Psychic Whorl** {2}{B} sorcery: target opponent discards two cards; then
+  surveil 2 if you control a Rat.
+- **Ravine Raider** {B}, 1/1 menace: {1}{B}: +1/+1 until end of turn.
+- **Rottenmouth Viper** {5}{B}, 6/6: as an additional cost you may sacrifice
+  any number of nonland permanents, and it costs {1} less for each. Whenever
+  it enters or attacks, put a blight counter on it; then for each blight
+  counter on it, each opponent loses 4 life unless they sacrifice a nonland
+  permanent or discard a card.
+- **Ruthless Negotiation** {B} sorcery: target opponent exiles a card from
+  their hand; cast from a graveyard, you also draw a card. Flashback {4}{B}.
+- **Scales of Shale** {2}{B} instant, affinity for Lizards: target creature
+  gets +2/+0 and gains lifelink and indestructible until end of turn.
+- **Sinister Monolith** {3}{B} artifact: at the beginning of combat on your
+  turn, each opponent loses 1 life and you gain 1. {T}, pay 2 life,
+  sacrifice it: draw two, as a sorcery.
+- **Starlit Soothsayer** {2}{B}, 2/2 flying: at your end step, if you gained
+  or lost life this turn, surveil 1.
+- **Thought-Stalker Warlock** {2}{B}, 2/2 menace: as it enters, choose target
+  opponent. If they lost life this turn, they reveal their hand, you choose a
+  nonland card from it and they discard it; otherwise they discard a card.
+- **Valley Rotcaller** {1}{B}, 1/3 menace: whenever it attacks, each opponent
+  loses X life and you gain X, X the number of other Squirrels, Bats,
+  Lizards and Rats you control.
+- **Wick, the Whorled Mind** {3}{B}, legendary 2/4: whenever it or another
+  Rat you control enters, create a 1/1 black Snail if you don't control a
+  Snail; otherwise put a +1/+1 counter on a Snail you control. {U}{B}{R},
+  sacrifice a Snail: it deals damage equal to the Snail's power to each
+  opponent, then you draw that many cards.
+- **Wick's Patrol** {4}{B}{B}, 5/3: as it enters, mill three. When you do,
+  target creature an opponent controls gets -X/-X until end of turn, X the
+  greatest mana value among cards in your graveyard.
+
+Not exact: Bandit's Talent's level 2 "if that player has one or fewer cards
+in hand" is checked when it triggers, not again as it resolves (the
+engine-wide intervening-"if" row in docs/decisions.md).
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8c, 22 tests).

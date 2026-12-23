@@ -11,6 +11,7 @@
 // Group BLB8a: the set's 22 remaining white cards (Builder's and Caretaker's Talent bring "when this Class becomes level N").
 // Group BLB8b part 1: 22 of the set's 28 remaining blue cards.
 // Group BLB8b part 2: the last six blue cards (Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity, Wishing Well).
+// Group BLB8c: the 24 black cards (Wick, the Whorled Mind among them).
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -3489,5 +3490,387 @@ describe('BLB8b part 2: blue', () => {
     moveCard({ s: w, ev: [] }, gone, 'graveyard');
     w = settle(w).state;
     expect(w.cards[spell]!.castPermission?.free).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Group BLB8c: the black cards
+// ---------------------------------------------------------------------------
+
+const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
+
+describe('BLB8c: black', () => {
+  it('Glidedive Duo, Sinister Monolith and Agate-Blade Assassin drain; the Monolith draws two, only as a sorcery', () => {
+    let s = game(3);
+    const assassin = put(s, 'P1', 'agate-blade-assassin');
+    const monolith = put(s, 'P1', 'sinister-monolith');
+    const duo = put(s, 'P1', 'glidedive-duo', 'hand');
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: duo }).state;
+    expect(lifeTotals(s)).toEqual([22, 18, 18]);
+    // Beginning of combat: the Monolith (1 from each opponent, 1 for you). The Assassin attacks P3: 1 more from P3, and 1 combat damage.
+    s = fight(s, [{ attacker: assassin, defender: 'P3' }]).state;
+    expect(lifeTotals(s)).toEqual([24, 17, 15]);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: monolith, ability: 0 })).toBeTruthy();
+    s = goTo(s, 'main2');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: monolith, ability: 0 }).state;
+    expect([zone(s, monolith), s.players.P1!.hand.length, s.players.P1!.life]).toEqual(['graveyard', 2, 22]);
+  });
+
+  it("Hazel's Nocturne returns up to two creature cards and drains 2; Diresight surveils 2, draws two and costs 2 life", () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const rat = put(s, 'P1', 'test-rat', 'graveyard');
+    const noct = put(s, 'P1', 'hazels-nocturne', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: noct, targets: [card(bear), card(rat)] }).state;
+    expect([zone(s, bear), zone(s, rat), s.players.P1!.life, s.players.P2!.life]).toEqual(['hand', 'hand', 22, 18]);
+    const dire = put(s, 'P1', 'diresight', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    const before = s.players.P1!.hand.length;
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: dire }));
+    expect(s.pending.kind).toBe('surveil');
+    s = settle(s).state;
+    expect([s.players.P1!.hand.length - before, s.players.P1!.life]).toEqual([1, 20]);
+  });
+
+  it("Bandit's Talent: each opponent discards two cards unless they discard a nonland card; levels 2 and 3 at sorcery speed", () => {
+    let s = game();
+    const land1 = put(s, 'P2', 'island', 'hand');
+    const land2 = put(s, 'P2', 'island', 'hand');
+    const bear = put(s, 'P2', 'test-bear', 'hand');
+    const talent = put(s, 'P1', 'bandits-talent', 'hand');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: talent }));
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'discard', min: 1, max: 2 });
+    // One land alone isn't enough; the nonland card alone is.
+    expect(rejected(s, { type: 'ChooseCards', player: 'P2', cards: [land1] })).toBeTruthy();
+    s = pick(s, [bear], 'P2');
+    expect(s.players.P2!.hand).toEqual([land1, land2]);
+    mana(s, 'P1', { B: 1 });
+    s = level(s, talent, 0);
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = level(s, talent, 1);
+    expect(s.cards[talent]!.classLevel).toBe(3);
+    // P2's upkeep with two cards in hand: no life lost.
+    s = goTo(s, 'upkeep');
+    expect([s.activePlayer, s.players.P2!.life]).toEqual(['P2', 20]);
+  });
+
+  it("Bandit's Talent level 2: an opponent with one or fewer cards in hand loses 2 life at their upkeep; level 3: you draw a card for each such opponent", () => {
+    let s = game(3);
+    put(s, 'P1', 'bandits-talent', 'battlefield', { classLevel: 3 });
+    put(s, 'P2', 'island', 'hand');
+    for (let i = 0; i < 3; i++) put(s, 'P3', 'island', 'hand');
+    s = goTo(s, 'upkeep');
+    expect([s.activePlayer, s.players.P2!.life]).toEqual(['P2', 18]);
+    // P2 draws (two cards) and plays a land (one). P3 has three cards at its upkeep, then four.
+    s = goTo(s, 'main1');
+    s = act(s, { type: 'PlayLand', player: 'P2', card: s.players.P2!.hand[0]! });
+    s = goTo(s, 'end');
+    s = goTo(s, 'upkeep');
+    expect([s.activePlayer, s.players.P3!.life]).toEqual(['P3', 20]);
+    s = goTo(s, 'end');
+    // Your draw step: one opponent with one or fewer cards (P2), so one card more.
+    s = goTo(s, 'draw');
+    expect([s.activePlayer, s.players.P1!.hand.length]).toEqual(['P1', 2]);
+  });
+
+  it('Bonebind Orator exiles itself from your graveyard to return another creature card; not from the battlefield', () => {
+    let s = game();
+    const orator = put(s, 'P1', 'bonebind-orator', 'graveyard');
+    const live = put(s, 'P1', 'bonebind-orator');
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    mana(s, 'P1', { B: 1, C: 3 });
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: orator, ability: 0, targets: [card(orator)] })).toBeTruthy();
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: live, ability: 0, targets: [card(bear)] })).toBeTruthy();
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: orator, ability: 0, targets: [card(bear)] }).state;
+    expect([zone(s, orator), zone(s, bear)]).toEqual(['exile', 'hand']);
+  });
+
+  it('Daggerfang Duo may mill two; Ravine Raider pumps itself', () => {
+    for (const accept of [true, false]) {
+      let s = game();
+      const duo = put(s, 'P1', 'daggerfang-duo', 'hand');
+      mana(s, 'P1', { B: 1, C: 2 });
+      s = cast(s, { type: 'CastSpell', player: 'P1', card: duo }, { accept }).state;
+      expect(s.players.P1!.graveyard.length).toBe(accept ? 2 : 0);
+    }
+    let s = game();
+    const raider = put(s, 'P1', 'ravine-raider');
+    mana(s, 'P1', { B: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: raider, ability: 0 }).state;
+    expect([powerOf(s, s.cards[raider]!), toughnessOf(s, s.cards[raider]!)]).toEqual([2, 2]);
+  });
+
+  it('Downwind Ambusher: -1/-1 to a creature an opponent controls, or destroy one of theirs that was dealt damage this turn', () => {
+    let s = game();
+    const rat = put(s, 'P2', 'test-rat');
+    const amb = put(s, 'P1', 'downwind-ambusher', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: amb }));
+    s = settle(act(s, { type: 'ChooseModes', player: 'P1', modes: [0] })).state;
+    expect(zone(s, rat)).toBe('graveyard');
+    const fine = put(s, 'P2', 'glidedive-duo');
+    const hurt = put(s, 'P2', 'glidedive-duo', 'battlefield', { damage: 1, damagedTurn: s.turnNumber });
+    const amb2 = put(s, 'P1', 'downwind-ambusher', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: amb2 }));
+    s = act(s, { type: 'ChooseModes', player: 'P1', modes: [1] });
+    // Only the damaged creature can be chosen.
+    if (s.pending.kind === 'chooseTargets') expect(offeredIds(getLegalActions(s).filter((a): a is Extract<Action, { type: 'ChooseTargets' }> => a.type === 'ChooseTargets').map((a) => a.targets))).toEqual([hurt]);
+    s = settle(s).state;
+    expect([zone(s, hurt), zone(s, fine)]).toEqual(['graveyard', 'battlefield']);
+  });
+
+  it('Early Winter: exile target creature, or target opponent exiles an enchantment they control', () => {
+    let s = game();
+    const bear = put(s, 'P2', 'test-bear');
+    const winter = put(s, 'P1', 'early-winter', 'hand');
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: winter, mode: 0, targets: [card(bear)] }).state;
+    expect(zone(s, bear)).toBe('exile');
+    const keep = put(s, 'P2', 'bandits-talent');
+    const lose = put(s, 'P2', 'gossips-talent');
+    const winter2 = put(s, 'P1', 'early-winter', 'hand');
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: winter2, mode: 1, targets: [player('P2')] }));
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'exile', min: 1, max: 1 });
+    s = pick(s, [lose], 'P2');
+    expect([zone(s, keep), zone(s, lose)]).toEqual(['battlefield', 'exile']);
+  });
+
+  it('Scales of Shale costs {1} less per Lizard and gives +2/+0, lifelink and indestructible; Fell destroys a creature', () => {
+    let s = game();
+    const lizard = put(s, 'P1', 'test-lizard');
+    put(s, 'P1', 'agate-blade-assassin');
+    const bear = put(s, 'P2', 'test-bear');
+    const scales = put(s, 'P1', 'scales-of-shale', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: scales, targets: [card(lizard)] }).state;
+    const c = s.cards[lizard]!;
+    expect([powerOf(s, c), toughnessOf(s, c), hasKeyword(s, c, 'Lifelink'), hasKeyword(s, c, 'Indestructible')]).toEqual([3, 1, true, true]);
+    for (const target of [lizard, bear]) {
+      const fell = put(s, 'P1', 'fell', 'hand');
+      mana(s, 'P1', { B: 1, C: 1 });
+      s = cast(s, { type: 'CastSpell', player: 'P1', card: fell, targets: [card(target)] }).state;
+    }
+    expect([zone(s, lizard), zone(s, bear)]).toEqual(['battlefield', 'graveyard']);
+  });
+
+  it('Huskburster Swarm costs {1} less per creature card you own in exile and in your graveyard; face-down exiled cards and other owners\' cards don\'t count', () => {
+    let s = game();
+    put(s, 'P1', 'test-bear', 'graveyard');
+    put(s, 'P1', 'test-rat', 'graveyard');
+    put(s, 'P1', 'island', 'graveyard');
+    put(s, 'P1', 'test-frog', 'exile');
+    put(s, 'P1', 'test-mouse', 'exile', { faceDown: true });
+    put(s, 'P2', 'test-bird', 'graveyard');
+    const swarm = put(s, 'P1', 'huskburster-swarm', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: swarm })).toBeTruthy();
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: swarm }).state;
+    expect(zone(s, swarm)).toBe('battlefield');
+  });
+
+  it("Maha: creatures your opponents control have base toughness 1, and counters still count; ward—discard a card", () => {
+    let s = game();
+    const theirs = put(s, 'P2', 'glidedive-duo');
+    const countered = put(s, 'P2', 'glidedive-duo', 'battlefield', { counters: 1 });
+    const mine = put(s, 'P1', 'glidedive-duo');
+    const maha = put(s, 'P1', 'maha-its-feathers-night');
+    const pt = (id: string) => [powerOf(s, s.cards[id]!), toughnessOf(s, s.cards[id]!)];
+    expect([pt(theirs), pt(countered), pt(mine)]).toEqual([[3, 1], [4, 2], [3, 3]]);
+    // P2 targets Maha with nothing to discard: countered.
+    const winter = put(s, 'P2', 'early-winter', 'hand');
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    mana(s, 'P2', { B: 1, C: 4 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P2', card: winter, mode: 0, targets: [card(maha)] })).state;
+    expect([zone(s, maha), zone(s, winter)]).toEqual(['battlefield', 'graveyard']);
+  });
+
+  it('Moonstone Harbinger: once each turn, as you gain or lose life during your turn, your Bats get +1/+0 and deathtouch', () => {
+    let s = game();
+    const harb = put(s, 'P1', 'moonstone-harbinger');
+    const bat = put(s, 'P1', 'starlit-soothsayer');
+    const duo = put(s, 'P1', 'glidedive-duo', 'hand');
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: duo }).state;
+    expect([powerOf(s, s.cards[harb]!), powerOf(s, s.cards[bat]!), powerOf(s, s.cards[duo]!), hasKeyword(s, s.cards[bat]!, 'Deathtouch')]).toEqual([2, 3, 4, true]);
+    // Losing life the same turn: not again.
+    const dire = put(s, 'P1', 'diresight', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: dire }).state;
+    expect(powerOf(s, s.cards[harb]!)).toBe(2);
+    // Losing life alone triggers it too.
+    let t = game();
+    const harb2 = put(t, 'P1', 'moonstone-harbinger');
+    const dire2 = put(t, 'P1', 'diresight', 'hand');
+    mana(t, 'P1', { B: 1, C: 2 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: dire2 }).state;
+    expect(powerOf(t, t.cards[harb2]!)).toBe(2);
+  });
+
+  it('Psychic Whorl: target opponent discards two cards; then surveil 2 if you control a Rat', () => {
+    for (const rat of [false, true]) {
+      let s = game();
+      for (let i = 0; i < 3; i++) put(s, 'P2', 'island', 'hand');
+      if (rat) put(s, 'P1', 'test-rat');
+      const whorl = put(s, 'P1', 'psychic-whorl', 'hand');
+      mana(s, 'P1', { B: 1, C: 2 });
+      s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: whorl, targets: [player('P2')] }));
+      expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'discard', min: 2, max: 2 });
+      s = act(s, { type: 'ChooseCards', player: 'P2', cards: s.players.P2!.hand.slice(0, 2) });
+      expect(s.pending.kind).toBe(rat ? 'surveil' : 'priority');
+      s = settle(s).state;
+      expect(s.players.P2!.hand).toHaveLength(1);
+    }
+  });
+
+  it('Rottenmouth Viper: {1} less per nonland permanent sacrificed; a blight counter as it enters, then each opponent loses 4 unless they give something up', () => {
+    let s = game(3);
+    const bear = put(s, 'P1', 'test-bear');
+    const monolith = put(s, 'P1', 'sinister-monolith');
+    const opp = put(s, 'P2', 'test-bear');
+    const viper = put(s, 'P1', 'rottenmouth-viper', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: viper, x: 1, costCards: [opp], targets: [] })).toBeTruthy();
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: viper, x: 1, costCards: [bear], targets: [] })).toBeTruthy();
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: viper, x: 2, costCards: [bear, monolith], targets: [] }));
+    expect([zone(s, bear), zone(s, monolith)]).toEqual(['graveyard', 'graveyard']);
+    // P2 can sacrifice (no cards in hand); P3 has nothing to give up, so it simply loses the life.
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P2', forResolution: 'punisher', options: ['Sacrifice a nonland permanent', 'Lose 4 life'] });
+    s = settle(act(s, { type: 'ChooseOption', player: 'P2', option: 'Lose 4 life' })).state;
+    expect([countersOf(s.cards[viper]!, 'blight'), s.players.P2!.life, s.players.P3!.life, zone(s, opp)]).toEqual([1, 16, 16, 'battlefield']);
+  });
+
+  it('Rottenmouth Viper attacking: a second blight counter, so each opponent faces it twice', () => {
+    let s = game(3);
+    const viper = put(s, 'P1', 'rottenmouth-viper', 'battlefield', { namedCounters: { blight: 1 } });
+    const bear = put(s, 'P2', 'test-bear');
+    const spare = put(s, 'P2', 'island', 'hand');
+    s = goTo(s, 'declareAttackers');
+    s = untilAsked(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: viper, defender: 'P2' }] }));
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P2', options: ['Sacrifice a nonland permanent', 'Discard a card', 'Lose 4 life'] });
+    s = act(s, { type: 'ChooseOption', player: 'P2', option: 'Discard a card' });
+    s = act(s, { type: 'ChooseCards', player: 'P2', cards: [spare] });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P2', options: ['Sacrifice a nonland permanent', 'Lose 4 life'] });
+    s = act(s, { type: 'ChooseOption', player: 'P2', option: 'Sacrifice a nonland permanent' });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P2', cards: [bear] })).state;
+    expect([countersOf(s.cards[viper]!, 'blight'), s.players.P2!.life, s.players.P3!.life, zone(s, spare), zone(s, bear)]).toEqual([2, 20, 12, 'graveyard', 'graveyard']);
+  });
+
+  it('Ruthless Negotiation: target opponent exiles a card from their hand; cast with flashback, you also draw a card', () => {
+    let s = game();
+    const land = put(s, 'P2', 'island', 'hand');
+    const bear = put(s, 'P2', 'test-bear', 'hand');
+    const rn = put(s, 'P1', 'ruthless-negotiation', 'hand');
+    mana(s, 'P1', { B: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: rn, targets: [player('P2')] }));
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'discard', exileInstead: true, min: 1, max: 1 });
+    s = pick(s, [bear], 'P2');
+    expect([zone(s, bear), zone(s, rn), s.players.P1!.hand.length]).toEqual(['exile', 'graveyard', 0]);
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: rn, targets: [player('P2')] }));
+    s = pick(s, [land], 'P2');
+    expect([zone(s, land), zone(s, rn), s.players.P1!.hand.length]).toEqual(['exile', 'exile', 1]);
+  });
+
+  it('Starlit Soothsayer surveils 1 at your end step, only if you gained or lost life this turn', () => {
+    for (const drain of [false, true]) {
+      let s = game();
+      put(s, 'P1', 'starlit-soothsayer');
+      if (drain) put(s, 'P1', 'sinister-monolith');
+      s = goTo(s, 'end', { surveilToGraveyard: true });
+      expect(s.players.P1!.graveyard.length).toBe(drain ? 1 : 0);
+    }
+  });
+
+  it('Thought-Stalker Warlock: if the opponent lost life this turn, you choose a nonland card from their hand; otherwise they discard a card', () => {
+    let s = game();
+    const land = put(s, 'P2', 'island', 'hand');
+    const bear = put(s, 'P2', 'test-bear', 'hand');
+    const w = put(s, 'P1', 'thought-stalker-warlock', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: w }));
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P2', purpose: 'discard' });
+    s = pick(s, [land], 'P2');
+    const duo = put(s, 'P1', 'glidedive-duo', 'hand');
+    mana(s, 'P1', { B: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: duo }).state;
+    const land2 = put(s, 'P2', 'island', 'hand');
+    const w2 = put(s, 'P1', 'thought-stalker-warlock', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: w2 }));
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', player: 'P1', purpose: 'discard', cards: [bear] });
+    s = pick(s, [bear]);
+    expect([zone(s, bear), zone(s, land2)]).toEqual(['graveyard', 'hand']);
+  });
+
+  it('Valley Rotcaller drains X as it attacks, X the number of your other Squirrels, Bats, Lizards and Rats', () => {
+    let s = game();
+    const rot = put(s, 'P1', 'valley-rotcaller');
+    for (const id of ['test-squirrel', 'test-rat', 'starlit-soothsayer', 'test-changeling', 'test-frog']) put(s, 'P1', id);
+    put(s, 'P2', 'test-lizard');
+    s = fight(s, [{ attacker: rot, defender: 'P2' }]).state;
+    // X = 4 (the Frog doesn't count; the Changeling does), plus 1 combat damage.
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([24, 15]);
+  });
+
+  it('Wick: as it or another Rat of yours enters, a Snail, or a +1/+1 counter on a Snail you control; sacrificing a Snail deals its power and draws that many', () => {
+    let s = game();
+    const wick = put(s, 'P1', 'wick-the-whorled-mind', 'hand');
+    mana(s, 'P1', { B: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: wick }).state;
+    const [snail] = tokensOf(s, 'P1', 'snail-token-blb');
+    expect([powerOf(s, s.cards[snail!]!), toughnessOf(s, s.cards[snail!]!), colorsOf(currentDefinition(s, s.cards[snail!]!))]).toEqual([1, 1, ['B']]);
+    // Another Rat: the counter goes on the Snail, and no second Snail.
+    const rat = put(s, 'P1', 'daggerfang-duo', 'hand');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: rat }), { accept: false }).state;
+    if (s.pending.kind === 'chooseCards') s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [snail!] }), { accept: false }).state;
+    expect([tokensOf(s, 'P1', 'snail-token-blb').length, plusOnes(s, snail!)]).toEqual([1, 1]);
+    // An opponent's Rat doesn't trigger it.
+    put(s, 'P2', 'test-rat');
+    expect(plusOnes(s, snail!)).toBe(1);
+    mana(s, 'P1', { U: 1, B: 1, R: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: wick, ability: 0, costCards: [snail!] }).state;
+    expect([zone(s, snail!), s.players.P2!.life, s.players.P1!.hand.length - hand]).toEqual(['void', 18, 2]);
+  });
+
+  it("Wick's Patrol mills three; when it does, a creature an opponent controls gets -X/-X, X the greatest mana value in your graveyard", () => {
+    let s = game();
+    const big = put(s, 'P2', 'rottenmouth-viper');
+    put(s, 'P1', 'early-winter', 'graveyard');
+    const patrol = put(s, 'P1', 'wicks-patrol', 'hand');
+    mana(s, 'P1', { B: 2, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: patrol }).state;
+    expect([s.players.P1!.graveyard.length, powerOf(s, s.cards[big]!), toughnessOf(s, s.cards[big]!)]).toEqual([4, 1, 1]);
+    // Nothing milled: no -X/-X.
+    let t = game();
+    const big2 = put(t, 'P2', 'rottenmouth-viper');
+    put(t, 'P1', 'early-winter', 'graveyard');
+    for (const id of t.players.P1!.library.splice(0)) { t.cards[id]!.zone = 'exile'; t.players.P1!.exile.push(id); }
+    const patrol2 = put(t, 'P1', 'wicks-patrol', 'hand');
+    mana(t, 'P1', { B: 2, C: 4 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: patrol2 }).state;
+    expect([zone(t, patrol2), toughnessOf(t, t.cards[big2]!)]).toEqual(['battlefield', 6]);
+  });
+});
+
+describe('BLB8c: card text', () => {
+  it('reads as the Oracle text does (Bandit\'s Talent, Rottenmouth Viper, Thought-Stalker Warlock, Wick, Moonstone Harbinger, Early Winter, Wick\'s Patrol; Lorehold, the Historian)', () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d["bandits-talent"]!)).toBe("When this enters, each opponent discards 2 cards unless they discard a nonland card. Level 2 \u2014 At the beginning of each opponent's upkeep, if that player has one or fewer cards in hand, that player loses 2 life. Level 3 \u2014 At the beginning of your draw step, draw a card for each opponent who has one or fewer cards in hand.");
+    expect(rulesSummary(d["rottenmouth-viper"]!)).toBe("6/6 As an additional cost to cast this spell, you may sacrifice any number of nonland permanents. This spell costs {1} less to cast for each permanent sacrificed this way. Whenever this enters or attacks, put a blight counter on this card and for each blight counter on this creature, each opponent loses 4 life unless they sacrifice a nonland permanent of their choice or discard a card.");
+    expect(rulesSummary(d["thought-stalker-warlock"]!)).toBe("2/2 Menace. When this enters, choose target opponent. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card. Otherwise, they discard a card.");
+    expect(rulesSummary(d["wick-the-whorled-mind"]!)).toBe("2/4 Whenever this creature or another Rat you control enters, if you control a Snail, put a +1/+1 counter on a Snail you control and if you don't control a Snail, create a snail token.");
+    expect(rulesSummary(d["moonstone-harbinger"]!)).toBe("1/3 Flying, deathtouch. Whenever you gain or lose life during your turn, all Bat creatures you control get +1/+0 until end of turn and all Bat creatures you control gain deathtouch until end of turn. This triggers only once each turn.");
+    expect(rulesSummary(d["early-winter"]!)).toBe("Mode 1: exile target creature. Mode 2: target opponent exiles an enchantment they control.");
+    expect(rulesSummary(d["wicks-patrol"]!)).toBe("5/3 When this enters, mill 3 and when you do, target creature an opponent controls gets -X/-X until end of turn, where X is the greatest mana value among cards in your graveyard.");
+    expect(rulesSummary(d["lorehold-the-historian"]!)).toBe("5/5 Flying, haste. At the beginning of each opponent's upkeep, you may discard a card and draw a card.");
+    expect(activatedText(d['wick-the-whorled-mind']!.activated![0]!)).toBe("{U}{B}{R}, sacrifice a Snail: deal the sacrificed creature's power damage to each opponent and draw the sacrificed creature's power cards");
   });
 });

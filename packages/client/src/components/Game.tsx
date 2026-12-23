@@ -801,7 +801,7 @@ export function Game({
       const need = pooled.costCards?.length ?? 0;
       // What happens to the chosen cards: Group Project taps creatures, sacrifice-X sacrifices them, escape and Stoneglider exile.
       const fromGraveyard = s.cards[pooled.card]?.zone === 'graveyard';
-      const verb = def.flashbackTapCreatures && fromGraveyard ? 'tap which creature' : def.additionalCost?.sacrificeX ? 'sacrifice which creature' : 'exile which card from your graveyard';
+      const verb = def.flashbackTapCreatures && fromGraveyard ? 'tap which creature' : def.additionalCost?.sacrificeX ? `sacrifice which ${def.additionalCost.sacrificeX.types?.length === 1 && def.additionalCost.sacrificeX.types[0] === 'creature' ? 'creature' : 'permanent'}` : 'exile which card from your graveyard';
       const pickNext = (chosen: InstanceId[]) => {
         if (chosen.length >= need) { startPlay(play, modeKey, JSON.stringify(chosen)); return; }
         setMenu({
@@ -2025,11 +2025,14 @@ function PromptBar(p: PromptProps) {
         { label: 'Discard my hand', onClick: () => p.submit([{ type: 'ChooseCards', player: ME, cards: [...c.cards] }]), primary: true },
       ];
     } else {
-      const how = c.purpose === 'forage' ? 'the' : c.orOneMatching ? `${c.max} cards, or one ${(c.orOneMatching.types ?? []).join(' or ')} card instead,` : c.min === c.max ? `${c.min}` : c.min === 0 ? `up to ${c.max}` : `${c.min} to ${c.max}`;
+      // Thirst for Knowledge: "or one artifact card"; Bandit's Talent: "or one nonland card".
+      const oneKind = c.orOneMatching ? [...(c.orOneMatching.types ?? []), ...(c.orOneMatching.nonTypes ?? []).map((t) => `non${t}`)].join(' or ') : '';
+      const how = c.purpose === 'forage' ? 'the' : c.orOneMatching ? `${c.max} cards, or one ${oneKind} card instead,` : c.min === c.max ? `${c.min}` : c.min === 0 ? `up to ${c.max}` : `${c.min} to ${c.max}`;
       const verb =
         c.purpose === 'discard' || c.purpose === 'handSize'
           ? (c.purpose === 'handSize' ? 'to discard down to your maximum hand size'
             : c.conniver ? `to discard (in your hand) as ${cardName(s, c.conniver.card)} connives: a nonland card puts a +1/+1 counter on it`
+            : c.exileInstead ? 'to exile from your hand'
             : 'to discard (in your hand)')
           : c.purpose === 'handToTop'
             ? 'from your hand to put on top of your library (the first one you click goes on top)'

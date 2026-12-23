@@ -86,6 +86,13 @@ const COUNT_TEXT: Record<string, string> = {
   CardsYouOwnInExile: 'the number of cards you own in exile',
   DifferentlyNamedLandsYouControl: 'the number of differently named lands you control',
   OtherCreaturesAndArtifactsYouControl: 'the number of other creatures and artifacts you control',
+  CreatureCardsYouOwnInExileAndGraveyard: 'creature cards you own in exile and in your graveyard',
+  AurasYouControl: 'Auras you control',
+  LifeGainedThisTurn: 'the amount of life you gained this turn',
+  CardsInYourGraveyard: 'cards in your graveyard',
+  OpponentsWithOneOrFewerCardsInHand: 'opponents who have one or fewer cards in hand',
+  BlightCountersOnThis: 'blight counters on this creature',
+  GreatestManaValueInYourGraveyard: 'the greatest mana value among cards in your graveyard',
 };
 
 /** "a +1/+1 counter", "2 shield counters". */
@@ -103,12 +110,17 @@ function amountText(a: Amount | undefined): string {
     if (a.of === 'sourcePower') return "this creature's power";
     if (a.of === 'subjectCounters' || a.of === 'lifeLostInEvent' || a.of === 'damageDealt') return 'that many';
     if (a.of === 'landsToGraveyardThisWay') return 'a card for each land card put into a graveyard this way';
+    // Wick, the Whorled Mind; Susur Secundi: "equal to the sacrificed creature's power".
+    if (a.of === 'sacrificedPower') return "the sacrificed creature's power";
     if (a.of === 'chosenCardTypes') return 'the number of card types among the discarded cards';
     return 'the number of permanents destroyed this way';
   }
-  if ('matching' in a) return 'that many';
+  // Valley Rotcaller: "X, where X is the number of other Squirrels, Bats, Lizards, and Rats you control".
+  if ('matching' in a) return `X (${a.times && a.times !== 1 ? `${a.times} times ` : ''}the number of ${a.matching.other ? 'other ' : ''}${subjectText(a.matching, 'permanent', true)})`;
   const times = a.times && a.times !== 1 ? `${a.times === 2 ? 'twice' : `${a.times} times`} ` : '';
-  return `X (${times}the number of ${a.count.map((k) => COUNT_TEXT[k] ?? k).join(' plus ')})`;
+  const what = a.count.map((k) => COUNT_TEXT[k] ?? k).join(' plus ');
+  // "X (the greatest mana value among cards in your graveyard)" (Hapatra), else "X (the number of ...)".
+  return `X (${times}${what.startsWith('the ') ? what : `the number of ${what}`})`;
 }
 
 /** What a target slot asks for ("target Equipment you control"). */
@@ -179,6 +191,11 @@ const ORDINALS: Record<number, string> = { 2: 'second', 3: 'third', 4: 'fourth',
 const aOrAn = (text: string) => `${/^[aeiou]/i.test(text) ? 'an' : 'a'} ${text}`;
 /** "Bird, Frog, Otter, or Rat"; "Birds and Frogs". */
 const listText = (items: readonly string[], joiner: 'and' | 'or') => (items.length > 2 ? `${items.slice(0, -1).join(', ')}, ${joiner} ${items.at(-1)}` : items.join(` ${joiner} `));
+/** A kind of card in a hand: "nonland card", "artifact card", "artifact or creature card", "nonland permanent card". */
+function handCardText(f: ObjectFilter | undefined): string {
+  const text = f ? subjectText(f, 'card') : 'card';
+  return text.endsWith('card') ? text : `${text} card`;
+}
 /** "instant or sorcery" for a filter of those two types (in `anyOf` or `types`), else what the filter names. */
 function spellKind(f: ObjectFilter | undefined): string {
   const kinds = f?.anyOf?.flatMap((x) => x.types ?? []) ?? f?.types ?? [];
@@ -215,6 +232,12 @@ function conditioned(e: EffectSpec, text: string): string {
   if (is?.subtypes?.length && Object.keys(is).length === 1) return `if that creature is ${aOrAn(listText(is.subtypes, 'or'))}, ${text}`;
   // Otterball Antics, Antiquities on the Loose.
   if (e.if === 'notCastFromHand') return `if this spell was cast from anywhere other than your hand, ${text}`;
+  // Ruthless Negotiation, Sevinne's Reclamation: "If this spell was cast from a graveyard".
+  if (e.if === 'castFromGraveyard') return `if this spell was cast from a graveyard, ${text}`;
+  // Wick, the Whorled Mind: "if you don't control a Snail".
+  if (e.ifYouControlNone) return `if you don't control ${aOrAn(kindText(e.ifYouControlNone))}, ${text}`;
+  // Thought-Stalker Warlock: "If they lost life this turn, ... Otherwise, ...".
+  if (e.ifPreviousTargetLostLifeThisTurn === false) return `otherwise, ${text}`;
   return text;
 }
 
@@ -237,7 +260,10 @@ function effectTexts(effects: readonly EffectSpec[]): string[] {
       out.push(conditioned(e, effectText(e, { each: several })));
       continue;
     }
-    out.push(conditioned(e, effectText(e, { slots: n, other: !!e.group && groups.has(e.group) })));
+    const text = conditioned(e, effectText(e, { slots: n, other: !!e.group && groups.has(e.group) }));
+    // "... Otherwise, they discard a card" (Thought-Stalker Warlock) ends the sentence before it.
+    if (text.startsWith('otherwise, ') && out.length) out[out.length - 1] = `${out[out.length - 1]}. Otherwise, ${text.slice('otherwise, '.length)}`;
+    else out.push(text);
     if (e.group) groups.add(e.group);
     several = n > 1 || !!e.anyNumberOfTargets || e.repeatSlots !== undefined;
     i += n - 1;
@@ -247,6 +273,8 @@ function effectTexts(effects: readonly EffectSpec[]): string[] {
 
 function effectText(e: EffectSpec, read: Reading = {}): string {
   if (e.effect === 'DistributeCounters') return 'Move any number of +1/+1 counters from this creature onto other creatures';
+  // Wick, the Whorled Mind: "put a +1/+1 counter on a Snail you control".
+  if (e.effect === 'ChooseCounterRecipients' && e.exactly === 1 && e.amount === 1 && e.filter) return `put a +1/+1 counter on ${aOrAn(kindText(e.filter))}`;
   if (e.effect === 'ChooseCounterRecipients') return `Put a +1/+1 counter on each of up to ${typeof e.amount === 'number' ? e.amount : 'the chosen number of'} matching permanents you choose`;
   if (e.effect === 'ChooseGraveyardCards') return 'Each opponent chooses a different creature card from your graveyard';
   if (e.effect === 'ReturnChosenToBattlefield') return 'Return the chosen cards to the battlefield under your control';
@@ -283,7 +311,11 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'GainHexproofThisTurn':
       return `${you ? 'you gain' : `${who} gains`} hexproof until end of turn`;
     case 'LoseLifeUnlessSacrificeOrDiscard':
-      return `${who} loses ${n} life unless they sacrifice a nonland permanent of their choice or discard a card`;
+      {
+        // Rottenmouth Viper: "Then for each blight counter on it, each opponent loses 4 life unless ...".
+        const per = e.repeat !== undefined && typeof e.repeat === 'object' && 'count' in e.repeat ? PER_COUNT_TEXT[e.repeat.count[0]!] : undefined;
+        return `${per ? `for each ${per}, ` : ''}${who} loses ${n} life unless they sacrifice a nonland permanent of their choice or discard a card`;
+      }
     case 'CounterUnlessPaysWard': {
       const w = e.ward ?? {};
       const pays = w.discardRandom ? 'discards a card at random' : `pays ${w.generic ? `{${w.generic}}` : w.lifeEqualsPower ? 'life equal to its power' : `${w.life ?? 0} life`}`;
@@ -346,6 +378,15 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.ifYourGraveyard?.below !== undefined && you) return `then discard ${plural('card')} unless there are ${SLOT_WORDS[e.ifYourGraveyard.below] ?? e.ifYourGraveyard.below} or more cards in your graveyard`;
       // Cruelclaw's Heist: "reveals their hand. You choose a nonland card from it. Exile that card."
       if (e.chooser === 'You' && e.exileChosen) return `${who} reveals their hand; you choose a ${e.filter ? subjectText(e.filter, 'card') : 'card'} from it and exile it${e.castWhileExiled ? '; you may cast it while it stays exiled, spending mana as though it were mana of any type' : ''}`;
+      // Ruthless Negotiation: "Target opponent exiles a card from their hand."
+      if (e.exileInstead) return `${you ? 'exile' : `${who} exiles`} ${plural('card')} from ${you ? 'your' : 'their'} hand`;
+      // Thirst for Knowledge, Bandit's Talent: "discards two cards unless they discard a nonland card".
+      if (e.orOneMatching) return `${you ? 'discard' : `${who} discards`} ${plural('card')} unless ${you ? 'you discard' : 'they discard'} ${aOrAn(handCardText(e.orOneMatching))}`;
+      // Thought-Stalker Warlock: "choose target opponent. If they lost life this turn, they reveal their hand, ... Otherwise, they discard a card."
+      if (e.chooser === 'You' && e.ifPreviousTargetLostLifeThisTurn === true) return `choose ${who}. If they lost life this turn, they reveal their hand, you choose ${aOrAn(handCardText(e.filter))} from it, and they discard that card`;
+      if (e.ifPreviousTargetLostLifeThisTurn === false && e.target === 'PreviousTarget') return `they discard ${plural('card')}`;
+      // Render Speechless: "reveals their hand, you choose a nonland card from it, and they discard that card".
+      if (e.chooser === 'You') return `${who} reveals their hand, you choose ${aOrAn(handCardText(e.filter))} from it, and they discard that card`;
       // "You may discard a card" (Whiskerquill Scribe); "discard up to two cards".
       if (e.optional && (e.amount ?? 1) === 1 && !e.anyNumber) return `${you ? 'you' : who} may discard a card`;
       return `${you ? 'discard' : `${who} discards`} ${e.anyNumber ? `any number of ${e.filter ? subjectText(e.filter, 'card', true, true) : 'cards'}` : (e.optional ? 'up to ' : '') + plural('card')}`;
@@ -353,7 +394,10 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       // Scavenger's Talent: "you may sacrifice three other nonland permanents".
       const count = e.exactly ?? (typeof e.amount === 'number' ? e.amount : 1);
       const what = `${e.filter?.other ? 'other ' : ''}${subjectText({ ...e.filter, controller: undefined }, 'permanent', count > 1)}`;
-      return `${you ? (e.optional ? 'you may sacrifice' : 'sacrifice') : `${who} ${e.optional ? 'may sacrifice' : 'sacrifices'}`} ${count > 1 ? SLOT_WORDS[count] ?? count : 'a'} ${what}`;
+      const one = count > 1 ? `${SLOT_WORDS[count] ?? count} ${what}` : e.filter?.other ? `another ${what.replace(/^other /, '')}` : aOrAn(what);
+      // Early Winter: "Target opponent exiles an enchantment they control."
+      if (e.exileInstead) return `${you ? 'exile' : `${who} exiles`} ${one} ${you ? 'you' : 'they'} control`;
+      return `${you ? (e.optional ? 'you may sacrifice' : 'sacrifice') : `${who} ${e.optional ? 'may sacrifice' : 'sacrifices'}`} ${one}`;
     }
     case 'ExileUntilManaValueCastFree':
       return `exile cards from the top of your library until their total mana value is ${n} or more; cast any of the spells free`;
@@ -405,6 +449,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       // "Draw cards equal to the greatest power among creatures you control", "draw a card for each creature that died under your control this turn".
       if (typeof e.amount === 'object' && 'count' in e.amount && e.amount.count.length === 1 && !e.amount.times && !e.amount.per && !e.amount.plus) {
         const what = COUNT_TEXT[e.amount.count[0]!] ?? e.amount.count[0]!;
+        // Bandit's Talent: "draw an additional card for each opponent who has one or fewer cards in hand".
+        const each = PER_COUNT_TEXT[e.amount.count[0]!];
+        if (each) return `${you ? 'draw' : `${who} draws`} a card for each ${each}`;
         if (what.startsWith('the ')) return `${you ? 'draw' : `${who} draws`} cards equal to ${what}`;
         if (what.startsWith('creatures that died')) return `${you ? 'draw' : `${who} draws`} a card for each creature that died${what.slice('creatures that died'.length)}`;
       }
@@ -533,13 +580,19 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
         const x = e.amount.count.map((k) => COUNT_TEXT[k] ?? k).join(' plus ');
         return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} +X/${sign(e.toughness)} until end of turn, where X is ${x.startsWith('the ') ? x : `the number of ${x}`}`;
       }
+      // "Gets -X/-X until end of turn, where X is the greatest mana value among cards in your graveyard" (Wick's Patrol).
+      if (e.powerFromAmount && e.toughnessFromAmount && typeof e.amount === 'object' && 'count' in e.amount) {
+        const x = e.amount.count.map((k) => COUNT_TEXT[k] ?? k).join(' plus ');
+        const s = e.subtractAmount ? '-' : '+';
+        return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} ${s}X/${s}X until end of turn, where X is ${x.startsWith('the ') ? x : `the number of ${x}`}`;
+      }
       // "Creatures you control get +2/+0" (all of them), "each creature gets", "target creature gets".
       return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} ${sign(e.power)}/${sign(e.toughness)} until end of turn`;
     }
     case 'GrantTrigger':
       return `${who} gains "${triggerText(e.trigger!)}" until end of turn`;
     case 'GrantKeywords':
-      return `${who} ${who.startsWith('all ') ? 'gain' : 'gains'} ${keywordText(e.keywords ?? [])} ${e.whileYouControlSource ? 'for as long as you control this' : 'until end of turn'}`;
+      return `${who} ${who.startsWith('all ') ? 'gain' : 'gains'} ${listText((e.keywords ?? []).map(keywordName), 'and')} ${e.whileYouControlSource ? 'for as long as you control this' : 'until end of turn'}`;
     case 'GrantFlags':
       return (e.flags ?? [])
         .map((f) =>
@@ -906,7 +959,8 @@ export function activatedText(a: ActivatedSpec): string {
     a.cost.exileGraveyard && `exile ${a.cost.exileGraveyard.amount} creature cards from your graveyard`,
     a.cost.life && `pay ${a.cost.life} life`,
     a.cost.sacrificeThis && 'sacrifice this',
-    a.cost.sacrifice && `sacrifice ${a.cost.sacrifice.types?.includes('land') ? 'a land' : 'a permanent'}`,
+    // "Sacrifice a Snail" (Wick, the Whorled Mind), "sacrifice a creature", "sacrifice a land".
+    a.cost.sacrifice && `sacrifice ${aOrAn(a.cost.sacrifice.subtypes?.length === 1 && Object.keys(a.cost.sacrifice).every((k) => k === 'subtypes') ? a.cost.sacrifice.subtypes[0]! : a.cost.sacrifice.types?.length === 1 ? subjectText({ ...a.cost.sacrifice, controller: undefined }, 'permanent') : 'permanent')}`,
     a.cost.discardThis && 'discard this card',
     a.cost.exileThis && 'exile this',
     // Camellia, the Seedmiser: "{2}, Forage".
@@ -967,7 +1021,7 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   const anyTypes = !f.types?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.types?.length === 1) ? f.anyOf.map((x) => x.types![0]!) : undefined;
   const types = f.types?.length ? f.types : anyTypes;
   // "anyOf: [{subtypes: [Squirrel]}, {subtypes: [Food]}]": "Squirrel or Food" (Honored Dreyleader).
-  const anySubtypes = !types?.length && !f.subtypes?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.subtypes?.length === 1) ? f.anyOf.map((x) => `${x.subtypes![0]!}${s}`) : undefined;
+  const anySubtypes = !types?.length && !f.subtypes?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.subtypes?.length === 1) ? f.anyOf.map((x) => (plural ? pluralType(x.subtypes![0]!) : x.subtypes![0]!)) : undefined;
   // `cards`: "creature cards", "nonland permanent cards" (graveyard targets).
   const card = cards && base !== 'card' ? ' card' : '';
   // "creature token" (Octomancer).
@@ -976,7 +1030,7 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   const manySubtypes = f.subtypes && f.subtypes.length > 1 && !types?.length
     ? (plural ? f.subtypes.map(pluralType) : f.subtypes).join(', ').replace(/, ([^,]+)$/, plural ? ', and $1' : ', or $1')
     : undefined;
-  const nouns = manySubtypes ? `${prefix}${manySubtypes}` : anySubtypes ? anySubtypes.join(' or ') : types?.length ? listText(types.map((t) => `${prefix}${t}${tok}${cards ? ' card' : ''}${s}`), 'or') : `${prefix}${base}${tok}${card}${s}`;
+  const nouns = manySubtypes ? `${prefix}${manySubtypes}` : anySubtypes ? (plural ? listText(anySubtypes, 'and') : anySubtypes.join(' or ')) : types?.length ? listText(types.map((t) => `${prefix}${t}${tok}${cards ? ' card' : ''}${s}`), 'or') : `${prefix}${base}${tok}${card}${s}`;
   const owner = f.controller === 'You' ? ' you control' : f.controller === 'Opponent' ? (plural ? ' your opponents control' : ' an opponent controls') : '';
   const qualities = [
     f.powerAtLeast !== undefined && `power ${f.powerAtLeast} or greater`,
@@ -996,8 +1050,10 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   const counters = f.noCounters ? ` with no counters on ${plural ? 'them' : 'it'}` : '';
   const colorClause = f.colors && f.colors.length > 1 ? ` that${plural ? ' are' : "'s"} ${f.colors.map((c) => COLOR_NAMES[c]).join(' or ')}` : '';
   const entered = f.enteredThisTurn ? ' that entered the battlefield this turn' : '';
+  // Downwind Ambusher, Qutrub Forayer: "creature ... that was dealt damage this turn".
+  const damaged = f.damagedThisTurn ? ` that ${plural ? 'were' : 'was'} dealt damage this turn` : '';
   const without = f.withoutKeywords?.length ? ` without ${keywordText(f.withoutKeywords)}` : '';
-  return `${nouns}${owner}${colorClause}${withText}${without}${counters}${entered}`;
+  return `${nouns}${owner}${colorClause}${withText}${without}${counters}${entered}${damaged}`;
 }
 
 function triggerCondition(t: TriggerSpec): string {
@@ -1015,7 +1071,7 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'AbilityTargetsCreature') return 'Whenever one or more creatures you control become the target of an activated ability';
   if (t.when === 'BeginCombat') return t.turn === 'Each' ? 'At the beginning of each combat' : 'At the beginning of combat on your turn';
   if (t.when === 'EndCombat') return t.turn === 'Each' ? 'At end of each combat' : 'At end of combat on your turn';
-  if (t.when === 'Upkeep') return t.turn === 'Each' ? "At the beginning of each player's upkeep" : 'At the beginning of your upkeep';
+  if (t.when === 'Upkeep') return t.turn === 'Each' ? "At the beginning of each player's upkeep" : t.turn === 'Opponents' ? "At the beginning of each opponent's upkeep" : 'At the beginning of your upkeep';
   if (t.when === 'EndStep') {
     return t.turn === 'Each'
       ? 'At the beginning of each end step'
@@ -1154,9 +1210,11 @@ export function triggerText(t: TriggerSpec): string {
   const yourTurn = t.duringYourTurn ? ' during your turn' : '';
   const life = t.ifGainedOrLostLifeThisTurn ? ', if you gained or lost life this turn' : '';
   const entered = t.ifAnotherCreatureEnteredThisTurn ? ', if another creature entered the battlefield under your control this turn' : '';
+  // Bandit's Talent: "if that player has one or fewer cards in hand".
+  const theirHand = t.ifActivePlayerHandAtMost !== undefined ? `, if that player has ${SLOT_WORDS[t.ifActivePlayerHandAtMost] ?? t.ifActivePlayerHandAtMost} or fewer cards in hand` : '';
   // A Class's level ability (rule 716.2): "Level 2 — Whenever ...".
   const level = t.ifClassLevelAtLeast !== undefined ? `Level ${t.ifClassLevelAtLeast} — ` : '';
-  return `${level}${triggerCondition(t)}${yourTurn}${control}${threshold}${life}${entered}, ${body}.${where}${once}`;
+  return `${level}${triggerCondition(t)}${yourTurn}${control}${threshold}${life}${entered}${theirHand}, ${body}.${where}${once}`;
 }
 
 /** "Gift a card", "Gift a tapped Fish" (rule 702.174). */
@@ -1166,6 +1224,9 @@ export const GIFT_NAMES: Record<GiftKind, string> = { card: 'a card', food: 'a F
 const PER_COUNT_TEXT: Record<string, string> = {
   InstantAndSorceryCardsInYourGraveyard: 'instant and sorcery card in your graveyard',
   LandsYouControlWithFloodCounters: 'land you control with a flood counter on it',
+  CreatureCardsYouOwnInExileAndGraveyard: 'creature card you own in exile and in your graveyard',
+  OpponentsWithOneOrFewerCardsInHand: 'opponent who has one or fewer cards in hand',
+  BlightCountersOnThis: 'blight counter on this creature',
 };
 
 /** The counts a creature's power and toughness go by (`ptPlusCounts`): plural and singular. */
@@ -1197,6 +1258,10 @@ function costReductionText(def: CardDefinition): string {
   if (!cr) return '';
   const less = `This spell costs {${cr.generic}} less to cast`;
   if (cr.perCount) return `${less} for each ${PER_COUNT_TEXT[cr.perCount] ?? `of the ${COUNT_TEXT[cr.perCount] ?? cr.perCount}`}`;
+  // Affinity (Scales of Shale: "for each Lizard you control").
+  if (cr.perMatching && Object.keys(cr).every((k) => k === 'generic' || k === 'perMatching')) return `${less} for each ${kindText({ ...cr.perMatching, controller: 'You' })}`;
+  // Rottenmouth Viper: the additional cost, then the reduction.
+  if (cr.perSacrificedX && def.additionalCost?.sacrificeX) return `As an additional cost to cast this spell, you may sacrifice any number of ${subjectText(def.additionalCost.sacrificeX, 'permanent', true)}. ${less} for each permanent sacrificed this way`;
   if (cr.ifTargetsAttackingOrTappedCreature) return `${less} if it targets an attacking or tapped creature`;
   if (cr.ifTargetsAttackingCreature) return `${less} if it targets an attacking creature`;
   if (cr.ifTargetsTappedCreature) return `${less} if it targets a tapped creature`;
@@ -1245,6 +1310,11 @@ export function rulesSummary(def: CardDefinition): string {
     if (st.noncreatureIfGraveyardBelow !== undefined) parts.push('Not a creature while your graveyard has fewer than ' + st.noncreatureIfGraveyardBelow + ' cards');
     if (st.setCreatureTypes) parts.push('Enchanted creature is a ' + (st.setColors ?? []).join('/') + ' ' + st.setCreatureTypes.join(' '));
     if (st.basePowerToughness) parts.push('Base power/toughness ' + st.basePowerToughness.join('/'));
+    // Maha, Its Feathers Night: "Creatures your opponents control have base toughness 1."
+    if (st.baseToughness !== undefined && st.affects === 'EachMatching' && st.filter) {
+      const who = subjectText(st.filter, 'permanent', true);
+      parts.push(`${who.charAt(0).toUpperCase()}${who.slice(1)} have base toughness ${st.baseToughness}`);
+    }
     if (st.goaded) parts.push('Enchanted creature is goaded');
     // Ygra, Eater of All.
     if (st.otherCreaturesAreFoodArtifacts) parts.push('Other creatures are Food artifacts in addition to their other types and have "{2}, {T}, Sacrifice this permanent: You gain 3 life"');
@@ -1324,14 +1394,20 @@ export function rulesSummary(def: CardDefinition): string {
   // Eluge: "Whenever this enters or attacks, ...": an enters ability and an attacks ability that do the same thing read as one.
   const sameBody = (a: TriggerSpec, b: TriggerSpec) => JSON.stringify({ ...a, when: '' }) === JSON.stringify({ ...b, when: '' });
   const mergedAttack = new Set<number>();
+  // Moonstone Harbinger, Wax-Wane Witness: "Whenever you gain or lose life during your turn".
+  const selfOnly = (t: TriggerSpec) => !t.what || (t.what.self === true && Object.keys(t.what).length === 1);
+  const mergedLife = new Set<number>();
   for (const [i, t] of triggers.entries()) {
     const next = triggers[i + 1];
-    if (t.when === 'EntersBattlefield' && !t.what && next?.when === 'Attacks' && !next.what && sameBody(t, next)) mergedAttack.add(i + 1);
+    if (t.when === 'EntersBattlefield' && selfOnly(t) && next?.when === 'Attacks' && selfOnly(next) && sameBody(t, next)) mergedAttack.add(i + 1);
+    if (t.when === 'LifeGained' && next?.when === 'YouLoseLife' && sameBody(t, next)) mergedLife.add(i + 1);
   }
   for (const [i, t] of triggers.entries()) {
-    if (mergedAttack.has(i)) continue;
+    if (mergedAttack.has(i) || mergedLife.has(i)) continue;
     const merged = mergedAttack.has(i + 1);
-    const text = merged ? triggerText(t).replace(/\.$/, '').replace(/^When this enters/, 'Whenever this enters or attacks') : triggerText(t).replace(/\.$/, '');
+    const text = merged ? triggerText(t).replace(/\.$/, '').replace(/^When this enters/, 'Whenever this enters or attacks')
+      : mergedLife.has(i + 1) ? triggerText(t).replace(/\.$/, '').replace(/^Whenever you gain life/, 'Whenever you gain or lose life')
+      : triggerText(t).replace(/\.$/, '');
     // A Class or other noncreature permanent isn't one of "this or another creature" (Gossip's Talent: "Whenever a creature you control enters").
     parts.push(!def.types.includes('creature') && t.what?.types?.includes('creature') ? text.replace('Whenever this or another creature', 'Whenever a creature') : text);
   }

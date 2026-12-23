@@ -492,7 +492,7 @@ async function decideBottom(s: GameState, count: number): Promise<Action[]> {
 async function decideCards(s: GameState, p: Extract<GameState['pending'], { kind: 'chooseCards' }>): Promise<Action[]> {
   const verb =
     p.purpose === 'discard' || p.purpose === 'handSize'
-      ? 'discard'
+      ? (p.exileInstead ? 'exile from your hand' : 'discard')
       : p.purpose === 'sacrifice'
         ? 'sacrifice'
         : p.purpose === 'exile'

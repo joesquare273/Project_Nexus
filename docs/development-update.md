@@ -18,6 +18,58 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8c: the 24 black cards (2026-12-23)
+
+The set's 23 remaining mono-black cards and Wick, the Whorled Mind are built
+(docs/bloomburrow.md, BLB8c). None of them are in the Commander decks.
+
+- Engine: the counts `CreatureCardsYouOwnInExileAndGraveyard` (not face-down
+  exiled cards), `OpponentsWithOneOrFewerCardsInHand` and
+  `BlightCountersOnThis` (last known counters once it has left); the trigger
+  condition `ifActivePlayerHandAtMost`; the effect fields `exileInstead`
+  (`Sacrifice` and `Discard`, and on the choice), `ifPreviousTargetLostLifeThisTurn`,
+  `ifYouControlNone`, `ifMilled` (`ReflexiveTrigger`; the resolution counts
+  `milledCount`) and `repeat` (`LoseLifeUnlessSacrificeOrDiscard`: a
+  `punisherQueue` on the resolution asks one player and one repetition at a
+  time); the static `baseToughness`, applied in layer 7b in timestamp order
+  with the other base power/toughness effects; the cost reduction
+  `perSacrificedX`; `ChooseCounterRecipients` with `exactly`; and the Snail
+  token (TBLB 14).
+- AI: Rottenmouth Viper's optional sacrifices count as a cost when it weighs
+  the cast (as Plumb the Forbidden's do).
+- Client: "or one nonland card instead" for Bandit's Talent's discard, "to
+  exile from your hand" for Ruthless Negotiation, and "sacrifice which
+  permanent" for a sacrifice that isn't only creatures.
+- Narration (77 older cards' text improved too): "discards two cards unless
+  they discard a nonland card" (Thirst for Knowledge too), "exiles a card
+  from their hand", "exiles an enchantment they control", "reveals their
+  hand, you choose a nonland card from it, and they discard that card"
+  (Grief, Render Speechless, Null Summoner, Poison the Waters and others,
+  which read "discards a card" before), "If they lost life this turn ...
+  Otherwise ...", "if this spell was cast from a graveyard" (all flashback
+  riders: Retrieve the Esper, The Final Days, Sevinne's Reclamation and
+  more), "if you don't control a Snail", "At the beginning of each
+  opponent's upkeep" (Lorehold, the Historian read "your upkeep"), "draw a
+  card for each opponent who has one or fewer cards in hand", "-X/-X until
+  end of turn, where X is ..." (Cloud of Darkness, Rinoa Heartilly and
+  Moonshaker Cavalry read "+0/+0"), "X (the number of other Squirrels, Bats,
+  Lizards, and Rats you control)" (Torgal, Choco, Alibou, The Ur-Sphinx read
+  "that many"), "that was dealt damage this turn" (Qutrub Forayer), "Whenever
+  you gain or lose life during your turn" (Wax-Wane Witness), "Whenever this
+  enters or attacks" for triggers on `self` (Syr Vondam, Archon of Cruelty,
+  Haliya and more), affinity ("for each Lizard you control"; Thought
+  Monitor, Emry, Thrumming Hivepool, Tomik), Rottenmouth Viper's additional
+  cost, base toughness, keywords joined with "and" ("lifelink and
+  indestructible"), "another" and "an" for sacrifices ("sacrifice another
+  creature", "sacrifices an enchantment"), counts by name ("cards in your
+  graveyard", "the amount of life you gained this turn"), and ability
+  costs that name what they sacrifice ("sacrifice a Snail", "sacrifice a
+  Food", "sacrifice an artifact").
+- Not exact: Bandit's Talent's level 2 condition isn't checked again on
+  resolution (the existing intervening-"if" row in docs/decisions.md).
+- Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8c: black" (21
+  tests) and "BLB8c: card text".
+
 ### Bloomburrow group BLB8b part 2: the last six blue cards (2026-12-23)
 
 Dour Port-Mage, Eluge, the Shoreless Sea, Long River Lurker, Mockingbird,

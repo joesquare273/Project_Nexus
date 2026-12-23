@@ -1644,6 +1644,8 @@ export function spellCost(
   if (def.costReduction?.perCount && card) {
     cost = reduceGeneric(cost, def.costReduction.generic * countOf(s, def.costReduction.perCount, payer!));
   }
+  // Rottenmouth Viper: "This spell costs {1} less to cast for each permanent sacrificed this way" (X is how many).
+  if (def.costReduction?.perSacrificedX && def.additionalCost?.sacrificeX && card) cost = reduceGeneric(cost, def.costReduction.generic * x);
   // "Noncreature spells you cast cost {1} less" (Lyse Hext).
   if (card) {
     for (const source of battlefield(s)) {
@@ -1849,7 +1851,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   } else if (def.additionalCost?.sacrificeX) {
     // "Sacrifice X creatures": X is the number sacrificed.
     const able = battlefield(s).filter((c) => c.controller === playerId && !c.phasedOut && matchesObject(s, def.additionalCost!.sacrificeX, c, { controller: playerId })).map((c) => c.id);
-    if (costCards.length !== (choice.x ?? 0) || new Set(costCards).size !== costCards.length || costCards.some((k) => !able.includes(k))) reject(`Choose ${choice.x ?? 0} creatures you control to sacrifice for ${def.name}.`);
+    if (costCards.length !== (choice.x ?? 0) || new Set(costCards).size !== costCards.length || costCards.some((k) => !able.includes(k))) reject(`Choose ${choice.x ?? 0} ${def.additionalCost.sacrificeX.types?.length === 1 && def.additionalCost.sacrificeX.types[0] === 'creature' ? 'creatures' : 'permanents'} you control to sacrifice for ${def.name}.`);
   } else if (way === 'escape') {
     // Escape: exile this many other cards from your graveyard (rule 702.138).
     const others = player(s, playerId).graveyard.filter((k) => k !== id);
@@ -3129,7 +3131,7 @@ function queueChoices(s: GameState, effect: EffectSpec, r: Resolving, players: P
   queueEachPlayerChoices(s, effect, r, players, amount);
   // Several players choosing for one effect: each chooses in turn order, then it's all done at once (rule 101.4).
   const queued = (r.choiceQueue ?? []).slice(queuedBefore);
-  if (queued.length >= 2 && !queued.some((c) => c.exileToCastWithThreshold || c.exileToPlayTaxed || c.exileChosen)) for (const c of queued) c.together = r.next;
+  if (queued.length >= 2 && !queued.some((c) => c.exileToCastWithThreshold || c.exileToPlayTaxed || c.exileChosen || c.exileInstead)) for (const c of queued) c.together = r.next;
 }
 
 function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, players: PlayerId[], amount: number): void {
@@ -3176,7 +3178,7 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
         const max = effect.halfOfMatching ? Math.floor(hand.length / 2) : effect.anyNumber ? hand.length : Math.min(amount, hand.length);
         if (max === 0) continue;
         const min = effect.anyNumber || effect.optional ? 0 : effect.orOneMatching ? Math.min(1, max) : max;
-        r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'discard', cards: [...hand], min, max, ...(effect.orOneMatching ? { orOneMatching: effect.orOneMatching } : {}), ...(effect.exileToPlayTaxed ? { exileToPlayTaxed: true } : {}), ...(effect.paidAsCost ? { asCost: true } : {}) }];
+        r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'discard', cards: [...hand], min, max, ...(effect.orOneMatching ? { orOneMatching: effect.orOneMatching } : {}), ...(effect.exileToPlayTaxed ? { exileToPlayTaxed: true } : {}), ...(effect.exileInstead ? { exileInstead: true } : {}), ...(effect.paidAsCost ? { asCost: true } : {}) }];
       }
       continue;
     }
@@ -3197,7 +3199,8 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
       // Zodiark: half of them, rounded down.
       const max = effect.halfOfMatching ? Math.floor(cards.length / 2) : effect.anyNumber ? cards.length : Math.min(Math.max(1, amount), cards.length);
       if (max === 0) continue;
-      const purpose = effect.effect === 'Sacrifice' ? 'sacrifice' : 'destroy';
+      // Early Winter: "Target opponent exiles an enchantment they control": chosen like a sacrifice, but exiled.
+      const purpose = effect.effect === 'Sacrifice' ? (effect.exileInstead ? 'exile' : 'sacrifice') : 'destroy';
       const src = s.cards[source];
       r.choiceQueue = [...(r.choiceQueue ?? []), { player: chooser, purpose, cards, min: effect.optional || effect.anyNumber ? 0 : max, max, ...(effect.exileLinked && src ? { exileLinked: { source, sourceObject: src.zoneChanges ?? 0 } } : {}) }];
     } else {
@@ -3395,7 +3398,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     }
     case 'ChooseCounterRecipients': {
       const candidates = battlefield(s).filter((c) => matchesObject(s, effect.filter, c, { controller: item.controller, source })).map((c) => c.id);
-      if (candidates.length) r.choiceQueue = [{ player: item.controller, purpose: 'addCounters', cards: candidates, min: 0, max: Math.min(amount, candidates.length) }];
+      // "Put a +1/+1 counter on a Snail you control" (Wick, `exactly`): one must be chosen; otherwise "up to".
+      const most = Math.min(amount, candidates.length);
+      if (candidates.length) r.choiceQueue = [{ player: item.controller, purpose: 'addCounters', cards: candidates, min: effect.exactly !== undefined ? Math.min(effect.exactly, most) : 0, max: most }];
       return;
     }
     case 'DistributeCounters': {
@@ -3650,15 +3655,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     case 'LoseLifeUnlessSacrificeOrDiscard': {
       // Thornplate Intimidator: "target opponent loses 3 life unless they sacrifice a nonland permanent of their choice
-      // or discard a card". They choose; what they can't do isn't offered.
-      const pid = targetPlayers(targets).find((p) => !s.players[p]!.eliminated);
-      if (!pid) return;
-      const options = punisherOptions(s, pid, amount);
-      if (options.length === 1) {
-        changeLife(ctx, pid, -amount);
-        return;
-      }
-      s.pending = { kind: 'chooseOption', player: pid, card: source, options, resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'punisher', lifeLoss: amount };
+      // or discard a card". They choose; what they can't do isn't offered. Rottenmouth Viper: "for each blight counter
+      // on it, each opponent ...": that many times, each opponent in turn order each time, one after another (each
+      // sacrifice or discard is done before the next choice).
+      const players = aliveFromActive(s).filter((p) => targetPlayers(targets).includes(p));
+      const times = effect.repeat === undefined ? 1 : resolvedAmount(s, { ...effect, amount: effect.repeat }, r);
+      const queue: { player: PlayerId; life: number }[] = [];
+      for (let i = 0; i < times; i++) for (const pid of players) queue.push({ player: pid, life: amount });
+      r.punisherQueue = [...(r.punisherQueue ?? []), ...queue];
       return;
     }
     case 'DamageCantBePreventedThisTurn':
@@ -5223,6 +5227,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       if (effect.ifRevealed && r.revealedManaValue === undefined) return;
       // Auron: "put a +1/+1 counter on it. When you do, ...": only if the counter was put.
       if (effect.ifCountersPut && !r.countersPut) return;
+      // Wick's Patrol: "Mill three cards. When you do, ...": only if a card was milled.
+      if (effect.ifMilled && !r.milledCount) return;
       const spec = structuredClone(effect.trigger!);
       // "Put that many counters": the number is fixed as the reflexive trigger is created.
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'nonlandExiledThisWay') e.amount = r.nonlandExiledThisWay ?? 0;
@@ -5480,6 +5486,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           s.cards[id]!.milledBy = { source, turn: s.turnNumber };
           if (effect.mayPlayMilledThisTurn && s.cards[id]!.zone === 'graveyard') s.cards[id]!.castPermission = { player: item.controller, turn: s.turnNumber };
           r.milledManaValue = (r.milledManaValue ?? 0) + objectManaValue(s, s.cards[id]!);
+          r.milledCount = (r.milledCount ?? 0) + 1;
         }
       }
       return;
@@ -6352,6 +6359,19 @@ function continueResolving(ctx: Ctx): void {
       s.pending = { kind: 'chooseCards', ...choice };
       return;
     }
+    // The punisher choices still to make (Thornplate Intimidator, Rottenmouth Viper).
+    const punish = r.punisherQueue?.shift();
+    if (punish) {
+      if (!r.punisherQueue!.length) delete r.punisherQueue;
+      if (s.players[punish.player]!.eliminated) continue;
+      const options = punisherOptions(s, punish.player, punish.life);
+      if (options.length === 1) {
+        changeLife(ctx, punish.player, -punish.life);
+        continue;
+      }
+      s.pending = { kind: 'chooseOption', player: punish.player, card: sourceOf(item), options, resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'punisher', lifeLoss: punish.life };
+      return;
+    }
     const next = r.surveilQueue[0];
     if (next !== undefined) {
       s.pending = { kind: 'surveil', player: item.controller, card: next, ...(r.scrying ? { scry: true } : {}) };
@@ -6494,6 +6514,17 @@ function continueResolving(ctx: Ctx): void {
       const { filter, atLeast = 1 } = effect.ifYouControl;
       const viewpoint = { controller: item.controller, source: sourceOf(item) };
       if (battlefield(s).filter((c) => c.controller === item.controller && matchesObject(s, filter, c, viewpoint)).length < atLeast) continue;
+    }
+    // Wick, the Whorled Mind: "if you don't control a Snail".
+    if (effect.ifYouControlNone) {
+      const viewpoint = { controller: item.controller, source: sourceOf(item) };
+      if (battlefield(s).some((c) => c.controller === item.controller && !c.phasedOut && matchesObject(s, effect.ifYouControlNone, c, viewpoint))) continue;
+    }
+    // Thought-Stalker Warlock: "If they lost life this turn, ... Otherwise, ...": the target player chosen earlier.
+    if (effect.ifPreviousTargetLostLifeThisTurn !== undefined) {
+      const t = r.previousTarget;
+      const lost = t?.kind === 'player' && (s.players[t.player]?.lifeLostThisTurn ?? 0) > 0;
+      if (lost !== effect.ifPreviousTargetLostLifeThisTurn) continue;
     }
     if (effect.ifSourcePowerAtLeast !== undefined) {
       const src = s.cards[sourceOf(item)]!;
@@ -6917,6 +6948,9 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       moveCard(ctx, id, 'exile');
       if (s.cards[id]?.zone === 'exile') s.cards[id]!.playableFromExile = { player: pending.player, source: sourceOf(r.item), whileExiled: true, costMore: 1, landEntersTapped: true };
     }
+  } else if (pending.purpose === 'discard' && pending.exileInstead) {
+    // Ruthless Negotiation: "Target opponent exiles a card from their hand" (not a discard).
+    for (const id of cards) moveCard(ctx, id, 'exile');
   } else if (pending.purpose === 'lookTop') {
     const library = player(s, pending.player).library;
     const attachChoices: CardChoice[] = [];
