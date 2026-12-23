@@ -442,6 +442,7 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.effect === 'ModifyPT' && e.power === undefined && e.toughness === undefined && !e.powerFromAmount && !e.toughnessFromAmount && !e.multiplyPT) err('ModifyPT needs power or toughness.');
   if (e.effect === 'ChooseCardType' && !(e.cardTypes && e.cardTypes.length >= 2)) err('ChooseCardType needs two or more cardTypes to choose from.');
   if (e.ofChosenCardType && e.effect !== 'Destroy') err('ofChosenCardType is only for Destroy (after ChooseCardType).');
+  if (e.returnCounter && !e.returnCounters) err('returnCounter (the kind) goes with returnCounters (how many).');
   if (e.throughYourNextTurn && e.effect !== 'CreateDelayedTrigger') err('throughYourNextTurn is only for CreateDelayedTrigger.');
   // A count goes in "amount" with powerFromAmount/toughnessFromAmount: the engine adds power and toughness as numbers.
   if (e.effect === 'ModifyPT' && ((e.power !== undefined && !Number.isInteger(e.power)) || (e.toughness !== undefined && !Number.isInteger(e.toughness)))) err('ModifyPT power and toughness are whole numbers; put a count in "amount" with powerFromAmount or toughnessFromAmount.');
@@ -507,6 +508,8 @@ function validateTrigger(t: TriggerSpec, err: Err): void {
   if (t.attackersAtLeast !== undefined && t.when !== 'YouAttack') e('attackersAtLeast is only for YouAttack.');
   if (t.when === 'Chapter' && !t.chapters?.length) e('a chapter ability needs "chapters".');
   if ((t.when === 'YouExpend') !== (t.expend !== undefined)) e('"whenever you expend N" is a YouExpend trigger with "expend" (and only it has one).');
+  if ((t.when === 'ClassLevelGained') !== (t.classLevel !== undefined)) e('"when this Class becomes level N" is a ClassLevelGained trigger with "classLevel" (and only it has one).');
+  if (t.classLevel !== undefined && (!Number.isInteger(t.classLevel) || t.classLevel < 2)) e('"classLevel" is a Class level, 2 or more.');
   if (t.expend !== undefined && (!Number.isInteger(t.expend) || t.expend < 1)) e('"expend" is a whole number of mana, 1 or more.');
   if (t.drawer !== undefined && t.drawer !== 'You' && t.drawer !== 'Opponent') e('drawer must be "You" or "Opponent".');
   if (t.ifBlitzed && t.when !== 'Dies') e('ifBlitzed is only for Dies.');
@@ -620,7 +623,7 @@ function validateStatic(st: StaticSpec, err: Err): void {
     e('extraCounters must be a whole number on an EachMatching static ability.');
   }
   for (const cond of st.conditions ?? []) {
-    if (!['yourTurn', 'equipped', 'legendary', 'twoNoncreatureSpellsThisTurn', 'twoSpellsThisTurn', 'attached', 'attacking', 'corrupted', 'threshold', 'opponentDealtNoncombatDamage', 'gainedLifeThisTurn', 'opponentAtMostTenLife', 'cityBlessing'].includes(cond)) e(`unknown condition "${cond}".`);
+    if (!['yourTurn', 'equipped', 'legendary', 'twoNoncreatureSpellsThisTurn', 'twoSpellsThisTurn', 'attached', 'attacking', 'corrupted', 'threshold', 'opponentDealtNoncombatDamage', 'gainedLifeThisTurn', 'opponentAtMostTenLife', 'cityBlessing', 'lostLifeThisTurn'].includes(cond)) e(`unknown condition "${cond}".`);
   }
   if (st.yourInstantsAndSorceriesHave?.casualty !== undefined && (!isNonNegativeInt(st.yourInstantsAndSorceriesHave.casualty) || st.yourInstantsAndSorceriesHave.casualty < 1)) e('casualty must be a positive whole number.');
   if (st.handInstantsAndSorceriesHaveMiracle !== undefined && !/^(\{[0-9WUBRGCX/]+\})+$/.test(st.handInstantsAndSorceriesHaveMiracle)) e('handInstantsAndSorceriesHaveMiracle must be a mana cost.');

@@ -125,7 +125,7 @@ const NONCREATURE_SUBTYPES = new Set(['Food', 'Treasure', 'Clue', 'Blood', 'Map'
  * ("up to three target creature cards"; Scout for Survivors), and `each` makes a
  * follow-up on the previous targets read "each of them" (Seasoned Cryomancer's stun counters).
  */
-interface Reading { slots?: number; each?: boolean }
+interface Reading { slots?: number; each?: boolean; /** A later slot of the same target group ("up to one other target creature", rule 115.3). */ other?: boolean }
 
 function targetText(e: EffectSpec, read: Reading = {}): string {
   if (e.target === 'PreviousTarget' && read.each) return 'each of them';
@@ -144,14 +144,16 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   if (e.target === 'TargetSpellOrAbility' && e.filter) return `target activated ability, triggered ability, or ${subjectText(e.filter, 'spell')}`;
   if (e.target === 'TargetCardInGraveyard' && e.filter) {
     const cards = subjectText({ ...e.filter, controller: undefined }, 'card', !!many, true);
-    return `${lead}target ${cards}${total} from ${e.filter.controller === 'You' ? 'your' : 'a'} graveyard`;
+    return `${lead}${e.filter.notSubject ? 'another ' : ''}target ${cards}${total} from ${e.filter.controller === 'You' ? 'your' : 'a'} graveyard`;
   }
   if (many && e.target === 'TargetCreature') return `${many} target creatures${total}`;
   // "Target creature with flying" (Pawpatch Formation, Sureshot Sower, Konstrari Charm).
   if (e.target === 'TargetCreature' && e.filter?.withKeywords?.length) return `${lead}target creature with ${keywordText(e.filter.withKeywords)}`;
   if (e.target === 'TargetCreature' && e.filter?.controller === 'You' && Object.keys(e.filter).length === 1) return `${lead}target creature you control`;
-  // Season of the Bold: "up to one target creature".
-  if (e.target === 'TargetCreature' && !e.filter && lead) return `${lead}target creature`;
+  // Season of the Bold: "up to one target creature"; Mabel's Mettle: "up to one other target creature".
+  if (e.target === 'TargetCreature' && !e.filter && (lead || read.other)) return `${lead}${read.other ? 'other ' : ''}target creature`;
+  // "Target creature you control without flying" (Pileated Provisioner, Salvation Swan).
+  if (e.target === 'TargetCreature' && e.filter && Object.keys(e.filter).every((k) => ['controller', 'withoutKeywords', 'withKeywords', 'other'].includes(k))) return `${lead}${e.filter.other || read.other ? 'other ' : ''}target ${subjectText(e.filter, 'creature')}`;
   return TARGET_TEXT[e.target];
 }
 
@@ -161,6 +163,24 @@ function tokenWord(id: string | undefined): string {
 }
 
 /** Gift conditions on one effect (Kitnap: "If the gift wasn't promised, put three stun counters on it"). */
+/** "An opponent controls more lands than you" for the counts of opponents ahead of you. */
+const OPPONENT_HAS_MORE: Record<string, string> = {
+  OpponentsWithMoreLands: 'controls more lands',
+  OpponentsWithMoreCreatures: 'controls more creatures',
+  OpponentsWithMoreLife: 'has more life',
+  OpponentsWithMoreCardsInHand: 'has more cards in hand',
+};
+const ORDINALS: Record<number, string> = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth' };
+const aOrAn = (text: string) => `${/^[aeiou]/i.test(text) ? 'an' : 'a'} ${text}`;
+/** A creature type's plural ("Mice"). */
+const pluralType = (t: string) => (t === 'Mouse' ? 'Mice' : t === 'Elf' ? 'Elves' : t === 'Wolf' ? 'Wolves' : /(s|x|ch|sh)$/.test(t) ? `${t}es` : `${t}s`);
+/** A filter named by what it is: "Rabbit", "token", "Rabbit you control", else the usual "X permanent". */
+function kindText(f: ObjectFilter, plural = false): string {
+  const keys = Object.keys(f);
+  if (f.subtypes?.length === 1 && keys.every((k) => ['subtypes', 'controller'].includes(k))) return `${plural ? pluralType(f.subtypes[0]!) : f.subtypes[0]}${f.controller === 'You' ? ' you control' : ''}`;
+  return subjectText(f, 'permanent', plural);
+}
+
 function conditioned(e: EffectSpec, text: string): string {
   if (e.if === 'giftPromised') return `if the gift was promised, ${text}`;
   if (e.if === 'giftNotPromised') return `if the gift wasn't promised, ${text}`;
@@ -168,6 +188,15 @@ function conditioned(e: EffectSpec, text: string): string {
   if (e.ifChose === 'any' && e.effect !== 'ReflexiveTrigger') return `if you do, ${text}`;
   // Cache Grab: "If you control a Squirrel or returned a Squirrel card to your hand this way".
   if (e.ifControlOrChoseSubtype) return `if you control a ${e.ifControlOrChoseSubtype} or returned a ${e.ifControlOrChoseSubtype} card to your hand this way, ${text}`;
+  // Beza, the Bounding Spring: "if an opponent controls more lands than you", and so on.
+  const more = e.ifCount && e.ifCount.atLeast === 1 && !e.ifCount.not ? OPPONENT_HAS_MORE[e.ifCount.count] : undefined;
+  if (more) return `if an opponent ${more} than you, ${text}`;
+  // Driftgloom Coyote: "If that creature had power 2 or less".
+  if (e.ifPreviousTargetPowerAtMost !== undefined) return `if that creature had power ${e.ifPreviousTargetPowerAtMost} or less, ${text}`;
+  // Tannuk, Harvestrite Host: "If this is the second time this ability has resolved this turn".
+  if (e.ifNthResolutionThisTurn !== undefined) return `if this is the ${ORDINALS[e.ifNthResolutionThisTurn] ?? `${e.ifNthResolutionThisTurn}th`} time this ability has resolved this turn, ${text}`;
+  // Rabbit Response, Sonar Strike: "If you control a Rabbit".
+  if (e.ifYouControl && (e.ifYouControl.atLeast ?? 1) === 1) return `if you control ${aOrAn(kindText(e.ifYouControl.filter))}, ${text}`;
   return text;
 }
 
@@ -175,6 +204,7 @@ function conditioned(e: EffectSpec, text: string): string {
 function effectTexts(effects: readonly EffectSpec[]): string[] {
   const out: string[] = [];
   let several = false;
+  const groups = new Set<string>();
   for (let i = 0; i < effects.length; i++) {
     const e = effects[i]!;
     let n = 1;
@@ -183,7 +213,8 @@ function effectTexts(effects: readonly EffectSpec[]): string[] {
       out.push(conditioned(e, effectText(e, { each: several })));
       continue;
     }
-    out.push(conditioned(e, effectText(e, { slots: n })));
+    out.push(conditioned(e, effectText(e, { slots: n, other: !!e.group && groups.has(e.group) })));
+    if (e.group) groups.add(e.group);
     several = n > 1 || !!e.anyNumberOfTargets || e.repeatSlots !== undefined;
     i += n - 1;
   }
@@ -212,6 +243,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.ofChosenCardType) return 'destroy all permanents of the chosen type';
       return `destroy ${who}`;
     case 'Exile':
+      // Ennis, Salvation Swan: "Return it to the battlefield under its owner's control with a flying counter on it at the beginning of the next end step".
+      if (e.returnAtNextEndStep) return `exile ${who}; return ${several ? 'them' : 'it'} to the battlefield under ${several ? 'their' : 'its'} owner's control${e.returnCounters ? ` with ${countersText(e.returnCounters, e.returnCounter)} on ${several ? 'each of them' : 'it'}` : ''} at the beginning of the next end step`;
       return `exile ${who}${e.sameNameTokens ? ' and all tokens that player controls with the same name' : ''}`;
     case 'ExileGraveyard':
       return e.target === 'EachPlayer' ? 'exile all graveyards' : `exile ${who === 'you' ? 'your' : `${who}'s`} graveyard`;
@@ -868,14 +901,19 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
     // One color is a prefix ("red creature"); several read as a clause ("creature that's blue or red").
     ...(f.colors?.length === 1 ? [`${COLOR_NAMES[f.colors[0]!]} `] : []),
     ...(f.nonColors ?? []).map((c) => `non${COLOR_NAMES[c]} `),
-    ...(f.subtypes ?? []).map((t) => `${t} `),
+    ...(f.subtypes && f.subtypes.length > 1 ? [] : f.subtypes ?? []).map((t) => `${t} `),
+    // Sonar Strike: "attacking, blocking, or tapped creature"; Focus Fire: "attacking or blocking creature".
+    ...(f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && (x.attacking || x.blocking || x.tapped))
+      ? [`${f.anyOf.map((x) => (x.attacking ? 'attacking' : x.blocking ? 'blocking' : 'tapped')).join(', ').replace(/, ([a-z]+)$/, f.anyOf.length > 2 ? ', or $1' : ' or $1')} `]
+      : []),
     ...(f.nonSubtypes ?? []).map((t) => `non-${t} `),
     ...(f.nonTypes ?? []).map((t) => `non${t} `),
     f.tapped ? 'tapped ' : '',
     f.token === false ? 'nontoken ' : '',
   ].join('');
-  // Categories name the noun: "nonland permanent", "nonpermanent spell".
-  const base = f.categories?.length ? f.categories.join(' ') : noun;
+  // Categories name the noun: "nonland permanent", "nonpermanent spell"; "tokens you control" (Caretaker's Talent).
+  const tokenNoun = f.token === true && !f.types?.length && !f.categories?.length && noun === 'permanent';
+  const base = f.categories?.length ? f.categories.join(' ') : tokenNoun ? 'token' : noun;
   // "anyOf: [{types: [creature]}, {types: [planeswalker]}]" names its types too: "creature or planeswalker".
   const anyTypes = !f.types?.length && f.anyOf?.length && f.anyOf.every((x) => Object.keys(x).length === 1 && x.types?.length === 1) ? f.anyOf.map((x) => x.types![0]!) : undefined;
   const types = f.types?.length ? f.types : anyTypes;
@@ -884,8 +922,12 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   // `cards`: "creature cards", "nonland permanent cards" (graveyard targets).
   const card = cards && base !== 'card' ? ' card' : '';
   // "creature token" (Octomancer).
-  const tok = f.token === true ? ' token' : '';
-  const nouns = anySubtypes ? anySubtypes.join(' or ') : types?.length ? types.map((t) => `${prefix}${t}${tok}${cards ? ' card' : ''}${s}`).join(' or ') : `${prefix}${base}${tok}${card}${s}`;
+  const tok = f.token === true && !tokenNoun ? ' token' : '';
+  // Valley Questcaller: "Rabbits, Bats, Birds, and Mice" (any of several creature types).
+  const manySubtypes = f.subtypes && f.subtypes.length > 1 && !types?.length
+    ? (plural ? f.subtypes.map(pluralType) : f.subtypes).join(', ').replace(/, ([^,]+)$/, plural ? ', and $1' : ', or $1')
+    : undefined;
+  const nouns = manySubtypes ? `${prefix}${manySubtypes}` : anySubtypes ? anySubtypes.join(' or ') : types?.length ? types.map((t) => `${prefix}${t}${tok}${cards ? ' card' : ''}${s}`).join(' or ') : `${prefix}${base}${tok}${card}${s}`;
   const owner = f.controller === 'You' ? ' you control' : f.controller === 'Opponent' ? (plural ? ' your opponents control' : ' an opponent controls') : '';
   const qualities = [
     f.powerAtLeast !== undefined && `power ${f.powerAtLeast} or greater`,
@@ -896,12 +938,15 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
     f.manaValueAtMostX && 'mana value X or less',
     f.hasCounters && `a +1/+1 counter on ${plural ? 'them' : 'it'}`,
     f.withKeywords?.length && keywordText(f.withKeywords),
+    f.manaValueLessThanSubject && 'lesser mana value',
+    f.powerAtMost !== undefined && `power ${f.powerAtMost} or less`,
   ].filter(Boolean);
   const withText = qualities.length ? ` with ${qualities.join(' and ')}` : '';
   const counters = f.noCounters ? ` with no counters on ${plural ? 'them' : 'it'}` : '';
   const colorClause = f.colors && f.colors.length > 1 ? ` that${plural ? ' are' : "'s"} ${f.colors.map((c) => COLOR_NAMES[c]).join(' or ')}` : '';
   const entered = f.enteredThisTurn ? ' that entered the battlefield this turn' : '';
-  return `${nouns}${owner}${colorClause}${withText}${counters}${entered}`;
+  const without = f.withoutKeywords?.length ? ` without ${keywordText(f.withoutKeywords)}` : '';
+  return `${nouns}${owner}${colorClause}${withText}${without}${counters}${entered}`;
 }
 
 function triggerCondition(t: TriggerSpec): string {
@@ -915,6 +960,7 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'GiftGiven') return 'Whenever you give a gift';
   if (t.when === 'YouForage') return 'Whenever you forage';
   if (t.when === 'YouExpend') return `Whenever you expend ${t.expend ?? '?'}`;
+  if (t.when === 'ClassLevelGained') return `When this Class becomes level ${t.classLevel ?? '?'}`;
   if (t.when === 'AbilityTargetsCreature') return 'Whenever one or more creatures you control become the target of an activated ability';
   if (t.when === 'BeginCombat') return t.turn === 'Each' ? 'At the beginning of each combat' : 'At the beginning of combat on your turn';
   if (t.when === 'EndCombat') return t.turn === 'Each' ? 'At end of each combat' : 'At end of combat on your turn';
@@ -966,6 +1012,7 @@ function triggerCondition(t: TriggerSpec): string {
     GiftGiven: '',
     YouForage: '',
     YouExpend: '',
+    ClassLevelGained: '',
     OpponentCommitsCrime: '',
     TurnedFaceUp: 'is turned face up',
     OpponentDealtNoncombatDamage: '',
@@ -1013,6 +1060,9 @@ function triggerCondition(t: TriggerSpec): string {
     const plural = verb === 'dies' ? 'die' : verb === 'enters' ? 'enter' : verb === 'attacks' ? 'attack' : verb.replace('deals', 'deal');
     return `Whenever one or more ${t.what.other ? 'other ' : ''}${subjectText(t.what, 'permanent', true)} ${plural}`;
   }
+  // Harvestrite Host: "Whenever this creature or another Rabbit you control enters"; Jackdaw Savior's "another creature you control with flying".
+  const others = t.what.anyOf?.length === 2 && t.what.anyOf.some((x) => x.self) ? t.what.anyOf.find((x) => !x.self) : undefined;
+  if (others && Object.keys(t.what).length === 1) return `Whenever this creature or another ${others.types?.length ? subjectText(others, 'creature') : kindText(others)} ${verb}`;
   return `Whenever ${t.what.other ? 'another' : 'this or another'} ${subjectText(t.what, 'permanent')} ${verb}`;
 }
 
@@ -1038,7 +1088,13 @@ export function triggerText(t: TriggerSpec): string {
   const once = t.oncePerTurn ? ' This triggers only once each turn.' : '';
   // Threshold (Tidecaller Mentor, Persistent Marshstalker): an intervening "if".
   const threshold = t.ifYourGraveyardAtLeast !== undefined ? `, if there are ${SLOT_WORDS[t.ifYourGraveyardAtLeast] ?? t.ifYourGraveyardAtLeast} or more cards in your graveyard` : '';
-  return `${triggerCondition(t)}${threshold}, ${body}.${where}${once}`;
+  // "Whenever this creature attacks while you control a token" (Seasoned Warrenguard); "if you control ..." on other triggers.
+  const control = t.ifYouControl && (t.ifYouControl.atLeast ?? 1) === 1 ? `${t.when === 'Attacks' ? ' while' : ', if'} you control ${aOrAn(kindText(t.ifYouControl.filter))}` : '';
+  const yourTurn = t.duringYourTurn ? ' during your turn' : '';
+  const life = t.ifGainedOrLostLifeThisTurn ? ', if you gained or lost life this turn' : '';
+  // A Class's level ability (rule 716.2): "Level 2 — Whenever ...".
+  const level = t.ifClassLevelAtLeast !== undefined ? `Level ${t.ifClassLevelAtLeast} — ` : '';
+  return `${level}${triggerCondition(t)}${yourTurn}${control}${threshold}${life}, ${body}.${where}${once}`;
 }
 
 /** "Gift a card", "Gift a tapped Fish" (rule 702.174). */
@@ -1067,19 +1123,27 @@ export function rulesSummary(def: CardDefinition): string {
       parts.push(`Equipped creature is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}${grants ? ` with ${grants}` : ''}${st.losesAllAbilities ? ' and loses all other card types and abilities' : ''}`);
     }
     // "This creature gets +1/+0 for each other Rat you control", "creatures your opponents control get -1/-0", "can't be
-    // blocked", and threshold's "as long as there are seven or more cards in your graveyard" (Bloomburrow's Rats).
-    // Only statics this text describes completely: no other conditions (Gaelicat's "as long as you control two or more
-    // artifacts" is a field of its own) and filters it can name in full.
-    const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions'].includes(k))
-      && (st.conditions ?? []).every((c) => c === 'threshold')
-      && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other'].includes(k))
+    // blocked", "enchanted creature gets +1/+0 and has flying", and conditions such as threshold's "as long as there
+    // are seven or more cards in your graveyard" (Bloomburrow). Only statics this text describes completely: no other
+    // conditions (Gaelicat's "as long as you control two or more artifacts" is a field of its own) and filters it can
+    // name in full.
+    const CONDITION_TEXT: Record<string, string> = {
+      threshold: 'Threshold — as long as there are seven or more cards in your graveyard, ',
+      lostLifeThisTurn: "As long as you've lost life this turn, ",
+    };
+    const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions', 'keywords', 'ifClassLevelAtLeast'].includes(k))
+      && (st.conditions?.length ?? 0) <= 1 && (st.conditions ?? []).every((c) => c in CONDITION_TEXT)
+      && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other', 'token'].includes(k))
       && (st.toughness === undefined || typeof st.toughness === 'number')
       && (st.power === undefined || typeof st.power === 'number' || (typeof st.power === 'object' && 'matching' in st.power && Object.keys(st.power).length === 1));
-    if (described && (st.power !== undefined || st.toughness !== undefined || st.cantBeBlocked) && (st.affects === 'Self' || st.affects === 'EachMatching')) {
+    const changes = st.power !== undefined || st.toughness !== undefined || st.cantBeBlocked || !!st.keywords?.length;
+    if (described && changes && (st.affects === 'Self' || st.affects === 'EachMatching' || st.affects === 'EquippedCreature')) {
       // "-1/-0": a toughness of 0 takes the power's sign.
       const sign = (v: number, of = v) => `${of < 0 ? '-' : '+'}${Math.abs(v)}`;
-      const whom = st.affects === 'Self' ? 'this creature' : subjectText(st.filter ?? {}, 'creature', true);
-      const verb = st.affects === 'Self' ? 'gets' : 'get';
+      const one = st.affects !== 'EachMatching';
+      const whom = st.affects === 'Self' ? 'this creature'
+        : st.affects === 'EquippedCreature' ? (def.enchant ? 'enchanted creature' : 'equipped creature')
+        : `${st.filter?.other ? 'other ' : ''}${st.filter?.subtypes?.length && !st.filter.types?.length ? kindText({ ...st.filter, other: undefined }, true) : subjectText({ ...st.filter, other: undefined }, 'creature', true)}`;
       const each = typeof st.power === 'object' && 'matching' in st.power ? st.power.matching : undefined;
       // "For each other Rat you control" (a creature type alone reads as itself, not "Rat permanent").
       const eachText = each && each.subtypes?.length === 1 && Object.keys(each).every((k) => ['subtypes', 'controller', 'other'].includes(k))
@@ -1088,10 +1152,14 @@ export function rulesSummary(def: CardDefinition): string {
       const per = each ? ` for each ${each.other ? 'other ' : ''}${eachText}` : '';
       const p0 = typeof st.power === 'number' ? st.power : per ? 1 : 0;
       const t0 = typeof st.toughness === 'number' ? st.toughness : 0;
-      const pt = st.power !== undefined || st.toughness !== undefined ? `${verb} ${sign(p0)}/${sign(t0, t0 === 0 ? p0 : t0)}${per}` : '';
+      const pt = st.power !== undefined || st.toughness !== undefined ? `${one ? 'gets' : 'get'} ${sign(p0)}/${sign(t0, t0 === 0 ? p0 : t0)}${per}` : '';
+      const kws = (st.keywords ?? []).map((k) => keywordName(k).toLowerCase());
+      const has = kws.length ? `${one ? 'has' : 'have'} ${kws.length > 2 ? `${kws.slice(0, -1).join(', ')}, and ${kws.at(-1)}` : kws.join(' and ')}` : '';
       const unblockable = st.cantBeBlocked ? "can't be blocked" : '';
-      const text = `${whom} ${[pt, unblockable].filter(Boolean).join(' and ')}`;
-      parts.push(st.conditions?.includes('threshold') ? `Threshold — as long as there are seven or more cards in your graveyard, ${text}` : capitalize(text));
+      const text = `${whom} ${[pt, has, unblockable].filter(Boolean).join(' and ')}`;
+      const condition = st.conditions?.[0] ? CONDITION_TEXT[st.conditions[0]] : undefined;
+      const level = st.ifClassLevelAtLeast !== undefined ? `Level ${st.ifClassLevelAtLeast} — ` : '';
+      parts.push(level + (condition ? `${condition}${text}` : capitalize(text)));
     }
     // Kitnap, Tractor Beam (an Aura's EquippedCreature is the permanent it enchants).
     if (st.controlAffected) parts.push('You control equipped creature');

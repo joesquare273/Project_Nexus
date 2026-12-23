@@ -650,6 +650,30 @@
       }
     ]
   },
+  "agate-instigator-token": {
+    "name": "Agate Instigator",
+    "typeLine": "Token Creature — Lizard Rogue",
+    "oracleText": "Whenever another creature you control enters, this creature deals 1 damage to each opponent.\n(This token's mana cost is {1}{R}.)",
+    "set": "tblc",
+    "number": "20",
+    "artist": "Quintin Gleim",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756",
+      "normal": "https://cards.scryfall.io/normal/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756",
+      "large": "https://cards.scryfall.io/large/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/20/agate-instigator?utm_source=api",
+    "scryfallId": "917f0578-eb06-4317-9279-70f5e1eff5b2",
+    "relatedTokens": [
+      {
+        "name": "Agate Instigator",
+        "scryfallId": "917f0578-eb06-4317-9279-70f5e1eff5b2"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "aggressive-mining": {
     "name": "Aggressive Mining",
     "typeLine": "Enchantment",
@@ -3719,6 +3743,30 @@
       }
     ]
   },
+  "bird-token-blc": {
+    "name": "Bird",
+    "typeLine": "Token Creature — Bird",
+    "oracleText": "Flying",
+    "set": "tblc",
+    "number": "11",
+    "artist": "Tuan Duong Chu",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
+      "normal": "https://cards.scryfall.io/normal/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
+      "large": "https://cards.scryfall.io/large/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/11/bird?utm_source=api",
+    "scryfallId": "e0796ccd-b8ba-49c9-b76b-4fce55c242dc",
+    "relatedTokens": [
+      {
+        "name": "Bird",
+        "scryfallId": "e0796ccd-b8ba-49c9-b76b-4fce55c242dc"
+      }
+    ],
+    "power": "2",
+    "toughness": "2"
+  },
   "bird-token-eoc": {
     "name": "Bird",
     "typeLine": "Token Creature — Bird",
@@ -5265,6 +5313,30 @@
         "scryfallId": "c247d48f-d1e9-4b28-b372-bf4eea67cb8c"
       }
     ]
+  },
+  "bushy-bodyguard-token": {
+    "name": "Bushy Bodyguard",
+    "typeLine": "Token Creature — Squirrel Warrior",
+    "oracleText": "When this creature enters, you may forage. If you do, put two +1/+1 counters on it.\n(This token's mana cost is {1}{G}.)",
+    "set": "tblb",
+    "number": "20",
+    "artist": "Jakub Kasper",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
+      "normal": "https://cards.scryfall.io/normal/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
+      "large": "https://cards.scryfall.io/large/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/20/bushy-bodyguard?utm_source=api",
+    "scryfallId": "c247d48f-d1e9-4b28-b372-bf4eea67cb8c",
+    "relatedTokens": [
+      {
+        "name": "Bushy Bodyguard",
+        "scryfallId": "c247d48f-d1e9-4b28-b372-bf4eea67cb8c"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "buster-sword": {
     "name": "Buster Sword",
@@ -7946,6 +8018,30 @@
       }
     ]
   },
+  "coruscation-mage-token": {
+    "name": "Coruscation Mage",
+    "typeLine": "Token Creature — Otter Wizard",
+    "oracleText": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent.\n(This token's mana cost is {1}{R}.)",
+    "set": "tblb",
+    "number": "17",
+    "artist": "Gaboleps",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767",
+      "normal": "https://cards.scryfall.io/normal/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767",
+      "large": "https://cards.scryfall.io/large/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/17/coruscation-mage?utm_source=api",
+    "scryfallId": "6674c208-4d8d-4833-bee2-bfc87c93049d",
+    "relatedTokens": [
+      {
+        "name": "Coruscation Mage",
+        "scryfallId": "6674c208-4d8d-4833-bee2-bfc87c93049d"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "cosmogoyf": {
     "name": "Cosmogoyf",
     "typeLine": "Creature — Elemental Lhurgoyf",
@@ -9023,6 +9119,30 @@
         "scryfallId": "01b55966-0910-484d-9b2b-0a59233c44c4"
       }
     ]
+  },
+  "darkstar-augur-token": {
+    "name": "Darkstar Augur",
+    "typeLine": "Token Creature — Bat Warlock",
+    "oracleText": "Flying\nAt the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value.\n(This token's mana cost is {2}{B}.)",
+    "set": "tblb",
+    "number": "11",
+    "artist": "Irina Nordsol",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771",
+      "normal": "https://cards.scryfall.io/normal/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771",
+      "large": "https://cards.scryfall.io/large/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/11/darkstar-augur?utm_source=api",
+    "scryfallId": "01b55966-0910-484d-9b2b-0a59233c44c4",
+    "relatedTokens": [
+      {
+        "name": "Darkstar Augur",
+        "scryfallId": "01b55966-0910-484d-9b2b-0a59233c44c4"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "darkstar-token": {
     "name": "Darkstar",
@@ -14138,6 +14258,30 @@
       }
     ]
   },
+  "finch-formation-token": {
+    "name": "Finch Formation",
+    "typeLine": "Token Creature — Bird Scout",
+    "oracleText": "Flying\nWhen this creature enters, target creature you control gains flying until end of turn.\n(This token's mana cost is {2}{U}.)",
+    "set": "tblb",
+    "number": "6",
+    "artist": "Rhonda Libbey",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771",
+      "normal": "https://cards.scryfall.io/normal/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771",
+      "large": "https://cards.scryfall.io/large/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/6/finch-formation?utm_source=api",
+    "scryfallId": "c8be9b74-6f1a-4692-a09a-1013cae4da18",
+    "relatedTokens": [
+      {
+        "name": "Finch Formation",
+        "scryfallId": "c8be9b74-6f1a-4692-a09a-1013cae4da18"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "finneas-ace-archer": {
     "name": "Finneas, Ace Archer",
     "typeLine": "Legendary Creature — Rabbit Archer",
@@ -14244,6 +14388,30 @@
         "scryfallId": "81c9d442-d7d5-4911-b0b9-c3206faeab1d"
       }
     ]
+  },
+  "fish-token-blb": {
+    "name": "Fish",
+    "typeLine": "Token Creature — Fish",
+    "oracleText": "",
+    "set": "tblb",
+    "number": "7",
+    "artist": "Rhonda Libbey",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771",
+      "normal": "https://cards.scryfall.io/normal/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771",
+      "large": "https://cards.scryfall.io/large/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/7/fish?utm_source=api",
+    "scryfallId": "de0d6700-49f0-4233-97ba-cef7821c30ed",
+    "relatedTokens": [
+      {
+        "name": "Fish",
+        "scryfallId": "de0d6700-49f0-4233-97ba-cef7821c30ed"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "fishers-talent": {
     "name": "Fisher's Talent",
@@ -14484,6 +14652,30 @@
       }
     ]
   },
+  "flowerfoot-swordmaster-token": {
+    "name": "Flowerfoot Swordmaster",
+    "typeLine": "Token Creature — Mouse Soldier",
+    "oracleText": "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, Mice you control get +1/+0 until end of turn.\n(This token's mana cost is {W}.)",
+    "set": "tblb",
+    "number": "1",
+    "artist": "Vincent Christiaens",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
+      "normal": "https://cards.scryfall.io/normal/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
+      "large": "https://cards.scryfall.io/large/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/1/flowerfoot-swordmaster?utm_source=api",
+    "scryfallId": "31c977b7-12cb-4e6f-8260-a7399b60940f",
+    "relatedTokens": [
+      {
+        "name": "Flowerfoot Swordmaster",
+        "scryfallId": "31c977b7-12cb-4e6f-8260-a7399b60940f"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "flusterstorm": {
     "name": "Flusterstorm",
     "typeLine": "Instant",
@@ -14551,6 +14743,32 @@
     "scryfallUri": "https://scryfall.com/card/tfin/22/food?utm_source=api",
     "scryfallId": "4853f6f5-476d-4109-a1c6-f98f4d332db3",
     "relatedTokens": []
+  },
+  "food-token-blb": {
+    "name": "Food",
+    "typeLine": "Token Artifact — Food",
+    "oracleText": "{2}, {T}, Sacrifice this token: You gain 3 life.",
+    "set": "tblb",
+    "number": "27",
+    "artist": "David Frasheski",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
+      "normal": "https://cards.scryfall.io/normal/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
+      "large": "https://cards.scryfall.io/large/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/27/food?utm_source=api",
+    "scryfallId": "0dce2241-e58b-41d4-b57c-9794fc8ee004",
+    "relatedTokens": [
+      {
+        "name": "Food",
+        "scryfallId": "0dce2241-e58b-41d4-b57c-9794fc8ee004"
+      },
+      {
+        "name": "Boar",
+        "scryfallId": "365b2234-c29d-42db-a8e0-80685a4b6434"
+      }
+    ]
   },
   "food-token-soc": {
     "name": "Food",
@@ -20913,6 +21131,30 @@
       }
     ]
   },
+  "intrepid-rabbit-token": {
+    "name": "Intrepid Rabbit",
+    "typeLine": "Token Creature — Rabbit Soldier",
+    "oracleText": "When this creature enters, target creature you control gets +1/+1 until end of turn.\n(This token's mana cost is {2}{W}.)",
+    "set": "tblb",
+    "number": "2",
+    "artist": "Artur Treffner",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772",
+      "normal": "https://cards.scryfall.io/normal/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772",
+      "large": "https://cards.scryfall.io/large/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/2/intrepid-rabbit?utm_source=api",
+    "scryfallId": "3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab",
+    "relatedTokens": [
+      {
+        "name": "Intrepid Rabbit",
+        "scryfallId": "3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "intrepid-tenderfoot": {
     "name": "Intrepid Tenderfoot",
     "typeLine": "Creature — Insect Citizen",
@@ -20968,6 +21210,30 @@
         "scryfallId": "2f55c677-dc14-4ae3-9518-0d80b528c3fb"
       }
     ]
+  },
+  "iridescent-vinelasher-token": {
+    "name": "Iridescent Vinelasher",
+    "typeLine": "Token Creature — Lizard Assassin",
+    "oracleText": "Landfall — Whenever a land you control enters, this creature deals 1 damage to target opponent.\n(This token's mana cost is {B}.)",
+    "set": "tblb",
+    "number": "12",
+    "artist": "Ron Spears",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768",
+      "normal": "https://cards.scryfall.io/normal/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768",
+      "large": "https://cards.scryfall.io/large/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/12/iridescent-vinelasher?utm_source=api",
+    "scryfallId": "2f55c677-dc14-4ae3-9518-0d80b528c3fb",
+    "relatedTokens": [
+      {
+        "name": "Iridescent Vinelasher",
+        "scryfallId": "2f55c677-dc14-4ae3-9518-0d80b528c3fb"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "iron-giant": {
     "name": "Iron Giant",
@@ -25179,6 +25445,30 @@
       }
     ]
   },
+  "manifold-mouse-token": {
+    "name": "Manifold Mouse",
+    "typeLine": "Token Creature — Mouse Soldier",
+    "oracleText": "At the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn.\n(This token's mana cost is {1}{R}.)",
+    "set": "tblb",
+    "number": "18",
+    "artist": "Serena Malyon",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766",
+      "normal": "https://cards.scryfall.io/normal/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766",
+      "large": "https://cards.scryfall.io/large/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/18/manifold-mouse?utm_source=api",
+    "scryfallId": "f5067c54-0f31-40e6-9ead-5d0183c9f00a",
+    "relatedTokens": [
+      {
+        "name": "Manifold Mouse",
+        "scryfallId": "f5067c54-0f31-40e6-9ead-5d0183c9f00a"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "map-token": {
     "name": "Map",
     "typeLine": "Token Artifact — Map",
@@ -28040,6 +28330,30 @@
       }
     ]
   },
+  "octopus-token-blc": {
+    "name": "Octopus",
+    "typeLine": "Token Creature — Octopus",
+    "oracleText": "",
+    "set": "tblc",
+    "number": "14",
+    "artist": "Craig J Spearing",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
+      "normal": "https://cards.scryfall.io/normal/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
+      "large": "https://cards.scryfall.io/large/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/14/octopus?utm_source=api",
+    "scryfallId": "9fc10475-5eaf-47ea-a45c-3948a632f365",
+    "relatedTokens": [
+      {
+        "name": "Octopus",
+        "scryfallId": "9fc10475-5eaf-47ea-a45c-3948a632f365"
+      }
+    ],
+    "power": "8",
+    "toughness": "8"
+  },
   "ogre-slumlord": {
     "name": "Ogre Slumlord",
     "typeLine": "Creature — Ogre Rogue",
@@ -29004,6 +29318,30 @@
         "scryfallId": "7cdd8679-93a7-4e58-a6f3-b48897697e89"
       }
     ]
+  },
+  "pawpatch-recruit-token": {
+    "name": "Pawpatch Recruit",
+    "typeLine": "Token Creature — Rabbit Warrior",
+    "oracleText": "Trample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature.\n(This token's mana cost is {G}.)",
+    "set": "tblb",
+    "number": "21",
+    "artist": "Johan Grenier",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766",
+      "normal": "https://cards.scryfall.io/normal/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766",
+      "large": "https://cards.scryfall.io/large/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/21/pawpatch-recruit?utm_source=api",
+    "scryfallId": "7cdd8679-93a7-4e58-a6f3-b48897697e89",
+    "relatedTokens": [
+      {
+        "name": "Pawpatch Recruit",
+        "scryfallId": "7cdd8679-93a7-4e58-a6f3-b48897697e89"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "pearl-ear-imperial-advisor": {
     "name": "Pearl-Ear, Imperial Advisor",
@@ -30814,6 +31152,30 @@
       }
     ]
   },
+  "prosperous-bandit-token": {
+    "name": "Prosperous Bandit",
+    "typeLine": "Token Creature — Raccoon Rogue",
+    "oracleText": "First strike\nWhenever this creature deals combat damage to a player, create that many tapped Treasure tokens.\n(This token's mana cost is {2}{R}.)",
+    "set": "tblc",
+    "number": "23",
+    "artist": "Mark Behm",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755",
+      "normal": "https://cards.scryfall.io/normal/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755",
+      "large": "https://cards.scryfall.io/large/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/23/prosperous-bandit?utm_source=api",
+    "scryfallId": "9b338247-1f5c-43b7-a66d-ddee01426917",
+    "relatedTokens": [
+      {
+        "name": "Prosperous Bandit",
+        "scryfallId": "9b338247-1f5c-43b7-a66d-ddee01426917"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "prosperous-innkeeper": {
     "name": "Prosperous Innkeeper",
     "typeLine": "Creature — Halfling Citizen",
@@ -31581,6 +31943,30 @@
     "scryfallUri": "https://scryfall.com/card/blb/26/rabbit-response?utm_source=api",
     "scryfallId": "c4ded450-346d-4917-917a-b62bc0267509",
     "relatedTokens": []
+  },
+  "rabbit-token-blb": {
+    "name": "Rabbit",
+    "typeLine": "Token Creature — Rabbit",
+    "oracleText": "",
+    "set": "tblb",
+    "number": "3",
+    "artist": "Gina Matarazzo",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772",
+      "normal": "https://cards.scryfall.io/normal/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772",
+      "large": "https://cards.scryfall.io/large/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/3/rabbit?utm_source=api",
+    "scryfallId": "81de52ef-7515-4958-abea-fb8ebdcef93c",
+    "relatedTokens": [
+      {
+        "name": "Rabbit",
+        "scryfallId": "81de52ef-7515-4958-abea-fb8ebdcef93c"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "rabbit-token-soa": {
     "name": "Rabbit",
@@ -34266,6 +34652,30 @@
         "scryfallId": "e2dd6325-e3d8-4816-ac52-8838c12b4922"
       }
     ]
+  },
+  "rust-shield-rampager-token": {
+    "name": "Rust-Shield Rampager",
+    "typeLine": "Token Creature — Raccoon Warrior",
+    "oracleText": "This creature can't be blocked by creatures with power 2 or less.\n(This token's mana cost is {3}{G}.)",
+    "set": "tblb",
+    "number": "22",
+    "artist": "Steve Ellis",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766",
+      "normal": "https://cards.scryfall.io/normal/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766",
+      "large": "https://cards.scryfall.io/large/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/22/rust-shield-rampager?utm_source=api",
+    "scryfallId": "e2dd6325-e3d8-4816-ac52-8838c12b4922",
+    "relatedTokens": [
+      {
+        "name": "Rust-Shield Rampager",
+        "scryfallId": "e2dd6325-e3d8-4816-ac52-8838c12b4922"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "rustvale-bridge": {
     "name": "Rustvale Bridge",
@@ -38508,6 +38918,30 @@
       }
     ]
   },
+  "splash-lasher-token": {
+    "name": "Splash Lasher",
+    "typeLine": "Token Creature — Frog Wizard",
+    "oracleText": "When this creature enters, tap up to one target creature and put a stun counter on it.\n(This token's mana cost is {3}{U}.)",
+    "set": "tblb",
+    "number": "8",
+    "artist": "Izzy",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771",
+      "normal": "https://cards.scryfall.io/normal/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771",
+      "large": "https://cards.scryfall.io/large/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/8/splash-lasher?utm_source=api",
+    "scryfallId": "53065735-c427-458e-ade4-ec2d81c8d277",
+    "relatedTokens": [
+      {
+        "name": "Splash Lasher",
+        "scryfallId": "53065735-c427-458e-ade4-ec2d81c8d277"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "splash-portal": {
     "name": "Splash Portal",
     "typeLine": "Sorcery",
@@ -38738,6 +39172,30 @@
     "scryfallUri": "https://scryfall.com/card/blc/240/squirrel-sovereign?utm_source=api",
     "scryfallId": "b4356e13-655b-40b8-ad08-4e28b7464a3c",
     "relatedTokens": []
+  },
+  "squirrel-token-blb": {
+    "name": "Squirrel",
+    "typeLine": "Token Creature — Squirrel",
+    "oracleText": "",
+    "set": "tblb",
+    "number": "23",
+    "artist": "Daria Aksenova",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
+      "normal": "https://cards.scryfall.io/normal/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
+      "large": "https://cards.scryfall.io/large/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/23/squirrel?utm_source=api",
+    "scryfallId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0",
+    "relatedTokens": [
+      {
+        "name": "Squirrel",
+        "scryfallId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "sram-senior-edificer": {
     "name": "Sram, Senior Edificer",
@@ -39043,6 +39501,30 @@
       }
     ]
   },
+  "starscape-cleric-token": {
+    "name": "Starscape Cleric",
+    "typeLine": "Token Creature — Bat Cleric",
+    "oracleText": "Flying\nThis creature can't block.\nWhenever you gain life, each opponent loses 1 life.\n(This token's mana cost is {1}{B}.)",
+    "set": "tblb",
+    "number": "15",
+    "artist": "Danny Schwartz",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768",
+      "normal": "https://cards.scryfall.io/normal/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768",
+      "large": "https://cards.scryfall.io/large/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/15/starscape-cleric?utm_source=api",
+    "scryfallId": "5379a77e-4b98-4abc-b967-fbc76bb85fc6",
+    "relatedTokens": [
+      {
+        "name": "Starscape Cleric",
+        "scryfallId": "5379a77e-4b98-4abc-b967-fbc76bb85fc6"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "starseer-mentor": {
     "name": "Starseer Mentor",
     "typeLine": "Creature — Bat Warlock",
@@ -39189,6 +39671,30 @@
       }
     ]
   },
+  "steampath-charger-token": {
+    "name": "Steampath Charger",
+    "typeLine": "Token Creature — Lizard Warlock",
+    "oracleText": "When this creature dies, it deals 1 damage to target player.\n(This token's mana cost is {1}{R}.)",
+    "set": "tblb",
+    "number": "19",
+    "artist": "Alex Stone",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767",
+      "normal": "https://cards.scryfall.io/normal/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767",
+      "large": "https://cards.scryfall.io/large/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/19/steampath-charger?utm_source=api",
+    "scryfallId": "65a41850-49d2-4c1f-84df-cc7f7fb951f8",
+    "relatedTokens": [
+      {
+        "name": "Steampath Charger",
+        "scryfallId": "65a41850-49d2-4c1f-84df-cc7f7fb951f8"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "steel-overseer": {
     "name": "Steel Overseer",
     "typeLine": "Artifact Creature — Construct",
@@ -39244,6 +39750,30 @@
         "scryfallId": "e3d40cb6-e227-40bc-9f6f-baa67e4edcec"
       }
     ]
+  },
+  "steelburr-champion-token": {
+    "name": "Steelburr Champion",
+    "typeLine": "Token Creature — Mouse Soldier",
+    "oracleText": "Vigilance\nWhenever an opponent casts a noncreature spell, put a +1/+1 counter on this creature. (This token's mana cost is {2}{W}.)",
+    "set": "tblc",
+    "number": "10",
+    "artist": "Josiah \"Jo\" Cameron",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760",
+      "normal": "https://cards.scryfall.io/normal/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760",
+      "large": "https://cards.scryfall.io/large/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/10/steelburr-champion?utm_source=api",
+    "scryfallId": "e3d40cb6-e227-40bc-9f6f-baa67e4edcec",
+    "relatedTokens": [
+      {
+        "name": "Steelburr Champion",
+        "scryfallId": "e3d40cb6-e227-40bc-9f6f-baa67e4edcec"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "steelswarm-operator": {
     "name": "Steelswarm Operator",
@@ -42350,6 +42880,30 @@
       }
     ]
   },
+  "tender-wildguide-token": {
+    "name": "Tender Wildguide",
+    "typeLine": "Token Creature — Possum Druid",
+    "oracleText": "{T}: Add one mana of any color.\n{T}: Put a +1/+1 counter on this creature.\n(This token's mana cost is {1}{G}.)",
+    "set": "tblb",
+    "number": "24",
+    "artist": "Jakob Eirich",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766",
+      "normal": "https://cards.scryfall.io/normal/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766",
+      "large": "https://cards.scryfall.io/large/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/24/tender-wildguide?utm_source=api",
+    "scryfallId": "88fb4e41-7ce4-45ca-b365-fcde289ffe8c",
+    "relatedTokens": [
+      {
+        "name": "Tender Wildguide",
+        "scryfallId": "88fb4e41-7ce4-45ca-b365-fcde289ffe8c"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "tendershoot-dryad": {
     "name": "Tendershoot Dryad",
     "typeLine": "Creature — Dryad",
@@ -43730,6 +44284,30 @@
       }
     ]
   },
+  "thornplate-intimidator-token": {
+    "name": "Thornplate Intimidator",
+    "typeLine": "Token Creature — Rat Rogue",
+    "oracleText": "When this creature enters, target opponent loses 3 life unless they sacrifice a nonland permanent or discard a card.\n(This token's mana cost is {3}{B}.)",
+    "set": "tblb",
+    "number": "16",
+    "artist": "Filip Burburan",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767",
+      "normal": "https://cards.scryfall.io/normal/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767",
+      "large": "https://cards.scryfall.io/large/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/16/thornplate-intimidator?utm_source=api",
+    "scryfallId": "53fd3dd0-81b6-4f4a-86e6-920170017c92",
+    "relatedTokens": [
+      {
+        "name": "Thornplate Intimidator",
+        "scryfallId": "53fd3dd0-81b6-4f4a-86e6-920170017c92"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
+  },
   "thornvault-forager": {
     "name": "Thornvault Forager",
     "typeLine": "Creature — Squirrel Ranger",
@@ -44152,6 +44730,30 @@
         "scryfallId": "80bcbe35-7764-4c75-b954-cbba11372dec"
       }
     ]
+  },
+  "thundertrap-trainer-token": {
+    "name": "Thundertrap Trainer",
+    "typeLine": "Token Creature — Otter Wizard",
+    "oracleText": "When this creature enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\n(This token's mana cost is {1}{U}.)",
+    "set": "tblb",
+    "number": "9",
+    "artist": "Borja Pindado",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769",
+      "normal": "https://cards.scryfall.io/normal/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769",
+      "large": "https://cards.scryfall.io/large/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/9/thundertrap-trainer?utm_source=api",
+    "scryfallId": "80bcbe35-7764-4c75-b954-cbba11372dec",
+    "relatedTokens": [
+      {
+        "name": "Thundertrap Trainer",
+        "scryfallId": "80bcbe35-7764-4c75-b954-cbba11372dec"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "tidecaller-mentor": {
     "name": "Tidecaller Mentor",
@@ -45021,6 +45623,40 @@
       {
         "name": "Treasure",
         "scryfallId": "e5f4f810-f95a-41ac-9c3b-47254c03e766"
+      },
+      {
+        "name": "Goblin Shaman",
+        "scryfallId": "0d9461c3-f545-4efb-926e-759961db0495"
+      },
+      {
+        "name": "Smoke Blessing",
+        "scryfallId": "5eb01bef-8989-4b38-a303-0aafab1b33e5"
+      }
+    ]
+  },
+  "treasure-token-blb": {
+    "name": "Treasure",
+    "typeLine": "Token Artifact — Treasure",
+    "oracleText": "{T}, Sacrifice this token: Add one mana of any color.",
+    "set": "tblb",
+    "number": "29",
+    "artist": "Aaron Miller",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762",
+      "normal": "https://cards.scryfall.io/normal/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762",
+      "large": "https://cards.scryfall.io/large/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/29/treasure?utm_source=api",
+    "scryfallId": "ff0357fb-d90c-49c7-b16a-8b52ac686c3b",
+    "relatedTokens": [
+      {
+        "name": "Smaug",
+        "scryfallId": "bb4ac08f-f6a5-49d6-91e9-38c4f217932b"
+      },
+      {
+        "name": "Treasure",
+        "scryfallId": "ff0357fb-d90c-49c7-b16a-8b52ac686c3b"
       },
       {
         "name": "Goblin Shaman",
@@ -47406,6 +48042,28 @@
     "scryfallId": "ae94ab2a-5a6b-4358-ad7f-bdc9a98a9ac0",
     "relatedTokens": []
   },
+  "wall-token-blb": {
+    "name": "Wall",
+    "typeLine": "Token Creature — Wall",
+    "oracleText": "Defender",
+    "set": "tblb",
+    "number": "4",
+    "artist": "Alexander Forssberg",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/2/2/229a41de-91dd-4696-bfc1-10d702787c3e.jpg?1783909772",
+      "normal": "https://cards.scryfall.io/normal/front/2/2/229a41de-91dd-4696-bfc1-10d702787c3e.jpg?1783909772",
+      "large": "https://cards.scryfall.io/large/front/2/2/229a41de-91dd-4696-bfc1-10d702787c3e.jpg?1783909772",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/2/2/229a41de-91dd-4696-bfc1-10d702787c3e.jpg?1783909772"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/4/wall?utm_source=api",
+    "scryfallId": "229a41de-91dd-4696-bfc1-10d702787c3e",
+    "relatedTokens": [
+      {
+        "name": "Wall",
+        "scryfallId": "229a41de-91dd-4696-bfc1-10d702787c3e"
+      }
+    ]
+  },
   "wander-off": {
     "name": "Wander Off",
     "typeLine": "Instant",
@@ -47533,6 +48191,30 @@
         "scryfallId": "81de52ef-7515-4958-abea-fb8ebdcef93c"
       }
     ]
+  },
+  "warren-warleader-token": {
+    "name": "Warren Warleader",
+    "typeLine": "Token Creature — Rabbit Knight",
+    "oracleText": "Whenever you attack, choose one —\n• Create a 1/1 white Rabbit creature token that's tapped and attacking.\n• Attacking creatures you control get +1/+1 until end of turn.\n(This token's mana cost is {2}{W}{W}.)",
+    "set": "tblb",
+    "number": "5",
+    "artist": "Justin Gerard",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771",
+      "normal": "https://cards.scryfall.io/normal/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771",
+      "large": "https://cards.scryfall.io/large/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/5/warren-warleader?utm_source=api",
+    "scryfallId": "5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36",
+    "relatedTokens": [
+      {
+        "name": "Warren Warleader",
+        "scryfallId": "5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36"
+      }
+    ],
+    "power": "1",
+    "toughness": "1"
   },
   "warrior-token": {
     "name": "Warrior",
@@ -49836,665 +50518,5 @@
     "scryfallUri": "https://scryfall.com/card/sld/2111/zuran-orb?utm_source=api",
     "scryfallId": "69937b20-f145-4be0-aaa5-79ceae0d66fb",
     "relatedTokens": []
-  },
-  "fish-token-blb": {
-    "name": "Fish",
-    "typeLine": "Token Creature — Fish",
-    "oracleText": "",
-    "set": "tblb",
-    "number": "7",
-    "artist": "Rhonda Libbey",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771",
-      "normal": "https://cards.scryfall.io/normal/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771",
-      "large": "https://cards.scryfall.io/large/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/d/e/de0d6700-49f0-4233-97ba-cef7821c30ed.jpg?1783909771"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/7/fish?utm_source=api",
-    "scryfallId": "de0d6700-49f0-4233-97ba-cef7821c30ed",
-    "relatedTokens": [
-      {
-        "name": "Fish",
-        "scryfallId": "de0d6700-49f0-4233-97ba-cef7821c30ed"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "treasure-token-blb": {
-    "name": "Treasure",
-    "typeLine": "Token Artifact — Treasure",
-    "oracleText": "{T}, Sacrifice this token: Add one mana of any color.",
-    "set": "tblb",
-    "number": "29",
-    "artist": "Aaron Miller",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762",
-      "normal": "https://cards.scryfall.io/normal/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762",
-      "large": "https://cards.scryfall.io/large/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/f/f/ff0357fb-d90c-49c7-b16a-8b52ac686c3b.jpg?1783909762"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/29/treasure?utm_source=api",
-    "scryfallId": "ff0357fb-d90c-49c7-b16a-8b52ac686c3b",
-    "relatedTokens": [
-      {
-        "name": "Smaug",
-        "scryfallId": "bb4ac08f-f6a5-49d6-91e9-38c4f217932b"
-      },
-      {
-        "name": "Treasure",
-        "scryfallId": "ff0357fb-d90c-49c7-b16a-8b52ac686c3b"
-      },
-      {
-        "name": "Goblin Shaman",
-        "scryfallId": "0d9461c3-f545-4efb-926e-759961db0495"
-      },
-      {
-        "name": "Smoke Blessing",
-        "scryfallId": "5eb01bef-8989-4b38-a303-0aafab1b33e5"
-      }
-    ]
-  },
-  "intrepid-rabbit-token": {
-    "name": "Intrepid Rabbit",
-    "typeLine": "Token Creature — Rabbit Soldier",
-    "oracleText": "When this creature enters, target creature you control gets +1/+1 until end of turn.\n(This token's mana cost is {2}{W}.)",
-    "set": "tblb",
-    "number": "2",
-    "artist": "Artur Treffner",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772",
-      "normal": "https://cards.scryfall.io/normal/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772",
-      "large": "https://cards.scryfall.io/large/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/3/b/3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab.jpg?1783909772"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/2/intrepid-rabbit?utm_source=api",
-    "scryfallId": "3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab",
-    "relatedTokens": [
-      {
-        "name": "Intrepid Rabbit",
-        "scryfallId": "3b1cd58d-c0bc-48e5-b6fa-fb222fba77ab"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "warren-warleader-token": {
-    "name": "Warren Warleader",
-    "typeLine": "Token Creature — Rabbit Knight",
-    "oracleText": "Whenever you attack, choose one —\n• Create a 1/1 white Rabbit creature token that's tapped and attacking.\n• Attacking creatures you control get +1/+1 until end of turn.\n(This token's mana cost is {2}{W}{W}.)",
-    "set": "tblb",
-    "number": "5",
-    "artist": "Justin Gerard",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771",
-      "normal": "https://cards.scryfall.io/normal/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771",
-      "large": "https://cards.scryfall.io/large/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/5/c/5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36.jpg?1783909771"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/5/warren-warleader?utm_source=api",
-    "scryfallId": "5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36",
-    "relatedTokens": [
-      {
-        "name": "Warren Warleader",
-        "scryfallId": "5cc9b628-0a3a-4d09-ae4a-57c7f6f9ac36"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "finch-formation-token": {
-    "name": "Finch Formation",
-    "typeLine": "Token Creature — Bird Scout",
-    "oracleText": "Flying\nWhen this creature enters, target creature you control gains flying until end of turn.\n(This token's mana cost is {2}{U}.)",
-    "set": "tblb",
-    "number": "6",
-    "artist": "Rhonda Libbey",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771",
-      "normal": "https://cards.scryfall.io/normal/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771",
-      "large": "https://cards.scryfall.io/large/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/c/8/c8be9b74-6f1a-4692-a09a-1013cae4da18.jpg?1783909771"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/6/finch-formation?utm_source=api",
-    "scryfallId": "c8be9b74-6f1a-4692-a09a-1013cae4da18",
-    "relatedTokens": [
-      {
-        "name": "Finch Formation",
-        "scryfallId": "c8be9b74-6f1a-4692-a09a-1013cae4da18"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "splash-lasher-token": {
-    "name": "Splash Lasher",
-    "typeLine": "Token Creature — Frog Wizard",
-    "oracleText": "When this creature enters, tap up to one target creature and put a stun counter on it.\n(This token's mana cost is {3}{U}.)",
-    "set": "tblb",
-    "number": "8",
-    "artist": "Izzy",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771",
-      "normal": "https://cards.scryfall.io/normal/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771",
-      "large": "https://cards.scryfall.io/large/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/5/3/53065735-c427-458e-ade4-ec2d81c8d277.jpg?1783909771"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/8/splash-lasher?utm_source=api",
-    "scryfallId": "53065735-c427-458e-ade4-ec2d81c8d277",
-    "relatedTokens": [
-      {
-        "name": "Splash Lasher",
-        "scryfallId": "53065735-c427-458e-ade4-ec2d81c8d277"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "thundertrap-trainer-token": {
-    "name": "Thundertrap Trainer",
-    "typeLine": "Token Creature — Otter Wizard",
-    "oracleText": "When this creature enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\n(This token's mana cost is {1}{U}.)",
-    "set": "tblb",
-    "number": "9",
-    "artist": "Borja Pindado",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769",
-      "normal": "https://cards.scryfall.io/normal/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769",
-      "large": "https://cards.scryfall.io/large/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/8/0/80bcbe35-7764-4c75-b954-cbba11372dec.jpg?1783909769"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/9/thundertrap-trainer?utm_source=api",
-    "scryfallId": "80bcbe35-7764-4c75-b954-cbba11372dec",
-    "relatedTokens": [
-      {
-        "name": "Thundertrap Trainer",
-        "scryfallId": "80bcbe35-7764-4c75-b954-cbba11372dec"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "darkstar-augur-token": {
-    "name": "Darkstar Augur",
-    "typeLine": "Token Creature — Bat Warlock",
-    "oracleText": "Flying\nAt the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value.\n(This token's mana cost is {2}{B}.)",
-    "set": "tblb",
-    "number": "11",
-    "artist": "Irina Nordsol",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771",
-      "normal": "https://cards.scryfall.io/normal/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771",
-      "large": "https://cards.scryfall.io/large/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/0/1/01b55966-0910-484d-9b2b-0a59233c44c4.jpg?1783909771"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/11/darkstar-augur?utm_source=api",
-    "scryfallId": "01b55966-0910-484d-9b2b-0a59233c44c4",
-    "relatedTokens": [
-      {
-        "name": "Darkstar Augur",
-        "scryfallId": "01b55966-0910-484d-9b2b-0a59233c44c4"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "iridescent-vinelasher-token": {
-    "name": "Iridescent Vinelasher",
-    "typeLine": "Token Creature — Lizard Assassin",
-    "oracleText": "Landfall — Whenever a land you control enters, this creature deals 1 damage to target opponent.\n(This token's mana cost is {B}.)",
-    "set": "tblb",
-    "number": "12",
-    "artist": "Ron Spears",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768",
-      "normal": "https://cards.scryfall.io/normal/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768",
-      "large": "https://cards.scryfall.io/large/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/2/f/2f55c677-dc14-4ae3-9518-0d80b528c3fb.jpg?1783909768"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/12/iridescent-vinelasher?utm_source=api",
-    "scryfallId": "2f55c677-dc14-4ae3-9518-0d80b528c3fb",
-    "relatedTokens": [
-      {
-        "name": "Iridescent Vinelasher",
-        "scryfallId": "2f55c677-dc14-4ae3-9518-0d80b528c3fb"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "starscape-cleric-token": {
-    "name": "Starscape Cleric",
-    "typeLine": "Token Creature — Bat Cleric",
-    "oracleText": "Flying\nThis creature can't block.\nWhenever you gain life, each opponent loses 1 life.\n(This token's mana cost is {1}{B}.)",
-    "set": "tblb",
-    "number": "15",
-    "artist": "Danny Schwartz",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768",
-      "normal": "https://cards.scryfall.io/normal/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768",
-      "large": "https://cards.scryfall.io/large/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/5/3/5379a77e-4b98-4abc-b967-fbc76bb85fc6.jpg?1783909768"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/15/starscape-cleric?utm_source=api",
-    "scryfallId": "5379a77e-4b98-4abc-b967-fbc76bb85fc6",
-    "relatedTokens": [
-      {
-        "name": "Starscape Cleric",
-        "scryfallId": "5379a77e-4b98-4abc-b967-fbc76bb85fc6"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "thornplate-intimidator-token": {
-    "name": "Thornplate Intimidator",
-    "typeLine": "Token Creature — Rat Rogue",
-    "oracleText": "When this creature enters, target opponent loses 3 life unless they sacrifice a nonland permanent or discard a card.\n(This token's mana cost is {3}{B}.)",
-    "set": "tblb",
-    "number": "16",
-    "artist": "Filip Burburan",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767",
-      "normal": "https://cards.scryfall.io/normal/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767",
-      "large": "https://cards.scryfall.io/large/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/5/3/53fd3dd0-81b6-4f4a-86e6-920170017c92.jpg?1783909767"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/16/thornplate-intimidator?utm_source=api",
-    "scryfallId": "53fd3dd0-81b6-4f4a-86e6-920170017c92",
-    "relatedTokens": [
-      {
-        "name": "Thornplate Intimidator",
-        "scryfallId": "53fd3dd0-81b6-4f4a-86e6-920170017c92"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "coruscation-mage-token": {
-    "name": "Coruscation Mage",
-    "typeLine": "Token Creature — Otter Wizard",
-    "oracleText": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent.\n(This token's mana cost is {1}{R}.)",
-    "set": "tblb",
-    "number": "17",
-    "artist": "Gaboleps",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767",
-      "normal": "https://cards.scryfall.io/normal/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767",
-      "large": "https://cards.scryfall.io/large/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/6/6/6674c208-4d8d-4833-bee2-bfc87c93049d.jpg?1783909767"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/17/coruscation-mage?utm_source=api",
-    "scryfallId": "6674c208-4d8d-4833-bee2-bfc87c93049d",
-    "relatedTokens": [
-      {
-        "name": "Coruscation Mage",
-        "scryfallId": "6674c208-4d8d-4833-bee2-bfc87c93049d"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "manifold-mouse-token": {
-    "name": "Manifold Mouse",
-    "typeLine": "Token Creature — Mouse Soldier",
-    "oracleText": "At the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn.\n(This token's mana cost is {1}{R}.)",
-    "set": "tblb",
-    "number": "18",
-    "artist": "Serena Malyon",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766",
-      "normal": "https://cards.scryfall.io/normal/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766",
-      "large": "https://cards.scryfall.io/large/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/f/5/f5067c54-0f31-40e6-9ead-5d0183c9f00a.jpg?1783909766"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/18/manifold-mouse?utm_source=api",
-    "scryfallId": "f5067c54-0f31-40e6-9ead-5d0183c9f00a",
-    "relatedTokens": [
-      {
-        "name": "Manifold Mouse",
-        "scryfallId": "f5067c54-0f31-40e6-9ead-5d0183c9f00a"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "steampath-charger-token": {
-    "name": "Steampath Charger",
-    "typeLine": "Token Creature — Lizard Warlock",
-    "oracleText": "When this creature dies, it deals 1 damage to target player.\n(This token's mana cost is {1}{R}.)",
-    "set": "tblb",
-    "number": "19",
-    "artist": "Alex Stone",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767",
-      "normal": "https://cards.scryfall.io/normal/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767",
-      "large": "https://cards.scryfall.io/large/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/6/5/65a41850-49d2-4c1f-84df-cc7f7fb951f8.jpg?1783909767"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/19/steampath-charger?utm_source=api",
-    "scryfallId": "65a41850-49d2-4c1f-84df-cc7f7fb951f8",
-    "relatedTokens": [
-      {
-        "name": "Steampath Charger",
-        "scryfallId": "65a41850-49d2-4c1f-84df-cc7f7fb951f8"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "pawpatch-recruit-token": {
-    "name": "Pawpatch Recruit",
-    "typeLine": "Token Creature — Rabbit Warrior",
-    "oracleText": "Trample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature.\n(This token's mana cost is {G}.)",
-    "set": "tblb",
-    "number": "21",
-    "artist": "Johan Grenier",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766",
-      "normal": "https://cards.scryfall.io/normal/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766",
-      "large": "https://cards.scryfall.io/large/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/7/c/7cdd8679-93a7-4e58-a6f3-b48897697e89.jpg?1783909766"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/21/pawpatch-recruit?utm_source=api",
-    "scryfallId": "7cdd8679-93a7-4e58-a6f3-b48897697e89",
-    "relatedTokens": [
-      {
-        "name": "Pawpatch Recruit",
-        "scryfallId": "7cdd8679-93a7-4e58-a6f3-b48897697e89"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "rust-shield-rampager-token": {
-    "name": "Rust-Shield Rampager",
-    "typeLine": "Token Creature — Raccoon Warrior",
-    "oracleText": "This creature can't be blocked by creatures with power 2 or less.\n(This token's mana cost is {3}{G}.)",
-    "set": "tblb",
-    "number": "22",
-    "artist": "Steve Ellis",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766",
-      "normal": "https://cards.scryfall.io/normal/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766",
-      "large": "https://cards.scryfall.io/large/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/e/2/e2dd6325-e3d8-4816-ac52-8838c12b4922.jpg?1783909766"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/22/rust-shield-rampager?utm_source=api",
-    "scryfallId": "e2dd6325-e3d8-4816-ac52-8838c12b4922",
-    "relatedTokens": [
-      {
-        "name": "Rust-Shield Rampager",
-        "scryfallId": "e2dd6325-e3d8-4816-ac52-8838c12b4922"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "tender-wildguide-token": {
-    "name": "Tender Wildguide",
-    "typeLine": "Token Creature — Possum Druid",
-    "oracleText": "{T}: Add one mana of any color.\n{T}: Put a +1/+1 counter on this creature.\n(This token's mana cost is {1}{G}.)",
-    "set": "tblb",
-    "number": "24",
-    "artist": "Jakob Eirich",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766",
-      "normal": "https://cards.scryfall.io/normal/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766",
-      "large": "https://cards.scryfall.io/large/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/8/8/88fb4e41-7ce4-45ca-b365-fcde289ffe8c.jpg?1783909766"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/24/tender-wildguide?utm_source=api",
-    "scryfallId": "88fb4e41-7ce4-45ca-b365-fcde289ffe8c",
-    "relatedTokens": [
-      {
-        "name": "Tender Wildguide",
-        "scryfallId": "88fb4e41-7ce4-45ca-b365-fcde289ffe8c"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "steelburr-champion-token": {
-    "name": "Steelburr Champion",
-    "typeLine": "Token Creature — Mouse Soldier",
-    "oracleText": "Vigilance\nWhenever an opponent casts a noncreature spell, put a +1/+1 counter on this creature. (This token's mana cost is {2}{W}.)",
-    "set": "tblc",
-    "number": "10",
-    "artist": "Josiah \"Jo\" Cameron",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760",
-      "normal": "https://cards.scryfall.io/normal/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760",
-      "large": "https://cards.scryfall.io/large/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/e/3/e3d40cb6-e227-40bc-9f6f-baa67e4edcec.jpg?1783909760"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/10/steelburr-champion?utm_source=api",
-    "scryfallId": "e3d40cb6-e227-40bc-9f6f-baa67e4edcec",
-    "relatedTokens": [
-      {
-        "name": "Steelburr Champion",
-        "scryfallId": "e3d40cb6-e227-40bc-9f6f-baa67e4edcec"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "agate-instigator-token": {
-    "name": "Agate Instigator",
-    "typeLine": "Token Creature — Lizard Rogue",
-    "oracleText": "Whenever another creature you control enters, this creature deals 1 damage to each opponent.\n(This token's mana cost is {1}{R}.)",
-    "set": "tblc",
-    "number": "20",
-    "artist": "Quintin Gleim",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756",
-      "normal": "https://cards.scryfall.io/normal/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756",
-      "large": "https://cards.scryfall.io/large/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/9/1/917f0578-eb06-4317-9279-70f5e1eff5b2.jpg?1783909756"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/20/agate-instigator?utm_source=api",
-    "scryfallId": "917f0578-eb06-4317-9279-70f5e1eff5b2",
-    "relatedTokens": [
-      {
-        "name": "Agate Instigator",
-        "scryfallId": "917f0578-eb06-4317-9279-70f5e1eff5b2"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "prosperous-bandit-token": {
-    "name": "Prosperous Bandit",
-    "typeLine": "Token Creature — Raccoon Rogue",
-    "oracleText": "First strike\nWhenever this creature deals combat damage to a player, create that many tapped Treasure tokens.\n(This token's mana cost is {2}{R}.)",
-    "set": "tblc",
-    "number": "23",
-    "artist": "Mark Behm",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755",
-      "normal": "https://cards.scryfall.io/normal/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755",
-      "large": "https://cards.scryfall.io/large/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/9/b/9b338247-1f5c-43b7-a66d-ddee01426917.jpg?1783909755"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/23/prosperous-bandit?utm_source=api",
-    "scryfallId": "9b338247-1f5c-43b7-a66d-ddee01426917",
-    "relatedTokens": [
-      {
-        "name": "Prosperous Bandit",
-        "scryfallId": "9b338247-1f5c-43b7-a66d-ddee01426917"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "rabbit-token-blb": {
-    "name": "Rabbit",
-    "typeLine": "Token Creature — Rabbit",
-    "oracleText": "",
-    "set": "tblb",
-    "number": "3",
-    "artist": "Gina Matarazzo",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772",
-      "normal": "https://cards.scryfall.io/normal/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772",
-      "large": "https://cards.scryfall.io/large/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/8/1/81de52ef-7515-4958-abea-fb8ebdcef93c.jpg?1783909772"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/3/rabbit?utm_source=api",
-    "scryfallId": "81de52ef-7515-4958-abea-fb8ebdcef93c",
-    "relatedTokens": [
-      {
-        "name": "Rabbit",
-        "scryfallId": "81de52ef-7515-4958-abea-fb8ebdcef93c"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "food-token-blb": {
-    "name": "Food",
-    "typeLine": "Token Artifact — Food",
-    "oracleText": "{2}, {T}, Sacrifice this token: You gain 3 life.",
-    "set": "tblb",
-    "number": "27",
-    "artist": "David Frasheski",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
-      "normal": "https://cards.scryfall.io/normal/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
-      "large": "https://cards.scryfall.io/large/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/0/d/0dce2241-e58b-41d4-b57c-9794fc8ee004.jpg?1783909763"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/27/food?utm_source=api",
-    "scryfallId": "0dce2241-e58b-41d4-b57c-9794fc8ee004",
-    "relatedTokens": [
-      {
-        "name": "Food",
-        "scryfallId": "0dce2241-e58b-41d4-b57c-9794fc8ee004"
-      },
-      {
-        "name": "Boar",
-        "scryfallId": "365b2234-c29d-42db-a8e0-80685a4b6434"
-      }
-    ]
-  },
-  "bird-token-blc": {
-    "name": "Bird",
-    "typeLine": "Token Creature — Bird",
-    "oracleText": "Flying",
-    "set": "tblc",
-    "number": "11",
-    "artist": "Tuan Duong Chu",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
-      "normal": "https://cards.scryfall.io/normal/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
-      "large": "https://cards.scryfall.io/large/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/e/0/e0796ccd-b8ba-49c9-b76b-4fce55c242dc.jpg?1783909759"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/11/bird?utm_source=api",
-    "scryfallId": "e0796ccd-b8ba-49c9-b76b-4fce55c242dc",
-    "relatedTokens": [
-      {
-        "name": "Bird",
-        "scryfallId": "e0796ccd-b8ba-49c9-b76b-4fce55c242dc"
-      }
-    ],
-    "power": "2",
-    "toughness": "2"
-  },
-  "octopus-token-blc": {
-    "name": "Octopus",
-    "typeLine": "Token Creature — Octopus",
-    "oracleText": "",
-    "set": "tblc",
-    "number": "14",
-    "artist": "Craig J Spearing",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
-      "normal": "https://cards.scryfall.io/normal/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
-      "large": "https://cards.scryfall.io/large/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/9/f/9fc10475-5eaf-47ea-a45c-3948a632f365.jpg?1783909757"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/14/octopus?utm_source=api",
-    "scryfallId": "9fc10475-5eaf-47ea-a45c-3948a632f365",
-    "relatedTokens": [
-      {
-        "name": "Octopus",
-        "scryfallId": "9fc10475-5eaf-47ea-a45c-3948a632f365"
-      }
-    ],
-    "power": "8",
-    "toughness": "8"
-  },
-  "flowerfoot-swordmaster-token": {
-    "name": "Flowerfoot Swordmaster",
-    "typeLine": "Token Creature — Mouse Soldier",
-    "oracleText": "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, Mice you control get +1/+0 until end of turn.\n(This token's mana cost is {W}.)",
-    "set": "tblb",
-    "number": "1",
-    "artist": "Vincent Christiaens",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
-      "normal": "https://cards.scryfall.io/normal/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
-      "large": "https://cards.scryfall.io/large/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/3/1/31c977b7-12cb-4e6f-8260-a7399b60940f.jpg?1783909772"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/1/flowerfoot-swordmaster?utm_source=api",
-    "scryfallId": "31c977b7-12cb-4e6f-8260-a7399b60940f",
-    "relatedTokens": [
-      {
-        "name": "Flowerfoot Swordmaster",
-        "scryfallId": "31c977b7-12cb-4e6f-8260-a7399b60940f"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "squirrel-token-blb": {
-    "name": "Squirrel",
-    "typeLine": "Token Creature — Squirrel",
-    "oracleText": "",
-    "set": "tblb",
-    "number": "23",
-    "artist": "Daria Aksenova",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
-      "normal": "https://cards.scryfall.io/normal/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
-      "large": "https://cards.scryfall.io/large/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/5/a/5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0.jpg?1783909765"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/23/squirrel?utm_source=api",
-    "scryfallId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0",
-    "relatedTokens": [
-      {
-        "name": "Squirrel",
-        "scryfallId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
-  },
-  "bushy-bodyguard-token": {
-    "name": "Bushy Bodyguard",
-    "typeLine": "Token Creature — Squirrel Warrior",
-    "oracleText": "When this creature enters, you may forage. If you do, put two +1/+1 counters on it.\n(This token's mana cost is {1}{G}.)",
-    "set": "tblb",
-    "number": "20",
-    "artist": "Jakub Kasper",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
-      "normal": "https://cards.scryfall.io/normal/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
-      "large": "https://cards.scryfall.io/large/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/c/2/c247d48f-d1e9-4b28-b372-bf4eea67cb8c.jpg?1783909767"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/20/bushy-bodyguard?utm_source=api",
-    "scryfallId": "c247d48f-d1e9-4b28-b372-bf4eea67cb8c",
-    "relatedTokens": [
-      {
-        "name": "Bushy Bodyguard",
-        "scryfallId": "c247d48f-d1e9-4b28-b372-bf4eea67cb8c"
-      }
-    ],
-    "power": "1",
-    "toughness": "1"
   }
 }

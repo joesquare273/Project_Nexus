@@ -164,9 +164,10 @@ export function enterStep(ctx: Ctx, step: Step): void {
         if (c.zone === 'exile' && c.returnFromExileAtEndStep) {
           delete c.returnFromExileAtEndStep;
           const counters = c.returnFromExileCounters ?? 0;
+          const kind = c.returnFromExileCounterKind ?? '+1/+1';
           moveCard(ctx, c.id, 'battlefield');
-          // Parting Gust: "with a +1/+1 counter on it".
-          if (counters > 0 && s.cards[c.id]?.zone === 'battlefield') addCounters(ctx, c.id, counters, c.owner);
+          // Parting Gust: "with a +1/+1 counter on it"; Salvation Swan: "with a flying counter on it".
+          if (counters > 0 && s.cards[c.id]?.zone === 'battlefield') addCounters(ctx, c.id, counters, c.owner, kind);
         }
       }
       // Blitz and unearth: "at the beginning of the next end step" (done as the step begins, without using the stack).

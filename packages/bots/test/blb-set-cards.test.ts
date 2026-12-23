@@ -8,6 +8,7 @@
 // Group BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adept (casting creatures from the graveyard by foraging), Ygra, Eater of All and Sugar-Coat.
 // Group BLB6: Expend ("whenever you expend N": as you spend your Nth total mana on spells this turn) and the 12 expend cards, Pyreswipe Hawk and Trailtracker Scout from the Commander decks among them.
 // Group BLB7: the five Seasons ("choose up to five {P} worth of modes", rule 700.2h) and seven threshold cards.
+// Group BLB8a: the set's 22 remaining white cards (Builder's and Caretaker's Talent bring "when this Class becomes level N").
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -1899,7 +1900,7 @@ describe("BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adep
     mana(s, 'P1', { C: 2 });
     s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: meal, ability: 0 }), { targets: toPlayer('P2') }).state;
     expect([s.players.P1!.life, s.players.P2!.graveyard.length, s.players.P2!.library.length]).toEqual([23, 2, library - 2]);
-    expect(rulesSummary(s.cardDefs['scavengers-talent']!)).toBe('Whenever one or more creatures you control die, create a food token. This triggers only once each turn. Whenever you sacrifice a permanent, target player mills 2. At the beginning of your end step, you may sacrifice three other nonland permanents and if you do, put a creature card from your graveyard onto the battlefield under your control with a finality counter on it.');
+    expect(rulesSummary(s.cardDefs['scavengers-talent']!)).toBe('Whenever one or more creatures you control die, create a food token. This triggers only once each turn. Level 2 — Whenever you sacrifice a permanent, target player mills 2. Level 3 — At the beginning of your end step, you may sacrifice three other nonland permanents and if you do, put a creature card from your graveyard onto the battlefield under your control with a finality counter on it.');
   });
 
   it("Scavenger's Talent, level 3: at your end step, sacrifice exactly three other nonland permanents (or none) to return a creature card with a finality counter", () => {
@@ -2623,5 +2624,348 @@ describe('BLB7: threshold', () => {
     mana(t, 'P1', { U: 1, B: 1, C: 1 });
     t = cast(t, { type: 'CastSpell', player: 'P1', card: second }).state;
     expect([zone(t, second), zone(t, bear)]).toEqual(['battlefield', 'battlefield']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Group BLB8a: the white cards
+// ---------------------------------------------------------------------------
+
+/** Sacrifices a Food for 3 life (a real life-gain event). */
+function eatFood(s: GameState, pid = 'P1'): GameState {
+  const f = food(s, pid);
+  mana(s, pid, { C: 2 });
+  return cast(s, { type: 'ActivateAbility', player: pid, card: f, ability: 0 }).state;
+}
+const level = (s: GameState, id: string, ability: number) => cast(s, { type: 'ActivateAbility', player: 'P1', card: id, ability }).state;
+
+describe('BLB8a: white', () => {
+  it('Beza: a Treasure, 4 life, two Fish and a card, each only if an opponent is ahead in that', () => {
+    let s = game();
+    for (let i = 0; i < 2; i++) put(s, 'P2', 'plains');
+    // Beza counts itself: two creatures are more than its one.
+    put(s, 'P2', 'test-bear');
+    put(s, 'P2', 'test-frog');
+    put(s, 'P2', 'island', 'hand');
+    s.players.P2!.life = 21;
+    put(s, 'P1', 'island', 'library');
+    const beza = put(s, 'P1', 'beza-the-bounding-spring', 'hand');
+    mana(s, 'P1', { W: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: beza }).state;
+    expect([tokensOf(s, 'P1', 'treasure-token-blb').length, s.players.P1!.life, tokensOf(s, 'P1', 'fish-token-blb').length, s.players.P1!.hand.length]).toEqual([1, 24, 2, 1]);
+    // Even or ahead in everything: nothing.
+    let t = game();
+    put(t, 'P1', 'plains');
+    put(t, 'P2', 'test-bear');
+    const again = put(t, 'P1', 'beza-the-bounding-spring', 'hand');
+    put(t, 'P1', 'island', 'hand');
+    mana(t, 'P1', { W: 2, C: 2 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: again }).state;
+    expect([tokensOf(t, 'P1', 'treasure-token-blb').length, t.players.P1!.life, tokensOf(t, 'P1', 'fish-token-blb').length, t.players.P1!.hand.length]).toEqual([0, 20, 0, 1]);
+  });
+
+  it("Brave-Kin Duo and Warren Elder: +1/+1 to one creature (as a sorcery), or to all of yours", () => {
+    let s = game();
+    const duo = put(s, 'P1', 'brave-kin-duo');
+    const elder = put(s, 'P1', 'warren-elder');
+    const bear = put(s, 'P1', 'test-bear');
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: duo, ability: 0, targets: [card(bear)] }).state;
+    expect(powerOf(s, s.cards[bear]!)).toBe(2);
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: elder, ability: 0 }).state;
+    expect([bear, duo, elder].map((id) => powerOf(s, s.cards[id]!))).toEqual([3, 2, 3]);
+    s = goTo(s, 'beginCombat');
+    mana(s, 'P1', { C: 1 });
+    expect(abilitiesOf(s, duo)).toHaveLength(0);
+  });
+
+  it("Builder's Talent: a 0/4 Wall; level 2 counters as noncreature, nonland permanents enter; level 3 returns one from your graveyard", () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const talent = put(s, 'P1', 'builders-talent', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: talent }).state;
+    const [wall] = tokensOf(s, 'P1', 'wall-token-blb');
+    expect([powerOf(s, s.cards[wall!]!), toughnessOf(s, s.cards[wall!]!), hasKeyword(s, s.cards[wall!]!, 'Defender')]).toEqual([0, 4, true]);
+    // Level 1 doesn't have the counter ability yet.
+    const ring = put(s, 'P1', 'sol-ring', 'hand');
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: ring }).state;
+    expect(plusOnes(s, bear)).toBe(0);
+    mana(s, 'P1', { W: 1 });
+    s = level(s, talent, 0);
+    expect(s.cards[talent]!.classLevel).toBe(2);
+    const second = put(s, 'P1', 'sol-ring', 'hand');
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second }, { targets: toCard(bear) }).state;
+    expect(plusOnes(s, bear)).toBe(1);
+    // Level 3: "return target noncreature, nonland permanent card from your graveyard to the battlefield" (and it enters, so level 2 counts it).
+    const gone = put(s, 'P1', 'hoarders-overflow', 'graveyard');
+    put(s, 'P1', 'test-frog', 'graveyard');
+    mana(s, 'P1', { W: 1, C: 4 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 1 }, { targets: (options) => toCard(options.some((o) => o[0]?.kind === 'card' && o[0].card === gone) ? gone : bear)(options) }).state;
+    expect([s.cards[talent]!.classLevel, zone(s, gone), plusOnes(s, bear)]).toEqual([3, 'battlefield', 2]);
+    expect(rulesSummary(s.cardDefs['builders-talent']!)).toBe('When this enters, create a wall token. Level 2 — Whenever one or more noncreature nonland permanents you control enter, put a +1/+1 counter on target creature you control. When this Class becomes level 3, return target noncreature nonland permanent card from your graveyard to the battlefield.');
+  });
+
+  it("Caretaker's Talent: a card when tokens enter (once each turn); level 2 copies a token; level 3 gives creature tokens +2/+2", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'caretakers-talent');
+    const rabbit = put(s, 'P1', 'rabbit-token-blb', 'battlefield', { isToken: true });
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'island', 'library');
+    mana(s, 'P1', { W: 1 });
+    s = level(s, talent, 0);
+    // The copy enters: one card.
+    expect([tokensOf(s, 'P1', 'rabbit-token-blb').length, s.players.P1!.hand.length]).toEqual([2, 1]);
+    const cake = put(s, 'P1', 'carrot-cake', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: cake }).state;
+    expect([tokensOf(s, 'P1', 'rabbit-token-blb').length, s.players.P1!.hand.length]).toEqual([3, 1]);
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = level(s, talent, 1);
+    expect(tokensOf(s, 'P1', 'rabbit-token-blb').map((id) => powerOf(s, s.cards[id]!))).toEqual([3, 3, 3]);
+    expect(powerOf(s, s.cards[rabbit]!)).toBe(3);
+  });
+
+  it('Carrot Cake: a Rabbit and scry 1 as it enters and again when you sacrifice it', () => {
+    let s = game();
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    const cake = put(s, 'P1', 'carrot-cake', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: cake }));
+    expect(s.pending.kind).toBe('surveil');
+    s = settle(s).state;
+    expect(tokensOf(s, 'P1', 'rabbit-token-blb')).toHaveLength(1);
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: cake, ability: 0 }).state;
+    expect([zone(s, cake), s.players.P1!.life, tokensOf(s, 'P1', 'rabbit-token-blb').length]).toEqual(['graveyard', 23, 2]);
+  });
+
+  it('Driftgloom Coyote: exiles an opposing creature until it leaves, with a +1/+1 counter if that creature had power 2 or less', () => {
+    let s = game();
+    const small = put(s, 'P2', 'test-bear');
+    const coyote = put(s, 'P1', 'driftgloom-coyote', 'hand');
+    mana(s, 'P1', { W: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: coyote }).state;
+    expect([zone(s, small), plusOnes(s, coyote)]).toEqual(['exile', 1]);
+    moveCard({ s, ev: [] }, coyote, 'graveyard');
+    expect(zone(s, small)).toBe('battlefield');
+    let t = game();
+    const big = put(t, 'P2', 'harvestrite-host');
+    const other = put(t, 'P1', 'driftgloom-coyote', 'hand');
+    mana(t, 'P1', { W: 2, C: 3 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: other }).state;
+    expect([zone(t, big), plusOnes(t, other)]).toEqual(['exile', 0]);
+  });
+
+  it("Essence Channeler: flying and vigilance once you've lost life this turn; a counter when you gain life; its counters move when it dies", () => {
+    let s = game();
+    const channeler = put(s, 'P1', 'essence-channeler');
+    const bear = put(s, 'P1', 'test-bear');
+    expect(hasKeyword(s, s.cards[channeler]!, 'Flying')).toBe(false);
+    s.players.P1!.lifeLostThisTurn = 1;
+    expect([hasKeyword(s, s.cards[channeler]!, 'Flying'), hasKeyword(s, s.cards[channeler]!, 'Vigilance')]).toEqual([true, true]);
+    s = eatFood(s);
+    s = eatFood(s);
+    expect(plusOnes(s, channeler)).toBe(2);
+    // Sonar Strike kills it (tapped); its two counters go to the Bear.
+    s.cards[channeler]!.tapped = true;
+    const strike = put(s, 'P1', 'sonar-strike', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: strike, targets: [card(channeler)] }, { targets: toCard(bear) }).state;
+    expect([zone(s, channeler), plusOnes(s, bear)]).toEqual(['graveyard', 2]);
+  });
+
+  it('Feather of Flight: flash; draws as it enters; +1/+0 and flying', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'beginCombat');
+    const feather = put(s, 'P1', 'feather-of-flight', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: feather, targets: [card(bear)] }).state;
+    expect([s.cards[feather]!.attachedTo, s.players.P1!.hand.length, powerOf(s, s.cards[bear]!), hasKeyword(s, s.cards[bear]!, 'Flying')]).toEqual([bear, 1, 2, true]);
+  });
+
+  it('Harvestrite Host: +1/+0 as it or another Rabbit enters; the second time this turn, a card too', () => {
+    let s = game();
+    const host = put(s, 'P1', 'harvestrite-host');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    const first = put(s, 'P1', 'test-rabbit', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: first }, { targets: toCard(host) }).state;
+    expect([powerOf(s, s.cards[host]!), s.players.P1!.hand.length]).toEqual([4, 0]);
+    const second = put(s, 'P1', 'test-rabbit', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second }, { targets: toCard(host) }).state;
+    expect([powerOf(s, s.cards[host]!), s.players.P1!.hand.length]).toEqual([5, 1]);
+    // A Frog isn't a Rabbit.
+    const frog = put(s, 'P1', 'test-frog', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: frog }).state;
+    expect(powerOf(s, s.cards[host]!)).toBe(5);
+  });
+
+  it('Jackdaw Savior: when it or another flier of yours dies, another creature card with lesser mana value returns', () => {
+    let s = game();
+    put(s, 'P1', 'jackdaw-savior');
+    const duo = put(s, 'P1', 'lifecreed-duo', 'battlefield', { tapped: true });
+    const cheap = put(s, 'P1', 'test-rat', 'graveyard');
+    const same = put(s, 'P1', 'brave-kin-duo', 'graveyard');
+    put(s, 'P1', 'warren-elder', 'graveyard');
+    const strike = put(s, 'P1', 'sonar-strike', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    let offered: string[] = [];
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: strike, targets: [card(duo)] }, { targets: (options) => { offered = offeredIds(options); return toCard(cheap)(options); } }).state;
+    // Lifecreed Duo has mana value 2: the 1-mana creature cards qualify, the 2-mana Warren Elder and the Duo itself don't.
+    expect(offered.sort()).toEqual([cheap, same].sort());
+    expect(zone(s, cheap)).toBe('battlefield');
+  });
+
+  it('Lifecreed Duo: 1 life as another creature of yours enters', () => {
+    let s = game();
+    put(s, 'P1', 'lifecreed-duo');
+    const frog = put(s, 'P1', 'test-frog', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: frog }).state;
+    expect(s.players.P1!.life).toBe(21);
+  });
+
+  it("Mabel's Mettle: +2/+2 and +1/+1 on two different creatures", () => {
+    let s = game();
+    const a = put(s, 'P1', 'test-bear');
+    const b = put(s, 'P1', 'test-frog');
+    const mettle = put(s, 'P1', 'mabels-mettle', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: mettle, targets: [card(a), card(a)] })).toMatch(/different targets/);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mettle, targets: [card(a), card(b)] }).state;
+    expect([powerOf(s, s.cards[a]!), powerOf(s, s.cards[b]!)]).toEqual([3, 2]);
+    expect(rulesSummary(s.cardDefs['mabels-mettle']!)).toBe('Target creature gets +2/+2 until end of turn. Up to one other target creature gets +1/+1 until end of turn.');
+  });
+
+  it('Pileated Provisioner: its counter goes on a creature you control without flying', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const frog = put(s, 'P1', 'test-frog');
+    const flier = put(s, 'P1', 'lifecreed-duo');
+    const theirs = put(s, 'P2', 'test-rat');
+    const bird = put(s, 'P1', 'pileated-provisioner', 'hand');
+    mana(s, 'P1', { W: 1, C: 4 });
+    let offered: string[] = [];
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bird }, { targets: (options) => { offered = offeredIds(options); return toCard(frog)(options); } }).state;
+    // Not the Duo (flying), the Provisioner itself (flying) or an opponent's creature.
+    expect(offered.sort()).toEqual([bear, frog].sort());
+    expect([bear, frog, flier, theirs].map((id) => plusOnes(s, id))).toEqual([0, 1, 0, 0]);
+  });
+
+  it('Rabbit Response: creatures you control get +2/+1; scry 2 only if you control a Rabbit', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    for (let i = 0; i < 2; i++) put(s, 'P1', 'island', 'library');
+    const response = put(s, 'P1', 'rabbit-response', 'hand');
+    mana(s, 'P1', { W: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: response }).state;
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!), s.pending.kind]).toEqual([3, 2, 'priority']);
+    put(s, 'P1', 'test-rabbit');
+    const again = put(s, 'P1', 'rabbit-response', 'hand');
+    mana(s, 'P1', { W: 2, C: 2 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: again }));
+    expect(s.pending.kind).toBe('surveil');
+  });
+
+  it('Salvation Swan: exiles a creature of yours without flying; it returns at the next end step with a flying counter', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const swan = put(s, 'P1', 'salvation-swan', 'hand');
+    s = goTo(s, 'beginCombat');
+    mana(s, 'P1', { W: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: swan }, { targets: toCard(bear) }).state;
+    expect(zone(s, bear)).toBe('exile');
+    s = goTo(s, 'end');
+    expect([zone(s, bear), countersOf(s.cards[bear]!, 'flying'), hasKeyword(s, s.cards[bear]!, 'Flying')]).toEqual(['battlefield', 1, true]);
+  });
+
+  it('Seasoned Warrenguard: +2/+0 when it attacks while you control a token', () => {
+    let s = game();
+    const guard = put(s, 'P1', 'seasoned-warrenguard');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: guard, defender: 'P2' }] })).state;
+    expect(powerOf(s, s.cards[guard]!)).toBe(1);
+    let t = game();
+    const other = put(t, 'P1', 'seasoned-warrenguard');
+    food(t);
+    t = goTo(t, 'declareAttackers');
+    t = settle(act(t, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: other, defender: 'P2' }] })).state;
+    expect(powerOf(t, t.cards[other]!)).toBe(3);
+  });
+
+  it('Sonar Strike: 4 damage to an attacking, blocking or tapped creature; 3 life if you control a Bat', () => {
+    let s = game();
+    const untapped = put(s, 'P2', 'harvestrite-host');
+    const tapped = put(s, 'P2', 'harvestrite-host', 'battlefield', { tapped: true });
+    const strike = put(s, 'P1', 'sonar-strike', 'hand');
+    mana(s, 'P1', { W: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: strike, targets: [card(untapped)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: strike, targets: [card(tapped)] }).state;
+    expect([zone(s, tapped), s.players.P1!.life]).toEqual(['graveyard', 20]);
+    put(s, 'P1', 'star-charter');
+    const again = put(s, 'P1', 'sonar-strike', 'hand');
+    s.cards[untapped]!.tapped = true;
+    mana(s, 'P1', { W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: again, targets: [card(untapped)] }).state;
+    expect(s.players.P1!.life).toBe(23);
+  });
+
+  it('Star Charter: at your end step, if you gained or lost life, a creature card with power 3 or less from the top four', () => {
+    let s = game();
+    put(s, 'P1', 'star-charter');
+    s = goTo(s, 'end');
+    expect(s.pending.kind).toBe('priority');
+    let t = game();
+    put(t, 'P1', 'star-charter');
+    const top = [put(t, 'P1', 'island', 'library'), put(t, 'P1', 'harvestrite-host', 'library'), put(t, 'P1', 'island', 'library'), put(t, 'P1', 'test-bear', 'library')];
+    t = eatFood(t);
+    t = goTo(t, 'end');
+    t = untilAsked(t);
+    // The Bear (power 1) and Harvestrite Host (power 3) can be taken.
+    expect(choosing(t)?.cards?.slice().sort()).toEqual([top[1], top[3]].sort());
+    t = pick(t, [top[3]!]);
+    expect([zone(t, top[3]!), t.players.P1!.hand]).toEqual(['hand', [top[3]]]);
+  });
+
+  it('Thistledown Players: untaps target nonland permanent as it attacks', () => {
+    let s = game();
+    const players = put(s, 'P1', 'thistledown-players');
+    const ring = put(s, 'P1', 'sol-ring', 'battlefield', { tapped: true });
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: players, defender: 'P2' }] }), { targets: toCard(ring) }).state;
+    expect(s.cards[ring]!.tapped).toBe(false);
+  });
+
+  it('Valley Questcaller: other Rabbits, Bats, Birds and Mice get +1/+1; scry 1 as one or more of them enter', () => {
+    let s = game();
+    const caller = put(s, 'P1', 'valley-questcaller');
+    const rabbit = put(s, 'P1', 'test-rabbit');
+    const frog = put(s, 'P1', 'test-frog');
+    const theirs = put(s, 'P2', 'test-mouse');
+    expect([caller, rabbit, frog, theirs].map((id) => powerOf(s, s.cards[id]!))).toEqual([2, 2, 1, 1]);
+    put(s, 'P1', 'island', 'library');
+    const bird = put(s, 'P1', 'test-bird', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: bird }));
+    expect(s.pending.kind).toBe('surveil');
+  });
+
+  it('Wax-Wane Witness: +1/+0 whenever you gain or lose life during your turn', () => {
+    let s = game();
+    const witness = put(s, 'P1', 'wax-wane-witness');
+    s = eatFood(s);
+    expect(powerOf(s, s.cards[witness]!)).toBe(3);
+    // On an opponent's turn, nothing.
+    s = upkeepOf(s, 'P2');
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    s = eatFood(s);
+    expect([s.players.P1!.life, powerOf(s, s.cards[witness]!)]).toEqual([26, 2]);
   });
 });

@@ -138,6 +138,10 @@ export function matchesObject(
     if (!chosen || !def.types.includes(chosen)) return false;
   }
   if (f.notSubject && from.subject === obj.id) return false;
+  if (f.manaValueLessThanSubject) {
+    const subject = from.subject ? s.cards[from.subject] : undefined;
+    if (!subject || objectManaValue(s, obj) >= objectManaValue(s, subject)) return false;
+  }
   if (f.manaValueEqualsSubject) {
     const subject = from.subject ? s.cards[from.subject] : undefined;
     if (!subject || objectManaValue(s, obj) !== objectManaValue(s, subject)) return false;

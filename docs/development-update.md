@@ -18,6 +18,42 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8a: the white cards (2026-12-23)
+
+The set's 22 remaining white cards are built (docs/bloomburrow.md, BLB8a).
+
+- Engine: gaining a Class level records a `ClassLevelGained` event, and a
+  `{ when: 'ClassLevelGained', classLevel: N }` trigger is "when this Class
+  becomes level N" (Builder's Talent, Caretaker's Talent). New: the count
+  `OpponentsWithMoreLife` (Beza), the static condition `lostLifeThisTurn`
+  (Essence Channeler), the trigger condition `ifGainedOrLostLifeThisTurn`
+  (Star Charter), the filter `manaValueLessThanSubject` (Jackdaw Savior), the
+  effect condition `ifPreviousTargetPowerAtMost` with last known power
+  (Driftgloom Coyote), and `returnCounter` for a card exiled until the next
+  end step (`CardInstance.returnFromExileCounterKind`, redacted as `copy`;
+  Salvation Swan's flying counter).
+- Tokens: the Wall (0/4 defender, tblb 4).
+- Card validation: a ClassLevelGained trigger needs `classLevel` (2 or
+  more); `returnCounter` goes with `returnCounters`; the new static
+  condition.
+- Narration: "Level 2 —" before a Class's level abilities (Scavenger's
+  Talent's test now expects it); "if an opponent controls more lands than
+  you" and the other comparisons; "if that creature had power 2 or less"; "if
+  this is the second time this ability has resolved this turn"; "if you
+  control a Rabbit"; "while you control a token"; "during your turn"; "if you
+  gained or lost life this turn"; "Whenever this creature or another Rabbit
+  you control enters"; "up to one other target creature"; "target creature
+  you control without flying"; "attacking, blocking, or tapped creature";
+  "another target creature card with lesser mana value"; "tokens you
+  control"; "Other Rabbits, Bats, Birds, and Mice you control"; static
+  keywords ("has flying and vigilance", "enchanted creature gets +1/+0 and
+  has flying"); and the end-step return with its counter.
+- Not exact: an exiled card returned at the next end step comes back
+  without using the stack and gets its counter after it enters (a new row
+  in docs/decisions.md; Ennis and Parting Gust work the same way).
+
+Tests: `blb-set-cards.test.ts` (BLB8a, 21 tests).
+
 ### Bloomburrow group BLB7: Threshold and the Seasons (2026-12-23)
 
 The five Season pawprint spells and the set's seven threshold cards are

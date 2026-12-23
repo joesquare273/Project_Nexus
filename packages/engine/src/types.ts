@@ -1083,6 +1083,8 @@ export const COUNT_KINDS = [
   'OpponentsWithMoreLands',
   /** Opponents who have more cards in hand than you (Joined Researchers). */
   'OpponentsWithMoreCardsInHand',
+  /** Opponents who have more life than you (Beza, the Bounding Spring). */
+  'OpponentsWithMoreLife',
   'ArtifactsYouControl',
   /** The unspent mana in your mana pool (Omnath, Locus of the Void). */
   'UnspentManaYouHave',
@@ -1378,6 +1380,8 @@ export interface EffectSpec {
   returnAtNextEndStep?: boolean;
   /** Exile with `returnAtNextEndStep`: "with a +1/+1 counter on it" (Parting Gust); this many. */
   returnCounters?: number;
+  /** With `returnCounters`: the kind of counter, +1/+1 by default ("with a flying counter on it": Salvation Swan). */
+  returnCounter?: AnyCounter;
   /** ReturnToBattlefield: the returned creatures gain haste and go back to their owner's hand at the next end step (Random Encounter). */
   returnToHandAtEndStep?: boolean;
   /** GainControl: only until end of turn (it goes back at cleanup). AttachEquipmentTo: the Equipment is unattached then too. */
@@ -1647,6 +1651,8 @@ export interface EffectSpec {
   opalMana?: boolean;
   /** Only if the previous target's power is at least this (Yavimaya Bloomsage: "if that creature has power 7 or greater"). */
   ifPreviousTargetPowerAtLeast?: number;
+  /** Only if the previous target's power is at most this; its last known power if it left the battlefield (Driftgloom Coyote: "if that creature had power 2 or less"). */
+  ifPreviousTargetPowerAtMost?: number;
   /** Only happens if the source's power is at least this ("if Cloud has power 7 or greater"). */
   ifSourcePowerAtLeast?: number;
   /** Only happens if the source has at least this many +1/+1 counters ("then if it has three or more +1/+1 counters on it"). */
@@ -1993,6 +1999,8 @@ export const TRIGGER_EVENTS = [
    * cast (`expend` on the trigger). Once each turn for each N; mana spent on abilities doesn't count.
    */
   'YouExpend',
+  /** "When this Class becomes level N" (rule 716.2a; `classLevel` on the trigger): the Class gained that level. */
+  'ClassLevelGained',
   /**
    * An opponent committed a crime (rule 700.13): their spell or ability
    * targets another player, something another player controls, or a card in
@@ -2141,6 +2149,8 @@ export interface ObjectFilter {
 
   /** Has the same mana value as the triggering spell (Krile: "with mana value equal to that spell's mana value"). */
   manaValueEqualsSubject?: boolean;
+  /** Mana value less than the trigger's subject's (Jackdaw Savior: "another target creature card with lesser mana value"). */
+  manaValueLessThanSubject?: boolean;
   /** Not the object the event happened to ("target creature you control other than that creature": Pawpatch Recruit). */
   notSubject?: boolean;
   /** Is (or, with false, isn't) a token ("nontoken creature"). */
@@ -2309,6 +2319,10 @@ export interface TriggerSpec {
   ifDeclined?: EffectSpec[];
   /** Echo: only while the echo cost is due (it came under its controller's control since their last upkeep). */
   /** A Class's ability: only at this level or higher. */
+  /** ClassLevelGained: the level ("When this Class becomes level 2": Builder's Talent, Caretaker's Talent). */
+  classLevel?: number;
+  /** Intervening "if": you gained or lost life this turn (Star Charter). */
+  ifGainedOrLostLifeThisTurn?: boolean;
   ifClassLevelAtLeast?: number;
   /** Magecraft: "whenever you cast or copy" (SpellCast also triggers on copies of spells). */
   orCopied?: boolean;
@@ -2774,7 +2788,7 @@ export interface StaticSpec {
   /** `twoSpellsThisTurn`: "as long as you've cast two or more spells this turn". */
   /** `corrupted`: as long as an opponent has three or more poison counters. */
   /** `threshold`: seven or more cards in your graveyard. `opponentDealtNoncombatDamage`: an opponent was dealt noncombat damage this turn. */
-  conditions?: ('yourTurn' | 'equipped' | 'legendary' | 'twoNoncreatureSpellsThisTurn' | 'twoSpellsThisTurn' | 'attached' | 'attacking' | 'corrupted' | 'threshold' | 'opponentDealtNoncombatDamage' | /** Infusion: "as long as you gained life this turn". */ 'gainedLifeThisTurn' | /** Bloodghast: "as long as an opponent has 10 or less life". */ 'opponentAtMostTenLife' | /** Ascend: "as long as you have the city's blessing". */ 'cityBlessing')[];
+  conditions?: ('yourTurn' | 'equipped' | 'legendary' | 'twoNoncreatureSpellsThisTurn' | 'twoSpellsThisTurn' | 'attached' | 'attacking' | 'corrupted' | 'threshold' | 'opponentDealtNoncombatDamage' | /** Infusion: "as long as you gained life this turn". */ 'gainedLifeThisTurn' | /** Bloodghast: "as long as an opponent has 10 or less life". */ 'opponentAtMostTenLife' | /** Essence Channeler: "as long as you've lost life this turn". */ 'lostLifeThisTurn' | /** Ascend: "as long as you have the city's blessing". */ 'cityBlessing')[];
   /** Only while the option chosen as the source entered is this one (Windcrag Siege: "Mardu"). */
   ifChosenOption?: string;
   /** "Planeswalkers you control have '[−2]: ...'": loyalty abilities this gives each planeswalker its controller controls (the "Way of the ..." enchantments). */
@@ -3638,6 +3652,8 @@ export interface CardInstance {
   returnFromExileAtEndStep?: boolean;
   /** Parting Gust: it returns with this many +1/+1 counters on it. */
   returnFromExileCounters?: number;
+  /** The kind of `returnFromExileCounters` (+1/+1 by default; Salvation Swan's flying counter). */
+  returnFromExileCounterKind?: AnyCounter;
   /** Cast for its warp cost: exiled at the beginning of the next end step. */
   warped?: boolean;
   /** Exiled by warp on this turn: its owner may cast it from exile on a later turn, for as long as it stays exiled. */
@@ -4817,6 +4833,8 @@ export type GameEvent =
   | { type: 'SpellCopied'; card: InstanceId; original: InstanceId; player: PlayerId; defId: CardDefId }
   /** Gift (rule 702.174): `player`'s spell or permanent `card` gave its gift to `to`. */
   | { type: 'GiftGiven'; player: PlayerId; to: PlayerId; card: InstanceId; gift: GiftKind }
+  /** A Class gained a level (rule 716): `card` is now level `level`. */
+  | { type: 'ClassLevelGained'; card: InstanceId; player: PlayerId; level: number }
   /** A player foraged (rule 701.61): sacrificed a Food, or exiled three cards from their graveyard. */
   | { type: 'Foraged'; player: PlayerId; sacrificed?: InstanceId; exiled?: InstanceId[] }
   | { type: 'AbilityTargeted'; card: InstanceId; controller: PlayerId; source: InstanceId }

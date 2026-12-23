@@ -66,9 +66,9 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB7, 2026-12-23: BLB5 part 1's Cache Grab and Honored
-Dreyleader are in Squirreled Away; none of BLB4's, BLB5 part 2's or BLB7's
-cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+(Built counts as of BLB8a, 2026-12-23: BLB5 part 1's Cache Grab and Honored
+Dreyleader are in Squirreled Away; none of BLB4's, BLB5 part 2's, BLB7's or
+BLB8a's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -173,9 +173,9 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 (132 left) |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's cards aren't in the decks) | 166 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks) | 166 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -720,3 +720,96 @@ on resolution" row in `docs/decisions.md`.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB7) and
 `packages/client/test/mode-choice.test.ts` (the board's mode picker).
+
+## BLB8a: white (built 2026-12-23)
+
+The set's 22 remaining white cards. (The white Commander-deck cards, Jacked
+Rabbit, Murmuration and Tempt with Bunnies, wait for the BLC groups.)
+
+New in the engine:
+
+- "When this Class becomes level N" (rule 716.2a): gaining a level records
+  a `ClassLevelGained` event, and a trigger `{ when: 'ClassLevelGained',
+  classLevel: N }` on the Class answers it.
+- The count `OpponentsWithMoreLife`, for Beza's "if an opponent has more life
+  than you" (lands, creatures and cards in hand were already counted).
+- The static condition `lostLifeThisTurn` ("as long as you've lost life this
+  turn").
+- The trigger condition `ifGainedOrLostLifeThisTurn`.
+- The filter `manaValueLessThanSubject` ("with lesser mana value" than the
+  creature that died).
+- The effect condition `ifPreviousTargetPowerAtMost`, which reads an exiled
+  creature's last known power ("if that creature had power 2 or less").
+- `returnCounter` on Exile with `returnAtNextEndStep`: the kind of counter it
+  comes back with (a flying counter).
+- The Wall token (0/4 defender, tblb 4).
+
+The cards:
+
+- **Beza, the Bounding Spring** {2}{W}{W}, 4/5 legendary: as it enters, a
+  Treasure if an opponent controls more lands than you, 4 life if an opponent
+  has more life, two 1/1 Fish if an opponent controls more creatures (Beza
+  counts itself), and a card if an opponent has more cards in hand. Each is
+  checked as that part happens.
+- **Brave-Kin Duo** {W}, 1/1: {1}, {T}: target creature gets +1/+1 until end
+  of turn, as a sorcery.
+- **Builder's Talent** {1}{W} Class: a 0/4 Wall as it enters. Level 2 ({W}):
+  whenever one or more noncreature, nonland permanents you control enter, a
+  +1/+1 counter on target creature you control. Level 3 ({4}{W}): as it
+  becomes level 3, return target noncreature, nonland permanent card from
+  your graveyard to the battlefield.
+- **Caretaker's Talent** {2}{W} Class: whenever one or more tokens you
+  control enter, draw a card (once each turn). Level 2 ({W}): as it becomes
+  level 2, a token copy of target token you control. Level 3 ({3}{W}):
+  creature tokens you control get +2/+2.
+- **Carrot Cake** {1}{W} Food: a Rabbit and scry 1 as it enters and again
+  when you sacrifice it. {2}, {T}, Sacrifice it: gain 3 life.
+- **Driftgloom Coyote** {3}{W}{W}, 3/4: as it enters, exile target creature
+  an opponent controls until the Coyote leaves; a +1/+1 counter on the Coyote
+  if that creature had power 2 or less.
+- **Essence Channeler** {1}{W}, 2/1: flying and vigilance as long as you've
+  lost life this turn; a +1/+1 counter whenever you gain life; when it dies,
+  its counters go on target creature you control.
+- **Feather of Flight** {1}{W} Aura with flash: draw a card as it enters;
+  enchanted creature gets +1/+0 and has flying.
+- **Harvestrite Host** {2}{W}, 3/3: whenever it or another Rabbit you
+  control enters, target creature you control gets +1/+0 until end of turn;
+  the second time this resolves in a turn, draw a card too.
+- **Jackdaw Savior** {2}{W}, 3/1 flying: whenever it or another creature you
+  control with flying dies, return another target creature card with lesser
+  mana value from your graveyard to the battlefield.
+- **Lifecreed Duo** {1}{W}, 1/2 flying: 1 life whenever another creature you
+  control enters.
+- **Mabel's Mettle** {1}{W} instant: target creature gets +2/+2 and up to one
+  other target creature gets +1/+1 until end of turn.
+- **Pileated Provisioner** {4}{W}, 3/4 flying: as it enters, a +1/+1 counter
+  on target creature you control without flying.
+- **Rabbit Response** {2}{W}{W} instant: creatures you control get +2/+1
+  until end of turn; scry 2 if you control a Rabbit.
+- **Salvation Swan** {3}{W}, 3/3 flash, flying: whenever it or another Bird
+  you control enters, exile up to one target creature you control without
+  flying; it returns under its owner's control at the beginning of the next
+  end step with a flying counter.
+- **Seasoned Warrenguard** {W}, 1/2: +2/+0 until end of turn when it attacks
+  while you control a token.
+- **Sonar Strike** {1}{W} instant: 4 damage to target attacking, blocking or
+  tapped creature; 3 life if you control a Bat.
+- **Star Charter** {3}{W}, 3/1 flying: at the beginning of your end step, if
+  you gained or lost life this turn, look at the top four cards; you may
+  reveal a creature card with power 3 or less and put it into your hand; the
+  rest go on the bottom in a random order.
+- **Thistledown Players** {2}{W}, 3/3: when it attacks, untap target nonland
+  permanent.
+- **Valley Questcaller** {1}{W}, 2/3: other Rabbits, Bats, Birds and Mice you
+  control get +1/+1; whenever one or more of them enter, scry 1.
+- **Warren Elder** {1}{W}, 2/2: {3}{W}: creatures you control get +1/+1
+  until end of turn.
+- **Wax-Wane Witness** {3}{W}, 2/4 flying, vigilance: +1/+0 until end of turn
+  whenever you gain or lose life during your turn.
+
+Not exact yet: Salvation Swan's creature returns as the end step begins,
+without using the stack, and gets its flying counter just after it enters
+(the engine does the same for Ennis and Parting Gust). Recorded in
+`docs/decisions.md`.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8a).

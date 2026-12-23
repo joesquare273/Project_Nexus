@@ -235,6 +235,10 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
       const mine = lands(player);
       return s.turnOrder.filter((pid) => pid !== player && !s.players[pid]!.eliminated && lands(pid) > mine).length;
     }
+    case 'OpponentsWithMoreLife': {
+      const mine = s.players[player]!.life;
+      return s.turnOrder.filter((pid) => pid !== player && !s.players[pid]!.eliminated && s.players[pid]!.life > mine).length;
+    }
     case 'OpponentsWithMoreCardsInHand': {
       const mine = s.players[player]!.hand.length;
       return s.turnOrder.filter((pid) => pid !== player && !s.players[pid]!.eliminated && s.players[pid]!.hand.length > mine).length;
@@ -352,6 +356,7 @@ export function staticAffects(s: GameState, source: CardInstance, spec: StaticSp
   // Threshold: seven or more cards in your graveyard.
   if (spec.conditions?.includes('threshold') && s.players[source.controller]!.graveyard.length < 7) return false;
   if (spec.conditions?.includes('gainedLifeThisTurn') && !s.players[source.controller]!.lifeGainedThisTurn) return false;
+  if (spec.conditions?.includes('lostLifeThisTurn') && !s.players[source.controller]!.lifeLostThisTurn) return false;
   if (spec.conditions?.includes('cityBlessing') && !s.players[source.controller]!.cityBlessing) return false;
   if (spec.conditions?.includes('opponentAtMostTenLife') && !s.turnOrder.some((p) => p !== source.controller && !s.players[p]!.eliminated && s.players[p]!.life <= 10)) return false;
   if (spec.ifClassLevelAtLeast !== undefined && (source.classLevel ?? 1) < spec.ifClassLevelAtLeast) return false;
@@ -387,6 +392,7 @@ function staticApplies(s: GameState, source: CardInstance, spec: StaticSpec): In
     if (condition === 'twoSpellsThisTurn' && (s.players[source.controller]!.spellsCastThisTurn ?? 0) < 2) return null;
     if (condition === 'twoNoncreatureSpellsThisTurn' && (s.players[source.controller]!.noncreatureSpellsThisTurn ?? 0) < 2) return null;
     if (condition === 'gainedLifeThisTurn' && !s.players[source.controller]!.lifeGainedThisTurn) return null;
+    if (condition === 'lostLifeThisTurn' && !s.players[source.controller]!.lifeLostThisTurn) return null;
     if (condition === 'cityBlessing' && !s.players[source.controller]!.cityBlessing) return null;
     if (condition === 'opponentAtMostTenLife' && !s.turnOrder.some((p) => p !== source.controller && !s.players[p]!.eliminated && s.players[p]!.life <= 10)) return null;
   }

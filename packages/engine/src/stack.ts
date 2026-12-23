@@ -3754,6 +3754,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           s.cards[id]!.returnFromExileAtEndStep = true;
           // Parting Gust: "return it ... with a +1/+1 counter on it".
           if (effect.returnCounters) s.cards[id]!.returnFromExileCounters = effect.returnCounters;
+          if (effect.returnCounters && effect.returnCounter) s.cards[id]!.returnFromExileCounterKind = effect.returnCounter;
         }
         // Skyclave Apparition: a permanent exiled with this.
         if (effect.exileLinked && s.cards[id]?.zone === 'exile') s.cards[id]!.exiledWith = { source, sourceObject: item.kind === 'ability' ? (item.sourceObject ?? 0) : (s.cards[source]?.zoneChanges ?? 0) };
@@ -6034,7 +6035,12 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'GainClassLevel':
-      for (const id of onBattlefield) s.cards[id]!.classLevel = Math.max(s.cards[id]!.classLevel ?? 1, amount);
+      for (const id of onBattlefield) {
+        const before = s.cards[id]!.classLevel ?? 1;
+        s.cards[id]!.classLevel = Math.max(before, amount);
+        // "When this Class becomes level N" (rule 716.2a).
+        if (amount > before) ctx.ev.push({ type: 'ClassLevelGained', card: id, player: s.cards[id]!.controller, level: amount });
+      }
       return;
     case 'ExileRandomFromYourGraveyardToPlay': {
       const yard = s.players[item.controller]!.graveyard;
@@ -6395,6 +6401,13 @@ function continueResolving(ctx: Ctx): void {
     if (effect.ifPreviousTargetPowerAtLeast !== undefined) {
       const t = r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
       if (!t || !isCreatureOnBattlefield(s, t) || powerOf(s, t) < effect.ifPreviousTargetPowerAtLeast) continue;
+    }
+    // Driftgloom Coyote: "If that creature had power 2 or less" (its last known power once exiled).
+    if (effect.ifPreviousTargetPowerAtMost !== undefined) {
+      const t = r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
+      const lastPower = t?.lastPower;
+      const power = !t ? undefined : isCreatureOnBattlefield(s, t) ? powerOf(s, t) : lastPower;
+      if (power === undefined || power > effect.ifPreviousTargetPowerAtMost) continue;
     }
     if (effect.ifYourTurn !== undefined && (s.activePlayer === r.item.controller) !== effect.ifYourTurn) continue;
     if (effect.ifAttackingYourOpponent !== undefined) {

@@ -56,6 +56,8 @@ interface Occurrence {
   manaSpent?: number;
   /** YouExpend: the mana its player had spent to cast spells this turn before this spell. */
   spentBefore?: number;
+  /** ClassLevelGained: the level the Class reached. */
+  level?: number;
   /** Dies: the Equipment attached to it as it left the battlefield. */
   equippedBy?: InstanceId[];
   /** EntersBattlefield: the zone it came from. */
@@ -204,6 +206,9 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         break;
       case 'GiftGiven':
         out.push({ when: 'GiftGiven', at, subjectController: e.player });
+        break;
+      case 'ClassLevelGained':
+        out.push({ when: 'ClassLevelGained', at, subject: e.card, subjectController: e.player, level: e.level });
         break;
       case 'Foraged':
         out.push({ when: 'YouForage', at, subjectController: e.player });
@@ -361,6 +366,8 @@ function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, con
   if (spec.ifChosenOption !== undefined && s.cards[source]?.chosenOption !== spec.ifChosenOption) return false;
   if (spec.ifNotPrepared && s.cards[source]?.prepared) return false;
   if (spec.ifYourGraveyardAtLeast !== undefined && p.graveyard.length < spec.ifYourGraveyardAtLeast) return false;
+  // Star Charter: "if you gained or lost life this turn".
+  if (spec.ifGainedOrLostLifeThisTurn && !((p.lifeGainedThisTurn ?? 0) > 0 || (p.lifeLostThisTurn ?? 0) > 0)) return false;
   if (spec.ifKicked && !(s.cards[source]?.kicksPaid ?? 0)) return false;
   if (spec.ifOffspringPaid && !s.cards[source]?.offspringPaid) return false;
   if (spec.ifGiftPromised && !s.cards[source]?.giftTo) return false;
@@ -444,6 +451,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   // Corpseberry Cultivator: "Whenever you forage".
   if (o.when === 'YouForage') return o.subjectController === controller;
   // "Whenever you expend 4": this spell took your total mana spent on spells this turn past 3 to 4 or more.
+  // "When this Class becomes level N" (rule 716.2a).
+  if (o.when === 'ClassLevelGained') return o.subject === source && spec.classLevel === o.level;
   if (o.when === 'YouExpend') return o.subjectController === controller && spec.expend !== undefined && (o.spentBefore ?? 0) < spec.expend && spec.expend <= (o.spentBefore ?? 0) + (o.manaSpent ?? 0);
   // "Whenever an opponent gains control of a permanent from you".
   if (o.when === 'OpponentGainsControlFromYou') return o.defender === controller && o.subjectController !== controller;

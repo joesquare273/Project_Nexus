@@ -284,6 +284,7 @@ const CARD_FIELDS = {
   giftTo: 'copy',
   targetedThisTurn: 'copy',
   returnFromExileCounters: 'copy',
+  returnFromExileCounterKind: 'copy',
   revealedInHand: 'copy',
   isCommander: 'copy',
   commanderStays: 'copy',
