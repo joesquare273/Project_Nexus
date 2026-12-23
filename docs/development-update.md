@@ -18,10 +18,51 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8b part 2: the last six blue cards (2026-12-23)
+
+Dour Port-Mage, Eluge, the Shoreless Sea, Long River Lurker, Mockingbird,
+Portent of Calamity and Wishing Well are built, so all 28 of BLB8b's blue
+cards are (docs/bloomburrow.md, BLB8b part 2).
+
+- Engine: the trigger field `leavesNotTo` ("leave the battlefield without
+  dying"); flood and coin counters; `AddCounters` with
+  `subtypeWhileCounter` ("It's an Island in addition to its other types for
+  as long as it has a flood counter on it": `CardInstance.subtypesWhileCounter`,
+  redacted as `copy`, cleared on a zone change and part of last known
+  information); the count `LandsYouControlWithFloodCounters` and the
+  `spellCostReduction` fields `firstInstantOrSorcery` and `colorOrGeneric`
+  (Eluge's {U}, or {1}); `entersAsCopyManaValueAtMostSpent` and
+  `entersAsCopyExcept` (Mockingbird); `LookAtTopPutMatching` with
+  `lookTo: 'exile'` and `castOneFreeIfExiledAtLeast` (Portent of Calamity,
+  through Atraxa's one-per-type choice and Abstract Performance's
+  `castOneFree`, now with a `castPool`); and the filter
+  `manaValueEqualsSourceCounters` (Wishing Well, with last known counters if
+  the Well has left).
+- Delayed triggers that follow a kept target (`keepPreviousTarget` with
+  `onlyKeptSubject`) now remember the target's object (`subjectObject`): a
+  creature that left and came back is a new object and no longer triggers
+  them (Long River Lurker; Stensian Sanguinist too). `DamageDealt` events
+  always carry `sourceObject`, so a creature that dies in the same damage
+  step still counts. A one-or-more delayed trigger triggers once per event.
+- Client: the look-at-top panel says "exile" for Portent of Calamity.
+- Narration: "leave the battlefield without dying", "Whenever that creature
+  deals combat damage this turn", "Whenever this enters or attacks" for an
+  enters ability and an attacks ability that do the same thing (Primeval
+  Titan, Sun Titan and 12 more), "another target creature" for one target,
+  "you may have this creature enter as a copy" (Altered Ego, Phyrexian
+  Metamorph, Cursed Mirror), "other Frogs you control have ward {1}"
+  (Bronze Guardian's artifacts too), count-based power and toughness
+  (Harmonious Grovestrider, Multani, Cosmogoyf), and Atraxa's "for each card
+  type, you may put a card of that type into your hand".
+- Not exact: Eluge's reduction doesn't reduce hybrid or Phyrexian {U}
+  symbols (docs/decisions.md).
+- Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8b part 2: blue"
+  (8 tests).
+
 ### Bloomburrow group BLB8b part 1: 22 blue cards (2026-12-23)
 
 22 of the set's 28 remaining blue cards are built (docs/bloomburrow.md,
-BLB8b). Part 2 is Dour-Port Mage, Eluge, Long River Lurker, Mockingbird,
+BLB8b). Part 2 is Dour Port-Mage, Eluge, Long River Lurker, Mockingbird,
 Portent of Calamity and Wishing Well.
 
 - Engine: the statics `cantBeBlockedByPowerAtLeast` (Azure Beastbinder) and

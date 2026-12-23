@@ -33,6 +33,8 @@ const MELEE_TRIGGER: TriggerSpec = { when: 'Attacks', effects: [{ effect: 'Modif
 
 /** One thing that happened that an ability might be waiting for. */
 interface Occurrence {
+  /** DealsDamage, CombatDamage: the damage source's object (zoneChanges) when it dealt the damage. */
+  subjectObject?: number;
   /** SpellCast: a copy of a spell was made, not cast (magecraft triggers on both). */
   copied?: boolean;
   /** BecomesTarget: the spell or ability doing the targeting (for ward). */
@@ -282,13 +284,13 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
           if (e.combat) once(`dealt:${e.target.card}`, o); else out.push(o);
         }
         if (s.cards[e.source]) {
-          const o: Occurrence = { when: 'DealsDamage', at, subject: e.source, subjectController: e.sourceController ?? s.cards[e.source]!.controller, amount: e.amount };
+          const o: Occurrence = { when: 'DealsDamage', at, subject: e.source, subjectController: e.sourceController ?? s.cards[e.source]!.controller, amount: e.amount, ...(e.sourceObject !== undefined ? { subjectObject: e.sourceObject } : {}) };
           if (e.combat) once(`deals:${e.source}`, o); else out.push(o);
         }
         if (!e.combat && e.target.kind === 'player' && e.amount > 0) out.push({ when: 'OpponentDealtNoncombatDamage', at, defender: e.target.player });
         if (e.combat && e.target.kind === 'player' && e.amount > 0) out.push({ when: 'OpponentsDealtCombatDamageYourTurn', at, defender: e.target.player });
         if (e.combat) {
-          out.push({ when: 'CombatDamage', at, subject: e.source, subjectController: e.sourceController ?? s.cards[e.source]!.controller, amount: e.amount });
+          out.push({ when: 'CombatDamage', at, subject: e.source, subjectController: e.sourceController ?? s.cards[e.source]!.controller, amount: e.amount, ...(e.sourceObject !== undefined ? { subjectObject: e.sourceObject } : {}) });
         }
         if (e.combat && e.target.kind === 'player') {
           out.push({
@@ -412,6 +414,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   if (spec.when !== o.when) return false;
   if (spec.fromZone && spec.fromZone !== o.from) return false;
   if (spec.leavesTo && spec.leavesTo !== o.to) return false;
+  // Dour Port-Mage: "leave the battlefield without dying" (rule 700.4: dying is going to a graveyard from the battlefield).
+  if (spec.leavesNotTo && spec.leavesNotTo === o.to) return false;
   if (!conditionsHold(spec, s, source, controller)) return false;
   if (spec.toYou && o.defender !== controller) return false;
   if (spec.loyaltyAbility && o.loyalty === undefined) return false;
@@ -746,6 +750,8 @@ export function detectTriggers(ctx: Ctx, raw: readonly GameEvent[], offset = 0):
 
   // Karn, Argent Defender: an artifact or creature entering doesn't cause abilities to trigger.
   const entryBlocked = battlefield(s).some((x) => !x.phasedOut && (defOf(s, x).statics ?? []).some((st) => st.enteringArtifactsAndCreaturesDontTrigger));
+  // One-or-more delayed triggers that already triggered for an event (one per delayed trigger and event).
+  const delayedBatches = new Set<string>();
   for (const o of occurrences) {
     if (entryBlocked && o.when === 'EntersBattlefield' && o.subject && s.cards[o.subject]) {
       const types = defOf(s, s.cards[o.subject]!).types;
@@ -806,8 +812,15 @@ export function detectTriggers(ctx: Ctx, raw: readonly GameEvent[], offset = 0):
     for (const d of s.delayedTriggers ?? []) {
       const lasts = d.emblem || d.untilFires || d.throughYourNextTurn || d.turn === s.turnNumber || (d.untilYourNextTurn && !(s.activePlayer === d.controller && s.turnNumber > d.turn));
       if (!lasts || s.players[d.controller]!.eliminated || !triggersOn(d.spec, o, s, d.source, d.controller)) continue;
-      // "Whenever that creature ...": only the object the delayed trigger kept.
+      // "Whenever that creature ...": only the object the delayed trigger kept, not a new object it became (rule 400.7).
       if (d.spec.onlyKeptSubject && (!d.subject || o.subject !== d.subject)) continue;
+      if (d.spec.onlyKeptSubject && d.subjectObject !== undefined && (o.subjectObject ?? s.cards[d.subject!]?.zoneChanges ?? 0) !== d.subjectObject) continue;
+      // "Whenever that creature deals combat damage": once for each combat damage step, however many it dealt damage to.
+      if (d.spec.oneOrMore) {
+        const key = `delayed:${(s.delayedTriggers ?? []).indexOf(d)}@${eventOf[o.at]}`;
+        if (delayedBatches.has(key)) continue;
+        delayedBatches.add(key);
+      }
       // "When you next ...": only the first time, then it's gone.
       if (d.next) s.delayedTriggers = (s.delayedTriggers ?? []).filter((x) => x !== d);
       found.push({

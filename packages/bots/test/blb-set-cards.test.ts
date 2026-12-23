@@ -10,9 +10,10 @@
 // Group BLB7: the five Seasons ("choose up to five {P} worth of modes", rule 700.2h) and seven threshold cards.
 // Group BLB8a: the set's 22 remaining white cards (Builder's and Caretaker's Talent bring "when this Class becomes level N").
 // Group BLB8b part 1: 22 of the set's 28 remaining blue cards.
+// Group BLB8b part 2: the last six blue cards (Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity, Wishing Well).
 
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
@@ -3298,5 +3299,195 @@ describe('BLB8b part 1: blue', () => {
     t = goTo(t, 'declareAttackers');
     t = settle(act(t, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: other, defender: 'P2' }] })).state;
     expect(hasKeyword(t, t.cards[other]!, 'Flying')).toBe(true);
+  });
+});
+
+describe('BLB8b part 2: blue', () => {
+  it("Dour Port-Mage: draws once whenever one or more of your other creatures leave the battlefield without dying; returns another creature of yours", () => {
+    let s = game();
+    const mage = put(s, 'P1', 'dour-port-mage');
+    const bear = put(s, 'P1', 'test-bear');
+    const frog = put(s, 'P1', 'test-frog');
+    const rat = put(s, 'P1', 'test-rat');
+    for (let i = 0; i < 6; i++) put(s, 'P1', 'island', 'library');
+    mana(s, 'P1', { U: 1, C: 1 });
+    // Another creature you control: not the Port-Mage itself.
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: mage, ability: 0, targets: [card(mage)] })).toBeTruthy();
+    s = settle(act(s, { type: 'ActivateAbility', player: 'P1', card: mage, ability: 0, targets: [card(bear)] })).state;
+    expect([zone(s, bear), s.players.P1!.hand.length]).toEqual(['hand', 2]);
+    // Two creatures leaving at once: one card. Calamitous Tide returns two and draws two (hand 6), you discard one,
+    // and the Port-Mage draws one more (6; twice would be 7).
+    const tide = put(s, 'P1', 'calamitous-tide', 'hand');
+    mana(s, 'P1', { U: 2, C: 4 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: tide, targets: [card(frog), card(rat)] }));
+    s = discard(s, bear);
+    s = settle(s).state;
+    expect(s.players.P1!.hand.length).toBe(6);
+    // A creature that dies doesn't count.
+    const lizard = put(s, 'P1', 'test-lizard');
+    const blocker = put(s, 'P2', 'test-bear');
+    s = fight(s, [{ attacker: lizard, defender: 'P2' }], { P2: [{ blocker, attacker: lizard }] }).state;
+    expect([zone(s, lizard), s.players.P1!.hand.length]).toEqual(['graveyard', 6]);
+  });
+
+  it("Eluge: as big as your Islands; flood counters make lands Islands; your first instant or sorcery each turn costs {U} (or {1}) less per flooded land", () => {
+    let s = game();
+    const island = put(s, 'P1', 'island');
+    const plains = put(s, 'P1', 'plains');
+    const eluge = put(s, 'P1', 'eluge-the-shoreless-sea', 'hand');
+    for (let i = 0; i < 6; i++) put(s, 'P1', 'island', 'library');
+    mana(s, 'P1', { U: 3, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: eluge }, { targets: toCard(plains) }).state;
+    expect([countersOf(s.cards[plains]!, 'flood'), currentDefinition(s, s.cards[plains]!).subtypes]).toEqual([1, ['Plains', 'Island']]);
+    expect([powerOf(s, s.cards[eluge]!), toughnessOf(s, s.cards[eluge]!)]).toEqual([2, 2]);
+    // The flooded Plains taps for {U} as well as {W}.
+    expect(manaProduced(currentDefinition(s, s.cards[plains]!))).toEqual(['W', 'U']);
+    // One flooded land: Pearl of Wisdom ({2}{U}) costs {2}. Only the first instant or sorcery each turn.
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'hand');
+    const second = put(s, 'P1', 'pearl-of-wisdom', 'hand');
+    mana(s, 'P1', { C: 2 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: pearl })).state;
+    expect(zone(s, pearl)).toBe('graveyard');
+    mana(s, 'P1', { C: 2 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: second })).toBeTruthy();
+    // Next turn it attacks and floods the Island too: two flooded lands take off the {U}, then {1}.
+    s = upkeepOf(s, 'P2');
+    s = upkeepOf(s, 'P1');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: eluge, defender: 'P2' }] }), { targets: toCard(island) }).state;
+    expect(countersOf(s.cards[island]!, 'flood')).toBe(1);
+    s = goTo(s, 'main2');
+    mana(s, 'P1', { C: 1 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: second })).state;
+    expect(zone(s, second)).toBe('graveyard');
+  });
+
+  it("Long River Lurker: other Frogs you control have ward {1}; its target can't be blocked, and may flicker after dealing combat damage", () => {
+    let s = game();
+    const frog = put(s, 'P1', 'test-frog');
+    const bear = put(s, 'P1', 'test-bear');
+    const lurker = put(s, 'P1', 'long-river-lurker', 'hand');
+    expect(wardInstances(s, s.cards[frog]!)).toEqual([]);
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lurker }, { targets: toCard(bear) }).state;
+    expect([wardInstances(s, s.cards[frog]!), wardInstances(s, s.cards[bear]!), wardInstances(s, s.cards[lurker]!)]).toEqual([[{ generic: 1 }], [], [{ generic: 1 }]]);
+    const blocker = put(s, 'P2', 'test-rat');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: bear, defender: 'P2' }] })).state;
+    s = goTo(s, 'declareBlockers');
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker, attacker: bear }] })).toBeTruthy();
+    const before = s.cards[bear]!.zoneChanges ?? 0;
+    s = settle(act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [] })).state;
+    s = goTo(s, 'endCombat');
+    // Exiled and returned: the same card as a new object, out of combat.
+    expect([zone(s, bear), s.cards[bear]!.zoneChanges, s.players.P2!.life]).toEqual(['battlefield', before + 2, 19]);
+  });
+
+  it('Long River Lurker: the flicker is a "may", and a creature that has become a new object is no longer "that creature"', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const lurker = put(s, 'P1', 'long-river-lurker', 'hand');
+    mana(s, 'P1', { U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lurker }, { targets: toCard(bear) }).state;
+    const before = s.cards[bear]!.zoneChanges ?? 0;
+    s = fight(s, [{ attacker: bear, defender: 'P2' }], {}, { accept: false }).state;
+    expect([s.cards[bear]!.zoneChanges ?? 0, s.players.P2!.life]).toEqual([before, 19]);
+    // Flickered some other way, it's a new object: its combat damage later this turn doesn't trigger the Lurker's ability.
+    const t = game();
+    const other = put(t, 'P1', 'test-bear');
+    const lurker2 = put(t, 'P1', 'long-river-lurker', 'hand');
+    mana(t, 'P1', { U: 1, C: 2 });
+    let u = cast(t, { type: 'CastSpell', player: 'P1', card: lurker2 }, { targets: toCard(other) }).state;
+    moveCard({ s: u, ev: [] }, other, 'exile');
+    moveCard({ s: u, ev: [] }, other, 'battlefield');
+    u.cards[other]!.summoningSick = false;
+    const fresh = u.cards[other]!.zoneChanges ?? 0;
+    u = fight(u, [{ attacker: other, defender: 'P2' }]).state;
+    expect([u.cards[other]!.zoneChanges, u.players.P2!.life]).toEqual([fresh, 19]);
+  });
+
+  it('Mockingbird: may enter as a copy of a creature with mana value up to the mana spent on it, a Bird with flying too', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const duo = put(s, 'P2', 'lifecreed-duo');
+    put(s, 'P2', 'daring-waverider');
+    const bird = put(s, 'P1', 'mockingbird', 'hand');
+    mana(s, 'P1', { U: 2 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: bird, x: 1 }));
+    // Two mana spent: the bear (1) and Lifecreed Duo (2), not Daring Waverider (6).
+    expect([choosing(s)?.purpose, [...(choosing(s)?.cards ?? [])].sort()]).toEqual(['copyOnEntry', [bear, duo].sort()]);
+    s = settle(pick(s, [bear])).state;
+    const def = currentDefinition(s, s.cards[bird]!);
+    expect([def.name, def.subtypes, hasKeyword(s, s.cards[bird]!, 'Flying'), powerOf(s, s.cards[bird]!)]).toEqual(['Test Bear', ['Bear', 'Bird'], true, 1]);
+  });
+
+  it('Portent of Calamity: one card of each type exiled, the rest milled; with four or more, one may be cast free, and the rest go to your hand', () => {
+    let s = game();
+    // The bottom card (put first: each card put into the library goes on top).
+    const bottom = put(s, 'P1', 'island', 'library');
+    const land = put(s, 'P1', 'island', 'library');
+    const bear = put(s, 'P1', 'test-bear', 'library');
+    const frog = put(s, 'P1', 'test-frog', 'library');
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'library');
+    const well = put(s, 'P1', 'wishing-well', 'library');
+    const talent = put(s, 'P1', 'gossips-talent', 'library');
+    const portent = put(s, 'P1', 'portent-of-calamity', 'hand');
+    mana(s, 'P1', { U: 1, C: 6 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: portent, x: 6 }));
+    expect([choosing(s)?.purpose, choosing(s)?.cards.length]).toEqual(['lookTop', 6]);
+    // Two creatures can't both be taken.
+    expect(rejected(s, { type: 'ChooseCards', player: 'P1', cards: [bear, frog] })).toBeTruthy();
+    s = pick(s, [land, bear, pearl, well]);
+    expect([zone(s, frog), zone(s, talent), choosing(s)?.purpose, [...(choosing(s)?.cards ?? [])].sort()]).toEqual(['graveyard', 'graveyard', 'castOneFree', [bear, pearl, well].sort()]);
+    s = pick(s, [well]);
+    expect([zone(s, land), zone(s, bear), zone(s, pearl), zone(s, well), zone(s, bottom)]).toEqual(['hand', 'hand', 'hand', 'exile', 'library']);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: well }).state;
+    expect(zone(s, well)).toBe('battlefield');
+  });
+
+  it('Portent of Calamity: fewer than four exiled, all of them go to your hand', () => {
+    let s = game();
+    const land = put(s, 'P1', 'island', 'library');
+    const bear = put(s, 'P1', 'test-bear', 'library');
+    const pearl = put(s, 'P1', 'pearl-of-wisdom', 'library');
+    const portent = put(s, 'P1', 'portent-of-calamity', 'hand');
+    mana(s, 'P1', { U: 1, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: portent, x: 3 }));
+    s = settle(pick(s, [land, bear, pearl])).state;
+    expect([zone(s, land), zone(s, bear), zone(s, pearl), s.pending.kind]).toEqual(['hand', 'hand', 'hand', 'priority']);
+  });
+
+  it('Wishing Well: a coin counter as a sorcery; then a free instant or sorcery from your graveyard with that mana value, exiled after', () => {
+    let s = game();
+    const well = put(s, 'P1', 'wishing-well');
+    const bear = put(s, 'P1', 'test-bear');
+    const shore = put(s, 'P1', 'shore-up', 'graveyard');
+    const portal = put(s, 'P1', 'splash-portal', 'graveyard');
+    const together = put(s, 'P1', 'run-away-together', 'graveyard');
+    put(s, 'P1', 'island', 'library');
+    let offered: string[] = [];
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: well, ability: 0 }, { targets: (options) => { offered = offeredIds(options); return toCard(shore)(options); } }).state;
+    // One coin counter: mana value 1 (not Run Away Together).
+    expect([countersOf(s.cards[well]!, 'coin'), [...offered].sort()]).toEqual([1, [shore, portal].sort()]);
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: shore, targets: [card(bear)] })).state;
+    expect([zone(s, shore), powerOf(s, s.cards[bear]!)]).toEqual(['exile', 2]);
+    // Only as a sorcery.
+    s = upkeepOf(s, 'P2');
+    expect(abilitiesOf(s, well)).toEqual([]);
+    s = upkeepOf(s, 'P1');
+    s = goTo(s, 'main1');
+    // Two coin counters: Run Away Together is the only legal target, so it's chosen without asking.
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: well, ability: 0 }).state;
+    expect([countersOf(s.cards[well]!, 'coin'), s.cards[together]!.castPermission?.free, s.cards[portal]!.castPermission]).toEqual([2, true, undefined]);
+    // Gone before the "when you do" resolves: its coin counters as it last existed still count (rule 608.2h).
+    let w = game();
+    const gone = put(w, 'P1', 'wishing-well');
+    const spell = put(w, 'P1', 'shore-up', 'graveyard');
+    w = act(w, { type: 'ActivateAbility', player: 'P1', card: gone, ability: 0 });
+    w = act(act(w, { type: 'PassPriority', player: 'P1' }), { type: 'PassPriority', player: 'P2' });
+    expect([w.stack.length, countersOf(w.cards[gone]!, 'coin')]).toEqual([1, 1]);
+    moveCard({ s: w, ev: [] }, gone, 'graveyard');
+    w = settle(w).state;
+    expect(w.cards[spell]!.castPermission?.free).toBe(true);
   });
 });

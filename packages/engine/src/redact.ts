@@ -217,6 +217,7 @@ const CARD_FIELDS = {
   sacrificeAtEndStepOf: 'copy',
   sacrificeAfterTurn: 'copy',
   addedSubtypes: 'copy',
+  subtypesWhileCounter: 'copy',
   subtypeTimestamps: 'copy',
   turnSubtypes: 'copy',
   linkedCreature: 'refs',

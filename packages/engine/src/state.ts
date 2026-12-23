@@ -427,7 +427,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   // because of Ygra or Sugar-Coat, a Mutation's Insect), for "whenever a Food is put into a graveyard" and look-back triggers.
   const current = from === 'battlefield' ? defOf(s, c) : undefined;
   const printedSubtypes = s.cardDefs[c.defId]?.subtypes ?? [];
-  const lastDefinition = current && (c.copy || c.transformed || c.addedSubtypes || (current.subtypes ?? []).length !== printedSubtypes.length || (current.subtypes ?? []).some((t) => !printedSubtypes.includes(t))) ? current : undefined;
+  const lastDefinition = current && (c.copy || c.transformed || c.addedSubtypes || c.subtypesWhileCounter || (current.subtypes ?? []).length !== printedSubtypes.length || (current.subtypes ?? []).some((t) => !printedSubtypes.includes(t))) ? current : undefined;
   // Myriad: the tokens copy the creature as it last existed on the battlefield (rule 608.2h), so its copiable values
   // are kept for its triggers waiting to resolve.
   const object = c.zoneChanges ?? 0;
@@ -581,6 +581,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   // A new object (rule 400.7): "becomes a creature" doesn't follow it.
   delete c.animated;
   delete c.addedSubtypes;
+  delete c.subtypesWhileCounter;
   delete c.subtypeTimestamps;
   delete c.goadedForever;
   delete c.goadedUntil;
@@ -737,7 +738,8 @@ function entryChoices(s: GameState, c: CardInstance, withCopy: boolean): EntryCh
   const choices: EntryChoice[] = [];
   if (withCopy && d.entersAsCopy) {
     // Phyrexian Metamorph: "an artifact or creature".
-    const options = others.filter((x) => isCreatureOnBattlefield(s, x) || (!!d.entersAsCopyOfArtifact && hasType(s, x, 'artifact'))).map((x) => x.id);
+    // Mockingbird: "with mana value less than or equal to the amount of mana spent to cast this creature" (none, when it wasn't cast).
+    const options = others.filter((x) => (isCreatureOnBattlefield(s, x) || (!!d.entersAsCopyOfArtifact && hasType(s, x, 'artifact'))) && (!d.entersAsCopyManaValueAtMostSpent || objectManaValue(s, x) <= 0)).map((x) => x.id);
     if (options.length) choices.push({ player: c.controller, purpose: 'copyOnEntry', cards: options, min: 0, max: 1, enteringCard });
   }
   if (d.devour || d.devourLand) {
@@ -1056,7 +1058,9 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     ...(damagedTriggers.length ? { damagedTriggers, damagedController: damaged!.controller, damagedObject: damaged!.zoneChanges ?? 0 } : {}),
     ...(sourceSnapshot ? {sourceSnapshot,sourceController:sourceSnapshot.card.controller} : {}),
     ...(damagedMonarch ? { damagedMonarch } : {}),
-    ...(grantedTriggers.length || damagedMonarch ? { grantedTriggers, sourceController: source.controller, sourceObject: source.zoneChanges ?? 0, sourceCounterKinds: allCounters(source).length } : {}),
+    ...(grantedTriggers.length || damagedMonarch ? { grantedTriggers, sourceController: source.controller, sourceCounterKinds: allCounters(source).length } : {}),
+    // The source's object as it dealt the damage ("whenever that creature deals combat damage": Long River Lurker).
+    sourceObject: source.zoneChanges ?? 0,
   });
   if (target.kind === 'none') return;
   if (target.kind === 'player') {

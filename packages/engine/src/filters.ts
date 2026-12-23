@@ -133,6 +133,13 @@ export function matchesObject(
   if (f.toughnessAtMostX && characteristics(s, obj).toughness > (from.x ?? 0)) return false;
   if (f.manaValueParity && (objectManaValue(s, obj) % 2 === 1) !== (f.manaValueParity === 'odd')) return false;
   if (f.manaValueAtMostSourceManaSpent && objectManaValue(s, obj) > ((from.source ? s.cards[from.source]?.manaSpentToCast : undefined) ?? 0)) return false;
+  // Wishing Well: "with mana value equal to the number of coin counters on this artifact" (as it last existed, if it
+  // has left the battlefield: rule 608.2h).
+  if (f.manaValueEqualsSourceCounters) {
+    const src = from.source ? s.cards[from.source] : undefined;
+    const coins = src?.zone === 'battlefield' ? src.namedCounters?.[f.manaValueEqualsSourceCounters] : src?.lastCounters?.[f.manaValueEqualsSourceCounters];
+    if (objectManaValue(s, obj) !== (coins ?? 0)) return false;
+  }
   if (f.ofSourceChosenType) {
     const chosen = from.source ? s.cards[from.source]?.chosenCardType : undefined;
     if (!chosen || !def.types.includes(chosen)) return false;

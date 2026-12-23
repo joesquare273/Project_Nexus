@@ -73,9 +73,8 @@ this repo, not only in local memory.
   the decks' Pyreswipe Hawk and Trailtracker Scout among them), is built
   (2026-12-22). BLB7, Threshold and the Season pawprint spells (12 cards),
   is built (2026-12-23). BLB8a-f is the rest of the set by color: BLB8a,
-  white (22 cards), is built (2026-12-23); BLB8b, blue (28), is in two parts:
-  part 1 (22 cards) is built (2026-12-23), and part 2 (Dour-Port Mage, Eluge,
-  Long River Lurker, Mockingbird, Portent of Calamity, Wishing Well) is next.
+  white (22 cards), is built (2026-12-23); BLB8b, blue (28), is built in two
+  parts (2026-12-23). BLB8c, black (24), is next.
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

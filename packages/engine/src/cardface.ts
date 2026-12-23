@@ -359,6 +359,8 @@ function definitionWithEffects(s: GameState, c: CardInstance): CardDefinition {
   const own: TypeEffect[] = becomes.map((b) => ({ becomes: b, timestamp: b.timestamp }));
   if (c.crewed) own.push({ addTypes: ['artifact', 'creature'], timestamp: c.crewedTimestamp ?? objectTimestamp(c) });
   for (const t of new Set([...(c.addedSubtypes ?? []), ...(c.turnSubtypes ?? [])])) own.push({ addSubtypes: [t], timestamp: c.subtypeTimestamps?.[t] ?? objectTimestamp(c) });
+  // Eluge: "It's an Island in addition to its other types for as long as it has a flood counter on it."
+  for (const w of c.subtypesWhileCounter ?? []) if ((c.namedCounters?.[w.counter] ?? 0) > 0) own.push({ addSubtypes: [w.subtype], timestamp: w.timestamp });
   if (own.length) {
     layers.push(...own);
     layers.sort((a, b) => a.timestamp - b.timestamp);

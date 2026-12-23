@@ -142,7 +142,7 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   const lead = many ? `${many} ` : e.upTo ? 'up to one ' : '';
   // "with total mana value 6 or less" (Phoenix, Warden of Fire; Scout for Survivors).
   const total = e.groupManaValueAtMost !== undefined ? ` with total mana value ${e.groupManaValueAtMost} or less` : '';
-  if (e.target === 'TargetPermanent' && e.filter) return `${lead}${e.filter.other ? 'other ' : ''}target ${subjectText(e.filter, 'permanent', !!many)}${total}`;
+  if (e.target === 'TargetPermanent' && e.filter) return `${lead}${e.filter.other ? (lead ? 'other ' : 'another ') : ''}target ${subjectText(e.filter, 'permanent', !!many)}${total}`;
   // "Target creature spell" (Long River's Pull).
   if (e.target === 'TargetSpell' && e.filter?.types?.length && !e.filter.controller) return `target ${subjectText(e.filter, 'spell')} spell`;
   if (e.target === 'TargetSpellOrAbility' && e.filter) return `target activated ability, triggered ability, or ${subjectText(e.filter, 'spell')}`;
@@ -158,7 +158,7 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   // Season of the Bold: "up to one target creature"; Mabel's Mettle: "up to one other target creature".
   if (e.target === 'TargetCreature' && !e.filter && (lead || read.other)) return `${lead}${read.other ? 'other ' : ''}target creature`;
   // "Target creature you control without flying" (Pileated Provisioner, Salvation Swan).
-  if (e.target === 'TargetCreature' && e.filter && Object.keys(e.filter).every((k) => ['controller', 'withoutKeywords', 'withKeywords', 'other', 'attacking', 'powerAtMost'].includes(k))) return `${lead}${e.filter.other || read.other ? 'other ' : ''}target ${subjectText(e.filter, 'creature')}`;
+  if (e.target === 'TargetCreature' && e.filter && Object.keys(e.filter).every((k) => ['controller', 'withoutKeywords', 'withKeywords', 'other', 'attacking', 'powerAtMost'].includes(k))) return `${lead}${e.filter.other || read.other ? (lead ? 'other ' : 'another ') : ''}target ${subjectText(e.filter, 'creature')}`;
   return TARGET_TEXT[e.target];
 }
 
@@ -444,7 +444,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.orCounters) return `put your choice of ${countersText(n, e.counter)} or ${countersText(e.orCounters.amount, e.orCounters.counter)} on ${who}`;
       // Honored Dreyleader: "put a +1/+1 counter on it for each other Squirrel and/or Food you control".
       if (typeof e.amount === 'object' && 'matching' in e.amount && !e.amount.times) return `${e.optional ? 'you may ' : ''}put ${countersText(1, e.counter)} on ${who} for each ${e.amount.matching.other ? 'other ' : ''}${subjectText(e.amount.matching, 'permanent')}`;
-      return `${e.optional ? 'you may ' : ''}put ${countersText(n, e.counter)} on ${who}${e.thenDouble ? ', then double the +1/+1 counters on it' : ''}`;
+      return `${e.optional ? 'you may ' : ''}put ${countersText(n, e.counter)} on ${who}${e.thenDouble ? ', then double the +1/+1 counters on it' : ''}${e.subtypeWhileCounter ? `. It's ${aOrAn(e.subtypeWhileCounter)} in addition to its other types for as long as it has ${countersText(1, e.counter)} on it` : ''}`;
     case 'PutLastCounters':
       return `put ${e.countersOf ? "that permanent's" : "this card's"} counters on ${who}`;
     case 'RevealUntil': {
@@ -593,6 +593,12 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'CreateDelayedTrigger':
       // Season of the Bold: "until the end of your next turn, whenever you cast a spell, ...".
       if (e.throughYourNextTurn && e.trigger) return `until the end of your next turn, ${triggerText(e.trigger).replace(/^Whenever/, 'whenever').replace(/\.$/, '')}`;
+      // Long River Lurker: "Whenever that creature deals combat damage this turn, you may exile it ...".
+      if (e.trigger?.onlyKeptSubject) {
+        const text = triggerText(e.trigger).replace(/\.$/, '');
+        const at = text.indexOf(', ');
+        return `${text.slice(0, at).replace(/^Whenever/, 'whenever')}${e.thisCombat ? ' this combat' : ' this turn'}${text.slice(at)}`;
+      }
       return 'until end of turn, a delayed triggered ability';
     case 'ExileAndCopyToCast':
       return `exile ${who}; you may cast a copy of it${e.castCost ? ` by paying ${e.castCost}` : ''}`;
@@ -719,7 +725,15 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       const what = e.onePerType ? 'for each card type, a card of that type' : `${e.anyNumber ? 'any number of' : 'one'} ${subjectText(e.filter ?? {}, 'card')}`;
       // Whiskervale Forerunner: "You may put it onto the battlefield if it's your turn. If you don't, put it into your hand."
       const where = e.lookTo === 'battlefield' ? 'onto the battlefield' : e.lookBattlefieldIfYourTurn ? "onto the battlefield if it's your turn or into your hand" : 'into your hand';
-      return `${e.revealTop ? 'reveal' : 'look at'} the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library; you may ${e.revealTaken ? 'reveal and ' : ''}put ${what} ${where}, and ${rest}`;
+      const top = `${e.revealTop ? 'reveal' : 'look at'} the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of your library`;
+      // Portent of Calamity: "For each card type, you may exile a card of that type from among them. Put the rest into your graveyard ..."
+      if (e.lookTo === 'exile') {
+        const cast = e.castOneFreeIfExiledAtLeast !== undefined ? `; you may cast a spell from among the exiled cards without paying its mana cost if you exiled ${SLOT_WORDS[e.castOneFreeIfExiledAtLeast] ?? e.castOneFreeIfExiledAtLeast} or more cards this way` : '';
+        return `${top}; ${e.onePerType ? 'for each card type, you may exile a card of that type from among them' : `you may exile ${what}`}, and put ${rest.replace(/^the rest /, 'the rest ')}${cast}, then put the rest of the exiled cards into your hand`;
+      }
+      // Atraxa: "For each card type, you may put a card of that type from among the revealed cards into your hand."
+      if (e.onePerType) return `${top}; for each card type, you may ${e.revealTaken ? 'reveal and ' : ''}put a card of that type ${where}, and ${rest}`;
+      return `${top}; you may ${e.revealTaken ? 'reveal and ' : ''}put ${what} ${where}, and ${rest}`;
     }
     case 'DestroyAttachedEquipment': return 'destroy up to one Equipment attached to that creature';
     case 'ExileTopOfLibrary': return `exile the top ${typeof e.amount === 'number' ? e.amount : 'X'} cards of their library`;
@@ -971,6 +985,8 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
     f.manaValueAtLeast !== undefined && `mana value ${f.manaValueAtLeast} or greater`,
     f.manaValueIsX && 'mana value X',
     f.manaValueAtMostX && 'mana value X or less',
+    // Wishing Well: "with mana value equal to the number of coin counters on this artifact".
+    f.manaValueEqualsSourceCounters && `mana value equal to the number of ${f.manaValueEqualsSourceCounters} counters on this permanent`,
     f.hasCounters && `a +1/+1 counter on ${plural ? 'them' : 'it'}`,
     f.withKeywords?.length && keywordText(f.withKeywords),
     f.manaValueLessThanSubject && 'lesser mana value',
@@ -1007,7 +1023,7 @@ function triggerCondition(t: TriggerSpec): string {
         ? "At the beginning of each opponent's end step"
         : 'At the beginning of your end step';
   }
-  const verb = {
+  const verb = ({
     CoinFlipWon: '',
     Reflexive: '',
     AttackersUnblocked: '',
@@ -1054,7 +1070,7 @@ function triggerCondition(t: TriggerSpec): string {
     BecomesTarget: 'becomes the target of a spell or ability',
     OpponentsDealtCombatDamageYourTurn: '',
     DrawStep: '',
-  }[t.when] ?? '';
+  }[t.when] ?? '') + (t.leavesNotTo === 'graveyard' ? ' without dying' : ''); // Dour Port-Mage: "leave the battlefield without dying"
   if (t.when === 'DrawStep') return t.turn === 'Opponents' ? "At the beginning of each opponent's draw step" : t.turn === 'Each' ? 'At the beginning of each draw step' : 'At the beginning of your draw step';
   if (t.when === 'OpponentsDealtCombatDamageYourTurn') return 'When one or more of your opponents are dealt combat damage during your turn';
   if (t.when === 'OpponentDealtNoncombatDamage') return 'Whenever one or more opponents are dealt noncombat damage';
@@ -1076,6 +1092,8 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'BecomesTarget' && t.what?.self && t.byYou) return `${t.firstTimeEachTurn ? 'Valiant — ' : ''}Whenever this creature becomes the target of a spell or ability you control${t.firstTimeEachTurn ? ' for the first time each turn' : ''}`;
   // Ward (Emrakul, Ygra): "Whenever this becomes the target of a spell or ability an opponent controls".
   if (t.when === 'BecomesTarget' && t.what?.self && t.byOpponent) return 'Whenever this becomes the target of a spell or ability an opponent controls';
+  // A delayed trigger that follows one object (Long River Lurker, Stensian Sanguinist): "Whenever that creature ...".
+  if (t.onlyKeptSubject) return `Whenever that creature ${verb}`;
   if (!t.what) return `When this ${verb}`;
   // "Only the card itself" (Loamcrafter Faun: "When this creature enters").
   if (t.what.self && t.when !== 'SpellCast') return `When this ${verb}`;
@@ -1095,7 +1113,7 @@ function triggerCondition(t: TriggerSpec): string {
     return `Whenever a ${t.what.subtypes.join(' or ')} is put into a graveyard from the battlefield`;
   }
   if (t.oneOrMore) {
-    const plural = verb === 'dies' ? 'die' : verb === 'enters' ? 'enter' : verb === 'attacks' ? 'attack' : verb.replace('deals', 'deal');
+    const plural = verb === 'dies' ? 'die' : verb === 'enters' ? 'enter' : verb === 'attacks' ? 'attack' : verb.replace('deals', 'deal').replace(/^leaves/, 'leave');
     return `Whenever one or more ${t.what.other ? 'other ' : ''}${subjectText(t.what, 'permanent', true)} ${plural}`;
   }
   // Harvestrite Host: "Whenever this creature or another Rabbit you control enters"; Jackdaw Savior's "another creature you control with flying".
@@ -1147,7 +1165,31 @@ export const GIFT_NAMES: Record<GiftKind, string> = { card: 'a card', food: 'a F
 /** The counts a cost reduction goes by, one at a time ("for each instant and sorcery card in your graveyard"). */
 const PER_COUNT_TEXT: Record<string, string> = {
   InstantAndSorceryCardsInYourGraveyard: 'instant and sorcery card in your graveyard',
+  LandsYouControlWithFloodCounters: 'land you control with a flood counter on it',
 };
+
+/** The counts a creature's power and toughness go by (`ptPlusCounts`): plural and singular. */
+const PT_COUNT_TEXT: Record<string, [string, string]> = {
+  IslandsYouControl: ['Islands you control', 'Island you control'],
+  LandsYouControl: ['lands you control', 'land you control'],
+  LandCardsInYourGraveyard: ['land cards in your graveyard', 'land card in your graveyard'],
+  CardsYouOwnInExile: ['cards you own in exile', 'card you own in exile'],
+};
+
+/** "You may have this creature enter as a copy of any creature on the battlefield" and its exceptions; '' otherwise. */
+function entersAsCopyText(def: CardDefinition): string {
+  if (!def.entersAsCopy) return '';
+  const what = def.entersAsCopyOfArtifact ? 'artifact or creature' : 'creature';
+  // Cursed Mirror: "As this enters, you may have it become a copy of any creature on the battlefield until end of turn, except it has haste."
+  if (def.entersAsCopyUntilEndOfTurn) return `As this enters, you may have it become a copy of any ${what} on the battlefield until end of turn, except it has haste`;
+  const spent = def.entersAsCopyManaValueAtMostSpent ? ' with mana value less than or equal to the amount of mana spent to cast this creature' : '';
+  const except = [
+    ...(def.entersAsCopyOfArtifact ? ["it's an artifact in addition to its other types"] : []),
+    ...(def.entersAsCopyExcept?.subtypes?.length ? [`it's ${aOrAn(def.entersAsCopyExcept.subtypes.join(' '))} in addition to its other types`] : []),
+    ...(def.entersAsCopyExcept?.keywords?.length ? [`it has ${keywordText(def.entersAsCopyExcept.keywords).toLowerCase()}`] : []),
+  ];
+  return `You may have this ${def.types.includes('creature') ? 'creature' : 'permanent'} enter as a copy of any ${what} on the battlefield${spent}${except.length ? `, except ${except.join(' and ')}` : ''}`;
+}
 
 /** "This spell costs {1} less to cast if ..." for the reductions it can name; '' otherwise. */
 function costReductionText(def: CardDefinition): string {
@@ -1172,7 +1214,28 @@ export function rulesSummary(def: CardDefinition): string {
   if (def.entersTappedUnless?.yourTurn) parts.push("This creature enters tapped if it's not your turn");
   const reduction = costReductionText(def);
   if (reduction) parts.push(reduction);
+  const copy = entersAsCopyText(def);
+  if (copy) parts.push(copy);
+  // Eluge: "power and toughness are each equal to the number of Islands you control"; Multani: "gets +1/+1 for each ...".
+  const ptCounts = (def.ptPlusCounts ?? []).map((k) => PT_COUNT_TEXT[k]);
+  if (ptCounts.length && ptCounts.every(Boolean)) {
+    parts.push(ptCounts.length === 1 && def.power === 0 && def.toughness === 0
+      ? `This creature's power and toughness are each equal to the number of ${ptCounts[0]![0]}`
+      : `This creature gets +1/+1 for each ${ptCounts.map((c) => c![1]).join(' and each ')}`);
+  }
   for (const st of def.statics ?? []) {
+    // Long River Lurker: "Other Frogs you control have ward {1}"; Bronze Guardian: "Other artifacts you control have ward {2}".
+    if (st.affects === 'EachMatching' && st.ward !== undefined && Object.keys(st).every((k) => ['affects', 'filter', 'ward'].includes(k))
+      && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other'].includes(k))) {
+      const f = st.filter ?? {};
+      const whom = f.subtypes?.length === 1 && !f.types?.length ? `${f.subtypes[0]}s${f.controller === 'You' ? ' you control' : ''}` : subjectText({ ...f, other: undefined }, 'permanent', true);
+      parts.push(`${f.other ? 'Other' : 'All'} ${whom} have ward {${st.ward}}`);
+    }
+    // Eluge: "The first instant or sorcery spell you cast each turn costs {U} (or {1}) less to cast for each land you control with a flood counter on it."
+    const scr = st.spellCostReduction;
+    if (scr?.colorOrGeneric && scr.firstInstantOrSorcery && scr.perCount) {
+      parts.push(`The first instant or sorcery spell you cast each turn costs {${scr.colorOrGeneric}} (or {1}) less to cast for each ${PER_COUNT_TEXT[scr.perCount] ?? COUNT_TEXT[scr.perCount] ?? scr.perCount}`);
+    }
     if (st.cantBeBlockedByGreaterPower) parts.push('Cannot be blocked by creatures with greater power');
     // Azure Beastbinder, Rust-Shield Rampager: "This creature can't be blocked by creatures with power 2 or greater (or less)."
     if (st.affects === 'Self' && st.cantBeBlockedByPowerAtLeast !== undefined) parts.push(`This creature can't be blocked by creatures with power ${st.cantBeBlockedByPowerAtLeast} or greater`);
@@ -1257,8 +1320,18 @@ export function rulesSummary(def: CardDefinition): string {
     const instead = alt.effects ? `: ${effectTexts(alt.effects).join(' and ')}` : ' instead of its mana cost';
     parts.push(`${alt.label}: pay ${pay}${condition}${instead}`);
   }
-  for (const t of def.triggers ?? []) {
-    const text = triggerText(t).replace(/\.$/, '');
+  const triggers = def.triggers ?? [];
+  // Eluge: "Whenever this enters or attacks, ...": an enters ability and an attacks ability that do the same thing read as one.
+  const sameBody = (a: TriggerSpec, b: TriggerSpec) => JSON.stringify({ ...a, when: '' }) === JSON.stringify({ ...b, when: '' });
+  const mergedAttack = new Set<number>();
+  for (const [i, t] of triggers.entries()) {
+    const next = triggers[i + 1];
+    if (t.when === 'EntersBattlefield' && !t.what && next?.when === 'Attacks' && !next.what && sameBody(t, next)) mergedAttack.add(i + 1);
+  }
+  for (const [i, t] of triggers.entries()) {
+    if (mergedAttack.has(i)) continue;
+    const merged = mergedAttack.has(i + 1);
+    const text = merged ? triggerText(t).replace(/\.$/, '').replace(/^When this enters/, 'Whenever this enters or attacks') : triggerText(t).replace(/\.$/, '');
     // A Class or other noncreature permanent isn't one of "this or another creature" (Gossip's Talent: "Whenever a creature you control enters").
     parts.push(!def.types.includes('creature') && t.what?.types?.includes('creature') ? text.replace('Whenever this or another creature', 'Whenever a creature') : text);
   }

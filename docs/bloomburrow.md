@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8b part 1, 2026-12-23: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8b, 2026-12-23: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
-Family Matters; none of BLB4's, BLB5 part 2's, BLB7's or BLB8a's cards are
-in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's or BLB8b part
+2's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,7 +174,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b: part 1's 22 done 2026-12-23; part 2 is Dour-Port Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well), black 24, red 25, green 21, multicolor and colorless 34 | 154 (110 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24, red 25, green 21, multicolor and colorless 34 | 154 (104 left) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort | 165 |
 
@@ -815,10 +815,10 @@ without using the stack, and gets its flying counter just after it enters
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8a).
 
-## BLB8b: blue (part 1 built 2026-12-23)
+## BLB8b: blue (built 2026-12-23)
 
 The set's 28 remaining blue cards, in two parts. Part 1 is the 22 below;
-part 2 is the six that need more new engine work: Dour-Port Mage ("leave
+part 2 is the six that need more new engine work: Dour Port-Mage ("leave
 the battlefield without dying"), Eluge, the Shoreless Sea (flood counters,
 and a cost reduction of {U} or {1}), Long River Lurker ("whenever that
 creature deals combat damage this turn"), Mockingbird (a copy limited by the
@@ -908,3 +908,64 @@ The cards:
   this turn.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8b part 1).
+
+### BLB8b part 2 (built 2026-12-23)
+
+New in the engine for part 2:
+
+- The trigger field `leavesNotTo` ("leave the battlefield without dying":
+  not to a graveyard).
+- Flood and coin counters. `AddCounters` with `subtypeWhileCounter`: the
+  land is an Island in addition to its other types for as long as it has a
+  flood counter on it (`CardInstance.subtypesWhileCounter`, with the
+  effect's own timestamp; redacted as `copy`). An Island taps for {U}.
+- The count `LandsYouControlWithFloodCounters`, and two `spellCostReduction`
+  fields: `firstInstantOrSorcery` and `colorOrGeneric` (each reduction takes
+  off a {U}, or {1} once the cost has no {U} left).
+- Delayed triggers that follow a kept target remember its object
+  (`subjectObject`), so a creature that became a new object (rule 400.7)
+  isn't "that creature" anymore. Damage events always carry the source's
+  object as it dealt the damage. A one-or-more delayed trigger triggers once
+  per event ("whenever that creature deals combat damage" once per combat
+  damage step, however many creatures it dealt damage to).
+- `entersAsCopyManaValueAtMostSpent` and `entersAsCopyExcept` for the enter-
+  as-copy rule (rule 707.9b: the exceptions are part of the copy).
+- `LookAtTopPutMatching` with `lookTo: 'exile'` and
+  `castOneFreeIfExiledAtLeast`, reusing Atraxa's one-card-per-type choice and
+  Abstract Performance's "cast one free, the rest into your hand" step.
+- The filter `manaValueEqualsSourceCounters` (its source's counters, or its
+  last counters if it has left the battlefield: rule 608.2h).
+
+The cards:
+
+- **Dour Port-Mage** {1}{U}, 1/3: whenever one or more other creatures you
+  control leave the battlefield without dying, draw a card (once for
+  creatures leaving together). {1}{U}, {T}: return another target creature
+  you control to its owner's hand.
+- **Eluge, the Shoreless Sea** {1}{U}{U}{U}, legendary 0/0: power and
+  toughness equal to the number of Islands you control. Whenever it enters
+  or attacks, put a flood counter on target land, which is an Island in
+  addition to its other types while it has one. The first instant or
+  sorcery spell you cast each turn costs {U} (or {1}) less for each land you
+  control with a flood counter on it.
+- **Long River Lurker** {2}{U}, 2/3, ward {1}: other Frogs you control have
+  ward {1}. As it enters, target creature you control can't be blocked this
+  turn; whenever that creature deals combat damage this turn, you may exile
+  it, then return it under its owner's control.
+- **Mockingbird** {X}{U}, 1/1 flying: you may have it enter as a copy of any
+  creature on the battlefield with mana value up to the mana spent to cast
+  it, except it's a Bird in addition to its other types and has flying.
+- **Portent of Calamity** {X}{U} sorcery: reveal the top X cards; for each
+  card type, you may exile one card of that type from among them, and the
+  rest go into your graveyard. With four or more exiled, you may cast a
+  spell from among them without paying its mana cost; the rest of the
+  exiled cards go into your hand.
+- **Wishing Well** {3}{U} artifact: {T}: put a coin counter on it, as a
+  sorcery. When you do, you may cast target instant or sorcery card with
+  mana value equal to its coin counters from your graveyard without paying
+  its mana cost; it's exiled instead of going to your graveyard.
+
+Not exact: Eluge's reduction takes off {U} symbols and then generic mana,
+not hybrid or Phyrexian {U} symbols (docs/decisions.md).
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8b part 2).

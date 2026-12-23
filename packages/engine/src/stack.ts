@@ -1662,7 +1662,17 @@ export function spellCost(
         // Killian, Ink Duelist: "Spells you cast that target a creature cost {2} less."
         if (r.ifTargetsCreature && !targets.some((t) => t.kind === 'card' && isCreatureOnBattlefield(s, s.cards[t.card]))) continue;
         if (r.firstXSpell && (!((parseManaCost(def.manaCost).x ?? 0) > 0) || (s.players[payer!]!.xSpellsThisTurn ?? 0) > 0)) continue;
-        cost = reduceGeneric(cost, r.generic * (r.perCount ? countOf(s, r.perCount, source.controller, source.id) : 1));
+        // Eluge: "The first instant or sorcery spell you cast each turn costs {U} (or {1}) less to cast for each land
+        // you control with a flood counter on it": each one takes off a {U}, or {1} once no {U} is left.
+        if (r.firstInstantOrSorcery && (s.players[payer!]!.instantOrSorcerySpellsThisTurn ?? 0) > 0) continue;
+        const times = r.perCount ? countOf(s, r.perCount, source.controller, source.id) : 1;
+        if (r.colorOrGeneric) {
+          const color = r.colorOrGeneric;
+          const off = Math.min(cost[color] ?? 0, times);
+          cost = reduceGeneric({ ...cost, [color]: (cost[color] ?? 0) - off }, times - off);
+          continue;
+        }
+        cost = reduceGeneric(cost, r.generic * times);
       }
     }
   }
@@ -4125,6 +4135,11 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         // Sazh Katzroy: "then double the number of +1/+1 counters on that creature".
         if (effect.thenDouble && s.cards[id]!.zone === 'battlefield') addCounters(ctx, id, s.cards[id]!.counters ?? 0, item.controller);
         if (effect.thenGrantKeywords && s.cards[id]!.zone === 'battlefield') addTemporaryEffect(s, { source, affected: id, keywords: [...effect.thenGrantKeywords] });
+        // Eluge: "It's an Island in addition to its other types for as long as it has a flood counter on it" (its own timestamp, rule 613.7a).
+        if (effect.subtypeWhileCounter && effect.counter && s.cards[id]!.zone === 'battlefield') {
+          const c = s.cards[id]!;
+          c.subtypesWhileCounter = [...(c.subtypesWhileCounter ?? []), { counter: effect.counter, subtype: effect.subtypeWhileCounter, timestamp: newTimestamp(s) }];
+        }
       }
       return;
     }
@@ -5193,7 +5208,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const attacking = effect.lookAttacking && defender && s.combat ? { lookAttacking: true, attackDefender: defender } : {};
       // Atraxa: one card for each card type.
       const max = effect.anyNumber ? matching.length : effect.onePerType ? Math.min(effect.onePerType.length, matching.length) : Math.min(effect.takeIfGainedLife && s.players[item.controller]!.lifeGainedThisTurn ? effect.takeIfGainedLife : effect.takeTwoIfInstantAndSorceryInGraveyard && instantAndSorceryInGraveyard(s, item.controller) ? 2 : effect.lookTake ?? 1, matching.length);
-      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.attachOneTo ? { attachOneTo: effect.attachOneTo } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}), ...(effect.revealTop ? { revealed: true } : {}), ...(effect.revealTaken ? { revealTaken: true } : {}), ...(effect.lookBattlefieldIfYourTurn ? { battlefieldIfYourTurn: true } : {}) }];
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'lookTop', cards: matching, min: 0, max, ...(effect.maxTotalManaValue !== undefined ? { maxTotalManaValue: effect.maxTotalManaValue } : {}), looked: top, ...(effect.onePerType ? { onePerType: effect.onePerType } : {}), ...(effect.lookEntersTapped || effect.lookAttacking ? { lookTapped: true } : {}), ...attacking, lookTo: effect.lookTo ?? 'hand', ...(effect.castOneFreeIfExiledAtLeast !== undefined ? { castOneFreeIfExiledAtLeast: effect.castOneFreeIfExiledAtLeast } : {}), ...(effect.attachOneTo ? { attachOneTo: effect.attachOneTo } : {}), ...(effect.attachEquipmentToYourCreature ? { attachEquipment: true } : {}), ...(effect.restStayOnTop ? { restOnTop: true } : {}), ...(effect.restToGraveyard ? { restToGraveyard: true } : {}), ...(effect.restAnyOrder ? { restAnyOrder: true } : {}), ...(effect.revealTop ? { revealed: true } : {}), ...(effect.revealTaken ? { revealTaken: true } : {}), ...(effect.lookBattlefieldIfYourTurn ? { battlefieldIfYourTurn: true } : {}) }];
       return;
     }
     case 'DestroyAttachedEquipment': {
@@ -5541,7 +5556,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // Arcane Denial: the countered spell's controller.
       const prev = effect.forPreviousTargetController && r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
       if (effect.forPreviousTargetController && !prev) return;
-      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}), ...(effect.throughYourNextTurn ? { throughYourNextTurn: true } : {}), ...(effect.untilFires ? { untilFires: true } : {}), ...(effect.thisCombat ? { thisCombat: true } : {}) }];
+      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(kept && effect.keepPreviousTarget ? { subjectObject: s.cards[kept]?.zoneChanges ?? 0 } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}), ...(effect.throughYourNextTurn ? { throughYourNextTurn: true } : {}), ...(effect.untilFires ? { untilFires: true } : {}), ...(effect.thisCombat ? { thisCombat: true } : {}) }];
       return;
     }
     case 'ExileAndCopyToCast':
@@ -6528,7 +6543,9 @@ export function resolveTop(ctx: Ctx): void {
     // "You may have it enter as a copy": chosen as it resolves (rule 707.5), before it moves.
     if (own.entersAsCopy && item.entryCopy === undefined) {
       const artifactOk = (c: CardInstance) => !!own.entersAsCopyOfArtifact && !c.phasedOut && hasType(s, c, 'artifact');
-      const creatures = battlefield(s).filter((c) => artifactOk(c) || isCreatureOnBattlefield(s, c)).map((c) => c.id);
+      // Mockingbird: "with mana value less than or equal to the amount of mana spent to cast this creature".
+      const spentOk = (c: CardInstance) => !own.entersAsCopyManaValueAtMostSpent || objectManaValue(s, c) <= item.manaSpent;
+      const creatures = battlefield(s).filter((c) => (artifactOk(c) || isCreatureOnBattlefield(s, c)) && spentOk(c)).map((c) => c.id);
       if (creatures.length) {
         s.pending = { kind: 'chooseCards', purpose: 'copyOnEntry', player: item.controller, cards: creatures, min: 0, max: 1, item: item.id };
         return;
@@ -6913,6 +6930,8 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       const toField = pending.lookTo === 'battlefield' || (pending.lookTo === 'landsToBattlefield' && hasType(s, s.cards[id]!, 'land'));
       const hosts = toField && isAuraCard(s, id) ? auraHosts(s, id, pending.player) : undefined;
       if (hosts && hosts.length === 0) continue;
+      // Portent of Calamity: "For each card type, you may exile a card of that type from among them."
+      if (pending.lookTo === 'exile') { moveCard(ctx, id, 'exile'); continue; }
       moveCard(ctx, id, toField ? 'battlefield' : 'hand', toField ? { controller: pending.player, putTapped: !!pending.lookTapped } : {});
       if (hosts) attachChoices.push({ player: pending.player, purpose: 'auraHost', cards: hosts, min: 1, max: 1, attachCard: id });
       // Armored Skyhunter: "If an Equipment is put onto the battlefield this way, you may attach it to a creature you control."
@@ -6946,6 +6965,14 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     shuffleInPlace(s, rest);
     library.push(...rest);
     if (pending.restAnyOrder) queueBottomOrder(r, pending.player, rest);
+    // Portent of Calamity: "You may cast a spell from among the exiled cards without paying its mana cost if you exiled
+    // four or more cards this way. Then put the rest of the exiled cards into your hand."
+    if (pending.lookTo === 'exile') {
+      const exiled = cards.filter((id) => s.cards[id]?.zone === 'exile');
+      const spells = exiled.length >= (pending.castOneFreeIfExiledAtLeast ?? Infinity) ? exiled.filter((id) => isSpellCard(defOf(s, s.cards[id]!))) : [];
+      if (spells.length) r.choiceQueue = [{ player: pending.player, purpose: 'castOneFree', cards: spells, min: 0, max: 1, castPool: exiled }, ...(r.choiceQueue ?? [])];
+      else for (const id of exiled) moveCard(ctx, id, 'hand');
+    }
     // Gilgamesh: "When you put one or more Equipment onto the battlefield this way, you may attach one of them to a Samurai you control":
     // a reflexive trigger (rule 603.12) that goes on the stack, so players can respond before anything is attached.
     const put = cards.filter((id) => s.cards[id]!.zone === 'battlefield' && isEquipment(s, s.cards[id]!));
@@ -7312,7 +7339,7 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     }
   } else if (pending.purpose === 'castOneFree') {
     // Abstract Performance: the chosen spell may be cast free right away (or it goes to the hand); the rest go to the hand.
-    const other = r.piles?.other ?? [];
+    const other = pending.castPool ?? r.piles?.other ?? [];
     for (const id of other) {
       const c = s.cards[id];
       if (!c || c.zone !== 'exile') continue;
@@ -7751,6 +7778,10 @@ function entryCopyEffect(s: GameState, c: CardInstance, chosen: { card: Instance
   // "Except it's an artifact in addition to its other types" (Phyrexian Metamorph): part of the copy.
   if (artifactsToo && !definition.types.includes('artifact')) definition.types = ['artifact', ...definition.types];
   if (artifactsToo) definition.entersAsCopyOfArtifact = true;
+  // Mockingbird: "except it's a Bird in addition to its other types and it has flying" (part of the copy, rule 707.9b).
+  const except = defOf(s, c).entersAsCopyExcept ?? s.cardDefs[c.defId]?.entersAsCopyExcept;
+  if (except?.subtypes) definition.subtypes = [...new Set([...(definition.subtypes ?? []), ...except.subtypes])];
+  if (except?.keywords) definition.keywords = [...new Set([...(definition.keywords ?? []), ...except.keywords])];
   delete definition.token;
   // Cursed Mirror: "until end of turn, except it has haste".
   const untilEndOfTurn = !!s.cardDefs[c.defId]?.entersAsCopyUntilEndOfTurn;

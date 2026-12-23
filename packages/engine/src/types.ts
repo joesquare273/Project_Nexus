@@ -176,7 +176,7 @@ export type CardFinish = (typeof CARD_FINISHES)[number];
  * shield counter prevents damage or destruction once; a stun counter stops
  * the next untap; a flying counter grants flying.
  */
-export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study', 'growth', /** Hoarder's Overflow. */ 'stash'] as const;
+export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study', 'growth', /** Hoarder's Overflow. */ 'stash', /** Eluge, the Shoreless Sea. */ 'flood', /** Wishing Well. */ 'coin'] as const;
 export type CounterKind = (typeof COUNTER_KINDS)[number];
 /** Any counter: '+1/+1' or a named kind. */
 export type AnyCounter = '+1/+1' | CounterKind;
@@ -1045,6 +1045,8 @@ export const COUNT_KINDS = [
   'LandCardsInYourGraveyard',
   /** Lands you control (Fabled Passage: "if you control four or more lands"). */
   'LandsYouControl',
+  /** Lands you control with a flood counter on them (Eluge, the Shoreless Sea). */
+  'LandsYouControlWithFloodCounters',
   /** Forests you control (Roiling Canopy). */
   'ForestsYouControl',
   /** Islands you control (Jace, Reality Sculptor). */
@@ -1587,7 +1589,15 @@ export interface EffectSpec {
   /** Only if (or with `not`, unless) a count is at least `atLeast` ("if seven or more land cards are in your graveyard"). */
   ifCount?: { count: CountKind; atLeast: number; not?: boolean };
   /** LookAtTopPutMatching: where the chosen cards go, and whether any number may be chosen (otherwise up to one). */
-  lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield';
+  lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield' | 'exile';
+  /**
+   * LookAtTopPutMatching with `lookTo: 'exile'` (Portent of Calamity): "You may cast a spell from among the exiled cards
+   * without paying its mana cost if you exiled four or more cards this way. Then put the rest of the exiled cards into
+   * your hand."
+   */
+  castOneFreeIfExiledAtLeast?: number;
+  /** AddCounters (Eluge): "It's an Island in addition to its other types for as long as it has a flood counter on it." */
+  subtypeWhileCounter?: string;
   /** LookAtTopPutMatching onto the battlefield: tapped (Ignis), or tapped and attacking with indestructible until end of turn (Winota). */
   lookEntersTapped?: boolean;
   lookAttacking?: boolean;
@@ -2134,6 +2144,8 @@ export interface ObjectFilter {
   manaValueParity?: 'odd' | 'even';
   /** Mana value X or less, X being the mana spent to cast the ability's source (Astelli Reclaimer). */
   manaValueAtMostSourceManaSpent?: boolean;
+  /** Mana value equal to the number of these counters on the ability's source (Wishing Well: "equal to the number of coin counters on this artifact"). */
+  manaValueEqualsSourceCounters?: CounterKind;
   /** Has no counters on it ("creatures with no counters on them"). */
   noCounters?: boolean;
   /**
@@ -2187,6 +2199,8 @@ export interface TriggerSpec {
   fromZone?: ZoneName;
   /** LeavesBattlefield: only when it goes to this zone ("is put into exile from the battlefield"). */
   leavesTo?: ZoneName;
+  /** LeavesBattlefield: not when it goes to this zone (Dour Port-Mage: "leave the battlefield without dying", not to a graveyard). */
+  leavesNotTo?: ZoneName;
   /**
    * Subjects that trigger it. Absent means the card itself ("when this
    * creature enters"). Ignored for BeginCombat and Upkeep.
@@ -2685,7 +2699,7 @@ export interface StaticSpec {
    * `filter` cost this much less; with `nthSpell`, only your Nth spell each
    * turn ("the second spell you cast each turn costs {2} less").
    */
-  spellCostReduction?: { generic: number; /** Times this count (Sami: affinity for artifacts on every spell). */ perCount?: CountKind; filter?: ObjectFilter; nthSpell?: number; fromGraveyard?: boolean; /** Only the first legendary creature spell you cast each turn (Serah Farron). */ firstLegendaryCreature?: boolean; /** Only the first spell with {X} in its mana cost you cast each turn (Zimone, Infinite Analyst). */ firstXSpell?: boolean; /** Only spells that target a creature (Killian, Ink Duelist). */ ifTargetsCreature?: boolean; /** Spells cast from anywhere other than your hand (Advanced Reconstruction). */ notFromHand?: boolean };
+  spellCostReduction?: { generic: number; /** Times this count (Sami: affinity for artifacts on every spell). */ perCount?: CountKind; filter?: ObjectFilter; nthSpell?: number; fromGraveyard?: boolean; /** Only the first legendary creature spell you cast each turn (Serah Farron). */ firstLegendaryCreature?: boolean; /** Only the first spell with {X} in its mana cost you cast each turn (Zimone, Infinite Analyst). */ firstXSpell?: boolean; /** Only the first instant or sorcery spell you cast each turn (Eluge). */ firstInstantOrSorcery?: boolean; /** Each reduction is one mana of this color, or {1} once the cost has none left (Eluge: "costs {U} (or {1}) less"). */ colorOrGeneric?: ManaType; /** Only spells that target a creature (Killian, Ink Duelist). */ ifTargetsCreature?: boolean; /** Spells cast from anywhere other than your hand (Advanced Reconstruction). */ notFromHand?: boolean };
   /**
    * "... triggers an additional time": a triggered ability of a permanent
    * this one's controller controls triggers once more. `selfAndEquipment`:
@@ -3321,6 +3335,10 @@ export interface CardDefinition {
   entersAsCopy?: boolean;
   /** With `entersAsCopy`: a copy of an artifact or a creature, and an artifact in addition to its other types (Phyrexian Metamorph). */
   entersAsCopyOfArtifact?: boolean;
+  /** With `entersAsCopy`: only a creature with mana value at most the mana spent to cast it (Mockingbird). */
+  entersAsCopyManaValueAtMostSpent?: boolean;
+  /** With `entersAsCopy`: "except it's a Bird in addition to its other types and it has flying" (Mockingbird). */
+  entersAsCopyExcept?: { subtypes?: string[]; keywords?: Keyword[] };
   /**
    * "As this enters, remove all counters from any number of artifacts,
    * creatures, and enchantments. It enters with twice that many +1/+1
@@ -3522,6 +3540,8 @@ export interface CardInstance {
   turnSubtypes?: string[];
   /** Subtypes it has gained "in addition to its other types" for as long as it stays on the battlefield (Jenova's Mutants). */
   addedSubtypes?: string[];
+  /** Subtypes it has for as long as it has a counter of that kind, each with its effect's timestamp (Eluge: "It's an Island in addition to its other types for as long as it has a flood counter on it"). */
+  subtypesWhileCounter?: { counter: CounterKind; subtype: string; timestamp: number }[];
   /** The timestamp of the effect that last gave it each of `addedSubtypes` and `turnSubtypes` (rule 613.7a). */
   subtypeTimestamps?: Record<string, number>;
   /** With `sacrificeAtEndStep`: only at this player's end step ("your next end step"). */
@@ -4352,7 +4372,11 @@ export interface CardChoice {
   /** discard: `max` cards, or just one card matching this instead (Thirst for Knowledge). */
   orOneMatching?: ObjectFilter;
   /** lookTop: where chosen cards go; every card looked at, the rest going on the bottom in a random order. */
-  lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield';
+  lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield' | 'exile';
+  /** lookTop with `lookTo: 'exile'`: with this many or more exiled, one spell among them may be cast free (Portent of Calamity). */
+  castOneFreeIfExiledAtLeast?: number;
+  /** castOneFree: the exiled cards whose rest go to the hand (Portent of Calamity); otherwise the pile (Abstract Performance). */
+  castPool?: InstanceId[];
   /** lookTop: Equipment put onto the battlefield trigger "you may attach one of them to" a creature you control matching this (Gilgamesh). */
   attachOneTo?: ObjectFilter;
   /** lookTop onto the battlefield: tapped, or tapped and attacking `attackDefender` with indestructible until end of turn. */
@@ -4617,7 +4641,7 @@ export interface GameState {
   endingTurn?: boolean;
   /** Delayed triggered abilities that last until the end of `turn` (Summon: Good King Mog XII). */
   /** `next`: "when you next ... this turn": it triggers once, then is gone. */
-  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean; /** "Until the end of your next turn" (Season of the Bold): it ends with the cleanup step of its controller's next turn. */ throughYourNextTurn?: boolean; /** With `next`: it waits, turn after turn, until it triggers once (Mana Sculpt: "at the beginning of your next main phase"). */ untilFires?: boolean; /** "This combat": it ends with this combat phase. */ thisCombat?: boolean }[];
+  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** With `subject` kept from a target: that permanent's object (zoneChanges), so a new object isn't followed (Long River Lurker). */ subjectObject?: number; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean; /** "Until the end of your next turn" (Season of the Bold): it ends with the cleanup step of its controller's next turn. */ throughYourNextTurn?: boolean; /** With `next`: it waits, turn after turn, until it triggers once (Mana Sculpt: "at the beginning of your next main phase"). */ untilFires?: boolean; /** "This combat": it ends with this combat phase. */ thisCombat?: boolean }[];
   /** "source#ability" keys of once-each-turn abilities that already triggered this turn. */
   triggeredThisTurn: string[];
   /** "Until end of turn" effects. */
