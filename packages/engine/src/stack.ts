@@ -2004,6 +2004,9 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   // Storm: the spells every player cast before this one this turn.
   const spellsCastBefore = s.turnOrder.reduce((n, pid) => n + (s.players[pid]!.spellsCastThisTurn ?? 0), 0);
   caster.spellsCastThisTurn = (caster.spellsCastThisTurn ?? 0) + 1;
+  // Expend: the mana spent to cast spells this turn, before and with this one.
+  const spentBefore = caster.manaSpentOnSpellsThisTurn ?? 0;
+  if (manaSpent > 0) caster.manaSpentOnSpellsThisTurn = spentBefore + manaSpent;
   // Veil of Summer: "if an opponent has cast a blue or black spell this turn".
   for (const color of colorsOf(defOf(s, c))) if (!(caster.colorsCastThisTurn ?? []).includes(color)) caster.colorsCastThisTurn = [...(caster.colorsCastThisTurn ?? []), color];
   if (alternative && def.alternativeCost?.warp) {
@@ -2095,7 +2098,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     }
   }
   s.cards[id]!.colorsSpentToCast = colorsSpent;
-  ctx.ev.push({ type: 'SpellCast', castFrom: from, player: playerId, card: id, defId: c.defId, targets, manaSpent, ...(c.faceDown ? { faceDown: faceDownCharacteristics(c).id } : {}),
+  ctx.ev.push({ type: 'SpellCast', castFrom: from, player: playerId, card: id, defId: c.defId, targets, manaSpent, ...(spentBefore > 0 ? { spentBefore } : {}), ...(c.faceDown ? { faceDown: faceDownCharacteristics(c).id } : {}),
     ...((() => {
       const units = [...(sharesCommanderType ? spentScryMana.filter((u) => !u.forCommander) : []), ...(c.isCommander ? spentScryMana.filter((u) => u.forCommander) : [])];
       return units.length ? { scryMana: units } : {};
@@ -3019,7 +3022,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
             : a.of === 'sourceCounterKinds'
               ? sourceCounterKinds(s, r.item)
               : a.of === 'sourceCounters'
-              ? countersOf(s.cards[sourceOf(r.item)]!, a.counter ?? '+1/+1')
+              // Hoarder's Overflow, sacrificed to pay for it: the counters it had as it left (rule 608.2h).
+              ? (() => { const src = s.cards[sourceOf(r.item)]!; return src.zone === 'battlefield' ? countersOf(src, a.counter ?? '+1/+1') : src.lastCounters?.[a.counter ?? '+1/+1'] ?? 0; })()
               : a.of === 'sourcePower'
               ? sourcePower(s, r.item)
               : a.of === 'votesFor'

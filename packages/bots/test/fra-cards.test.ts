@@ -1991,3 +1991,28 @@ describe('F13c: Emrakul, Jace\'s Machinations, Uldaros Theorix', () => {
     expect(Object.values(s.cards).some((c) => c.isToken && c.copy?.copiedName === 'Rank Rat' && c.zone === 'battlefield')).toBe(true);
   });
 });
+
+describe('+X/+0 for each artifact you control (fixed 2026-12-22)', () => {
+  it('Craterclaw Colossus: as it enters, creatures you control gain trample and get +X/+0, X the number of artifacts you control', () => {
+    let s = newGame();
+    const rat = put(s, 'P1', 'rank-rat');
+    put(s, 'P1', 'sol-ring');
+    put(s, 'P1', 'sol-ring');
+    const colossus = put(s, 'P1', 'craterclaw-colossus', 'hand');
+    mana(s, 'P1', { R: 3, C: 6 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: colossus }).state;
+    // Three artifacts: two Sol Rings and the Colossus, an artifact creature.
+    expect([powerOf(s, s.cards[colossus]!), powerOf(s, s.cards[rat]!), toughnessOf(s, s.cards[rat]!)]).toEqual([8, 4, 1]);
+    expect(hasKeyword(s, s.cards[rat]!, 'Trample')).toBe(true);
+  });
+
+  it('Aerid Konstrari: {6}: create a Heartwood token, then it gets +X/+0, X the number of artifacts you control', () => {
+    let s = newGame();
+    const aerid = put(s, 'P1', 'aerid-konstrari');
+    put(s, 'P1', 'sol-ring');
+    mana(s, 'P1', { C: 6 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: aerid, ability: 0 }).state;
+    // The Sol Ring and the new Heartwood.
+    expect(powerOf(s, s.cards[aerid]!)).toBe(7);
+  });
+});

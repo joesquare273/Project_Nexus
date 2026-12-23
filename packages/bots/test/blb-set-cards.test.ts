@@ -6,6 +6,7 @@
 // Group BLB4: Valiant (the "becomes the target of a spell or ability you control for the first time each turn" Mice).
 // Group BLB5, part 1: Forage (rule 701.61: exile three cards from your graveyard or sacrifice a Food) and 13 Forage and Food cards.
 // Group BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adept (casting creatures from the graveyard by foraging), Ygra, Eater of All and Sugar-Coat.
+// Group BLB6: Expend ("whenever you expend N": as you spend your Nth total mana on spells this turn) and the 12 expend cards, Pyreswipe Hawk and Trailtracker Scout from the Commander decks among them.
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -15,6 +16,7 @@ import { playableCards } from '../src/human.ts';
 import { describe as describeEvent, rulesSummary } from '../src/narrate.ts';
 import { moveCard } from '../../engine/src/state.ts';
 import { act, actWithEvents, card, cast, goTo, mana, newGame, nextStep, player, put, rejected, settle } from './kit-helpers.ts';
+import type { Target } from '@nexus/engine';
 
 const zone = (s: GameState, id: string) => s.cards[id]!.zone;
 
@@ -2120,5 +2122,232 @@ describe("BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adep
     // It's no longer a creature, but still a Food: the Aura stays.
     expect([zone(s, sentries), zone(s, coat)]).toEqual(['battlefield', 'battlefield']);
     expect(rulesSummary(s.cardDefs['sugar-coat']!)).toBe('Flash. Enchanted permanent is a colorless Food artifact with "{2}, {T}, sacrifice this: you gain 3 life" and loses all other card types and abilities.');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Group BLB6: Expend
+// ---------------------------------------------------------------------------
+
+/** Colorless artifacts that cost exactly {N}: spending a known amount of mana on a spell. */
+const SPENDS: CardDefinition[] = [0, 1, 2, 3, 4, 6, 8].map((n) => ({ id: `test-spend-${n}`, name: `Test Spend ${n}`, types: ['artifact'], manaCost: `{${n}}`, colorIdentity: [] }));
+function expendGame(players = 2): GameState {
+  const s = game(players);
+  s.cardDefs = { ...s.cardDefs, ...Object.fromEntries([...SPENDS, WAND].map((d) => [d.id, d])) };
+  return s;
+}
+/** `pid` casts a spell that costs {N}, and it resolves. */
+function spend(s: GameState, n: number, pid = 'P1', opts: Parameters<typeof settle>[1] = {}): GameState {
+  const id = put(s, pid, `test-spend-${n}`, 'hand');
+  mana(s, pid, { C: n });
+  return settle(act(s, { type: 'CastSpell', player: pid, card: id }), opts).state;
+}
+/** Passes priority until something other than priority is asked (or the stack is empty). */
+function untilAsked(s: GameState): GameState {
+  for (let guard = 0; guard < 20 && s.pending.kind === 'priority' && s.stack.length > 0; guard++) s = act(s, { type: 'PassPriority', player: s.pending.player });
+  return s;
+}
+/** The card ids among a target choice's options. */
+const offeredIds = (options: Target[][]) => options.flatMap((o) => o.flatMap((t) => (t.kind === 'card' ? [t.card] : [])));
+const toCard = (id: string) => (options: Target[][]) => options.find((o) => o[0]?.kind === 'card' && o[0].card === id) as never;
+
+describe('BLB6: Expend', () => {
+  it('expend 4 triggers once a turn, on the spell that brings the mana you spent on your spells this turn to four', () => {
+    let s = expendGame();
+    const mentor = put(s, 'P1', 'wandertale-mentor');
+    const wand = put(s, 'P1', 'test-wand');
+    s = spend(s, 1);
+    // Mana spent on abilities doesn't count, and a {0} spell spends none.
+    for (let i = 0; i < 3; i++) {
+      mana(s, 'P1', { C: 1 });
+      s = cast(s, { type: 'ActivateAbility', player: 'P1', card: wand, ability: 0, targets: [card(mentor)] }).state;
+    }
+    s = spend(s, 0);
+    s = spend(s, 2);
+    expect([plusOnes(s, mentor), s.players.P1!.manaSpentOnSpellsThisTurn]).toEqual([0, 3]);
+    s = spend(s, 1);
+    expect(plusOnes(s, mentor)).toBe(1);
+    // Past four, it doesn't trigger again this turn.
+    s = spend(s, 4);
+    expect([plusOnes(s, mentor), s.players.P1!.manaSpentOnSpellsThisTurn]).toEqual([1, 8]);
+    // An opponent's spells count for them, not for you.
+    s = upkeepOf(s, 'P2');
+    s = goTo(s, 'main1');
+    expect(s.players.P1!.manaSpentOnSpellsThisTurn).toBeUndefined();
+    s = spend(s, 4, 'P2');
+    expect([plusOnes(s, mentor), s.players.P2!.manaSpentOnSpellsThisTurn]).toEqual([1, 4]);
+    // A new turn starts the count again.
+    s = upkeepOf(s, 'P1');
+    s = goTo(s, 'main1');
+    s = spend(s, 4);
+    expect(plusOnes(s, mentor)).toBe(2);
+    expect(rulesSummary(s.cardDefs['wandertale-mentor']!)).toBe('2/2 Whenever you expend 4, put a +1/+1 counter on this card.');
+  });
+
+  it('one spell can pass several thresholds: each of them triggers (Muerra: gain 3 life, then exile the top two cards to play)', () => {
+    let s = expendGame();
+    put(s, 'P1', 'muerra-trash-tactician');
+    const top = [put(s, 'P1', 'test-bear', 'library'), put(s, 'P1', 'mountain', 'library')];
+    s = spend(s, 8);
+    expect(s.players.P1!.life).toBe(23);
+    expect(top.map((id) => zone(s, id))).toEqual(['exile', 'exile']);
+    // Until the end of your next turn, you may play them.
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand' && a.card === top[1])).toBe(true);
+    mana(s, 'P1', { U: 1 });
+    expect(castWays(s, top[0]!).length).toBeGreaterThan(0);
+  });
+
+  it("Muerra: at the beginning of your first main phase, add {R} or {G} for each Raccoon you control (Muerra's one of them)", () => {
+    let s = expendGame();
+    put(s, 'P1', 'muerra-trash-tactician');
+    put(s, 'P1', 'test-raccoon');
+    put(s, 'P1', 'test-raccoon');
+    put(s, 'P1', 'test-frog');
+    s = upkeepOf(s, 'P1');
+    s = untilAsked(goTo(s, 'main1'));
+    expect(s.pending).toMatchObject({ kind: 'chooseMana', player: 'P1', amount: 3, options: ['R', 'G'], each: true });
+    expect(rejected(s, { type: 'ChooseMana', player: 'P1', mana: 'U' })).toBeTruthy();
+    for (const m of ['R', 'G', 'R'] as const) s = act(s, { type: 'ChooseMana', player: 'P1', mana: m });
+    expect([s.players.P1!.manaPool.R, s.players.P1!.manaPool.G]).toEqual([2, 1]);
+    expect(rulesSummary(s.cardDefs['muerra-trash-tactician']!)).toBe('2/4 At the beginning of your first main phase, add {R} or {G} for each Raccoon you control. Whenever you expend 4, you gain 3 life. Whenever you expend 8, exile the top two cards of your library; until the end of your next turn, you may play them.');
+  });
+
+  it("the expend 4 creatures: Roughshod Duo, Bakersbane Duo, Bark-Knuckle Boxer, Brambleguard Veteran, Junkblade Bruiser, Teapot Slinger", () => {
+    let s = expendGame(3);
+    const roughshod = put(s, 'P1', 'roughshod-duo');
+    const bakersbane = put(s, 'P1', 'bakersbane-duo');
+    const boxer = put(s, 'P1', 'bark-knuckle-boxer');
+    const veteran = put(s, 'P1', 'brambleguard-veteran');
+    const bruiser = put(s, 'P1', 'junkblade-bruiser');
+    const slinger = put(s, 'P1', 'teapot-slinger');
+    const frog = put(s, 'P1', 'test-frog');
+    const theirs = put(s, 'P2', 'test-raccoon');
+    // Roughshod Duo's target: a creature you control (the Frog), not P2's Raccoon.
+    const spell = put(s, 'P1', 'test-spend-4', 'hand');
+    mana(s, 'P1', { C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: spell });
+    let offered: string[] = [];
+    s = settle(s, { targets: (options) => { offered = offeredIds(options); return toCard(frog)(options); } }).state;
+    expect(offered).toContain(frog);
+    expect(offered).not.toContain(theirs);
+    const pt = (id: string) => [powerOf(s, s.cards[id]!), toughnessOf(s, s.cards[id]!)];
+    // Brambleguard Veteran: Raccoons you control get +1/+1 and vigilance.
+    expect([pt(roughshod), pt(bakersbane), pt(boxer), pt(veteran), pt(bruiser), pt(slinger)]).toEqual([[4, 3], [4, 4], [4, 3], [4, 5], [7, 7], [4, 5]]);
+    expect([roughshod, veteran, slinger].map((id) => hasKeyword(s, s.cards[id]!, 'Vigilance'))).toEqual([true, true, true]);
+    expect([pt(frog), hasKeyword(s, s.cards[frog]!, 'Trample'), hasKeyword(s, s.cards[frog]!, 'Vigilance')]).toEqual([[2, 2], true, false]);
+    expect([pt(theirs), hasKeyword(s, s.cards[theirs]!, 'Vigilance')]).toEqual([[1, 1], false]);
+    expect(hasKeyword(s, s.cards[boxer]!, 'Indestructible')).toBe(true);
+    // Teapot Slinger: 2 damage to each opponent.
+    expect([s.players.P1!.life, s.players.P2!.life, s.players.P3!.life]).toEqual([20, 18, 18]);
+    // It all ends with the turn.
+    s = upkeepOf(s, 'P2');
+    expect([pt(bruiser), hasKeyword(s, s.cards[boxer]!, 'Indestructible'), hasKeyword(s, s.cards[frog]!, 'Trample')]).toEqual([[4, 5], false, false]);
+    expect(rulesSummary(s.cardDefs['brambleguard-veteran']!)).toBe('3/4 Whenever you expend 4, all Raccoons you control get +1/+1 until end of turn and all Raccoons you control gain vigilance until end of turn.');
+  });
+
+  it('Bakersbane Duo makes a Food as it enters; Junkblade Bruiser costs {3}{R/G}{R/G}', () => {
+    let s = expendGame();
+    const duo = put(s, 'P1', 'bakersbane-duo', 'hand');
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: duo }).state;
+    expect([zone(s, duo), tokensOf(s, 'P1', 'food-token-blb').length]).toEqual(['battlefield', 1]);
+    const bruiser = put(s, 'P1', 'junkblade-bruiser', 'hand');
+    mana(s, 'P1', { G: 1, C: 4 });
+    expect(castWays(s, bruiser)).toHaveLength(0);
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bruiser }).state;
+    expect(zone(s, bruiser)).toBe('battlefield');
+    // Five mana on spells after two: the Duo's expend 4 triggered as the Bruiser was cast.
+    expect([powerOf(s, s.cards[duo]!), toughnessOf(s, s.cards[duo]!)]).toEqual([3, 3]);
+  });
+
+  it('Byway Barterer: you may discard your hand (even an empty one) and draw two; the computer only does it with two cards or fewer', () => {
+    let s = expendGame();
+    put(s, 'P1', 'byway-barterer');
+    const hand = [put(s, 'P1', 'island', 'hand'), put(s, 'P1', 'island', 'hand'), put(s, 'P1', 'island', 'hand')];
+    const library = s.players.P1!.library.length;
+    s = spend(s, 4);
+    expect(hand.map((id) => zone(s, id))).toEqual(['graveyard', 'graveyard', 'graveyard']);
+    expect([s.players.P1!.hand.length, s.players.P1!.library.length]).toEqual([2, library - 2]);
+    // Declined: nothing happens.
+    let t = expendGame();
+    put(t, 'P1', 'byway-barterer');
+    put(t, 'P1', 'island', 'hand');
+    t = spend(t, 4, 'P1', { accept: false });
+    expect(t.players.P1!.hand.length).toBe(1);
+    // An empty hand can still be discarded: you draw two.
+    let u = expendGame();
+    put(u, 'P1', 'byway-barterer');
+    u = spend(u, 4);
+    expect(u.players.P1!.hand.length).toBe(2);
+    // The computer: no with four cards, yes with one.
+    for (const [cards, yes] of [[4, false], [1, true]] as const) {
+      let v = expendGame();
+      put(v, 'P1', 'byway-barterer');
+      for (let i = 0; i < cards; i++) put(v, 'P1', 'island', 'hand');
+      const id = put(v, 'P1', 'test-spend-4', 'hand');
+      mana(v, 'P1', { C: 4 });
+      v = untilAsked(act(v, { type: 'CastSpell', player: 'P1', card: id }));
+      expect(v.pending.kind).toBe('decide');
+      expect(basicAi(1)(v, getLegalActions(v))).toEqual({ type: 'Decide', player: 'P1', accept: yes });
+    }
+    expect(rulesSummary(s.cardDefs['byway-barterer']!)).toBe('3/3 Menace. Whenever you expend 4, you may discard your hand and draw 2 cards.');
+  });
+
+  it("Hoarder's Overflow: a stash counter as it enters and on expend 4; {1}{R}, sacrifice it: discard your hand, then draw one per stash counter", () => {
+    let s = expendGame();
+    const overflow = put(s, 'P1', 'hoarders-overflow', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: overflow }).state;
+    expect(countersOf(s.cards[overflow]!, 'stash')).toBe(1);
+    s = spend(s, 2);
+    expect(countersOf(s.cards[overflow]!, 'stash')).toBe(2);
+    const hand = [put(s, 'P1', 'island', 'hand'), put(s, 'P1', 'island', 'hand'), put(s, 'P1', 'island', 'hand')];
+    mana(s, 'P1', { R: 1, C: 1 });
+    // Its counters are counted as it was sacrificed.
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: overflow, ability: 0 }).state;
+    expect([zone(s, overflow), ...hand.map((id) => zone(s, id))]).toEqual(['graveyard', 'graveyard', 'graveyard', 'graveyard']);
+    expect(s.players.P1!.hand.length).toBe(2);
+    // The {1}{R} for the ability isn't mana spent on a spell.
+    expect(s.players.P1!.manaSpentOnSpellsThisTurn).toBe(4);
+    expect(rulesSummary(s.cardDefs['hoarders-overflow']!)).toBe('When this enters, put a stash counter on this card. Whenever you expend 4, put a stash counter on this card.');
+  });
+
+  it('Pyreswipe Hawk: expend 6 takes up to one target artifact for as long as you control the Hawk; attacking, +X/+0 for your best artifact', () => {
+    let s = expendGame();
+    const hawk = put(s, 'P1', 'pyreswipe-hawk');
+    const theirs = put(s, 'P2', 'test-spend-3');
+    s = spend(s, 4);
+    expect(s.cards[theirs]!.controller).toBe('P2');
+    // Six: any artifact can be chosen, your own {4} one too.
+    const mine = s.players.P1!.battlefield.find((id) => s.cards[id]!.defId === 'test-spend-4')!;
+    let offered: string[] = [];
+    s = spend(s, 2, 'P1', { targets: (options) => { offered = offeredIds(options); return toCard(theirs)(options); } });
+    expect(offered).toEqual(expect.arrayContaining([theirs, mine]));
+    expect(s.cards[theirs]!.controller).toBe('P1');
+    // Attacking: X is the greatest mana value among artifacts you control (the {4} one).
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: hawk, defender: 'P2' }] })).state;
+    expect(powerOf(s, s.cards[hawk]!)).toBe(8);
+    // The Hawk leaves: P2 gets the artifact back.
+    moveCard({ s, ev: [] }, hawk, 'graveyard');
+    s = goTo(s, 'main2');
+    expect(s.cards[theirs]!.controller).toBe('P2');
+    expect(rulesSummary(s.cardDefs['pyreswipe-hawk']!)).toBe('4/4 Flying, haste. When this attacks, this card gets +X/+0 until end of turn, where X is the greatest mana value among artifacts you control. Whenever you expend 6, gain control of up to one target artifact for as long as you control this creature.');
+  });
+
+  it('Trailtracker Scout: expend 8 returns up to one target permanent card from your graveyard to your hand', () => {
+    let s = expendGame();
+    put(s, 'P1', 'trailtracker-scout');
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const instant = put(s, 'P1', 'savor', 'graveyard');
+    const theirs = put(s, 'P2', 'test-frog', 'graveyard');
+    let offered: string[] = [];
+    s = spend(s, 8, 'P1', { targets: (options) => { offered = offeredIds(options); return toCard(bear)(options); } });
+    expect(offered).toContain(bear);
+    expect(offered).not.toContain(instant);
+    expect(offered).not.toContain(theirs);
+    expect(zone(s, bear)).toBe('hand');
+    expect(rulesSummary(s.cardDefs['trailtracker-scout']!)).toBe('1/3 Whenever you expend 8, return up to one target permanent card from your graveyard to your hand.');
   });
 });

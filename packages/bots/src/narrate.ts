@@ -96,6 +96,7 @@ function amountText(a: Amount | undefined): string {
   if ('of' in a) {
     if (a.of === 'previousTargetPower' || a.of === 'subjectPower') return 'its power';
     if (a.of === 'sourceCounterKinds') return 'the number of kinds of counters on this creature';
+    if (a.of === 'sourceCounters') return `the number of ${a.counter ?? '+1/+1'} counters on this`;
     if (a.of === 'sourcePower') return "this creature's power";
     if (a.of === 'subjectCounters' || a.of === 'lifeLostInEvent' || a.of === 'damageDealt') return 'that many';
     if (a.of === 'landsToGraveyardThisWay') return 'a card for each land card put into a graveyard this way';
@@ -125,6 +126,7 @@ interface Reading { slots?: number; each?: boolean }
 
 function targetText(e: EffectSpec, read: Reading = {}): string {
   if (e.target === 'PreviousTarget' && read.each) return 'each of them';
+  if (e.target === 'AllPermanents' && e.filter?.subtypes?.length === 1 && Object.keys(e.filter).every((k) => k === 'subtypes' || k === 'controller')) return `all ${e.filter.subtypes[0]}s${e.filter.controller === 'You' ? ' you control' : ''}`;
   if (e.target === 'AllPermanents' && e.filter) return `all ${subjectText(e.filter, 'permanent', true)}`;
   // "Any number of target Equipment" (Armory Automaton, Deepglow Skate, Perpetual Timepiece);
   // "up to that many target ..." (Loamcrafter Faun, Seasoned Cryomancer); "up to three target ..." (Scout for Survivors).
@@ -144,6 +146,7 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   if (many && e.target === 'TargetCreature') return `${many} target creatures${total}`;
   // "Target creature with flying" (Pawpatch Formation, Sureshot Sower, Konstrari Charm).
   if (e.target === 'TargetCreature' && e.filter?.withKeywords?.length) return `${lead}target creature with ${keywordText(e.filter.withKeywords)}`;
+  if (e.target === 'TargetCreature' && e.filter?.controller === 'You' && Object.keys(e.filter).length === 1) return `${lead}target creature you control`;
   return TARGET_TEXT[e.target];
 }
 
@@ -332,6 +335,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ShuffleIntoLibraryReveal':
       return `the owner of ${who} shuffles it into their library, then reveals the top card; if it's a permanent card, they put it onto the battlefield`;
     case 'DrawCards':
+      // "Draw cards equal to the number of stash counters on this" (Hoarder's Overflow).
+      if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'sourceCounters') return `${you ? 'draw' : `${who} draws`} cards equal to ${amountText(e.amount)}`;
       return `${you ? 'draw' : `${who} draws`} ${plural('card')}`;
     case 'ControlPlayerNextTurn':
       return `you control ${who} during their next turn`;
@@ -388,7 +393,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'AdditionalCombat':
       return `there is an additional combat phase after this phase${e.onlyFirstCombat ? " if it's the first combat phase of your turn" : ''}`;
     case 'GainControl':
-      return e.giveTo === 'SubjectController' ? `that player gains control of ${who}` : `gain control of ${who}`;
+      return e.giveTo === 'SubjectController' ? `that player gains control of ${who}` : `gain control of ${who}${e.untilEndOfTurn ? ' until end of turn' : e.whileYouControlSource ? ' for as long as you control this creature' : ''}`;
     case 'LoseGame':
       return `${you ? 'you lose' : `${who} loses`} the game`;
     case 'NextCreatureEntersWithCounters':
@@ -441,13 +446,18 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `set the base power and toughness of ${who}${e.filter?.modified ? ' that are modified' : ''} to ${e.power}/${e.toughness} until end of turn`;
     case 'ModifyPT': {
       const sign = (v: number | undefined) => `${(v ?? 0) >= 0 ? '+' : ''}${v ?? 0}`;
+      // "+X/+0 until end of turn, where X is the greatest mana value among artifacts you control" (Pyreswipe Hawk).
+      if (e.powerFromAmount && !e.toughnessFromAmount && typeof e.amount === 'object' && 'count' in e.amount) {
+        const x = e.amount.count.map((k) => COUNT_TEXT[k] ?? k).join(' plus ');
+        return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} +X/${sign(e.toughness)} until end of turn, where X is ${x.startsWith('the ') ? x : `the number of ${x}`}`;
+      }
       // "Creatures you control get +2/+0" (all of them), "each creature gets", "target creature gets".
       return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} ${sign(e.power)}/${sign(e.toughness)} until end of turn`;
     }
     case 'GrantTrigger':
       return `${who} gains "${triggerText(e.trigger!)}" until end of turn`;
     case 'GrantKeywords':
-      return `${who} gains ${keywordText(e.keywords ?? [])} ${e.whileYouControlSource ? 'for as long as you control this' : 'until end of turn'}`;
+      return `${who} ${who.startsWith('all ') ? 'gain' : 'gains'} ${keywordText(e.keywords ?? [])} ${e.whileYouControlSource ? 'for as long as you control this' : 'until end of turn'}`;
     case 'GrantFlags':
       return (e.flags ?? [])
         .map((f) =>
@@ -469,8 +479,11 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ExileTopCardToPlay':
       // "Exile the top card of your library. Until end of turn, you may play that card" (Emberheart Challenger, Urza).
       if (e.thisTurn) return `exile the top ${(e.amount ?? 1) === 1 ? 'card' : `${n} cards`} of your library; until end of turn, you may play ${(e.amount ?? 1) === 1 ? 'it' : 'them'}${e.free ? ' without paying its mana cost' : ''}`;
+      if (e.playUntil) return `exile the top ${(e.amount ?? 1) === 1 ? 'card' : `${SLOT_WORDS[Number(e.amount)] ?? n} cards`} of your library; until ${e.playUntil === 'endOfYourNextTurn' ? 'the end of your next turn' : 'your next end step'}, you may play ${(e.amount ?? 1) === 1 ? 'it' : 'them'}`;
       return 'exile the top card of your library; you may play it for as long as you control this';
-    case 'AddMana': return who + ' adds ' + n + ' mana of any color (chosen when this resolves)';
+    case 'AddMana':
+      if (e.manaTypes?.length && typeof e.amount === 'object' && 'matching' in e.amount) return `${you ? 'add' : `${who} adds`} ${e.manaTypes.map((m) => `{${m}}`).join(' or ')} for each ${subjectText(e.amount.matching, 'permanent').replace(/^(\w+) permanent( you control)?$/, '$1$2')}`;
+      return who + ' adds ' + n + ' mana of any color (chosen when this resolves)';
     case 'CopyCreature': return 'you may have this creature become a copy of ' + who + (e.copyName ? ', except its name is ' + e.copyName : '') + (e.copyUntilEndOfTurn ? ' until end of turn' : '') + (e.copyKeepTrigger ? ', retaining this ability and vigilance' : '') + (e.copyBuffBoth ? '; if you do, both creatures get +2/+0, haste, and must attack this turn if able' : '');
     case 'MillAndGrantOneCast': return who + ' mills ' + n + (e.token ? '; if a land was milled, create one ' + tokenWord(e.token) + ' token' : '') + '; until end of turn, you may cast one spell from those cards';
     case 'Mill':
@@ -870,6 +883,7 @@ function triggerCondition(t: TriggerSpec): string {
   if (t.when === 'LifeGained') return 'Whenever you gain life';
   if (t.when === 'GiftGiven') return 'Whenever you give a gift';
   if (t.when === 'YouForage') return 'Whenever you forage';
+  if (t.when === 'YouExpend') return `Whenever you expend ${t.expend ?? '?'}`;
   if (t.when === 'AbilityTargetsCreature') return 'Whenever one or more creatures you control become the target of an activated ability';
   if (t.when === 'BeginCombat') return t.turn === 'Each' ? 'At the beginning of each combat' : 'At the beginning of combat on your turn';
   if (t.when === 'EndCombat') return t.turn === 'Each' ? 'At end of each combat' : 'At end of combat on your turn';
@@ -920,6 +934,7 @@ function triggerCondition(t: TriggerSpec): string {
     LifeGained: '',
     GiftGiven: '',
     YouForage: '',
+    YouExpend: '',
     OpponentCommitsCrime: '',
     TurnedFaceUp: 'is turned face up',
     OpponentDealtNoncombatDamage: '',

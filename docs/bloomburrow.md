@@ -61,14 +61,15 @@ printing (BLC 1-4).
 
 | Deck | Commander | Colors | Built |
 |---|---|---|---|
-| Animated Army | Bello, Bard of the Brambles | RG | 56/100 |
+| Animated Army | Bello, Bard of the Brambles | RG | 60/100 |
 | Family Matters | Zinnia, Valley's Voice | URW | 55/100 |
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB5, 2026-12-22: part 1's Cache Grab and Honored
+(Built counts as of BLB6, 2026-12-22: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; none of BLB4's or BLB5 part 2's cards are
-in the decks.
+in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
 missed, and Perch Protection and Octomancer.)
@@ -122,8 +123,8 @@ can use its Play Boosters; the draft test deals and drafts six packs a seat.
 None of these was in the engine at import (Threshold and Food were).
 Offspring is in since BLB2 (2026-12-21), Gift since BLB3 (2026-12-21: a
 card, a Food, a tapped Fish or a Treasure in part 1; an extra turn and an
-Octopus in part 2), Valiant since BLB4 (2026-12-22), and Forage since BLB5
-(2026-12-22, in two parts).
+Octopus in part 2), Valiant since BLB4 (2026-12-22), Forage since BLB5
+(2026-12-22, in two parts), and Expend since BLB6 (2026-12-22).
 
 - **Gift** (23 cards in the set, 2 more in the Commander decks): as you
   cast the spell, you may promise an opponent a gift (a card, a Food, a
@@ -142,8 +143,10 @@ Octopus in part 2), Valiant since BLB4 (2026-12-22), and Forage since BLB5
   graveyard or sacrifice a Food (a cost or an effect). Built in BLB5
   ([part 1](#blb5-forage-and-food-part-1-built-2026-12-22),
   [part 2](#blb5-forage-and-food-part-2-built-2026-12-22)).
-- **Expend 4 / 8** (10): "whenever you expend N": you expend 4 as you spend
-  your fourth total mana to cast spells during a turn.
+- **Expend 4 / 8** (10, 2 more in the Commander decks with expend 6 and 8):
+  "whenever you expend N": you expend 4 as you spend your fourth total mana
+  to cast spells during a turn. Built in BLB6
+  ([below](#blb6-expend-built-2026-12-22)).
 - **Season pawprints** (5): "Choose up to five {P} worth of modes. You may
   choose the same mode more than once." Each mode costs one to three {P}.
 - **Threshold** (7): seven or more cards in your graveyard (already in the
@@ -166,11 +169,11 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB3 | Gift, in two parts: 19 cards in part 1; Starfall Invocation, Kitnap, Coiling Rebirth and Cruelclaw's Heist in part 2, with the decks' Perch Protection and Octomancer (gifts of an extra turn and an Octopus) | 25 (done 2026-12-21) |
 | BLB4 | Valiant: the set's nine valiant cards, Flowerfoot Swordmaster (offspring and valiant) among them | 9 (done 2026-12-22) |
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
-| BLB6 | Expend | 10 |
+| BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 |
 | BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader | 170 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor | 166 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -583,3 +586,62 @@ chooses cards (a sacrifice, discard or behold) can't be cast by foraging with
 Osteomancer Adept (docs/decisions.md).
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB5, part 2).
+
+## BLB6: Expend (built 2026-12-22)
+
+Expend counts the mana a player spends to cast spells each turn (on any
+turn, theirs or not). "Whenever you expend N" triggers as that total reaches
+N: once each turn, on the spell whose mana takes it from below N to N or
+more. A single spell can pass several thresholds (an eight-mana spell
+triggers both of Muerra's abilities). Mana spent on abilities doesn't count,
+and neither do copies or spells cast without paying mana. The engine keeps
+the total in the player's `manaSpentOnSpellsThisTurn` (cleared as each turn
+starts); a `SpellCast` event carries `spentBefore`, and a trigger is
+`{ when: 'YouExpend', expend: N }`.
+
+The cards:
+
+- **Wandertale Mentor** {R}{G}, 2/2: expend 4, a +1/+1 counter on it.
+  {T}: Add {R} or {G}.
+- **Roughshod Duo** {2}{R}, 3/2 trample: expend 4, target creature you
+  control gets +1/+1 and trample until end of turn.
+- **Teapot Slinger** {3}{R}, 3/4 menace: expend 4, 2 damage to each
+  opponent.
+- **Bakersbane Duo** {1}{G}, 2/2: enters with a Food; expend 4, +1/+1 until
+  end of turn.
+- **Bark-Knuckle Boxer** {1}{G}, 3/2: expend 4, indestructible until end of
+  turn.
+- **Brambleguard Veteran** {1}{G}{G}, 3/4: expend 4, Raccoons you control
+  get +1/+1 and vigilance until end of turn.
+- **Junkblade Bruiser** {3}{R/G}{R/G}, 4/5 trample: expend 4, +2/+1 until
+  end of turn. (Its imported data had no mana cost; it now has the printed
+  one.)
+- **Byway Barterer** {2}{R}, 3/3 menace: expend 4, you may discard your hand
+  and draw two cards (an empty hand can be discarded too). The computer does
+  it only when its hand holds two cards or fewer.
+- **Hoarder's Overflow** {1}{R} enchantment: a stash counter as it enters
+  and on expend 4. {1}{R}, Sacrifice it: discard your hand, then draw a card
+  for each stash counter it had. An ability that counts its source's counters
+  now uses the counters the source had as it left the battlefield (rule
+  608.2h), so the sacrifice doesn't lose them. 'stash' is a new counter kind.
+- **Muerra, Trash Tactician** {1}{R}{G}, 2/4 legendary: at the beginning of
+  your first main phase, add {R} or {G} for each Raccoon you control (Muerra
+  included), each mana chosen separately. Expend 4: gain 3 life. Expend 8:
+  exile the top two cards of your library; until the end of your next turn,
+  you may play them.
+- **Pyreswipe Hawk** (BLC) {3}{R}{R}, 4/4 flying, haste: when it attacks,
+  +X/+0, X the greatest mana value among artifacts you control. Expend 6:
+  gain control of up to one target artifact for as long as you control the
+  Hawk.
+- **Trailtracker Scout** (BLC) {1}{G}, 1/3: {T}: Add one mana of any color.
+  Expend 8: return up to one target permanent card from your graveyard to
+  your hand.
+
+Found on the way: Craterclaw Colossus and Aerid Konstrari (Reality Fracture)
+gave "+X/+0, X the number of artifacts you control" in a form the engine
+didn't read (their power showed as text). Both now use the engine's amount
+form, and card validation rejects the old one.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB6) and
+`packages/bots/test/fra-cards.test.ts` (Craterclaw Colossus, Aerid
+Konstrari).

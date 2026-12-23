@@ -439,6 +439,8 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
     if ((e.orCounters.counter ?? '+1/+1') === (e.counter ?? '+1/+1') && e.orCounters.amount === e.amount) err('orCounters must differ from the first choice.');
   }
   if (e.effect === 'ModifyPT' && e.power === undefined && e.toughness === undefined && !e.powerFromAmount && !e.toughnessFromAmount && !e.multiplyPT) err('ModifyPT needs power or toughness.');
+  // A count goes in "amount" with powerFromAmount/toughnessFromAmount: the engine adds power and toughness as numbers.
+  if (e.effect === 'ModifyPT' && ((e.power !== undefined && !Number.isInteger(e.power)) || (e.toughness !== undefined && !Number.isInteger(e.toughness)))) err('ModifyPT power and toughness are whole numbers; put a count in "amount" with powerFromAmount or toughnessFromAmount.');
   if (ABILITY_ONLY_TARGETS.has(e.target) && !inAbility) err(`"${e.target}" can only be used in abilities.`);
   if ((e.upTo || e.group) && !CHOSEN_TARGET_KINDS.includes(e.target)) err('upTo and group are only for chosen targets.');
   if (e.effect === 'AttachEquipmentTo' && e.from === undefined) err('AttachEquipmentTo needs "from": which target is the Equipment.');
@@ -500,6 +502,8 @@ function validateTrigger(t: TriggerSpec, err: Err): void {
   if (t.nthDrawThisTurn !== undefined && t.when !== 'Draws') e('nthDrawThisTurn is only for Draws.');
   if (t.attackersAtLeast !== undefined && t.when !== 'YouAttack') e('attackersAtLeast is only for YouAttack.');
   if (t.when === 'Chapter' && !t.chapters?.length) e('a chapter ability needs "chapters".');
+  if ((t.when === 'YouExpend') !== (t.expend !== undefined)) e('"whenever you expend N" is a YouExpend trigger with "expend" (and only it has one).');
+  if (t.expend !== undefined && (!Number.isInteger(t.expend) || t.expend < 1)) e('"expend" is a whole number of mana, 1 or more.');
   if (t.drawer !== undefined && t.drawer !== 'You' && t.drawer !== 'Opponent') e('drawer must be "You" or "Opponent".');
   if (t.ifBlitzed && t.when !== 'Dies') e('ifBlitzed is only for Dies.');
   validateCost(t.cost?.mana, e);

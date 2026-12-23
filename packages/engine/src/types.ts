@@ -176,7 +176,7 @@ export type CardFinish = (typeof CARD_FINISHES)[number];
  * shield counter prevents damage or destruction once; a stun counter stops
  * the next untap; a flying counter grants flying.
  */
-export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study', 'growth'] as const;
+export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study', 'growth', /** Hoarder's Overflow. */ 'stash'] as const;
 export type CounterKind = (typeof COUNTER_KINDS)[number];
 /** Any counter: '+1/+1' or a named kind. */
 export type AnyCounter = '+1/+1' | CounterKind;
@@ -1981,6 +1981,11 @@ export const TRIGGER_EVENTS = [
   /** "Whenever you forage" (Corpseberry Cultivator): as a cost or as an effect (rule 701.61). */
   'YouForage',
   /**
+   * "Whenever you expend N" (Bloomburrow): you spent your Nth total mana to cast spells this turn, with the spell just
+   * cast (`expend` on the trigger). Once each turn for each N; mana spent on abilities doesn't count.
+   */
+  'YouExpend',
+  /**
    * An opponent committed a crime (rule 700.13): their spell or ability
    * targets another player, something another player controls, or a card in
    * another player's graveyard. Once per spell or ability.
@@ -2310,6 +2315,8 @@ export interface TriggerSpec {
   oneOrMore?: boolean;
   /** "This ability triggers only once each turn." */
   oncePerTurn?: boolean;
+  /** YouExpend: "whenever you expend N", as you spend your Nth total mana to cast spells during a turn (Bloomburrow). */
+  expend?: number;
   /** Intervening "if" (rule 603.4): SpellCast only, "if at least N mana was spent to cast it". */
   ifManaSpentAtLeast?: number;
   /** "You may ...": the controller chooses on resolution. */
@@ -3802,6 +3809,8 @@ export interface PlayerState {
   nonartifactSpellsThisTurn?: number;
   /** Spells this player cast this turn. Reset as each turn begins. */
   spellsCastThisTurn?: number;
+  /** Expend: the total mana this player spent to cast spells this turn (not abilities). Reset as each turn begins. */
+  manaSpentOnSpellsThisTurn?: number;
   /** The colors of the spells this player cast this turn (Veil of Summer). Reset as each turn begins. */
   colorsCastThisTurn?: Color[];
   /** Veil of Summer: on this turn, spells this player controls can't be countered. */
@@ -4828,7 +4837,7 @@ export type GameEvent =
   | { type: 'ManaSpent'; player: PlayerId; amounts: Partial<ManaPool> }
   | { type: 'FaceDownExiled'; player: PlayerId; card?: InstanceId }
   | { type: 'LandPlayed'; player: PlayerId; card: InstanceId; from: ZoneName }
-  | { type: 'SpellCast'; castFrom?: ZoneName; player: PlayerId; card: InstanceId; defId: CardDefId; targets: Target[]; manaSpent: number; scryMana?: CreatureScryMana[]; /** Cast face down (morph, disguise): the face-down characteristics' id, shown to the other players instead of the card. */ faceDown?: CardDefId }
+  | { type: 'SpellCast'; castFrom?: ZoneName; player: PlayerId; card: InstanceId; defId: CardDefId; targets: Target[]; manaSpent: number; /** Expend: the mana this player had spent to cast spells this turn before this one. */ spentBefore?: number; scryMana?: CreatureScryMana[]; /** Cast face down (morph, disguise): the face-down characteristics' id, shown to the other players instead of the card. */ faceDown?: CardDefId }
   /** A face-down permanent was turned face up (morph). */
   | { type: 'TurnedFaceUp'; player: PlayerId; card: InstanceId; defId: CardDefId }
   /** A permanent was turned face down (it is now a 2/2 creature with no name). */

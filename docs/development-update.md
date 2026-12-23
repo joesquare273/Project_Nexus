@@ -18,6 +18,42 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB6: Expend (2026-12-22)
+
+Expend is in, with the set's ten expend cards and the Commander decks'
+Pyreswipe Hawk and Trailtracker Scout (docs/bloomburrow.md, BLB6).
+
+- Engine: each player's `manaSpentOnSpellsThisTurn` adds up the mana
+  actually spent casting spells (`payMana`'s total, so life paid for
+  Phyrexian mana isn't counted), cleared as each turn starts. The
+  `SpellCast` event carries `spentBefore`; a `YouExpend` trigger with
+  `expend: N` fires when a spell takes the total from below N to N or more,
+  so each threshold triggers once a turn and one big spell can pass several.
+  Abilities, copies and free casts spend no mana on a spell.
+- 'stash' counters (Hoarder's Overflow). `{ of: 'sourceCounters' }` reads
+  the counters the source had as it left the battlefield when it's gone
+  (rule 608.2h): Hoarder's Overflow is sacrificed to pay for its own draw.
+- Junkblade Bruiser's data had no mana cost (so it was uncastable); it now
+  has {3}{R/G}{R/G}.
+- Craterclaw Colossus and Aerid Konstrari (Reality Fracture) put a count
+  where the engine expected a number for "+X/+0" (the power read as text);
+  both now use `amount` with `powerFromAmount`, and validation rejects a
+  non-number `power` or `toughness` on `ModifyPT`.
+- Narration: "Whenever you expend N"; "add {R} or {G} for each Raccoon you
+  control"; "+X/+0 until end of turn, where X is ..."; "exile the top two
+  cards of your library; until the end of your next turn, you may play
+  them"; "gain control of ... for as long as you control this creature";
+  "draw cards equal to the number of stash counters on this"; "target
+  creature you control"; "all Raccoons you control".
+- Computer: Byway Barterer's "you may discard your hand. If you do, draw two
+  cards" only with two cards or fewer in hand; Hoarder's Overflow's ability
+  is scored with its stash counters and the hand it throws away.
+
+Tests: `blb-set-cards.test.ts` (BLB6, 9 tests: expend counting once a turn,
+ability mana and {0} spells not counting, opponents' spells, the next turn,
+several thresholds at once, and each card) and `fra-cards.test.ts`
+(Craterclaw Colossus, Aerid Konstrari).
+
 ### Bloomburrow group BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adept, Ygra, Sugar-Coat (2026-12-22)
 
 - Bonecache Overseer: each player's `cardsLeftGraveyard` ({turn, count},

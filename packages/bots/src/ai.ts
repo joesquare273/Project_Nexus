@@ -760,7 +760,10 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
       }
       continue;
     }
-    const amount = amountOf(s, e.amount, me);
+    // Hoarder's Overflow: "draw cards equal to the number of stash counters on this".
+    const amount = typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'sourceCounters' ? (allCounters(card).find(([k]) => k === (e.amount as { counter?: string }).counter)?.[1] ?? 0) : amountOf(s, e.amount, me);
+    // "Discard your hand": the cards given up (they're drawn back above when it's a wheel).
+    if (e.effect === 'Discard' && e.entireHand && e.target === 'You') score -= s.players[me]!.hand.filter((id) => id !== card.id).length * 1.5;
     // Its own cost cards count below when they're sacrificed (Sephiroth, Fallen Hero).
     if (e.effect === 'ReturnToBattlefield' && e.target === 'This' && card.zone === 'graveyard') score += value(s, card) - (a.type === 'ActivateAbility' && activatedAbilities(d)[a.ability]?.cost.sacrifice ? 0 : (a.costCards ?? []).reduce((n, id) => n + value(s, s.cards[id]!), 0));
     if (e.effect === 'BecomeMonarch' && e.target === 'You') score += s.monarch === me ? 0.2 : 3;
@@ -1225,6 +1228,12 @@ function decideOptional(s: GameState, me: PlayerId, legal: Action[]): Action {
       if (taps && taps.length > 0) return tapActions(me, taps)[0]!;
     }
     return no;
+  }
+  // Byway Barterer: "you may discard your hand. If you do, draw two cards": only when that's no fewer cards.
+  const effects = item.kind === 'ability' ? triggerSpec(s, item)?.effects ?? [] : [];
+  if (effects.some((e) => e.effect === 'Discard' && e.entireHand && e.target === 'You')) {
+    const draws = effects.find((e) => e.effect === 'DrawCards' && e.target === 'You');
+    if (s.players[me]!.hand.length > (typeof draws?.amount === 'number' ? draws.amount : 0)) return no;
   }
   // "You may sacrifice ... If you do": only for a payoff worth more than what it costs.
   if (sacrificeTriggerWorthIt(s, me, item) === false) return no;

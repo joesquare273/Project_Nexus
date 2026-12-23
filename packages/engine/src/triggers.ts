@@ -54,6 +54,8 @@ interface Occurrence {
   defender?: PlayerId;
   /** SpellCast: mana spent to cast it. */
   manaSpent?: number;
+  /** YouExpend: the mana its player had spent to cast spells this turn before this spell. */
+  spentBefore?: number;
   /** Dies: the Equipment attached to it as it left the battlefield. */
   equippedBy?: InstanceId[];
   /** EntersBattlefield: the zone it came from. */
@@ -253,6 +255,8 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         break;
       case 'SpellCast':
         if (isCrime(s, e.player, e.targets)) out.push({ when: 'OpponentCommitsCrime', at, subjectController: e.player });
+        // Expend: the mana this spell took the player's total from and to (only spells cast, never copies).
+        if (e.manaSpent > 0) out.push({ when: 'YouExpend', at, subjectController: e.player, spentBefore: e.spentBefore ?? 0, manaSpent: e.manaSpent });
         for (const card of targetedCards(e.targets)) becameTarget(s, out, at, card, e.player, { kind: 'spell', card: e.card });
         out.push({
           when: 'SpellCast',
@@ -439,6 +443,8 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   if (o.when === 'GiftGiven') return o.subjectController === controller;
   // Corpseberry Cultivator: "Whenever you forage".
   if (o.when === 'YouForage') return o.subjectController === controller;
+  // "Whenever you expend 4": this spell took your total mana spent on spells this turn past 3 to 4 or more.
+  if (o.when === 'YouExpend') return o.subjectController === controller && spec.expend !== undefined && (o.spentBefore ?? 0) < spec.expend && spec.expend <= (o.spentBefore ?? 0) + (o.manaSpent ?? 0);
   // "Whenever an opponent gains control of a permanent from you".
   if (o.when === 'OpponentGainsControlFromYou') return o.defender === controller && o.subjectController !== controller;
   // Blitz: "When this creature dies, draw a card" only comes with the blitz cost.
