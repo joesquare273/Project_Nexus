@@ -75,6 +75,7 @@ import {
   groupProblem,
   landDrops,
   maxModes,
+  modeSpend,
   spellSacrificeChoices,
   spellCasualty,
   casualtyCandidates,
@@ -167,19 +168,20 @@ function modeChoices(def: CardDefinition, s?: GameState, playerId?: PlayerId): S
   const { min } = def.chooseModes;
   const max = maxModes(def, s, playerId);
   const out: SpellChoice[] = [];
+  // Pawprints: the chosen modes' {P} total is what `max` limits.
+  const spent = (modes: number[]) => modeSpend(def, modes);
   // "You may choose the same mode more than once": every multiset of modes, in printed order.
   if (def.chooseModes.repeat) {
     const grow = (from: number, picked: number[]): void => {
       if (picked.length >= min && picked.length > 0) out.push({ modes: [...picked] });
-      if (picked.length === max) return;
-      for (let m = from; m < def.modes!.length; m++) grow(m, [...picked, m]);
+      for (let m = from; m < def.modes!.length; m++) if (spent([...picked, m]) <= max) grow(m, [...picked, m]);
     };
     grow(0, []);
     return out;
   }
   for (let mask = 1; mask < 1 << def.modes.length; mask++) {
     const modes = def.modes.map((_, i) => i).filter((i) => mask & (1 << i));
-    if (modes.length >= min && modes.length <= max) out.push({ modes });
+    if (modes.length >= min && spent(modes) <= max) out.push({ modes });
   }
   return out;
 }

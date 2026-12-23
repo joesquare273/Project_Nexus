@@ -187,3 +187,22 @@ export function withKeptMana<A extends object>(action: A, keep: ManaAmounts, poo
   }
   return Object.keys(keepMana).length ? { ...action, keepMana } : action;
 }
+
+/** A choice of modes as the legal actions name it: the mode numbers in order, joined with "+" ("0+0+2"). */
+export function modesKey(picks: readonly number[]): string {
+  return [...picks].sort((a, b) => a - b).join('+');
+}
+
+/**
+ * Modes that can be chosen more than once (Moment of Reckoning, the Seasons' {P} modes): whether one more of
+ * mode `index` still leads to a legal choice among `keys`.
+ */
+export function canAddMode(keys: readonly string[], picks: readonly number[], index: number): boolean {
+  const want = new Map<number, number>();
+  for (const m of [...picks, index]) want.set(m, (want.get(m) ?? 0) + 1);
+  return keys.some((key) => {
+    const have = new Map<number, number>();
+    for (const m of key.split('+').map(Number)) have.set(m, (have.get(m) ?? 0) + 1);
+    return [...want].every(([m, n]) => (have.get(m) ?? 0) >= n);
+  });
+}

@@ -788,7 +788,7 @@ export function detectTriggers(ctx: Ctx, raw: readonly GameEvent[], offset = 0):
     for (const c of inCommand) consider(c, c.owner, 'command', o);
     // Delayed triggers work even after their source has left (rule 603.7).
     for (const d of s.delayedTriggers ?? []) {
-      const lasts = d.emblem || d.untilFires || d.turn === s.turnNumber || (d.untilYourNextTurn && !(s.activePlayer === d.controller && s.turnNumber > d.turn));
+      const lasts = d.emblem || d.untilFires || d.throughYourNextTurn || d.turn === s.turnNumber || (d.untilYourNextTurn && !(s.activePlayer === d.controller && s.turnNumber > d.turn));
       if (!lasts || s.players[d.controller]!.eliminated || !triggersOn(d.spec, o, s, d.source, d.controller)) continue;
       // "Whenever that creature ...": only the object the delayed trigger kept.
       if (d.spec.onlyKeptSubject && (!d.subject || o.subject !== d.subject)) continue;

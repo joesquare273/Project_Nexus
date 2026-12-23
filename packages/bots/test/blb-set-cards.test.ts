@@ -7,15 +7,16 @@
 // Group BLB5, part 1: Forage (rule 701.61: exile three cards from your graveyard or sacrifice a Food) and 13 Forage and Food cards.
 // Group BLB5, part 2: Bonecache Overseer, Scavenger's Talent, Osteomancer Adept (casting creatures from the graveyard by foraging), Ygra, Eater of All and Sugar-Coat.
 // Group BLB6: Expend ("whenever you expend N": as you spend your Nth total mana on spells this turn) and the 12 expend cards, Pyreswipe Hawk and Trailtracker Scout from the Commander decks among them.
+// Group BLB7: the five Seasons ("choose up to five {P} worth of modes", rule 700.2h) and seven threshold cards.
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, playerUpdate, powerOf, resolveAction, toughnessOf, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
-import { describe as describeEvent, rulesSummary } from '../src/narrate.ts';
+import { activatedText, describe as describeEvent, rulesSummary } from '../src/narrate.ts';
 import { moveCard } from '../../engine/src/state.ts';
-import { act, actWithEvents, card, cast, goTo, mana, newGame, nextStep, player, put, rejected, settle } from './kit-helpers.ts';
+import { act, actWithEvents, card, cast, fight, goTo, mana, newGame, nextStep, player, put, rejected, settle } from './kit-helpers.ts';
 import type { Target } from '@nexus/engine';
 
 const zone = (s: GameState, id: string) => s.cards[id]!.zone;
@@ -2349,5 +2350,278 @@ describe('BLB6: Expend', () => {
     expect(offered).not.toContain(theirs);
     expect(zone(s, bear)).toBe('hand');
     expect(rulesSummary(s.cardDefs['trailtracker-scout']!)).toBe('1/3 Whenever you expend 8, return up to one target permanent card from your graveyard to your hand.');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Group BLB7: Threshold and the Season pawprint spells
+// ---------------------------------------------------------------------------
+
+const modesOf = (s: GameState, id: string) => [...new Set(castWays(s, id).map((a) => JSON.stringify(a.modes ?? [])))];
+/** Answers the choice in front of `pid` with these cards. */
+const pick = (s: GameState, cards: string[], pid = 'P1') => settle(act(s, { type: 'ChooseCards', player: pid, cards })).state;
+
+describe('BLB7: the Seasons ({P} modes)', () => {
+  it('up to five {P} worth of modes, the same mode more than once (Season of the Burrow)', () => {
+    let s = game();
+    const theirs = put(s, 'P2', 'test-bear');
+    const relic = put(s, 'P2', 'sol-ring');
+    const back = put(s, 'P1', 'test-frog', 'graveyard');
+    put(s, 'P1', 'island', 'library');
+    put(s, 'P2', 'island', 'library');
+    put(s, 'P2', 'island', 'library');
+    const season = put(s, 'P1', 'season-of-the-burrow', 'hand');
+    mana(s, 'P1', { W: 2, C: 3 });
+    const modes = modesOf(s, season);
+    // {P} costs 1, {P}{P} 2, {P}{P}{P} 3: 15 ways, none over five.
+    expect(modes).toHaveLength(15);
+    expect(modes).toEqual(expect.arrayContaining(['[0,0,0,0,0]', '[0,1,1]', '[1,2]', '[0,0,2]']));
+    expect(modes).not.toContain('[2,2]');
+    expect(modes).not.toContain('[1,1,1]');
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: season, modes: [2, 2], targets: [card(back), card(back)] } as never)).toMatch(/up to 5 \{P\} worth of modes/);
+    // {P}{P} twice and {P}: exile two nonland permanents (their controller draws for each), and a Rabbit.
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: season, modes: [0, 1, 1], targets: [card(theirs), card(relic)] } as never).state;
+    expect([zone(s, theirs), zone(s, relic), s.players.P2!.hand.length]).toEqual(['exile', 'exile', 2]);
+    expect(tokensOf(s, 'P1', 'rabbit-token-blb')).toHaveLength(1);
+    // {P}{P}{P}: a permanent card with mana value 3 or less returns with an indestructible counter.
+    const again = put(s, 'P1', 'season-of-the-burrow', 'hand');
+    mana(s, 'P1', { W: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: again, modes: [0, 0, 2], targets: [card(back)] } as never).state;
+    expect([zone(s, back), countersOf(s.cards[back]!, 'indestructible'), tokensOf(s, 'P1', 'rabbit-token-blb').length]).toEqual(['battlefield', 1, 3]);
+    expect(rulesSummary(s.cardDefs['season-of-the-burrow']!)).toBe("Choose up to five {P} worth of modes. You may choose the same mode more than once. {P}: create a rabbit token. {P}{P}: exile target nonland permanent and that permanent's controller draws a card. {P}{P}{P}: return target permanent card with mana value 3 or less from your graveyard to the battlefield with an indestructible counter on it.");
+  });
+
+  it('Season of Weaving: draw, copy an artifact or creature you control (chosen as it resolves), return each nonland nontoken permanent', () => {
+    let s = game();
+    const frog = put(s, 'P1', 'test-frog');
+    const theirs = put(s, 'P2', 'test-bear');
+    const land = put(s, 'P2', 'island');
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'island', 'library');
+    const season = put(s, 'P1', 'season-of-weaving', 'hand');
+    mana(s, 'P1', { U: 2, C: 4 });
+    // Modes happen in printed order: draw, copy the Frog, then everything nonland and nontoken goes back.
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: season, modes: [1, 2] } as never).state;
+    const copies = s.players.P1!.battlefield.filter((id) => s.cards[id]!.isToken && s.cards[id]!.defId === 'test-frog');
+    expect(copies).toHaveLength(1);
+    expect([zone(s, frog), zone(s, theirs), zone(s, land)]).toEqual(['hand', 'hand', 'battlefield']);
+    const more = put(s, 'P1', 'season-of-weaving', 'hand');
+    mana(s, 'P1', { U: 2, C: 4 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: more, modes: [0, 0, 0] } as never).state;
+    expect(s.players.P1!.hand.length).toBe(hand - 1 + 3);
+  });
+
+  it('Season of Loss: each player sacrifices a creature; draw for each of your creatures that died this turn; opponents lose life', () => {
+    let s = game(3);
+    const mine = put(s, 'P1', 'test-frog');
+    const p2 = put(s, 'P2', 'test-bear');
+    const p3 = put(s, 'P3', 'test-rat');
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'island', 'library');
+    const season = put(s, 'P1', 'season-of-loss', 'hand');
+    mana(s, 'P1', { B: 2, C: 3 });
+    // {P} first: every player sacrifices; then {P}{P} twice: one creature of yours died, so two cards.
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: season, modes: [0, 1, 1] } as never));
+    // Each player chooses their own creature, in turn order.
+    for (const [pid, id] of [['P1', mine], ['P2', p2], ['P3', p3]] as const) {
+      expect([choosing(s)?.player, choosing(s)?.purpose, choosing(s)?.cards]).toEqual([pid, 'sacrifice', [id]]);
+      s = act(s, { type: 'ChooseCards', player: pid, cards: [id] });
+    }
+    s = settle(s).state;
+    expect([zone(s, mine), zone(s, p2), zone(s, p3), s.players.P1!.hand.length]).toEqual(['graveyard', 'graveyard', 'graveyard', 2]);
+    // {P}{P}{P}: each opponent loses life equal to the creature cards in your graveyard (the Frog and another).
+    put(s, 'P1', 'test-bear', 'graveyard');
+    const more = put(s, 'P1', 'season-of-loss', 'hand');
+    mana(s, 'P1', { B: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: more, modes: [2] } as never).state;
+    expect([s.players.P1!.life, s.players.P2!.life, s.players.P3!.life]).toEqual([20, 18, 18]);
+  });
+
+  it('Season of the Bold: tapped Treasures, exile two to play, and 2 damage whenever you cast a spell until the end of your next turn', () => {
+    let s = game();
+    const target = put(s, 'P2', 'test-bear');
+    const second = put(s, 'P2', 'treetop-sentries');
+    const season = put(s, 'P1', 'season-of-the-bold', 'hand');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: season, modes: [0, 0, 2] } as never).state;
+    const treasures = tokensOf(s, 'P1', 'treasure-token-blb');
+    expect(treasures.map((id) => s.cards[id]!.tapped)).toEqual([true, true]);
+    // Casting a spell this turn: 2 damage to up to one target creature.
+    const frog = put(s, 'P1', 'test-frog', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: frog }, { targets: toCard(target) }).state;
+    expect(zone(s, target)).toBe('graveyard');
+    // Through your next turn, then it ends.
+    s = upkeepOf(s, 'P1');
+    s = goTo(s, 'main1');
+    const rat = put(s, 'P1', 'test-rat', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rat }, { targets: toCard(second) }).state;
+    expect(s.cards[second]!.damage).toBe(2);
+    s = upkeepOf(s, 'P1');
+    s = goTo(s, 'main1');
+    expect(s.delayedTriggers ?? []).toHaveLength(0);
+    // {P}{P}: the top two cards, playable until the end of your next turn.
+    const top = [put(s, 'P1', 'test-frog', 'library'), put(s, 'P1', 'island', 'library')];
+    const more = put(s, 'P1', 'season-of-the-bold', 'hand');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: more, modes: [1] } as never).state;
+    expect(top.map((id) => zone(s, id))).toEqual(['exile', 'exile']);
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand' && a.card === top[1])).toBe(true);
+    expect(rulesSummary(s.cardDefs['season-of-the-bold']!)).toBe('Choose up to five {P} worth of modes. You may choose the same mode more than once. {P}: create a tapped treasure token. {P}{P}: exile the top two cards of your library; until the end of your next turn, you may play them. {P}{P}{P}: until the end of your next turn, whenever you cast a spell, deal 2 damage to up to one target creature.');
+  });
+
+  it('Season of Gathering: a +1/+1 counter, vigilance and trample on a creature you choose; destroy all artifacts or all enchantments; draw for your greatest power', () => {
+    let s = game();
+    const frog = put(s, 'P1', 'test-frog');
+    const bear = put(s, 'P1', 'test-bear');
+    const ring = put(s, 'P2', 'sol-ring');
+    const aura = put(s, 'P2', 'scavengers-talent');
+    const mine = put(s, 'P1', 'hoarders-overflow');
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'island', 'library');
+    const season = put(s, 'P1', 'season-of-gathering', 'hand');
+    mana(s, 'P1', { G: 2, C: 4 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: season, modes: [0, 1] } as never);
+    s = untilAsked(s);
+    // Not targeted: chosen as it resolves.
+    expect(choosing(s)?.cards).toEqual([frog, bear]);
+    s = act(s, { type: 'ChooseCards', player: 'P1', cards: [bear] });
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', options: ['Artifact', 'Enchantment'], forResolution: 'cardType' });
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: 'Enchantment' } as never)).state;
+    expect([plusOnes(s, bear), hasKeyword(s, s.cards[bear]!, 'Vigilance'), hasKeyword(s, s.cards[bear]!, 'Trample'), plusOnes(s, frog)]).toEqual([1, true, true, 0]);
+    expect([zone(s, ring), zone(s, aura), zone(s, mine)]).toEqual(['battlefield', 'graveyard', 'graveyard']);
+    // {P}{P}{P}: draw cards equal to the greatest power among your creatures (the Bear is 2/2 now).
+    const more = put(s, 'P1', 'season-of-gathering', 'hand');
+    mana(s, 'P1', { G: 2, C: 4 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: more, modes: [2] } as never).state;
+    expect(s.players.P1!.hand.length).toBe(hand - 1 + 2);
+  });
+
+  it("the computer picks Season of Gathering's card type by what it costs the opponents", () => {
+    let s = game();
+    put(s, 'P1', 'sol-ring');
+    put(s, 'P2', 'scavengers-talent');
+    put(s, 'P2', 'hoarders-overflow');
+    const season = put(s, 'P1', 'season-of-gathering', 'hand');
+    mana(s, 'P1', { G: 2, C: 4 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: season, modes: [1] } as never));
+    expect(s.pending.kind).toBe('chooseOption');
+    expect(basicAi(1)(s, getLegalActions(s))).toMatchObject({ type: 'ChooseOption', option: 'Enchantment' });
+  });
+});
+
+describe('BLB7: threshold', () => {
+  it('Mindwhisker, Nightwhorl Hermit and Mind Drill Assailant: their threshold statics need seven cards in your graveyard', () => {
+    let s = game();
+    const whisker = put(s, 'P1', 'mindwhisker');
+    const hermit = put(s, 'P1', 'nightwhorl-hermit');
+    const assailant = put(s, 'P1', 'mind-drill-assailant');
+    const theirs = put(s, 'P2', 'test-bear');
+    const pt = (id: string) => [powerOf(s, s.cards[id]!), toughnessOf(s, s.cards[id]!)];
+    yardOf(s, 6);
+    expect([pt(theirs), pt(hermit), pt(assailant)]).toEqual([[1, 1], [1, 4], [2, 5]]);
+    yardOf(s, 1);
+    expect([pt(theirs), pt(hermit), pt(assailant), pt(whisker)]).toEqual([[0, 1], [2, 4], [5, 5], [3, 2]]);
+    // The Hermit can't be blocked now.
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: hermit, defender: 'P2' }] })).state;
+    s = nextStep(s);
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker: theirs, attacker: hermit }] })).toBeTruthy();
+    expect(rulesSummary(s.cardDefs['mindwhisker']!)).toBe('3/2 Threshold — as long as there are seven or more cards in your graveyard, creatures your opponents control get -1/-0. At the beginning of your upkeep, surveil 1.');
+  });
+
+  it('Mind Drill Assailant costs {2}{U/B}{U/B}; {2}{U/B}: surveil 1', () => {
+    let s = game();
+    const assailant = put(s, 'P1', 'mind-drill-assailant', 'hand');
+    mana(s, 'P1', { U: 1, B: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: assailant }).state;
+    expect(zone(s, assailant)).toBe('battlefield');
+    put(s, 'P1', 'island', 'library');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = act(s, { type: 'ActivateAbility', player: 'P1', card: assailant, ability: 0 });
+    s = untilAsked(s);
+    expect(s.pending.kind).toBe('surveil');
+  });
+
+  it('Shoreline Looter: unblockable; combat damage to a player draws, then discards unless you have threshold', () => {
+    let s = game();
+    const looter = put(s, 'P1', 'shoreline-looter');
+    const blocker = put(s, 'P2', 'test-bear');
+    const hand = put(s, 'P1', 'island', 'hand');
+    put(s, 'P1', 'mountain', 'library');
+    s = goTo(s, 'declareAttackers');
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: looter, defender: 'P2' }] })).state;
+    s = nextStep(s);
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker, attacker: looter }] })).toBeTruthy();
+    s = act(s, { type: 'DeclareBlockers', player: 'P2', blocks: [] });
+    s = untilAsked(settle(nextStep(settle(s).state)).state);
+    // Six cards in the graveyard: draw, then discard one.
+    expect(choosing(s)?.purpose).toBe('discard');
+    s = pick(s, [hand]);
+    expect([s.players.P2!.life, s.players.P1!.hand.length, zone(s, hand)]).toEqual([19, 1, 'graveyard']);
+    // With threshold, no discard.
+    let t = game();
+    const other = put(t, 'P1', 'shoreline-looter');
+    yardOf(t, 7);
+    put(t, 'P1', 'mountain', 'library');
+    t = fight(t, [{ attacker: other, defender: 'P2' }]).state;
+    expect([t.players.P2!.life, t.players.P1!.hand.length, t.pending.kind]).toEqual([19, 1, 'priority']);
+  });
+
+  it('Thought-Shucker: {1}{U}: a +1/+1 counter and a card, only with threshold and only once', () => {
+    let s = game();
+    const shucker = put(s, 'P1', 'thought-shucker');
+    put(s, 'P1', 'island', 'library');
+    put(s, 'P1', 'island', 'library');
+    const use: Action = { type: 'ActivateAbility', player: 'P1', card: shucker, ability: 0 };
+    mana(s, 'P1', { U: 1, C: 1 });
+    expect(rejected(s, use)).toMatch(/seven or more cards in your graveyard/);
+    yardOf(s, 7);
+    s = cast(s, use).state;
+    expect([plusOnes(s, shucker), s.players.P1!.hand.length]).toEqual([1, 1]);
+    mana(s, 'P1', { U: 1, C: 1 });
+    expect(rejected(s, use)).toMatch(/only once/);
+    expect(activatedText(s.cardDefs['thought-shucker']!.activated![0]!)).toBe('{1}{U}: put a +1/+1 counter on this card and draw a card. Activate only if there are seven or more cards in your graveyard and only once');
+  });
+
+  it('Persistent Marshstalker: +1/+0 for each other Rat; with threshold, it can return tapped and attacking when you attack with Rats', () => {
+    let s = game();
+    const stalker = put(s, 'P1', 'persistent-marshstalker');
+    const rat = put(s, 'P1', 'test-rat');
+    put(s, 'P1', 'test-frog');
+    expect(powerOf(s, s.cards[stalker]!)).toBe(4);
+    moveCard({ s, ev: [] }, stalker, 'graveyard');
+    // Six other cards: seven with it. Attack with the Rat and pay {2}{B}.
+    yardOf(s, 6);
+    s = goTo(s, 'declareAttackers');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = settle(act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat, defender: 'P2' }] })).state;
+    expect([zone(s, stalker), s.cards[stalker]!.tapped, s.combat?.attacks.some((a) => a.attacker === stalker)]).toEqual(['battlefield', true, true]);
+    // Without threshold, nothing is asked.
+    let t = game();
+    const other = put(t, 'P1', 'persistent-marshstalker', 'graveyard');
+    const rat2 = put(t, 'P1', 'test-rat');
+    yardOf(t, 5);
+    t = goTo(t, 'declareAttackers');
+    mana(t, 'P1', { B: 1, C: 2 });
+    t = settle(act(t, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: rat2, defender: 'P2' }] })).state;
+    expect(zone(t, other)).toBe('graveyard');
+  });
+
+  it('Tidecaller Mentor: as it enters with threshold, up to one target nonland permanent returns to its hand', () => {
+    let s = game();
+    const theirs = put(s, 'P2', 'test-bear');
+    yardOf(s, 7);
+    const mentor = put(s, 'P1', 'tidecaller-mentor', 'hand');
+    mana(s, 'P1', { U: 1, B: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mentor }, { targets: toCard(theirs) }).state;
+    expect(zone(s, theirs)).toBe('hand');
+    let t = game();
+    const bear = put(t, 'P2', 'test-bear');
+    yardOf(t, 6);
+    const second = put(t, 'P1', 'tidecaller-mentor', 'hand');
+    mana(t, 'P1', { U: 1, B: 1, C: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: second }).state;
+    expect([zone(t, second), zone(t, bear)]).toEqual(['battlefield', 'battlefield']);
   });
 });

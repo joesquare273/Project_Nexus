@@ -66,9 +66,9 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB6, 2026-12-22: BLB5 part 1's Cache Grab and Honored
-Dreyleader are in Squirreled Away; none of BLB4's or BLB5 part 2's cards are
-in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+(Built counts as of BLB7, 2026-12-23: BLB5 part 1's Cache Grab and Honored
+Dreyleader are in Squirreled Away; none of BLB4's, BLB5 part 2's or BLB7's
+cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -124,7 +124,8 @@ None of these was in the engine at import (Threshold and Food were).
 Offspring is in since BLB2 (2026-12-21), Gift since BLB3 (2026-12-21: a
 card, a Food, a tapped Fish or a Treasure in part 1; an extra turn and an
 Octopus in part 2), Valiant since BLB4 (2026-12-22), Forage since BLB5
-(2026-12-22, in two parts), and Expend since BLB6 (2026-12-22).
+(2026-12-22, in two parts), Expend since BLB6 (2026-12-22), and the Season
+pawprints since BLB7 (2026-12-23).
 
 - **Gift** (23 cards in the set, 2 more in the Commander decks): as you
   cast the spell, you may promise an opponent a gift (a card, a Food, a
@@ -149,8 +150,9 @@ Octopus in part 2), Valiant since BLB4 (2026-12-22), Forage since BLB5
   ([below](#blb6-expend-built-2026-12-22)).
 - **Season pawprints** (5): "Choose up to five {P} worth of modes. You may
   choose the same mode more than once." Each mode costs one to three {P}.
+  Built in BLB7 ([below](#blb7-threshold-and-the-seasons-built-2026-12-23)).
 - **Threshold** (7): seven or more cards in your graveyard (already in the
-  engine).
+  engine; BLB7 built the set's seven threshold cards).
 
 The ten animal two-color decks give the rest of the set its themes: Birds
 (WU fliers), Bats (WB life), Rats (UB threshold), Otters (UR noncreature
@@ -170,10 +172,10 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB4 | Valiant: the set's nine valiant cards, Flowerfoot Swordmaster (offspring and valiant) among them | 9 (done 2026-12-22) |
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
-| BLB7 | Threshold and the Season pawprint spells | 12 |
+| BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
 | BLB8a-f | The rest by color: white 22, blue 28, black 24, red 25, green 21, multicolor and colorless 34 | 154 |
 | BLB9 | The Special Guests | 9 |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor | 166 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's cards aren't in the decks) | 166 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -645,3 +647,76 @@ form, and card validation rejects the old one.
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB6) and
 `packages/bots/test/fra-cards.test.ts` (Craterclaw Colossus, Aerid
 Konstrari).
+
+## BLB7: Threshold and the Seasons (built 2026-12-23)
+
+**The Seasons.** "Choose up to five {P} worth of modes. You may choose the
+same mode more than once" (rule 700.2h). A card's `chooseModes` now takes
+`pawprints`, the {P} cost of each mode (1, 2 and 3 for every Season), and
+`max` is then the {P} total (5). The legal casts list every way to spend up
+to five {P}, at least one mode: 15 of them for costs 1, 2 and 3 (five {P}
+once, or {P}{P}{P} with {P}{P}, and so on). A choice over five {P} is
+rejected. The chosen modes happen in printed order, so a repeated mode runs
+back to back, each with its own targets.
+
+On the board, a mode that may be chosen more than once shows a −/count/+
+row instead of a checkbox, with "N of 5 {P} chosen" above. This also fixes
+Moment of Reckoning (Strixhaven), whose repeated modes the board couldn't
+pick before (the engine already took them).
+
+- **Season of the Burrow** {3}{W}{W}: {P} a 1/1 Rabbit; {P}{P} exile target
+  nonland permanent, its controller draws a card; {P}{P}{P} return target
+  permanent card with mana value 3 or less from your graveyard to the
+  battlefield with an indestructible counter.
+- **Season of Weaving** {4}{U}{U}: {P} draw a card; {P}{P} choose an
+  artifact or creature you control (as it resolves, not targeted) and create
+  a token copy of it; {P}{P}{P} return each nonland, nontoken permanent to
+  its owner's hand.
+- **Season of Loss** {3}{B}{B}: {P} each player sacrifices a creature of
+  their choice; {P}{P} draw a card for each creature that died under your
+  control this turn (one sacrificed by the first mode counts); {P}{P}{P} each
+  opponent loses life equal to the creature cards in your graveyard.
+- **Season of the Bold** {3}{R}{R}: {P} a tapped Treasure; {P}{P} exile the
+  top two cards of your library, playable until the end of your next turn;
+  {P}{P}{P} until the end of your next turn, whenever you cast a spell, 2
+  damage to up to one target creature. That delayed trigger is new: a
+  `CreateDelayedTrigger` with `throughYourNextTurn` lasts through its
+  controller's next turn and ends at that turn's cleanup.
+- **Season of Gathering** {4}{G}{G}: {P} put a +1/+1 counter on a creature
+  you control (chosen as it resolves) and it gains vigilance and trample
+  until end of turn; {P}{P} choose artifact or enchantment, then destroy all
+  permanents of that type; {P}{P}{P} draw cards equal to the greatest power
+  among creatures you control. New: the `ChooseCardType` effect (the choice
+  is the resolving spell's `chosenCardType`) and Destroy's
+  `ofChosenCardType`. The computer picks the type whose permanents cost its
+  opponents more.
+
+**Threshold** (seven or more cards in your graveyard):
+
+- **Mindwhisker** {2}{U}, 3/2: at the beginning of your upkeep, surveil 1.
+  Threshold: creatures your opponents control get -1/-0.
+- **Nightwhorl Hermit** {2}{U}, 1/4 vigilance. Threshold: +1/+0 and can't be
+  blocked.
+- **Shoreline Looter** {1}{U}, 1/1, can't be blocked. Whenever it deals
+  combat damage to a player, draw a card, then discard a card unless you have
+  threshold.
+- **Thought-Shucker** {1}{U}, 1/3: {1}{U}: a +1/+1 counter on it and draw a
+  card; only with threshold, and only once. New: an activated ability's
+  `onlyOnce` ("activate only once": once for as long as the permanent
+  stays, like exhaust).
+- **Persistent Marshstalker** {1}{B}, 3/1: +1/+0 for each other Rat you
+  control. Threshold: whenever you attack with one or more Rats, you may pay
+  {2}{B} to return it from your graveyard tapped and attacking.
+- **Mind Drill Assailant** {2}{U/B}{U/B}, 2/5. Threshold: +3/+0.
+  {2}{U/B}: surveil 1. (Its imported data had no mana cost and couldn't be
+  cast; it now has the printed one.)
+- **Tidecaller Mentor** {1}{U}{B}, 3/3 menace: when it enters with
+  threshold, return up to one target nonland permanent to its owner's hand.
+
+Not exact yet: the threshold condition on Tidecaller Mentor's and Persistent
+Marshstalker's triggers is checked when they trigger, not again as they
+resolve (rule 603.4). That is the engine-wide "Intervening 'if' checked again
+on resolution" row in `docs/decisions.md`.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB7) and
+`packages/client/test/mode-choice.test.ts` (the board's mode picker).

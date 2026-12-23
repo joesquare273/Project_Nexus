@@ -324,6 +324,7 @@ export function validateCardDefinition(raw: unknown): string[] {
     else if (!isNonNegativeInt(min) || !isNonNegativeInt(max) || min < 1 || max < min || (!repeat && max > c.modes.length)) {
       err('chooseModes needs 1 <= min <= max <= number of modes (unless modes repeat).');
     }
+    if (c.chooseModes.pawprints && (!c.modes || c.chooseModes.pawprints.length !== c.modes.length || c.chooseModes.pawprints.some((n) => !isNonNegativeInt(n) || n < 1))) err('pawprints gives each mode its {P} cost, 1 or more.');
   }
   if (c.alternativeCost) {
     const alt = c.alternativeCost;
@@ -439,6 +440,9 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
     if ((e.orCounters.counter ?? '+1/+1') === (e.counter ?? '+1/+1') && e.orCounters.amount === e.amount) err('orCounters must differ from the first choice.');
   }
   if (e.effect === 'ModifyPT' && e.power === undefined && e.toughness === undefined && !e.powerFromAmount && !e.toughnessFromAmount && !e.multiplyPT) err('ModifyPT needs power or toughness.');
+  if (e.effect === 'ChooseCardType' && !(e.cardTypes && e.cardTypes.length >= 2)) err('ChooseCardType needs two or more cardTypes to choose from.');
+  if (e.ofChosenCardType && e.effect !== 'Destroy') err('ofChosenCardType is only for Destroy (after ChooseCardType).');
+  if (e.throughYourNextTurn && e.effect !== 'CreateDelayedTrigger') err('throughYourNextTurn is only for CreateDelayedTrigger.');
   // A count goes in "amount" with powerFromAmount/toughnessFromAmount: the engine adds power and toughness as numbers.
   if (e.effect === 'ModifyPT' && ((e.power !== undefined && !Number.isInteger(e.power)) || (e.toughness !== undefined && !Number.isInteger(e.toughness)))) err('ModifyPT power and toughness are whole numbers; put a count in "amount" with powerFromAmount or toughnessFromAmount.');
   if (ABILITY_ONLY_TARGETS.has(e.target) && !inAbility) err(`"${e.target}" can only be used in abilities.`);

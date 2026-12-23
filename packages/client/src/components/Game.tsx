@@ -50,7 +50,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { addDamagePick, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withForageCards, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
+import { addDamagePick, canAddMode, modesKey, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withForageCards, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
 import { CenterHub, seatColor } from './LifeTotals.tsx';
 import { PHASE_GROUPS, moveChip, stepState, turnBanner } from '../game/turnSteps.ts';
 import { CardFace, ManaText } from './Card.tsx';
@@ -95,7 +95,8 @@ interface Targeting {
 
 /** A small menu in the prompt bar: which ability, or which mode. */
 interface Menu {
-  modes?: { labels: string[]; keys: string[]; choose: (key: string) => void };
+  /** `repeat`: a mode can be chosen more than once (counts instead of checkboxes); `pawprints`: each mode's {P}, `budget` the most {P}. */
+  modes?: { labels: string[]; keys: string[]; choose: (key: string) => void; repeat?: boolean; pawprints?: number[]; budget?: number };
   title: string;
   options: { label: string; pick: () => void }[];
 }
@@ -181,7 +182,8 @@ function costBeforeConvoke(s: GameState, action: Extract<Action, { type: 'CastSp
  * (Inspirit: "put your choice of a +1/+1 counter or two charge counters").
  */
 function modeLabels(defId: string, modes: readonly (readonly EffectSpec[])[] | undefined): string[] {
-  const bullets = (scryfallOf(defId)?.oracleText ?? '').split('\n').filter((l) => l.startsWith('•'));
+  // The Seasons' modes are "{P} — ..." lines.
+  const bullets = (scryfallOf(defId)?.oracleText ?? '').split('\n').filter((l) => l.startsWith('•') || /^(\{P\})+ — /.test(l));
   return (modes ?? []).map((m, i) => bullets[i]?.replace(/^•\s*/, '') ?? (modeText(m) || `Mode ${i + 1}`));
 }
 
@@ -689,7 +691,9 @@ export function Game({
     if (modeKey === undefined && keys.length > 1) {
       const labels = modeLabels(def.id, def.modes);
       const how = def.chooseModes
-        ? def.chooseModes.maxWithCommander !== undefined && keys.some((k) => k.includes('+'))
+        ? def.chooseModes.pawprints
+          ? `choose up to ${def.chooseModes.max} {P} worth of modes (the same mode more than once if you like)`
+          : def.chooseModes.maxWithCommander !== undefined && keys.some((k) => k.includes('+'))
           ? 'choose one, or both (you control a commander)'
           : def.chooseModes.min === def.chooseModes.max
           ? `choose ${def.chooseModes.min}`
@@ -697,7 +701,9 @@ export function Game({
         : 'choose one';
       setMenu({
         title: `${def.name}: ${how}`,
-        ...(def.chooseModes ? { modes: { labels, keys, choose: (key: string) => startPlay(play, key) } } : {}),
+        ...(def.chooseModes
+          ? { modes: { labels, keys, choose: (key: string) => startPlay(play, key), ...(def.chooseModes.repeat ? { repeat: true } : {}), ...(def.chooseModes.pawprints ? { pawprints: def.chooseModes.pawprints, budget: def.chooseModes.max } : {}) } }
+          : {}),
         options: def.chooseModes ? [] : keys.map((k) => ({
           label: k
             .split('+')
@@ -1907,8 +1913,9 @@ function PromptBar(p: PromptProps) {
     text = `${p.menu.title}:`;
     const modeMenu = p.menu.modes;
     if (modeMenu) {
-      const key = [...modePicks].sort((a,b) => a-b).join('+');
-      text += ` ${modePicks.length} selected.`;
+      const key = modesKey(modePicks);
+      const paws = modeMenu.pawprints;
+      text += paws ? ` ${modePicks.reduce((n, m) => n + (paws[m] ?? 0), 0)} of ${modeMenu.budget} {P} chosen.` : ` ${modePicks.length} selected.`;
       buttons = [
         ...(modeMenu.keys.includes(key) ? [{ label: 'Confirm modes', onClick: () => modeMenu.choose(key), primary: true }] : []),
         { label: 'Cancel', onClick: p.onCancel },
@@ -2195,6 +2202,8 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: vote for ${pending.options.join(' or ')}.`
       : pending.forResolution === 'creatureType'
       ? `${cardName(s, pending.card)}: choose a creature type.`
+      : pending.forResolution === 'cardType'
+      ? `${cardName(s, pending.card)}: choose ${pending.options.map((o) => o.toLowerCase()).join(' or ')}. All permanents of that type are destroyed.`
       : pending.forResolution === 'keyword'
       ? `${cardName(s, pending.card)}: choose the ability it gains.`
       : pending.forResolution === 'myriad' && pending.myriad
@@ -2447,10 +2456,21 @@ function PromptBar(p: PromptProps) {
       </div>}
       {p.yourMove && p.menu?.modes && <fieldset className="mode-options">
         <legend>Choose modes</legend>
-        {p.menu.modes.labels.map((label, index) => <label key={index}>
-          <input type="checkbox" checked={modePicks.includes(index)} disabled={!p.menu!.modes!.keys.some(key => key.split('+').includes(String(index)))} onChange={e => setModePicks(picks => e.target.checked ? [...picks, index] : picks.filter(i => i !== index))} />
-          <span>{label}</span>
-        </label>)}
+        {p.menu.modes.repeat
+          // "You may choose the same mode more than once": a count for each mode.
+          ? p.menu.modes.labels.map((label, index) => {
+            const times = modePicks.filter((i) => i === index).length;
+            return <div key={index} className="mode-repeat">
+              <button aria-label={`One fewer: ${label}`} disabled={times === 0} onClick={() => setModePicks((picks) => { const at = picks.lastIndexOf(index); return picks.filter((_, i) => i !== at); })}>−</button>
+              <span className="mode-count">{times}</span>
+              <button aria-label={`One more: ${label}`} disabled={!canAddMode(p.menu!.modes!.keys, modePicks, index)} onClick={() => setModePicks((picks) => [...picks, index])}>+</button>
+              <span><ManaText text={label} size={13} /></span>
+            </div>;
+          })
+          : p.menu.modes.labels.map((label, index) => <label key={index}>
+            <input type="checkbox" checked={modePicks.includes(index)} disabled={!p.menu!.modes!.keys.some(key => key.split('+').includes(String(index)))} onChange={e => setModePicks(picks => e.target.checked ? [...picks, index] : picks.filter(i => i !== index))} />
+            <span>{label}</span>
+          </label>)}
       </fieldset>}
       <div className="prompt-buttons">
         {buttons.map((b, i) => (

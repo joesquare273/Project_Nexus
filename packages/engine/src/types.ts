@@ -765,6 +765,8 @@ export const EFFECT_KINDS = [
   'ExileNamedToSearch',
   /** "Choose a creature type" as it resolves (a chooseOption); a later effect's `exceptChosenCreatureType` uses it (Kindred Judgment). */
   'ChooseCreatureType',
+  /** "Choose artifact or enchantment" as it resolves (Season of Gathering): one of `cardTypes`, for a later Destroy with `ofChosenCardType`. */
+  'ChooseCardType',
   /** The target creatures become prepared (only creatures with a prepare spell can). */
   'BecomePrepared',
   /** The target creatures become unprepared (Infinite Coursework). */
@@ -1260,6 +1262,10 @@ export interface EffectSpec {
   upToCount?: Amount;
   /** Destroy: spare creatures of the type chosen earlier in this spell (Kindred Judgment). */
   exceptChosenCreatureType?: boolean;
+  /** Destroy: only permanents of the card type chosen earlier as this resolves (ChooseCardType; Season of Gathering). */
+  ofChosenCardType?: boolean;
+  /** ChooseCardType: the card types to choose from. */
+  cardTypes?: CardType[];
   /** Destroy: "If it wasn't attacking, its controller draws a card" (Prophesied End). */
   drawIfNotAttacking?: boolean;
   /** Surveil: a card put into the graveyard this way with mana value at most the life you gained this turn goes to your hand instead (Enlightened Confidant). */
@@ -1433,6 +1439,8 @@ export interface EffectSpec {
   restAnyOrder?: boolean;
   /** CreateDelayedTrigger: you get an emblem with this ability instead; it lasts the rest of the game (Sephiroth). */
   emblem?: boolean;
+  /** CreateDelayedTrigger: "until the end of your next turn, whenever ..." (Season of the Bold). */
+  throughYourNextTurn?: boolean;
   /** ChooseGraveyardCards: you choose the card instead of each opponent (Bind to Life, with `milledThisWay`). */
   byYou?: boolean;
   /** Only on the Nth time this ability resolves this turn ("if this is the fourth time this ability has resolved this turn"). */
@@ -2462,6 +2470,8 @@ export interface ActivatedSpec {
   ifCardsLeftGraveyardOrFoodSacrificed?: number;
   /** Exhaust (rule 702.177): activate only once for as long as the permanent stays (`CardInstance.exhausted`). */
   exhaust?: boolean;
+  /** "Activate only once" (Thought-Shucker): the same record as exhaust, without being an exhaust ability. */
+  onlyOnce?: boolean;
   /** "Activate only if there are seven or more cards in your graveyard" (threshold). */
   ifThreshold?: boolean;
   /** "Activate only if you have N or more cards in your hand" (Resonating Lute). */
@@ -3086,7 +3096,18 @@ export interface CardDefinition {
   costReduction?: { generic: number; ifTargetsTappedCreature?: true; /** "If you gained life this turn" (Mortality Spear). */ ifGainedLifeThisTurn?: true; /** "If it targets an instant or sorcery spell" (Brush Off). */ ifTargetsInstantOrSorcerySpell?: true; /** "If it targets an attacking creature" (Run Behind). */ ifTargetsAttackingCreature?: true; /** "If creatures you control have total toughness 10 or greater" (Orysa). */ ifCountAtLeast?: { count: CountKind; atLeast: number }; /** Colored mana it costs less too (Brush Off: {1}{U} less is generic 1 and this). */ colored?: Partial<Record<'W' | 'U' | 'B' | 'R' | 'G', number>>; perCount?: CountKind; perMatching?: ObjectFilter; ifOpponentGraveyardAtLeast?: number; ifCastAnotherSpell?: true; /** "If your opponents control N or more creatures" (Lashwhip Predator). */ ifOpponentsControlCreatures?: number; /** "During your turn" (Mental Modulation). */ ifYourTurn?: true; /** "If you've cast a noncreature spell this turn" (Traxos, Academy Guardian). */ ifCastNoncreatureThisTurn?: true; /** "If you control a legendary creature" (Wrath of the Bloodmane). */ ifYouControl?: ObjectFilter; /** "If it targets a blocking creature" (Dark Endurance). */ ifTargetsBlockingCreature?: true; /** Void: "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */ ifVoid?: true; /** "If one or more cards left your graveyard this turn" (Wilt in the Heat). */ ifCardLeftYourGraveyardThisTurn?: true };
   /** "Choose two" / "Choose one or more": how many of `modes` the caster picks. Default: exactly one. */
   /** `maxWithCommander`: more modes if you control a commander as you cast it (Akroma's Will). */
-  chooseModes?: { min: number; max: number; maxWithCommander?: number; /** "You may choose the same mode more than once" (Moment of Reckoning). */ repeat?: boolean };
+  chooseModes?: {
+    min: number;
+    max: number;
+    maxWithCommander?: number;
+    /** "You may choose the same mode more than once" (Moment of Reckoning). */
+    repeat?: boolean;
+    /**
+     * Pawprints (rule 700.2h, the Seasons): each mode's {P} cost, in mode order; `max` is then the most {P} the
+     * chosen modes may total ("Choose up to five {P} worth of modes") instead of the most modes.
+     */
+    pawprints?: number[];
+  };
   /**
    * Another way to cast it: pay life instead of mana (Snuff Out), or a
    * different mana cost with different effects (overload). `label` names it
@@ -4195,6 +4216,8 @@ export interface Resolving {
   revealedManaValue?: number;
   /** The creature type chosen as this resolves (ChooseCreatureType). */
   chosenCreatureType?: string;
+  /** The card type chosen as this resolves (ChooseCardType). */
+  chosenCardType?: CardType;
   /** The keyword chosen as this resolves (ChooseKeyword). */
   chosenKeyword?: string;
   /** Enlightened Confidant: a surveiled card with at most this mana value goes to your hand instead of the graveyard. */
@@ -4242,6 +4265,8 @@ export interface CardChoice {
   /** divideDamage: +1/+1 counters are divided, not damage (Grove's Bounty). */
   divideCounters?: boolean;
   counterCount?: number;
+  /** addCounters: the chosen permanent becomes the previous target, for "It gains ..." after it (Season of Gathering). */
+  markPrevious?: boolean;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
   purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'attachOneOf' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'topOrder' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder' | 'exileNamedToSearch' | /** Forage (rule 701.61): one Food you control or three cards from your graveyard. */ 'forage';
@@ -4457,7 +4482,7 @@ export type Pending =
   /** "As this enters, choose a card type" (Cloud Key): one of `options`. */
   | { kind: 'chooseCardType'; player: PlayerId; card: InstanceId; options: CardType[]; resume: Pending }
   /** "As this enters, choose Mardu or Jeskai". */
-  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'counterChoice' | 'myriad' | 'punisher'; /** punisher (Thornplate Intimidator): the life the player loses if they choose neither to sacrifice a nonland permanent nor to discard a card. */ lifeLoss?: number; /** counterChoice (Inspirit): the counters each option puts on `onto`, in the order of the options. */ counterChoices?: { counter?: CounterKind; amount: number }[]; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number }; /** The Darkness Crystal with another effect that would exile the creature instead (a second Crystal, Hades, a finality counter, unearth, Garruk, a spell's "exile it instead"): the dying creature's controller chooses which one applies (rule 616.1). Each option's Crystal, or null for the others (exile it, nothing more); asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ darkness?: { creature: InstanceId; object: number; crystals: (InstanceId | null)[] }; /** Miracle (rule 702.94a): "You may reveal this card from your hand as you draw it": the drawn card (`card`, this object number in hand) and its miracle cost; the options are "Reveal it" and "Don't reveal it". Asked before the action that draws it, which is then applied again (`GameState.replayAfterChoice`). Other players see neither the card nor the options. */ miracle?: { object: number; cost: string }; /** Library of Leng (rule 614.1a): "If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard": the card being discarded (`card`, this object number in hand); the options are "Into your graveyard" and "On top of your library". Asked before the action that discards it, which is then applied again (`GameState.replayAfterChoice`). */ leng?: { object: number }; /** "As this land enters, you may pay 2 life" (shock lands), "you may reveal a ... card" (snarls, reveal lands) or "you may behold a ...", as a spell or ability puts it onto the battlefield: the land (`card`, this object number before it enters); the first option pays or reveals, the second lets it enter tapped. Asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ landEntry?: { object: number } }
+  | { kind: 'chooseOption'; player: PlayerId; card: InstanceId; options: string[]; resume: Pending; /** Chosen as a spell or ability resolves ("choose a creature type"). */ forResolution?: 'creatureType' | 'cardType' | 'keyword' | 'vote' | 'exileMore' | 'pile' | 'parity' | 'topOrBottom' | 'revealAgain' | 'counterKind' | 'counterChoice' | 'myriad' | 'punisher'; /** punisher (Thornplate Intimidator): the life the player loses if they choose neither to sacrifice a nonland permanent nor to discard a card. */ lifeLoss?: number; /** counterChoice (Inspirit): the counters each option puts on `onto`, in the order of the options. */ counterChoices?: { counter?: CounterKind; amount: number }[]; /** Myriad: the opponent this choice is for, and the planeswalkers they control; the options are "No token", "Attack the player", then one for each planeswalker in this order. */ myriad?: { opponent: PlayerId; planeswalkers: InstanceId[] }; /** topOrBottom: the card that goes there; counterKind: the permanent the counter comes from. */ moving?: InstanceId; /** counterKind: the permanent the counter goes onto. */ onto?: InstanceId; /** Moonlit Meditation: "the first time you would create one or more tokens each turn, you may instead create that many tokens that are copies of enchanted permanent". The Auras, in the order of the options; the last option creates the tokens as usual. Asked before the action that creates them, which is then applied again with the answer (`GameState.replayAfterChoice`); `turn` is the turn the tokens are created in. */ firstTokens?: { auras: InstanceId[]; turn: number }; /** The Darkness Crystal with another effect that would exile the creature instead (a second Crystal, Hades, a finality counter, unearth, Garruk, a spell's "exile it instead"): the dying creature's controller chooses which one applies (rule 616.1). Each option's Crystal, or null for the others (exile it, nothing more); asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ darkness?: { creature: InstanceId; object: number; crystals: (InstanceId | null)[] }; /** Miracle (rule 702.94a): "You may reveal this card from your hand as you draw it": the drawn card (`card`, this object number in hand) and its miracle cost; the options are "Reveal it" and "Don't reveal it". Asked before the action that draws it, which is then applied again (`GameState.replayAfterChoice`). Other players see neither the card nor the options. */ miracle?: { object: number; cost: string }; /** Library of Leng (rule 614.1a): "If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard": the card being discarded (`card`, this object number in hand); the options are "Into your graveyard" and "On top of your library". Asked before the action that discards it, which is then applied again (`GameState.replayAfterChoice`). */ leng?: { object: number }; /** "As this land enters, you may pay 2 life" (shock lands), "you may reveal a ... card" (snarls, reveal lands) or "you may behold a ...", as a spell or ability puts it onto the battlefield: the land (`card`, this object number before it enters); the first option pays or reveals, the second lets it enter tapped. Asked before the action, which is then applied again (`GameState.replayAfterChoice`). */ landEntry?: { object: number } }
   /**
    * Your commander went to `zone` (graveyard, exile, hand or library): move it to
    * the command zone, or leave it there (rule 903.9). `resume` continues afterwards.
@@ -4559,7 +4584,7 @@ export interface GameState {
   endingTurn?: boolean;
   /** Delayed triggered abilities that last until the end of `turn` (Summon: Good King Mog XII). */
   /** `next`: "when you next ... this turn": it triggers once, then is gone. */
-  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean; /** With `next`: it waits, turn after turn, until it triggers once (Mana Sculpt: "at the beginning of your next main phase"). */ untilFires?: boolean; /** "This combat": it ends with this combat phase. */ thisCombat?: boolean }[];
+  delayedTriggers?: { source: InstanceId; sourceObject: number; controller: PlayerId; turn: number; spec: TriggerSpec; next?: boolean; /** The triggering object it acts on (keepSubject). */ subject?: InstanceId; /** An emblem (rule 114): it never ends. */ emblem?: boolean; /** "Until your next turn": it lasts until its controller's next turn begins. */ untilYourNextTurn?: boolean; /** "Until the end of your next turn" (Season of the Bold): it ends with the cleanup step of its controller's next turn. */ throughYourNextTurn?: boolean; /** With `next`: it waits, turn after turn, until it triggers once (Mana Sculpt: "at the beginning of your next main phase"). */ untilFires?: boolean; /** "This combat": it ends with this combat phase. */ thisCombat?: boolean }[];
   /** "source#ability" keys of once-each-turn abilities that already triggered this turn. */
   triggeredThisTurn: string[];
   /** "Until end of turn" effects. */

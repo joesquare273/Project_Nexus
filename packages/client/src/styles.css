@@ -1986,6 +1986,10 @@ button.phase.current {
 .mode-options { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .mode-options legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .mode-options label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid #63532f; border-radius: 6px; background: #141d24; color: #e5dfce; font-size: 13px; cursor: pointer; }
+/* Modes chosen more than once (the Seasons): − count + beside each mode. */
+.mode-options .mode-repeat { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #63532f; border-radius: 6px; background: #141d24; color: #e5dfce; font-size: 13px; }
+.mode-options .mode-repeat button { width: 26px; height: 26px; padding: 0; border-radius: 4px; flex: none; }
+.mode-options .mode-repeat .mode-count { min-width: 14px; text-align: center; font-weight: 700; color: #f0d58a; }
 .mode-options label:has(input:checked) { border-color: #d7ad57; background: #352e1e; }
 .mode-options label:has(input:disabled) { opacity: 0.45; cursor: default; }
 .mode-options input { accent-color: #d7ad57; flex-shrink: 0; margin-top: 2px; }

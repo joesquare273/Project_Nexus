@@ -2067,6 +2067,11 @@ export function basicAi(seed = 0): Bot {
         const worth = up.reduce((n, id) => n + (s.cards[id] ? value(s, s.cards[id]!) : 0), 0);
         return options.find((a) => a.option === (worth >= up.length * 2 ? 'Face-up pile' : 'Face-down pile')) ?? options[0] ?? legal[0]!;
       }
+      // Season of Gathering: destroy the card type that costs the opponents more than us.
+      if (pending.forResolution === 'cardType') {
+        const score = (type: string) => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && !c.phasedOut && currentDefinition(s, c).types.includes(type as never)).reduce((n, c) => n + (c.controller === pending.player ? -1 : 1) * value(s, c), 0);
+        return [...options].sort((a, b) => score(b.option.toLowerCase()) - score(a.option.toLowerCase()))[0] ?? legal[0]!;
+      }
       // Zimone's Hypothesis: bounce the parity that hits more of the opponents' creatures than ours.
       if (pending.forResolution === 'parity') {
         const score = (odd: boolean) => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && def(s, c).types.includes('creature') && (Math.abs(powerOf(s, c)) % 2 === 1) === odd).reduce((n, c) => n + (c.controller === pending.player ? -1 : 1), 0);

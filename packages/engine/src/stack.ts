@@ -69,6 +69,7 @@ import {
   type BattlefieldCopy,
   type CardChoice,
   type CardDefinition,
+  type CardType,
   type CardInstance,
   type CastGroup,
   type CreatureScryMana,
@@ -484,6 +485,12 @@ export function effectsOf(s: GameState, item: StackItem): EffectSpec[] {
   return effects;
 }
 
+/** What a choice of modes uses up of `chooseModes.max`: its {P} total for a Season (rule 700.2h), else how many modes. */
+export function modeSpend(def: CardDefinition, modes: readonly number[]): number {
+  const paws = def.chooseModes?.pawprints;
+  return paws ? modes.reduce((n, m) => n + (paws[m] ?? 0), 0) : modes.length;
+}
+
 /** The most modes a player may choose for a spell: more if they control a commander (Akroma's Will). */
 export function maxModes(def: CardDefinition, s?: GameState, playerId?: PlayerId): number {
   const choose = def.chooseModes!;
@@ -524,6 +531,10 @@ export function modeProblem(def: CardDefinition, choice: SpellChoice, s?: GameSt
     const { min } = def.chooseModes;
     const max = maxModes(def, s, playerId);
     if ((!def.chooseModes.repeat && new Set(modes).size !== modes.length) || modes.some((m) => !def.modes![m])) return `Choose different modes for ${def.name}.`;
+    if (def.chooseModes.pawprints) {
+      if (modes.length < min || modeSpend(def, modes) > max) return `Choose up to ${max} {P} worth of modes for ${def.name}.`;
+      return null;
+    }
     if (modes.length < min || modes.length > max) {
       return min === max ? `Choose ${min} modes for ${def.name}.` : `Choose ${min} to ${max} modes for ${def.name}.`;
     }
@@ -2356,6 +2367,7 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (spec.cost.lifeCommanderColors && player(s, playerId).life < commanderColorCount(s, playerId)) return "You don't have enough life to pay.";
   if (spec.oncePerTurn && index !== undefined && c.activatedTurns?.[index] === s.turnNumber) return 'That can be activated only once each turn.';
   if (spec.exhaust && index !== undefined && c.exhausted?.includes(index)) return 'That exhaust ability has already been activated.';
+  if (spec.onlyOnce && index !== undefined && c.exhausted?.includes(index)) return 'That ability can be activated only once.';
   if (spec.ifLoyaltyAmongAtLeast && battlefield(s).filter((x) => x.controller === playerId && !x.phasedOut && subtypesOf(s, x).includes(spec.ifLoyaltyAmongAtLeast!.subtype)).reduce((n, x) => n + (x.namedCounters?.loyalty ?? 0), 0) < spec.ifLoyaltyAmongAtLeast.atLeast) return 'Not enough loyalty among your planeswalkers of that type.';
   if (spec.ifThreshold && player(s, playerId).graveyard.length < 7) return 'That can be activated only if there are seven or more cards in your graveyard.';
   if (spec.ifSubtypeEnteredThisTurn) {
@@ -2758,7 +2770,7 @@ export function activateAbility(
   if (spec.cost.life) changeLife(ctx, playerId, -spec.cost.life);
   if (spec.cost.lifeCommanderColors && commanderColorCount(s, playerId) > 0) changeLife(ctx, playerId, -commanderColorCount(s, playerId));
   if (spec.oncePerTurn) c.activatedTurns = { ...c.activatedTurns, [index]: s.turnNumber };
-  if (spec.exhaust) c.exhausted = [...(c.exhausted ?? []), index];
+  if (spec.exhaust || spec.onlyOnce) c.exhausted = [...(c.exhausted ?? []), index];
   if (spec.loyalty !== undefined) {
     c.loyaltyActivatedTurn = s.turnNumber;
     player(s, playerId).loyaltyActivatedTurn = s.turnNumber;
@@ -3699,6 +3711,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'exileNamedToSearch', cards: yard, min: 0, max: amount, noneOrMax: true }];
       return;
     }
+    case 'ChooseCardType':
+      // "Choose artifact or enchantment" (Season of Gathering).
+      s.pending = { kind: 'chooseOption', player: item.controller, card: source, options: (effect.cardTypes ?? []).map((t) => t[0]!.toUpperCase() + t.slice(1)), resume: { kind: 'priority', player: item.controller, passes: 0 }, forResolution: 'cardType' };
+      return;
     case 'ChooseCreatureType': {
       // The creature types among creatures on the battlefield, and any other type (sparing none of them).
       const types = [...new Set(battlefield(s).filter((c) => !c.phasedOut && hasType(s, c, 'creature')).flatMap((c) => subtypesOf(s, c).filter((t) => CREATURE_SUBTYPES.has(t))))].sort();
@@ -3709,6 +3725,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       for (const id of onBattlefield) {
         // Kindred Judgment: "Destroy all creatures that aren't of the chosen type."
         if (effect.exceptChosenCreatureType && r.chosenCreatureType && subtypesOf(s, s.cards[id]!).includes(r.chosenCreatureType)) continue;
+        // Season of Gathering: "Destroy all permanents of the chosen type."
+        if (effect.ofChosenCardType && (!r.chosenCardType || !hasType(s, s.cards[id]!, r.chosenCardType))) continue;
         const attacking = !!s.combat?.attacks.some((a) => a.attacker === id);
         const controller = s.cards[id]!.controller;
         if (destroy(ctx, id)) { r.destroyedCount = (r.destroyedCount ?? 0) + 1; r.destroyedCards = [...(r.destroyedCards ?? []), id]; }
@@ -4059,7 +4077,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       // Breena: "put two +1/+1 counters on a creature you control" (chosen, not targeted).
       if (effect.chooseOne) {
-        if (onBattlefield.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'addCounters', cards: onBattlefield, min: 1, max: 1, counterCount: amount, ...(effect.counter ? { counter: effect.counter } : {}) }];
+        if (onBattlefield.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'addCounters', cards: onBattlefield, min: 1, max: 1, counterCount: amount, markPrevious: true, ...(effect.counter ? { counter: effect.counter } : {}) }];
         return;
       }
       if (effect.optional) {
@@ -5512,7 +5530,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       // Arcane Denial: the countered spell's controller.
       const prev = effect.forPreviousTargetController && r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
       if (effect.forPreviousTargetController && !prev) return;
-      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}), ...(effect.untilFires ? { untilFires: true } : {}), ...(effect.thisCombat ? { thisCombat: true } : {}) }];
+      s.delayedTriggers = [...(s.delayedTriggers ?? []), { source, sourceObject: object, controller: prev ? prev.controller : item.controller, turn: s.turnNumber + (effect.nextTurn ? 1 : 0), spec, ...(kept ? { subject: kept } : {}), ...(effect.next ? { next: true } : {}), ...(effect.emblem ? { emblem: true } : {}), ...(effect.untilYourNextTurn ? { untilYourNextTurn: true } : {}), ...(effect.throughYourNextTurn ? { throughYourNextTurn: true } : {}), ...(effect.untilFires ? { untilFires: true } : {}), ...(effect.thisCombat ? { thisCombat: true } : {}) }];
       return;
     }
     case 'ExileAndCopyToCast':
@@ -6782,6 +6800,8 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
     finishFate(ctx, r, cards[0]!);
   } else if (pending.purpose === 'addCounters') {
     for (const id of cards) if (s.cards[id]!.zone === 'battlefield') addCounters(ctx, id, pending.counterCount ?? 1, r.item.controller, pending.counter);
+    // "Put a +1/+1 counter on a creature you control. It gains vigilance and trample" (Season of Gathering).
+    if (pending.markPrevious && cards[0]) r.previousTarget = { kind: 'card', card: cards[0] };
   } else if (pending.purpose === 'distributeCounter') {
     const distribution = r.distribution!;
     const recipient = cards[0];
@@ -8064,6 +8084,7 @@ export function chooseResolutionOption(ctx: Ctx, playerId: PlayerId, option: str
     return;
   }
   if (pending.forResolution === 'keyword') r.chosenKeyword = option;
+  else if (pending.forResolution === 'cardType') r.chosenCardType = option.toLowerCase() as CardType;
   else r.chosenCreatureType = option;
   ctx.ev.push({ type: 'OptionChosen', player: playerId, card: pending.card, option });
   s.pending = pending.resume;

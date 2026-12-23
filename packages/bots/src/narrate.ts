@@ -61,6 +61,9 @@ const TARGET_TEXT: Record<EffectSpec['target'], string> = {
 };
 
 const COUNT_TEXT: Record<string, string> = {
+  // Season of Loss and Season of Gathering.
+  CreaturesYouControlDiedThisTurn: 'creatures that died under your control this turn',
+  GreatestPowerAmongYourCreatures: 'the greatest power among creatures you control',
   OpponentsDamagedBySourceOrDragonThisTurn: 'opponents dealt combat damage by this creature or a Dragon this turn',
   EquipmentYouControl: 'Equipment you control',
   CreaturesYouControl: 'creatures you control',
@@ -87,7 +90,7 @@ const COUNT_TEXT: Record<string, string> = {
 
 /** "a +1/+1 counter", "2 shield counters". */
 function countersText(n: string | number, kind: string = '+1/+1'): string {
-  return String(n) === '1' ? `a ${kind} counter` : `${n} ${kind} counters`;
+  return String(n) === '1' ? `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} counter` : `${n} ${kind} counters`;
 }
 
 function amountText(a: Amount | undefined): string {
@@ -147,6 +150,8 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   // "Target creature with flying" (Pawpatch Formation, Sureshot Sower, Konstrari Charm).
   if (e.target === 'TargetCreature' && e.filter?.withKeywords?.length) return `${lead}target creature with ${keywordText(e.filter.withKeywords)}`;
   if (e.target === 'TargetCreature' && e.filter?.controller === 'You' && Object.keys(e.filter).length === 1) return `${lead}target creature you control`;
+  // Season of the Bold: "up to one target creature".
+  if (e.target === 'TargetCreature' && !e.filter && lead) return `${lead}target creature`;
   return TARGET_TEXT[e.target];
 }
 
@@ -204,6 +209,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'DealDamage':
       return `deal ${n} damage to ${who}`;
     case 'Destroy':
+      if (e.ofChosenCardType) return 'destroy all permanents of the chosen type';
       return `destroy ${who}`;
     case 'Exile':
       return `exile ${who}${e.sameNameTokens ? ' and all tokens that player controls with the same name' : ''}`;
@@ -279,6 +285,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'Discard':
       if (e.wholeHand) return `${who} may discard their hand`;
       if (e.entireHand) return `${you ? 'discard your' : `${who} discards their`} hand`;
+      // Shoreline Looter: "Then discard a card unless there are seven or more cards in your graveyard."
+      if (e.ifYourGraveyard?.below !== undefined && you) return `then discard ${plural('card')} unless there are ${SLOT_WORDS[e.ifYourGraveyard.below] ?? e.ifYourGraveyard.below} or more cards in your graveyard`;
       // Cruelclaw's Heist: "reveals their hand. You choose a nonland card from it. Exile that card."
       if (e.chooser === 'You' && e.exileChosen) return `${who} reveals their hand; you choose a ${e.filter ? subjectText(e.filter, 'card') : 'card'} from it and exile it${e.castWhileExiled ? '; you may cast it while it stays exiled, spending mana as though it were mana of any type' : ''}`;
       // "You may discard a card" (Whiskerquill Scribe); "discard up to two cards".
@@ -337,6 +345,12 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'DrawCards':
       // "Draw cards equal to the number of stash counters on this" (Hoarder's Overflow).
       if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'sourceCounters') return `${you ? 'draw' : `${who} draws`} cards equal to ${amountText(e.amount)}`;
+      // "Draw cards equal to the greatest power among creatures you control", "draw a card for each creature that died under your control this turn".
+      if (typeof e.amount === 'object' && 'count' in e.amount && e.amount.count.length === 1 && !e.amount.times && !e.amount.per && !e.amount.plus) {
+        const what = COUNT_TEXT[e.amount.count[0]!] ?? e.amount.count[0]!;
+        if (what.startsWith('the ')) return `${you ? 'draw' : `${who} draws`} cards equal to ${what}`;
+        if (what.startsWith('creatures that died')) return `${you ? 'draw' : `${who} draws`} a card for each creature that died${what.slice('creatures that died'.length)}`;
+      }
       return `${you ? 'draw' : `${who} draws`} ${plural('card')}`;
     case 'ControlPlayerNextTurn':
       return `you control ${who} during their next turn`;
@@ -354,6 +368,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'TapOrUntap':
       return `tap or untap ${who}`;
     case 'ReturnToHand':
+      // Season of Weaving: "Return each nonland, nontoken permanent to its owner's hand."
+      if (who.startsWith('all ')) return `return each ${who.slice(4).replace(/permanents\b/, 'permanent')} to its owner's hand`;
       return `return ${who} to ${e.target === 'This' || (e.target === 'TargetCardInGraveyard' && e.filter?.controller === 'You') ? 'your' : "its owner's"} hand`;
     case 'ReboundCast':
       return 'you may cast this card from exile without paying its mana cost (rebound)';
@@ -366,6 +382,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.monstrosity) return `monstrosity ${n}`;
       if (e.ifSourceHasNoCounters) return `adapt ${n}`;
       if (e.onOneOfGroup) return `put ${countersText(n, e.counter)} on one of them`;
+      // Breena, Season of Gathering: "put a +1/+1 counter on a creature you control" (chosen, not targeted).
+      if (e.chooseOne && e.filter) return `put ${countersText(n, e.counter)} on a ${subjectText(e.filter, 'permanent')}`;
       if (e.orCounters) return `put your choice of ${countersText(n, e.counter)} or ${countersText(e.orCounters.amount, e.orCounters.counter)} on ${who}`;
       // Honored Dreyleader: "put a +1/+1 counter on it for each other Squirrel and/or Food you control".
       if (typeof e.amount === 'object' && 'matching' in e.amount && !e.amount.times) return `${e.optional ? 'you may ' : ''}put ${countersText(1, e.counter)} on ${who} for each ${e.amount.matching.other ? 'other ' : ''}${subjectText(e.amount.matching, 'permanent')}`;
@@ -435,9 +453,11 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'AttachOneOfPut':
       return `you may attach one of the Equipment put onto the battlefield this way to a ${e.filter?.subtypes?.[0] ?? 'creature'} you control`;
     case 'CreateToken':
-      return `create ${plural(`${tokenWord(e.token)} token`)}${e.attackingChosenDefender ? " that's tapped and attacking" : ''}`;
+      return `create ${plural(`${e.entersTapped ? 'tapped ' : ''}${tokenWord(e.token)} token`)}${e.attackingChosenDefender ? " that's tapped and attacking" : ''}`;
     case 'CreateTokenCopy':
       // Offspring: "create a 1/1 token copy of it".
+      // Season of Weaving: "Choose an artifact or creature you control. Create a token that's a copy of it."
+      if (e.chooseOnResolution && e.filter) return `choose ${/^[aeiou]/.test(subjectText(e.filter, 'permanent')) ? 'an' : 'a'} ${subjectText(e.filter, 'permanent')} and create a token that's a copy of it`;
       return `create a token that's a copy of ${who}${e.copyBasePT ? `, except it's ${e.copyBasePT[0]}/${e.copyBasePT[1]}` : ''}`;
     case 'Myriad':
       return `for each opponent other than the defending player, you may create a token copy of ${who}, tapped and attacking that player or a planeswalker they control`;
@@ -509,6 +529,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       if (e.target === 'TargetCardExiledThisWay') return "create a token that's a copy of the target creature card exiled this way, except it's an artifact and it loses all other card types";
       return "exile each opponent's graveyard; when you do, choose up to one target creature card exiled this way and create a token that's a copy of it, except it's an artifact";
     case 'CreateDelayedTrigger':
+      // Season of the Bold: "until the end of your next turn, whenever you cast a spell, ...".
+      if (e.throughYourNextTurn && e.trigger) return `until the end of your next turn, ${triggerText(e.trigger).replace(/^Whenever/, 'whenever').replace(/\.$/, '')}`;
       return 'until end of turn, a delayed triggered ability';
     case 'ExileAndCopyToCast':
       return `exile ${who}; you may cast a copy of it${e.castCost ? ` by paying ${e.castCost}` : ''}`;
@@ -524,6 +546,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `you may exile this spell and ${n} cards with the same name from your graveyard. If you do, search your library for a ${subjectText({ ...e.filter, controller: undefined }, 'card')}, put it onto the battlefield, then shuffle`;
     case 'ChooseCreatureType':
       return 'choose a creature type';
+    case 'ChooseCardType':
+      return `choose ${(e.cardTypes ?? []).join(' or ')}`;
     case 'BecomePrepared':
       return `${who} become${you ? '' : 's'} prepared`;
     case 'Unprepare':
@@ -667,7 +691,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ReturnToBattlefield':
       // Chosen as it resolves (Soul of Windgrace): "put a land card from a graveyard onto the battlefield tapped under your control".
       if (e.chooseOnResolution) return `${e.optional ? 'you may put' : 'put'} a ${subjectText(e.filter ?? {}, 'card').replace(/(?<!\bcard)$/, ' card')} from ${e.fromAnyGraveyard ? 'a graveyard' : 'your graveyard'} onto the battlefield${e.entersTapped ? ' tapped' : ''} under your control${e.counters ? ` with ${countersText(e.counters, e.counter)} on it` : ''}`;
-      return `return ${who} to the battlefield${e.attachToReturnedTarget !== undefined ? ' attached to the returned creature if able' : ''}${e.counters ? ` with ${countersText(e.counters, e.counter)} on ${several ? 'each of them' : 'it'}` : ''}`;
+      return `return ${who} to the battlefield${e.entersTapped && e.attacking ? ' tapped and attacking' : e.entersTapped ? ' tapped' : ''}${e.attachToReturnedTarget !== undefined ? ' attached to the returned creature if able' : ''}${e.counters ? ` with ${countersText(e.counters, e.counter)} on ${several ? 'each of them' : 'it'}` : ''}`;
     case 'Attach':
       return `attach this to ${who}`;
     case 'AttachAllEquipment':
@@ -819,7 +843,14 @@ export function activatedText(a: ActivatedSpec): string {
   const effects = a.modes && a.effects.length === 0 ? a.modes.map((m) => effectTexts(m).join(' and ')).join(' • ') : effectTexts(a.effects).join(' and ');
   const body = (a.stationLevel ? `(${a.stationLevel}+ charge) ` : '') + (a.modes ? 'Choose one — ' : '') + (a.equip ? 'Equip' : effects);
   // Bonecache Overseer: "Activate only if three or more cards left your graveyard this turn or if you've sacrificed a Food this turn."
-  const only = a.ifCardsLeftGraveyardOrFoodSacrificed !== undefined ? `. Activate only if ${a.ifCardsLeftGraveyardOrFoodSacrificed} or more cards left your graveyard this turn or if you've sacrificed a Food this turn` : '';
+  // Thought-Shucker: "Activate only if there are seven or more cards in your graveyard and only once."
+  const only = a.ifCardsLeftGraveyardOrFoodSacrificed !== undefined
+    ? `. Activate only if ${a.ifCardsLeftGraveyardOrFoodSacrificed} or more cards left your graveyard this turn or if you've sacrificed a Food this turn`
+    : a.ifThreshold
+    ? `. Activate only if there are seven or more cards in your graveyard${a.onlyOnce ? ' and only once' : ''}`
+    : a.onlyOnce
+    ? '. Activate only once'
+    : '';
   return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}${only}`;
 }
 
@@ -1005,7 +1036,9 @@ export function triggerText(t: TriggerSpec): string {
       : effects;
   const where = t.zone === 'graveyard' ? ' This works while the card is in your graveyard.' : '';
   const once = t.oncePerTurn ? ' This triggers only once each turn.' : '';
-  return `${triggerCondition(t)}, ${body}.${where}${once}`;
+  // Threshold (Tidecaller Mentor, Persistent Marshstalker): an intervening "if".
+  const threshold = t.ifYourGraveyardAtLeast !== undefined ? `, if there are ${SLOT_WORDS[t.ifYourGraveyardAtLeast] ?? t.ifYourGraveyardAtLeast} or more cards in your graveyard` : '';
+  return `${triggerCondition(t)}${threshold}, ${body}.${where}${once}`;
 }
 
 /** "Gift a card", "Gift a tapped Fish" (rule 702.174). */
@@ -1033,6 +1066,33 @@ export function rulesSummary(def: CardDefinition): string {
       const grants = (st.grantsActivated ?? []).map((a) => `"${capitalize(activatedText(a))}"`).join(' and ');
       parts.push(`Equipped creature is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}${grants ? ` with ${grants}` : ''}${st.losesAllAbilities ? ' and loses all other card types and abilities' : ''}`);
     }
+    // "This creature gets +1/+0 for each other Rat you control", "creatures your opponents control get -1/-0", "can't be
+    // blocked", and threshold's "as long as there are seven or more cards in your graveyard" (Bloomburrow's Rats).
+    // Only statics this text describes completely: no other conditions (Gaelicat's "as long as you control two or more
+    // artifacts" is a field of its own) and filters it can name in full.
+    const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions'].includes(k))
+      && (st.conditions ?? []).every((c) => c === 'threshold')
+      && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other'].includes(k))
+      && (st.toughness === undefined || typeof st.toughness === 'number')
+      && (st.power === undefined || typeof st.power === 'number' || (typeof st.power === 'object' && 'matching' in st.power && Object.keys(st.power).length === 1));
+    if (described && (st.power !== undefined || st.toughness !== undefined || st.cantBeBlocked) && (st.affects === 'Self' || st.affects === 'EachMatching')) {
+      // "-1/-0": a toughness of 0 takes the power's sign.
+      const sign = (v: number, of = v) => `${of < 0 ? '-' : '+'}${Math.abs(v)}`;
+      const whom = st.affects === 'Self' ? 'this creature' : subjectText(st.filter ?? {}, 'creature', true);
+      const verb = st.affects === 'Self' ? 'gets' : 'get';
+      const each = typeof st.power === 'object' && 'matching' in st.power ? st.power.matching : undefined;
+      // "For each other Rat you control" (a creature type alone reads as itself, not "Rat permanent").
+      const eachText = each && each.subtypes?.length === 1 && Object.keys(each).every((k) => ['subtypes', 'controller', 'other'].includes(k))
+        ? `${each.subtypes[0]}${each.controller === 'You' ? ' you control' : ''}`
+        : each ? subjectText({ ...each, other: undefined }, 'permanent') : '';
+      const per = each ? ` for each ${each.other ? 'other ' : ''}${eachText}` : '';
+      const p0 = typeof st.power === 'number' ? st.power : per ? 1 : 0;
+      const t0 = typeof st.toughness === 'number' ? st.toughness : 0;
+      const pt = st.power !== undefined || st.toughness !== undefined ? `${verb} ${sign(p0)}/${sign(t0, t0 === 0 ? p0 : t0)}${per}` : '';
+      const unblockable = st.cantBeBlocked ? "can't be blocked" : '';
+      const text = `${whom} ${[pt, unblockable].filter(Boolean).join(' and ')}`;
+      parts.push(st.conditions?.includes('threshold') ? `Threshold — as long as there are seven or more cards in your graveyard, ${text}` : capitalize(text));
+    }
     // Kitnap, Tractor Beam (an Aura's EquippedCreature is the permanent it enchants).
     if (st.controlAffected) parts.push('You control equipped creature');
     if (st.doesntUntap && st.affects === 'EquippedCreature') parts.push("Equipped creature doesn't untap during its controller's untap step");
@@ -1046,10 +1106,13 @@ export function rulesSummary(def: CardDefinition): string {
     if (added.length) parts.push(`If the gift was promised, ${instead ? 'instead ' : 'also '}${effectTexts(added).join(' and ')}`);
   }
   if (def.modes && def.chooseModes) {
-    const { min, max } = def.chooseModes;
-    parts.push(min === max ? `Choose ${min}` : max === def.modes.length ? `Choose ${min} or more` : `Choose ${min} to ${max}`);
+    const { min, max, pawprints } = def.chooseModes;
+    // The Seasons: "Choose up to five {P} worth of modes. You may choose the same mode more than once."
+    if (pawprints) parts.push(`Choose up to ${SLOT_WORDS[max] ?? max} {P} worth of modes${def.chooseModes.repeat ? '. You may choose the same mode more than once' : ''}`);
+    else parts.push(min === max ? `Choose ${min}` : max === def.modes.length ? `Choose ${min} or more` : `Choose ${min} to ${max}`);
   }
-  for (const [i, mode] of (def.modes ?? []).entries()) parts.push(`Mode ${i + 1}: ${effectTexts(mode).join(' and ')}`);
+  const paws = def.chooseModes?.pawprints;
+  for (const [i, mode] of (def.modes ?? []).entries()) parts.push(`${paws ? '{P}'.repeat(paws[i] ?? 0) : `Mode ${i + 1}`}: ${effectTexts(mode).join(' and ')}`);
   if (def.alternativeCost) {
     const alt = def.alternativeCost;
     const pay = [alt.mana, alt.life && `${alt.life} life`].filter(Boolean).join(' and ');

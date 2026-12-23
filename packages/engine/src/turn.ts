@@ -330,7 +330,8 @@ export function cleanupDamage(ctx: Ctx): void {
   }
   // "Until end of turn" effects end at the same time (rule 514.2); "for as long as" effects go on.
   ctx.s.temporaryEffects = ctx.s.temporaryEffects.filter((e) => (e.whileControlledBy && effectLasts(ctx.s, e)) || e.untilNextTurnOf || e.indefinite);
-  if (ctx.s.delayedTriggers?.length) ctx.s.delayedTriggers = ctx.s.delayedTriggers.filter((d) => d.emblem || d.turn > ctx.s.turnNumber);
+  // "Until the end of your next turn" (Season of the Bold): it goes on through this turn unless this is that next turn.
+  if (ctx.s.delayedTriggers?.length) ctx.s.delayedTriggers = ctx.s.delayedTriggers.filter((d) => d.emblem || d.turn > ctx.s.turnNumber || (d.throughYourNextTurn && !(ctx.s.activePlayer === d.controller && ctx.s.turnNumber > d.turn)));
   ctx.s.combat = null;
   // "Until end of turn" mana (Rousing Refrain) is lost now too.
   for (const pid of ctx.s.turnOrder) delete ctx.s.players[pid]!.keptMana;

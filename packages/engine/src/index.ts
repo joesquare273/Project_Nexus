@@ -33,6 +33,7 @@ export {
   triggerCostMaxX,
   triggerManaCost,
   triggerSpec,
+  modeSpend,
 } from './stack.ts';
 export {
   allCounters,

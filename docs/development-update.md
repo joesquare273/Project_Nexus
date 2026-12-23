@@ -18,6 +18,50 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB7: Threshold and the Seasons (2026-12-23)
+
+The five Season pawprint spells and the set's seven threshold cards are
+built (docs/bloomburrow.md, BLB7).
+
+- Engine: `chooseModes.pawprints` gives each mode its {P} cost, and `max`
+  is then the {P} total ("choose up to five {P} worth of modes", rule
+  700.2h). `modeSpend` (stack.ts, exported) totals a choice; the legal casts
+  and the cast check both use it, so the Seasons list 15 ways to choose and
+  an over-budget choice is rejected.
+- `ChooseCardType` (`cardTypes`, the answer in the resolving spell's
+  `chosenCardType`) and Destroy's `ofChosenCardType`: Season of Gathering.
+- `CreateDelayedTrigger` with `throughYourNextTurn`: the trigger lasts until
+  the cleanup of its controller's next turn (Season of the Bold).
+- `ActivatedSpec.onlyOnce`: "activate only once", recorded like exhaust, so
+  a permanent that leaves and returns can activate it again
+  (Thought-Shucker).
+- A `chooseOne` AddCounters choice can mark its card for the next effect
+  (`markPrevious`), so "put a +1/+1 counter on a creature you control. It
+  gains vigilance and trample" reaches the chosen creature.
+- Mind Drill Assailant's data had no mana cost (uncastable); it now has
+  {2}{U/B}{U/B}.
+- Card validation: pawprints need one cost of at least 1 per mode;
+  ChooseCardType needs two or more types; `ofChosenCardType` and
+  `throughYourNextTurn` only on the effects that read them.
+- Board: a mode that may be chosen more than once gets a −/count/+ row, and
+  the Seasons' prompt says "N of 5 {P} chosen" (`modesKey` and `canAddMode`
+  in `game/choices.ts`, test `mode-choice.test.ts`). Moment of Reckoning's
+  repeated modes can now be picked on the board too.
+- Narration: the Seasons' "{P} — ..." modes; static "gets +N/+N", "creatures
+  your opponents control get -1/-0", "can't be blocked" and "for each other
+  Rat you control", with threshold's "as long as there are seven or more
+  cards in your graveyard"; threshold on triggers and on Thought-Shucker's
+  ability; "then discard a card unless ..."; "a tapped Treasure token"; "an
+  indestructible counter"; "return each nonland nontoken permanent to its
+  owner's hand"; "draw cards equal to the greatest power among creatures you
+  control"; "draw a card for each creature that died under your control this
+  turn"; "tapped and attacking".
+- Computer: Season of Gathering's card type goes to whichever costs its
+  opponents more.
+
+Tests: `blb-set-cards.test.ts` (BLB7, 12 tests) and `mode-choice.test.ts`
+(2 tests).
+
 ### Bloomburrow group BLB6: Expend (2026-12-22)
 
 Expend is in, with the set's ten expend cards and the Commander decks'
