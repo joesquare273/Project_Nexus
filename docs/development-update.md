@@ -18,6 +18,37 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Speed: faster games and a parallel check (2026-12-23)
+
+Games had become about three times slower as the sets grew: the engine works
+out each card's current characteristics from every static ability in play,
+and legal actions, the AI and state-based actions asked for the same card's
+characteristics thousands of times on one unchanged state.
+
+- Engine: `readOnly(s, fn)` (`engine/src/querycache.ts`) keeps each card's
+  `currentDefinition` and `characteristics` for state `s` while `fn` runs.
+  `getLegalActions`, each AI decision (`basicAi`), trigger targets
+  (`triggerTargetOptions`), possible attackers (`attackersFor`) and the
+  state-based checks use it. State-based actions now check toughness,
+  loyalty, attachments and Roles first and then act (rule 704.3), making a
+  check again only after an earlier one changed something; the legend rule
+  and the "as this enters, choose" checks skip permanents whose printed or
+  copied card has no such rule.
+- Every move is unchanged: 23 games compared with the code before (Starter
+  Kits and the built Commander precons, 2-4 players, AI and random bots) play
+  the same action by action. `NEXUS_VERIFY_QUERY_CACHE=1` recomputes every
+  kept answer, compares it and checks the state is unchanged; 19 games played
+  that way found nothing.
+- Timing: those 23 games took 2,891 s before and 183 s now. A 111-turn
+  3-player AI game took 2,045 s and now 33.5 s; one 4-player AI game alone,
+  22.9 s and now about 5 s. `npm run check` takes about 8 minutes (465 s;
+  about 77 minutes before) and `npm run fuzz -- --games 20` 83 s (453 s).
+- Tests: the fuzz games are split into six files, `fuzz-{2,3,4}p-{random,ai}.test.ts`
+  (shared code in `fuzz-games.ts`, the same 12 games and seeds each), so they
+  run side by side instead of one after another; `fuzz.test.ts` keeps the
+  replays and the AI-beats-random test. The draft and draft-event tests get
+  explicit time limits (they passed vitest's default 5 seconds under load).
+
 ### Bloomburrow group BLB8c: the 24 black cards (2026-12-23)
 
 The set's 23 remaining mono-black cards and Wick, the Whorled Mind are built

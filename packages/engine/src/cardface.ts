@@ -2,6 +2,7 @@
 // being cast as an Adventure and on the stack (rule 715).
 import { ARTIFACT_SUBTYPES, CREATURE_SUBTYPES, ENCHANTMENT_SUBTYPES, LAND_SUBTYPES } from './subtypes.ts';
 import type { Animation, CardDefId, CardType, Color, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
+import { cachedDefinition } from './querycache.ts';
 
 export function spellDefinition(def: CardDefinition, adventure = false): CardDefinition {
   if (!adventure || !def.adventure) return def;
@@ -184,7 +185,12 @@ function grantedSpellKeywords(s: GameState, c: CardInstance, def: CardDefinition
 /** Demonstrate (rule 702.144a): you may copy the spell; if you do, you choose an opponent who also copies it. */
 const DEMONSTRATE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, optional: true, effects: [{ effect: 'CopySpell', target: 'You', demonstrate: true }] };
 
+/** A card's characteristics now: its printed or copied card with every effect on it (kept during read-only queries). */
 export function currentDefinition(s: GameState, c: CardInstance): CardDefinition {
+  return cachedDefinition(s, c, () => computeCurrentDefinition(s, c));
+}
+
+function computeCurrentDefinition(s: GameState, c: CardInstance): CardDefinition {
   let out = definitionWithEffects(s, c);
   // Each instance of prowess triggers separately (Ruric Thar: "Prowess, prowess").
   const prowess = out.keywords?.filter((k) => k === 'Prowess').length ?? 0;

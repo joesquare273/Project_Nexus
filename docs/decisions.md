@@ -51,6 +51,14 @@ effects), so they come after. See [starter-kits.md](starter-kits.md).
   and action list always reproduce the same game.
 - **N players everywhere.** Per-player data lives in maps keyed by player id,
   and every rule is tested with 2, 3 and 4 players.
+- **Card characteristics are kept while the state is only read (2026-12-23).**
+  `readOnly(s, fn)` (`engine/src/querycache.ts`) keeps each card's current
+  definition and characteristics for state `s` while `fn` runs and drops them
+  when it returns. Legal actions, each AI decision and the state-based checks
+  of toughness and attachments run inside it, which made games about 3-4
+  times faster with every move the same. Nothing may change `s` inside it;
+  `NEXUS_VERIFY_QUERY_CACHE=1` works every kept answer out again, compares
+  them, and checks the state is unchanged afterwards.
 
 ## 2026-10-21: Triggered abilities (K1)
 

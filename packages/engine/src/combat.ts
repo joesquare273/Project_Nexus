@@ -1,6 +1,7 @@
 // Combat for pods: each attacker picks a defending player, and each
 // defending player declares their own blockers (PRD 7.4).
 
+import { readOnly } from './querycache.ts';
 import { canPayFromPool, payMana } from './stack.ts';
 import { continuousSources, currentDefinition } from './cardface.ts';
 import { matchesObject } from './filters.ts';
@@ -84,7 +85,7 @@ export function canBlock(s: GameState, blocker: CardInstance, attacker: CardInst
 }
 
 export function attackersFor(s: GameState, playerId: PlayerId): CardInstance[] {
-  return battlefield(s).filter((c) => canAttack(s, c, playerId));
+  return readOnly(s, () => battlefield(s).filter((c) => canAttack(s, c, playerId)));
 }
 
 export function canAnyAttack(s: GameState, playerId: PlayerId): boolean {

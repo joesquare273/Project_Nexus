@@ -124,7 +124,7 @@ tail.
 
 ## 6. Check, commit, push, report, stop
 
-The full check takes about 20-25 minutes and must end with `EXIT 0`.
+The full check takes about 8-10 minutes and must end with `EXIT 0`.
 `scripts/check.sh start` runs it in the background. `scripts/check.sh wait`
 blocks for up to about 10 minutes, so repeat it until it prints the result.
 While the check runs, use the time for a short fuzz run:

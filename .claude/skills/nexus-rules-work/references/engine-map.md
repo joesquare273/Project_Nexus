@@ -13,6 +13,7 @@ numbers drift, so grep for the names.
 - Counters
 - Redaction
 - Client and terminal labels
+- Read-only queries (speed)
 - AI
 
 ## Choices
@@ -124,6 +125,17 @@ Mana abilities are defined in `CardDefinition.produces` plus `manaAbility`
   the choice prompts and the mode labels.
 - `bots/src/human.ts` is the terminal client.
 - `bots/src/narrate.ts` holds effect and trigger text, used by both.
+
+## Read-only queries (speed)
+
+- `engine/src/querycache.ts` `readOnly(s, fn)`: inside it, `currentDefinition`
+  and `characteristics` answers are kept per card for state `s`. Used by
+  `getLegalActions`, the AI's decision and the SBA toughness and attachment
+  checks (sba.ts).
+  - Never change `s` inside `readOnly`. Read first, then act after it returns
+    (sba.ts collects ids, then moves the cards).
+  - To check a change, play games with `NEXUS_VERIFY_QUERY_CACHE=1`: it
+    recomputes each kept answer and throws on a stale one or a changed state.
 
 ## AI
 

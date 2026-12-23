@@ -4,6 +4,7 @@
 // safe or lethal, and block to trade up or to survive.
 
 import {
+  readOnly,
   canAttack,
   canAttackPlayer,
   castsAtInstantSpeed,
@@ -1958,7 +1959,7 @@ export function basicAi(seed = 0): Bot {
   const memory: Memory = { grudge: {} };
   const roll = seededRandom(seed);
   const remembered = new Set<string>();
-  return (s, legal) => {
+  const decide: Bot = (s, legal) => {
     trickCache = new WeakMap();
     castCache = new WeakMap();
     const pending = s.pending;
@@ -2178,6 +2179,8 @@ export function basicAi(seed = 0): Bot {
     }
     return bestPlay(s, me, legal, undefined, trickReserve(s, me, memory) ?? blockReserve(s, me)) ?? foretellPlay(s, me, legal) ?? { type: 'PassPriority', player: me };
   };
+  // A decision only reads the state, so card characteristics are kept while it runs.
+  return (s, legal) => readOnly(s, () => decide(s, legal));
 }
 
 /**

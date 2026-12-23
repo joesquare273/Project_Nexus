@@ -84,7 +84,9 @@ describe('Swiss pairings and standings', () => {
   });
 });
 
-describe('a draft event with bots', () => {
+// Each test drafts six packs per seat and builds bot decks: about 1-3 seconds alone, but past vitest's default 5 seconds
+// when the full check keeps every CPU busy (one timed out at 5.2 s, 2026-12-23).
+describe('a draft event with bots', { timeout: 60_000 }, () => {
   it('one player and three bots: draft, deckbuilding, semifinals, then the final and the match for third', () => {
     let ev = createEvent('ABC', { players: 1, bots: 3 }, host);
     ev = startDraft(ev, 7);
@@ -298,7 +300,7 @@ describe('a draft event with bots', () => {
 });
 
 
-describe('sideboarding with two players', () => {
+describe('sideboarding with two players', { timeout: 60_000 }, () => {
   it('a player who is ready keeps their deck locked while the other is still sideboarding', () => {
     const rng = makeRng(2);
     let ev = createEvent('D6', { players: 4, bots: 0 }, host);

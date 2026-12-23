@@ -13,7 +13,8 @@ function runDraft(s: DraftState): DraftState {
   return s;
 }
 
-describe.each([2, 3, 4])('a %i-player draft', (players) => {
+// Whole drafts with the AI: 2-3 seconds each when the full check keeps every CPU busy, near vitest's default 5.
+describe.each([2, 3, 4])('a %i-player draft', { timeout: 30_000 }, (players) => {
   const seats = Array.from({ length: players }, (_, i) => `P${i + 1}`);
 
   it('deals six real Play Boosters each: 14 cards from the main set and Through the Ages', () => {
@@ -91,7 +92,7 @@ describe.each([2, 3, 4])('a %i-player draft', (players) => {
   });
 });
 
-describe('the AI drafter', () => {
+describe('the AI drafter', { timeout: 30_000 }, () => {
   it('prefers cards the engine can play, and settles into two colors', () => {
     const s = runDraft(createDraft(['P1', 'P2', 'P3', 'P4'], 12));
     for (const seat of s.seats) {
@@ -106,7 +107,7 @@ describe('the AI drafter', () => {
   });
 });
 
-describe.each(['eoe', 'fra', 'sos', 'blb'] as const)('a %s draft', (set) => {
+describe.each(['eoe', 'fra', 'sos', 'blb'] as const)('a %s draft', { timeout: 30_000 }, (set) => {
   it('deals six real Play Boosters of 14 Magic cards each, and the AI drafts every card once', () => {
     const seats = ['P1', 'P2', 'P3', 'P4'];
     let s = createDraft(seats, 11, set);

@@ -1,6 +1,8 @@
 // State-based actions and elimination (PRD 7.1, 7.3; rule 704). Run after
 // every action and resolution, before anyone makes the next decision.
 
+import { readOnly } from './querycache.ts';
+import { copiableDefinition } from './cardface.ts';
 import type { InstanceId } from './types.ts';
 import { isMulliganing, repairMulligans } from './mulligan.ts';
 import { nextBlockerDecision, resumeCombatDamage } from './combat.ts';
@@ -31,7 +33,7 @@ import {
 import { shuffleInPlace } from './rng.ts';
 import { isLegendary } from './typerules.ts';
 import { resumeResolving } from './stack.ts';
-import type { CardType, Color, EliminationReason, GameEvent, GameState, PlayerId } from './types.ts';
+import type { CardDefinition, CardType, Color, EliminationReason, GameEvent, GameState, PlayerId } from './types.ts';
 
 /**
  * A player leaving a multiplayer game takes everything they own with them
@@ -95,12 +97,15 @@ function eliminatePlayer(ctx: Ctx, playerId: PlayerId, reason: EliminationReason
  */
 export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[] = []): boolean {
   // Ascend (rule 702.131b): ten or more permanents while you control one with ascend gives the city's blessing for good.
-  for (const pid of ctx.s.turnOrder) {
-    const p = ctx.s.players[pid]!;
-    if (p.cityBlessing || p.eliminated) continue;
-    const mine = battlefield(ctx.s).filter((c) => c.controller === pid && !c.phasedOut);
-    if (mine.length >= 10 && mine.some((c) => defOf(ctx.s, c).ascend)) p.cityBlessing = true;
-  }
+  const blessed = readOnly(ctx.s, () =>
+    ctx.s.turnOrder.filter((pid) => {
+      const p = ctx.s.players[pid]!;
+      if (p.cityBlessing || p.eliminated) return false;
+      const mine = battlefield(ctx.s).filter((c) => c.controller === pid && !c.phasedOut);
+      return mine.length >= 10 && mine.some((c) => defOf(ctx.s, c).ascend);
+    }),
+  );
+  for (const pid of blessed) ctx.s.players[pid]!.cityBlessing = true;
   const s = ctx.s;
   let eliminatedAny = false;
   for (;;) {
@@ -138,58 +143,78 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
       if (!isCreatureOnBattlefield(s,s.cards[id])) removeFromCombat(s,id);
     }
     // Toughness and damage are checked all at once, then the permanents leave together (rule 704.3).
-    const zeroToughness: string[] = [];
-    const lethal: string[] = [];
     // A permanent still making its "as this enters" choice (copy, devour) hasn't finished entering yet (rule 614.1c):
     // a 0/0 Altered Ego isn't put into the graveyard before it becomes a copy or gets its counters.
     const entering = new Set(
       [...(s.pending.kind === 'chooseCards' ? [s.pending] : []), ...(s.resolving?.choiceQueue ?? [])].flatMap((q) => (q.enteringCard ? [q.enteringCard.card] : [])),
     );
-    for (const c of battlefield(s)) {
-      if (!defOf(s, c).types.includes('creature') || entering.has(c.id)) continue;
-      const toughness = toughnessOf(s, c);
-      if (toughness <= 0) zeroToughness.push(c.id);
-      else if ((c.damage >= toughness || (c.deathtouched && c.damage > 0)) && !hasKeyword(s, c, 'Indestructible')) {
-        lethal.push(c.id);
+    const leaving = () => {
+      const zeroToughness: InstanceId[] = [];
+      const lethal: InstanceId[] = [];
+      for (const c of battlefield(s)) {
+        if (!defOf(s, c).types.includes('creature') || entering.has(c.id)) continue;
+        const toughness = toughnessOf(s, c);
+        if (toughness <= 0) zeroToughness.push(c.id);
+        else if ((c.damage >= toughness || (c.deathtouched && c.damage > 0)) && !hasKeyword(s, c, 'Indestructible')) {
+          lethal.push(c.id);
+        }
       }
-    }
-    // A planeswalker with no loyalty is put into its owner's graveyard (rule 704.5i).
-    for (const c of battlefield(s)) {
-      // Sanctum Lurker: "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty."
-      const survives = battlefield(s).some((x) => x.controller === c.controller && !x.phasedOut && !!defOf(s, x).statics?.some((st) => st.planeswalkersSurviveZeroLoyalty));
-      if (defOf(s, c).types.includes('planeswalker') && (c.namedCounters?.loyalty ?? 0) <= 0 && !survives) {
-        putIntoGraveyard(ctx, c.id);
-        changed = true;
+      // A planeswalker with no loyalty is put into its owner's graveyard (rule 704.5i).
+      const noLoyalty = battlefield(s).filter((c) => {
+        if ((c.namedCounters?.loyalty ?? 0) > 0 || !defOf(s, c).types.includes('planeswalker')) return false;
+        // Sanctum Lurker: "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty."
+        return !battlefield(s).some((x) => x.controller === c.controller && !x.phasedOut && !!defOf(s, x).statics?.some((st) => st.planeswalkersSurviveZeroLoyalty));
+      });
+      return { zeroToughness, lethal, noLoyalty };
+    };
+    // Auras need a legal enchanted object; Equipment merely becomes unattached.
+    // An Aura that entered without being cast is still choosing what it enchants (rule 303.4f).
+    const unattached = () => {
+      const choosingHost = new Set([
+        ...(s.pending.kind === 'chooseCards' && s.pending.purpose === 'auraHost' && s.pending.attachCard ? [s.pending.attachCard] : []),
+        ...(s.resolving?.choiceQueue ?? []).filter((q) => q.purpose === 'auraHost' && q.attachCard).map((q) => q.attachCard!),
+      ]);
+      const auras: InstanceId[] = [];
+      const unattach: InstanceId[] = [];
+      for (const c of battlefield(s)) {
+        const def = defOf(s, c);
+        if (def.subtypes?.includes('Aura') && !c.attachedTo && choosingHost.has(c.id)) continue;
+        if (def.subtypes?.includes('Aura') && (!c.attachedTo || !canAttach(s, c, s.cards[c.attachedTo]))) auras.push(c.id);
+        else if (c.attachedTo && !canAttach(s, c, s.cards[c.attachedTo])) unattach.push(c.id);
       }
-    }
+      return { auras, unattach };
+    };
+    // Roles: a permanent with two or more Roles one player controls keeps only the newest of them (rule 303.7a).
+    const rolesByHost = () => {
+      const roles = new Map<string, InstanceId[]>();
+      for (const c of battlefield(s)) {
+        if (!c.attachedTo || !defOf(s, c).subtypes?.includes('Role')) continue;
+        const key = `${c.attachedTo}|${c.controller}`;
+        roles.set(key, [...(roles.get(key) ?? []), c.id]);
+      }
+      return roles;
+    };
+    // Each check only reads, so the three are made on this state together and each card's characteristics are
+    // worked out once. A later check is made again only if an earlier one changed something.
+    const first = readOnly(s, () => ({ leaving: leaving(), unattached: unattached(), roles: rolesByHost() }));
+    const { zeroToughness, lethal, noLoyalty } = first.leaving;
+    for (const c of noLoyalty) putIntoGraveyard(ctx, c.id);
     // Zero toughness isn't destruction, so indestructible doesn't help (rule 704.5f).
     for (const id of zeroToughness) putIntoGraveyard(ctx, id);
     for (const id of lethal) destroy(ctx, id);
-    if (zeroToughness.length + lethal.length > 0) changed = true;
+    let moved = noLoyalty.length + zeroToughness.length + lethal.length > 0;
+    if (moved) changed = true;
 
-    // Auras need a legal enchanted object; Equipment merely becomes unattached.
-    // An Aura that entered without being cast is still choosing what it enchants (rule 303.4f).
-    const choosingHost = new Set([
-      ...(s.pending.kind === 'chooseCards' && s.pending.purpose === 'auraHost' && s.pending.attachCard ? [s.pending.attachCard] : []),
-      ...(s.resolving?.choiceQueue ?? []).filter((q) => q.purpose === 'auraHost' && q.attachCard).map((q) => q.attachCard!),
-    ]);
-    for (const c of battlefield(s)) {
-      const def = defOf(s, c);
-      if (def.subtypes?.includes('Aura') && !c.attachedTo && choosingHost.has(c.id)) continue;
-      if (def.subtypes?.includes('Aura') && (!c.attachedTo || !canAttach(s, c, s.cards[c.attachedTo]))) {
-        putIntoGraveyard(ctx, c.id); changed = true;
-      } else if (c.attachedTo && !canAttach(s, c, s.cards[c.attachedTo])) {
-        delete c.attachedTo; delete c.attachedTimestamp; changed = true;
-      }
+    // Checked all at once, then performed together (rule 704.3).
+    const { auras, unattach } = moved ? readOnly(s, unattached) : first.unattached;
+    for (const id of auras) { putIntoGraveyard(ctx, id); changed = moved = true; }
+    for (const id of unattach) {
+      const c = s.cards[id]!;
+      if (c.zone !== 'battlefield') continue;
+      delete c.attachedTo; delete c.attachedTimestamp; changed = moved = true;
     }
 
-    // Roles: a permanent with two or more Roles one player controls keeps only the newest of them (rule 303.7a).
-    const roles = new Map<string, InstanceId[]>();
-    for (const c of battlefield(s)) {
-      if (!c.attachedTo || !defOf(s, c).subtypes?.includes('Role')) continue;
-      const key = `${c.attachedTo}|${c.controller}`;
-      roles.set(key, [...(roles.get(key) ?? []), c.id]);
-    }
+    const roles = moved ? readOnly(s, rolesByHost) : first.roles;
     for (const ids of roles.values()) {
       if (ids.length < 2) continue;
       const stamp = (id: InstanceId) => s.cards[id]!.attachedTimestamp ?? s.cards[id]!.enteredTimestamp ?? 0;
@@ -199,8 +224,10 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
 
     // A Saga with at least its final chapter's lore counters, and no chapter ability waiting, is sacrificed (rule 714.4).
     for (const c of battlefield(s)) {
+      // A final chapter is at least 1, so a permanent without lore counters is never one to sacrifice.
+      if (!c.namedCounters?.lore) continue;
       const final = defOf(s, c).saga;
-      if (!final || (c.namedCounters?.lore ?? 0) < final) continue;
+      if (!final || c.namedCounters.lore < final) continue;
       const waiting =
         unscanned.some((e) => e.type === 'CountersAdded' && e.card === c.id && e.counter === 'lore') ||
         s.stack.some((i) => i.kind === 'ability' && i.source === c.id) ||
@@ -412,7 +439,8 @@ function repairPending(ctx: Ctx, left: ReadonlySet<PlayerId>): void {
 function checkColorChoice(ctx: Ctx): boolean {
   const s = ctx.s;
   if (s.pending.kind === 'chooseColor' || s.pending.kind === 'gameOver') return s.pending.kind === 'chooseColor';
-  const c = battlefield(s).find((x) => !x.chosenColor && !x.phasedOut && defOf(s, x).chooseColorAsEnters);
+  // The printed (or copied) card has the choice if the permanent does: effects remove it (loses all abilities), never add it.
+  const c = battlefield(s).find((x) => !x.chosenColor && !x.phasedOut && copiableDefinition(s, x).chooseColorAsEnters && defOf(s, x).chooseColorAsEnters);
   if (!c) return false;
   s.pending = { kind: 'chooseColor', player: c.controller, card: c.id, resume: s.pending };
   return true;
@@ -422,7 +450,7 @@ function checkColorChoice(ctx: Ctx): boolean {
 function checkCardTypeChoice(ctx: Ctx): boolean {
   const s = ctx.s;
   if (s.pending.kind === 'chooseCardType' || s.pending.kind === 'gameOver') return s.pending.kind === 'chooseCardType';
-  const c = battlefield(s).find((x) => !x.chosenCardType && !x.phasedOut && defOf(s, x).chooseCardTypeAsEnters?.length);
+  const c = battlefield(s).find((x) => !x.chosenCardType && !x.phasedOut && copiableDefinition(s, x).chooseCardTypeAsEnters?.length && defOf(s, x).chooseCardTypeAsEnters?.length);
   if (!c) return false;
   s.pending = { kind: 'chooseCardType', player: c.controller, card: c.id, options: [...defOf(s, c).chooseCardTypeAsEnters!], resume: s.pending };
   return true;
@@ -432,7 +460,8 @@ function checkCardTypeChoice(ctx: Ctx): boolean {
 function checkOptionChoice(ctx: Ctx): boolean {
   const s = ctx.s;
   if (s.pending.kind === 'chooseOption' || s.pending.kind === 'gameOver') return s.pending.kind === 'chooseOption';
-  const c = battlefield(s).find((x) => !x.chosenOption && !x.phasedOut && (defOf(s, x).chooseOptionAsEnters?.length || defOf(s, x).chooseLandNameAsEnters || defOf(s, x).chooseCreatureTypeAsEnters));
+  const asEnters = (d: CardDefinition) => !!(d.chooseOptionAsEnters?.length || d.chooseLandNameAsEnters || d.chooseCreatureTypeAsEnters);
+  const c = battlefield(s).find((x) => !x.chosenOption && !x.phasedOut && asEnters(copiableDefinition(s, x)) && asEnters(defOf(s, x)));
   if (!c) return false;
   const options = defOf(s, c).chooseOptionAsEnters ?? (defOf(s, c).chooseCreatureTypeAsEnters ? publicCreatureTypes(s) : landNames(s));
   s.pending = { kind: 'chooseOption', player: c.controller, card: c.id, options: [...options], resume: s.pending };
@@ -490,7 +519,8 @@ function checkLegendRule(ctx: Ctx): boolean {
     const byName = new Map<string, string[]>();
     for (const id of s.players[pid]!.battlefield) {
       const c = s.cards[id]!;
-      if (c.controller !== pid || !isLegendary(defOf(s, c))) continue;
+      // Effects never make a permanent legendary (the printed or copied card is), only take it away.
+      if (c.controller !== pid || !isLegendary(copiableDefinition(s, c)) || !isLegendary(defOf(s, c))) continue;
       const name = defOf(s, c).name;
       byName.set(name, [...(byName.get(name) ?? []), id]);
     }

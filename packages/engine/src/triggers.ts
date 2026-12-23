@@ -4,6 +4,7 @@
 // receive priority: the active player's first, then the others' in turn order,
 // so the last player's resolve first (rule 603.3b).
 
+import { readOnly } from './querycache.ts';
 import { activatedAbilities, announceDivision, checkTargets, choosingEffects, queuedTriggerSpec, targetOptions } from './stack.ts';
 import { randomInt } from './rng.ts';
 import { parseManaCost } from './cost.ts';
@@ -940,6 +941,10 @@ export function differentPlayersProblem(spec: TriggerSpec, targets: readonly Tar
 }
 
 export function triggerTargetOptions(s: GameState, t: QueuedTrigger): Target[][] {
+  return readOnly(s, () => computeTriggerTargetOptions(s, t));
+}
+
+function computeTriggerTargetOptions(s: GameState, t: QueuedTrigger): Target[][] {
   const context = { ...(t.defender ? { defender: t.defender } : {}), ...(t.subject ? { subject: t.subject } : {}), ...(t.amount !== undefined ? { amount: t.amount } : {}), ...(s.cards[t.source]?.xPaid !== undefined ? { x: s.cards[t.source]!.xPaid } : {}), triggered: true };
   return choosingEffects(specOf(s, t).effects).map((e) => targetOptions(s, e, t.controller, t.source, context));
 }

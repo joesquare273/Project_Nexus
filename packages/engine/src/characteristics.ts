@@ -9,6 +9,7 @@
 
 import { becomesCreatureTimestamp, currentDefinition, definitionHasSubtype, definitionSubtypes, lostAllAbilitiesAt, objectTimestamp, staticTimestamp } from './cardface.ts';
 import { matchesObject } from './filters.ts';
+import { cachedCharacteristics } from './querycache.ts';
 import { colorsOf, isPermanentCard } from './typerules.ts';
 import { objectManaValue } from './typerules.ts';
 import type {
@@ -429,6 +430,10 @@ export function wardInstances(s: GameState, c: CardInstance): WardCost[] {
 
 /** The card's current characteristics. Cards off the battlefield are just their printed card. */
 export function characteristics(s: GameState, c: CardInstance): Characteristics {
+  return cachedCharacteristics(s, c, () => computeCharacteristics(s, c));
+}
+
+function computeCharacteristics(s: GameState, c: CardInstance): Characteristics {
   const d = def(s, c);
   const out: Characteristics = {
     power: c.tokenSize ?? d.power ?? 0,

@@ -8,6 +8,7 @@ import type { ManaRestriction } from './types.ts';
 // small in pods.
 
 import { currentDefinition, spellDefinition } from './cardface.ts';
+import { readOnly } from './querycache.ts';
 import { canAttackPlayer, hasAttackRequirements, completeRequiredAttacks, attackRequirementProblem } from './combat.ts';
 import { isEquipment, totalCounters } from './characteristics.ts';
 import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock, defaultDamageAssignment, requiredBlocks } from './combat.ts';
@@ -721,7 +722,12 @@ function bottomChoices(hand: InstanceId[], count: number): InstanceId[][] {
   return out;
 }
 
+/** Every action the player being asked can take now (reading the state only: card characteristics are kept while it runs). */
 export function getLegalActions(s: GameState): Action[] {
+  return readOnly(s, () => legalActions(s));
+}
+
+function legalActions(s: GameState): Action[] {
   const pending = s.pending;
   switch (pending.kind) {
     case 'gameOver':

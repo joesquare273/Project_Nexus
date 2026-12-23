@@ -1,4 +1,5 @@
 export * from './types.ts';
+export { readOnly, VERIFY_QUERY_CACHE } from './querycache.ts';
 export { backFaceDefinition, copiableDefinition, spellDefinition, currentDefinition, definitionSubtypes, definitionHasSubtype, isEveryCreatureType, FACE_DOWN_CARD, FACE_DOWN_WARD_CARD, FACE_DOWN_IDS, turnFaceUpCost } from './cardface.ts';
 export * from './format.ts';
 export { applyAction } from './engine.ts';

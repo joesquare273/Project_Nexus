@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs `npm run check` (type-check plus all tests, about 20-25 minutes) in the
+# Runs `npm run check` (type-check plus all tests, about 8-10 minutes) in the
 # background and waits for it, so a tool call's time limit doesn't cut it off.
 #
 #   check.sh start   start it; the log is logs/check.log (git-ignored)
