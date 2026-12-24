@@ -18,6 +18,21 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### The priority label shows yours only when you can act (2026-12-24)
+
+User report: the phase bar's gold "You have priority" flashed about once a
+second while the game moved on. The engine hands you priority at each step,
+and the board passed it for you at once when you had nothing to do, but the
+label lit up for every one of those moments (it followed `pending.player`).
+It now follows the prompt's "Your move" (`yourMove`: the game is waiting on
+you). While the game passes priority for you, the label fades out in place
+(0.25 s, no layout shift); another player's priority or decision is still
+named. `priorityLabel` in `client/src/game/turnSteps.ts`, used by
+`PhaseTrack` in `Game.tsx`; tests in `client/test/turn-steps.test.ts`.
+Checked on the dev board (`preview.html`, 2 players, 40 s of play): the gold
+label was showing 21 times while the game wasn't waiting on you before, and
+0 times now.
+
 ### Bloomburrow group BLB8d part 1: 19 red cards (2026-12-24)
 
 19 of the set's 25 red cards (docs/bloomburrow.md, "BLB8d: red, part 1"):

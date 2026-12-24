@@ -1903,6 +1903,9 @@ button.phase.current {
   border-color: #6ab4cf;
   box-shadow: 0 0 12px rgba(100, 190, 222, 0.15);
 }
+/* While the game passes priority for you (nothing you can do), the label fades out instead of flashing (user, 2026-12-24). */
+.priority-owner { transition: opacity 0.25s ease; }
+.priority-owner.idle { opacity: 0; }
 .settings-help {
   margin: 0 0 10px;
   max-width: 260px;

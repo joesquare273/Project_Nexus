@@ -47,6 +47,17 @@ export function moveChip(o: { over: boolean; yourMove: boolean; decider: PlayerI
   return { yours: false, label: `${o.decider}'s move` };
 }
 
+/**
+ * The phase bar's priority label. Yours (in gold) shows only while the game waits on you; while it passes priority
+ * for you because there's nothing you can do, the label says nothing, so it doesn't flash on and off as the game
+ * moves on (user, 2026-12-24). Another player's priority or decision is always named.
+ */
+export function priorityLabel(o: { kind: 'priority' | 'decision' | 'gameOver'; player: PlayerId | null; yourMove: boolean; you: PlayerId }): { yours: boolean; label: string } | null {
+  if (o.kind === 'gameOver' || !o.player) return { yours: false, label: 'Game over' };
+  if (o.player === o.you) return o.yourMove ? { yours: true, label: o.kind === 'priority' ? 'You have priority' : 'Your decision' } : null;
+  return { yours: false, label: o.kind === 'priority' ? `${o.player} has priority` : `${o.player}'s decision` };
+}
+
 /** The banner as a turn starts: "Your turn" or "Bot2's turn", the turn's number, and who controls it (The Dominion Bracelet). */
 export function turnBanner(o: { active: PlayerId; you: PlayerId; turn: number; controlledBy?: PlayerId | null }): { title: string; sub: string } {
   const title = o.active === o.you ? 'Your turn' : `${o.active}'s turn`;

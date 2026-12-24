@@ -52,7 +52,7 @@ import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from 
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
 import { addDamagePick, canAddMode, modesKey, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withForageCards, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
 import { CenterHub, seatColor } from './LifeTotals.tsx';
-import { PHASE_GROUPS, moveChip, stepState, turnBanner } from '../game/turnSteps.ts';
+import { PHASE_GROUPS, moveChip, priorityLabel, stepState, turnBanner } from '../game/turnSteps.ts';
 import { CardFace, ManaText } from './Card.tsx';
 import { ColorKey, useColorKey } from './ColorKey.tsx';
 import { Coach } from './Coach.tsx';
@@ -1372,7 +1372,7 @@ export function Game({
           ))}
         </div>
         <div className="midline">
-          <div className="mid-side left"><PhaseTrack view={view} session={session} onChange={refresh} /></div>
+          <div className="mid-side left"><PhaseTrack view={view} session={session} onChange={refresh} yourMove={yourMove} /></div>
           {/* Two and three players: the life totals sit in the middle of the table, on the phase bar. */}
           {!fourPlayers && <div className="hub-slot">{hub}</div>}
           <div className="mid-side right">
@@ -1697,7 +1697,17 @@ function Settings({ session, onChange, onQuit }: { session: GameSession; onChang
   );
 }
 
-function PhaseTrack({ view, session, onChange }: { view: GameView; session: GameSession; onChange: () => void }) {
+function PhaseTrack({ view, session, onChange, yourMove }: { view: GameView; session: GameSession; onChange: () => void; yourMove: boolean }) {
+  const priority = priorityLabel({
+    kind: view.pending.kind === 'gameOver' ? 'gameOver' : view.pending.kind === 'priority' ? 'priority' : 'decision',
+    player: view.pending.kind === 'gameOver' ? null : view.pending.player,
+    yourMove,
+    you: YOU,
+  });
+  // While the game passes priority for you, the last label stays in place, faded out, so nothing shifts or flashes.
+  const lastPriority = useRef(priority);
+  if (priority) lastPriority.current = priority;
+  const shown = priority ?? lastPriority.current;
   return (
     <div className="phases" role="group" aria-label="Turn steps and priority stops">
       {/* A turn whose player left the game goes on to its end without them (rule 800.4). */}
@@ -1739,10 +1749,8 @@ function PhaseTrack({ view, session, onChange }: { view: GameView; session: Game
         </span>
       ))}
       <span className="turn-no">Turn {view.turnNumber}</span>
-      <span className={`priority-owner ${view.pending.kind !== 'gameOver' && view.pending.player === YOU ? 'yours' : ''}`}>
-        {view.pending.kind === 'priority'
-          ? `${view.pending.player === YOU ? 'You have' : `${view.pending.player} has`} priority`
-          : view.pending.kind === 'gameOver' ? 'Game over' : `${view.pending.player === YOU ? 'Your' : `${view.pending.player}'s`} decision`}
+      <span className={`priority-owner ${priority?.yours ? 'yours' : ''} ${priority ? '' : 'idle'}`} aria-hidden={priority ? undefined : true}>
+        {shown?.label ?? ''}
       </span>
     </div>
   );

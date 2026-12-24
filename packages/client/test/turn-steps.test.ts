@@ -1,7 +1,7 @@
 // The phase bar, the prompt's "your move" chip and the turn banner (game/turnSteps.ts).
 import { describe, expect, it } from 'vitest';
 import { STEPS } from '@nexus/engine';
-import { PHASE_GROUPS, moveChip, stepState, turnBanner } from '../src/game/turnSteps.ts';
+import { PHASE_GROUPS, moveChip, priorityLabel, stepState, turnBanner } from '../src/game/turnSteps.ts';
 
 describe('the phase bar', () => {
   it('shows every step with priority, in order, in the five phases', () => {
@@ -32,6 +32,25 @@ describe('the prompt\'s chip', () => {
   it('says nothing once the game is over, or while your next decision is on its way', () => {
     expect(moveChip({ ...base, over: true, yourMove: false, decider: null })).toBeNull();
     expect(moveChip({ ...base, yourMove: false, decider: 'P1' })).toBeNull();
+  });
+});
+
+describe('the priority label', () => {
+  const you = 'P1';
+  it('shows your priority, in gold, only while the game waits on you', () => {
+    expect(priorityLabel({ kind: 'priority', player: 'P1', yourMove: true, you })).toEqual({ yours: true, label: 'You have priority' });
+    expect(priorityLabel({ kind: 'decision', player: 'P1', yourMove: true, you })).toEqual({ yours: true, label: 'Your decision' });
+  });
+
+  it("says nothing while the game passes priority for you, so it doesn't flash on and off", () => {
+    expect(priorityLabel({ kind: 'priority', player: 'P1', yourMove: false, you })).toBeNull();
+    expect(priorityLabel({ kind: 'decision', player: 'P1', yourMove: false, you })).toBeNull();
+  });
+
+  it("names another player's priority or decision, and the end of the game", () => {
+    expect(priorityLabel({ kind: 'priority', player: 'Bot1', yourMove: false, you })).toEqual({ yours: false, label: 'Bot1 has priority' });
+    expect(priorityLabel({ kind: 'decision', player: 'Bot1', yourMove: false, you })).toEqual({ yours: false, label: "Bot1's decision" });
+    expect(priorityLabel({ kind: 'gameOver', player: null, yourMove: false, you })).toEqual({ yours: false, label: 'Game over' });
   });
 });
 
