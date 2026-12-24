@@ -681,7 +681,7 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   if (to === 'battlefield') c.enteredTurn = s.turnNumber;
   // "This creature enters prepared."
   if (to === 'battlefield' && !c.faceDown && d.entersPrepared) becomePrepared(ctx, id);
-  if (to === 'battlefield' && d.entersWithCounters) addCounters(ctx, id, d.entersWithCounters, undefined, d.entersWithCounterKind);
+  if (to === 'battlefield' && entryCounters(s, d, c.controller)) addCounters(ctx, id, entryCounters(s, d, c.controller), undefined, d.entersWithCounterKind);
   // The ones that depend on how it was cast, cast or not (Slumbering Trudge reanimated: three stun counters).
   if (to === 'battlefield') applyCastEntryRules(ctx, c, d, opts.cast, opts.controller);
   // A planeswalker enters with its loyalty (rule 306.5b).
@@ -936,6 +936,18 @@ function miracleReveal(ctx: Ctx, playerId: PlayerId, id: InstanceId): void {
   if (answer && !answer.reveal) return;
   ctx.ev.push({ type: 'CardRevealed', player: playerId, card: id, defId: c.defId });
   s.triggerQueue.push({ source: id, ability: -1, controller: playerId, sourceZone: 'hand', sourceObject: object, subject: id, spec: { when: 'Reflexive', optional: true, effects: [{ effect: 'MiracleCast', target: 'You', castCost: cost }] } });
+}
+
+/** "If an opponent lost life this turn" (the Bloomburrow Lizards): an opponent still in the game (rule 800.4a). */
+export function opponentLostLifeThisTurn(s: GameState, playerId: PlayerId): boolean {
+  return s.turnOrder.some((pid) => pid !== playerId && !s.players[pid]!.eliminated && (s.players[pid]!.lifeLostThisTurn ?? 0) > 0);
+}
+
+/** The +1/+1 (or `entersWithCounterKind`) counters a permanent enters with: none if its condition isn't met. */
+export function entryCounters(s: GameState, d: CardDefinition, controller: PlayerId): number {
+  if (!d.entersWithCounters) return 0;
+  if (d.entersWithCountersIf === 'opponentLostLifeThisTurn' && !opponentLostLifeThisTurn(s, controller)) return 0;
+  return d.entersWithCounters;
 }
 
 export function changeLife(ctx: Ctx, playerId: PlayerId, delta: number): void {
@@ -1397,7 +1409,7 @@ export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, co
   player(s, controller).battlefield.push(id);
   const c=s.cards[id]!, d=defOf(s,c);
   c.tapped=entersTapped(s,c);
-  if(d.entersWithCounters) addCounters(ctx,id,d.entersWithCounters,undefined,d.entersWithCounterKind);
+  if(entryCounters(s,d,controller)) addCounters(ctx,id,entryCounters(s,d,controller),undefined,d.entersWithCounterKind);
   applyCastEntryRules(ctx,c,d,cast);
   if(d.loyalty) addCounters(ctx,id,d.loyalty,undefined,'loyalty');
   if(d.entersPrepared) becomePrepared(ctx,id);

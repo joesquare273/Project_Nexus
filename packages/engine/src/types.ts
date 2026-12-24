@@ -2359,6 +2359,8 @@ export interface TriggerSpec {
   classLevel?: number;
   /** Intervening "if": you gained or lost life this turn (Star Charter). */
   ifGainedOrLostLifeThisTurn?: boolean;
+  /** Intervening "if an opponent lost life this turn" (Flamecache Gecko). */
+  ifOpponentLostLifeThisTurn?: boolean;
   /** Intervening "if another creature entered the battlefield under your control this turn" (Waterspout Warden). */
   ifAnotherCreatureEnteredThisTurn?: boolean;
   /** "If that player has one or fewer cards in hand" (Bandit's Talent, at the beginning of each opponent's upkeep): the active player's hand. */
@@ -2530,6 +2532,8 @@ export interface ActivatedSpec {
   onlyOnce?: boolean;
   /** "Activate only if there are seven or more cards in your graveyard" (threshold). */
   ifThreshold?: boolean;
+  /** "Activate only if an opponent lost life this turn" (Hired Claw). */
+  ifOpponentLostLifeThisTurn?: boolean;
   /** "Activate only if you have N or more cards in your hand" (Resonating Lute). */
   ifCardsInHandAtLeast?: number;
   /** "Activate only if you have exactly seven cards in hand" (Magus of the Library). */
@@ -3351,6 +3355,8 @@ export interface CardDefinition {
   unearth?: string;
   /** "This creature enters with N +1/+1 counters on it." */
   entersWithCounters?: number;
+  /** Only then does it get its `entersWithCounters` ("enters with a +1/+1 counter on it if an opponent lost life this turn": Frilled Sparkshooter). */
+  entersWithCountersIf?: 'opponentLostLifeThisTurn';
   /** "This creature enters with X +1/+1 counters on it" (Walking Ballista). */
   entersWithXCounters?: boolean;
   /** With `entersWithXCounters`: that many times X (Primo: "twice X"). */

@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8c, 2026-12-23: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8d part 1, 2026-12-24: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's or BLB8c's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's or BLB8d part 1's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,12 +174,15 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25, green 21, multicolor and colorless 34 | 154 (80 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d: 19 in part 1, done 2026-12-24; Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21, multicolor and colorless 33 | 153 (60 left) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
+BLB8a-f recounted 2026-12-24: Flamecache Gecko (red, with {B} in its color
+identity) had been counted under both red and multicolor, so the group is 153
+cards, not 154.
 
 ## BLB1: lands (built 2026-12-20)
 
@@ -1068,3 +1071,85 @@ in hand" is checked when it triggers, not again as it resolves (the
 engine-wide intervening-"if" row in docs/decisions.md).
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8c, 22 tests).
+
+## BLB8d: red, part 1 (built 2026-12-24)
+
+19 of the set's 25 red cards: 18 mono-red ones and Flamecache Gecko (red,
+with {B} in its ability). None of them are in the Commander decks. Part 2 is
+the six left (Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's
+Tempest; Reptilian Recruiter; Sunspine Lynx; Valley Flamecaller), which
+need damage-increase statics, "players can't gain life" and "damage can't be
+prevented", a Sword token and a Class that attaches Equipment.
+
+New in the engine:
+
+- "If an opponent lost life this turn" in three places, all read from each
+  living opponent's life lost this turn (`opponentLostLifeThisTurn` in
+  `state.ts`): the activation condition `ifOpponentLostLifeThisTurn` (Hired
+  Claw), the intervening trigger condition of the same name (Flamecache
+  Gecko), and the card field `entersWithCountersIf: 'opponentLostLifeThisTurn'`
+  (Frilled Sparkshooter; checked as it enters, by `entryCounters`, for cards,
+  tokens and copies alike).
+- A token copy made from the source's last known information (offspring's
+  path, now also Stormsplitter's) keeps "exile that token at the beginning of
+  the next end step"; it had been dropped on that path.
+- Narration: one-color mana ("add {R}", "add {B}{R}", and "until end of turn,
+  you don't lose this mana"), "+X/+0 where X is this creature's power", "a
+  noncreature or Otter spell", "their second spell each turn", "one or more
+  Lizards you control", "discard a card" in activation costs, "Activate only
+  as a sorcery", Festival of Embers' two statics and Frilled Sparkshooter's
+  counter.
+
+The cards:
+
+- **Agate Assault** {2}{R} sorcery: choose one. 4 damage to target creature,
+  and if it would die this turn it's exiled instead; or exile target artifact.
+- **Alania's Pathmaker** {3}{R}, 4/2 Otter Wizard: when it enters, exile the
+  top card of your library; you may play it until the end of your next turn.
+- **Brambleguard Captain** {3}{R}, 2/3 Mouse Soldier: at the beginning of
+  combat on your turn, target creature you control gets +X/+0 until end of
+  turn, X this creature's power as the ability resolves.
+- **Brazen Collector** {1}{R}, 2/1 first strike Raccoon Rogue: whenever it
+  attacks, add {R}; the mana stays until end of turn.
+- **Conduct Electricity** {4}{R} instant: 6 damage to target creature and 2
+  to up to one target creature token.
+- **Festival of Embers** {4}{R} enchantment: during your turn you may cast
+  instant and sorcery spells from your graveyard by paying 1 life more; cards
+  and tokens that would go to your graveyard from anywhere are exiled instead;
+  {1}{R}: sacrifice it.
+- **Frilled Sparkshooter** {3}{R}, 3/3 reach, menace Lizard Archer: enters
+  with a +1/+1 counter if an opponent lost life this turn.
+- **Harnesser of Storms** {2}{R}, 1/4 Otter Wizard: once each turn, when you
+  cast a noncreature or Otter spell, you may exile the top card of your
+  library and play it this turn.
+- **Hearthborn Battler** {2}{R}, 2/3 haste Lizard Warlock: whenever a player
+  casts their second spell each turn, 2 damage to target opponent.
+- **Hired Claw** {R}, 1/2 Lizard Mercenary: whenever you attack with one or
+  more Lizards, 1 damage to target opponent; {1}{R}: a +1/+1 counter on it,
+  only if an opponent lost life this turn and only once each turn.
+- **Kindlespark Duo** {2}{R}, 1/3 Lizard Otter: {T}: 1 damage to target
+  opponent; whenever you cast a noncreature spell, untap it.
+- **Might of the Meek** {R} instant: target creature gains trample, and gets
+  +1/+0 too if you control a Mouse, until end of turn; draw a card.
+- **Playful Shove** {1}{R} sorcery: 1 damage to any target; draw a card.
+- **Rabid Gnaw** {1}{R} instant: target creature you control gets +1/+0 until
+  end of turn, then deals damage equal to its power to target creature you
+  don't control.
+- **Raccoon Rallier** {1}{R}, 2/2 Raccoon Bard: {T}: target creature you
+  control gains haste until end of turn, as a sorcery.
+- **Stormsplitter** {3}{R}, 1/4 haste Otter Wizard: whenever you cast an
+  instant or sorcery spell, create a token copy of it (as it last existed, if
+  it has left), exiled at the beginning of the next end step.
+- **Take Out the Trash** {1}{R} instant: 3 damage to target creature or
+  planeswalker; if you control a Raccoon, you may discard a card, and if you
+  do, draw a card.
+- **War Squeak** {R} Aura: when it enters, target creature an opponent
+  controls can't block this turn; the enchanted creature gets +1/+1 and has
+  haste.
+- **Flamecache Gecko** {1}{R}, 2/2 Lizard Warlock: when it enters, if an
+  opponent lost life this turn, add {B}{R}; {1}{R}, discard a card: draw a
+  card.
+
+Nothing in this part is simplified.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8d part 1, 18 tests).

@@ -12,6 +12,7 @@
 // Group BLB8b part 1: 22 of the set's 28 remaining blue cards.
 // Group BLB8b part 2: the last six blue cards (Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity, Wishing Well).
 // Group BLB8c: the 24 black cards (Wick, the Whorled Mind among them).
+// Group BLB8d part 1: 19 of the set's 25 red cards.
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -3495,6 +3496,7 @@ describe('BLB8b part 2: blue', () => {
 
 // ---------------------------------------------------------------------------
 // Group BLB8c: the black cards
+// Group BLB8d part 1: 19 of the set's 25 red cards.
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -3872,5 +3874,315 @@ describe('BLB8c: card text', () => {
     expect(rulesSummary(d["wicks-patrol"]!)).toBe("5/3 When this enters, mill 3 and when you do, target creature an opponent controls gets -X/-X until end of turn, where X is the greatest mana value among cards in your graveyard.");
     expect(rulesSummary(d["lorehold-the-historian"]!)).toBe("5/5 Flying, haste. At the beginning of each opponent's upkeep, you may discard a card and draw a card.");
     expect(activatedText(d['wick-the-whorled-mind']!.activated![0]!)).toBe("{U}{B}{R}, sacrifice a Snail: deal the sacrificed creature's power damage to each opponent and draw the sacrificed creature's power cards");
+  });
+});
+
+describe('BLB8d part 1: red', () => {
+  it('Agate Assault: 4 damage, and a creature that would die this turn is exiled instead; or exile target artifact', () => {
+    let s = game();
+    const bear = put(s, 'P2', 'test-bear');
+    const spell = put(s, 'P1', 'agate-assault', 'hand');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, mode: 0, targets: [card(bear)] }).state;
+    expect([zone(s, bear), zone(s, spell)]).toEqual(['exile', 'graveyard']);
+    const signet = put(s, 'P2', 'arcane-signet');
+    const again = put(s, 'P1', 'agate-assault', 'hand');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: again, mode: 1, targets: [card(signet)] }).state;
+    expect(zone(s, signet)).toBe('exile');
+  });
+
+  it("Alania's Pathmaker exiles the top card, playable until the end of your next turn", () => {
+    let s = game();
+    const top = s.players.P1!.library[0]!;
+    const otter = put(s, 'P1', 'alanias-pathmaker', 'hand');
+    mana(s, 'P1', { R: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: otter }).state;
+    expect(zone(s, top)).toBe('exile');
+    expect(s.cards[top]!.playableFromExile).toMatchObject({ player: 'P1', throughTurn: (s.players.P1!.turnsTaken ?? 0) + 1 });
+    expect(getLegalActions(s).some((a) => a.type === 'PlayLand' && a.card === top)).toBe(true);
+  });
+
+  it('Brambleguard Captain gives a creature you control +X/+0 at the beginning of combat on your turn; Brazen Collector adds {R} that lasts the turn', () => {
+    let s = game();
+    const captain = put(s, 'P1', 'brambleguard-captain');
+    const collector = put(s, 'P1', 'brazen-collector');
+    s = fight(s, [{ attacker: collector, defender: 'P2' }], {}, { targets: toCard(collector) }).state;
+    // 2 power, 2 more from the Captain, first strike.
+    expect(s.players.P2!.life).toBe(16);
+    s = goTo(s, 'main2');
+    expect(s.players.P1!.manaPool.R).toBe(1);
+    expect(powerOf(s, s.cards[captain]!)).toBe(2);
+  });
+
+  it('Conduct Electricity: 6 damage to a creature and 2 to up to one creature token', () => {
+    let s = game();
+    const big = put(s, 'P2', 'brambleguard-captain');
+    const token = put(s, 'P2', 'test-bear', 'battlefield', { isToken: true });
+    const bear = put(s, 'P2', 'test-bear');
+    const spell = put(s, 'P1', 'conduct-electricity', 'hand');
+    mana(s, 'P1', { R: 1, C: 4 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(big), card(bear)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(big), card(token)] }).state;
+    expect([zone(s, big), onField(s, token), zone(s, bear)]).toEqual(['graveyard', false, 'battlefield']);
+    const two = put(s, 'P1', 'conduct-electricity', 'hand');
+    mana(s, 'P1', { R: 1, C: 4 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: two, targets: [card(bear), { kind: 'none' }] }).state;
+    expect(zone(s, bear)).toBe('graveyard');
+  });
+
+  it('Festival of Embers: instants and sorceries from your graveyard during your turn for 1 more life; your cards go to exile instead; {1}{R}: sacrifice it', () => {
+    let s = game();
+    const festival = put(s, 'P1', 'festival-of-embers');
+    const shove = put(s, 'P1', 'playful-shove', 'graveyard');
+    mana(s, 'P1', { R: 1, C: 1 });
+    const way = castWays(s, shove)[0]!;
+    expect(way).toBeTruthy();
+    s = cast(s, { ...way, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    expect([s.players.P1!.life, s.players.P2!.life, zone(s, shove), s.players.P1!.hand.length]).toEqual([19, 19, 'exile', 1]);
+    // A creature of yours that dies is exiled too.
+    const bear = put(s, 'P1', 'test-bear');
+    const zap = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: zap, targets: [card(bear)] }).state;
+    expect([zone(s, bear), zone(s, zap)]).toEqual(['exile', 'exile']);
+    // Not on an opponent's turn.
+    const later = put(s, 'P1', 'might-of-the-meek', 'graveyard');
+    s = { ...s, activePlayer: 'P2', pending: { kind: 'priority', player: 'P1', passes: 0 } };
+    mana(s, 'P1', { R: 1 });
+    expect(castWays(s, later)).toEqual([]);
+    s = { ...s, activePlayer: 'P1' };
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: festival, ability: 0 }).state;
+    expect(zone(s, festival)).toBe('exile');
+  });
+
+  it('Frilled Sparkshooter enters with a +1/+1 counter only if an opponent lost life this turn', () => {
+    let s = game(3);
+    const first = put(s, 'P1', 'frilled-sparkshooter', 'hand');
+    mana(s, 'P1', { R: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: first }).state;
+    expect(plusOnes(s, first)).toBe(0);
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [{ kind: 'player', player: 'P3' }] }).state;
+    const second = put(s, 'P1', 'frilled-sparkshooter', 'hand');
+    mana(s, 'P1', { R: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second }).state;
+    expect([plusOnes(s, second), hasKeyword(s, s.cards[second]!, 'Menace'), hasKeyword(s, s.cards[second]!, 'Reach')]).toEqual([1, true, true]);
+  });
+
+  it('Harnesser of Storms may exile the top card for a noncreature or Otter spell, playable this turn; only once each turn', () => {
+    let s = game();
+    put(s, 'P1', 'harnesser-of-storms');
+    const top = s.players.P1!.library[0]!;
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    expect([zone(s, top), s.cards[top]!.playableFromExile?.untilTurn]).toEqual(['exile', s.turnNumber]);
+    const two = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: two, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    // Only the first spell exiled a card (each Shove drew one).
+    expect(s.players.P1!.exile).toEqual([top]);
+    // An Otter creature spell, on a new turn; declining leaves the card on top.
+    let t = game();
+    put(t, 'P1', 'harnesser-of-storms');
+    const otter = put(t, 'P1', 'alanias-pathmaker', 'hand');
+    const bear = put(t, 'P1', 'test-bear', 'hand');
+    mana(t, 'P1', { U: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect(t.players.P1!.library.length).toBe(20);
+    mana(t, 'P1', { R: 1, C: 3 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: otter }, { accept: false }).state;
+    // Declined: only the Pathmaker's own card left the library.
+    expect(t.players.P1!.library.length).toBe(19);
+  });
+
+  it('Hearthborn Battler deals 2 damage to target opponent whenever a player casts their second spell each turn', () => {
+    let s = game();
+    put(s, 'P1', 'hearthborn-battler');
+    const a = put(s, 'P1', 'playful-shove', 'hand');
+    const b = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: a, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    expect(s.players.P2!.life).toBe(19);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: b, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    expect(s.players.P2!.life).toBe(16);
+    // An opponent's second spell on their own turn triggers it too.
+    let t = game();
+    put(t, 'P1', 'hearthborn-battler');
+    t = { ...t, activePlayer: 'P2', pending: { kind: 'priority', player: 'P2', passes: 0 } };
+    const c = put(t, 'P2', 'playful-shove', 'hand');
+    const d = put(t, 'P2', 'playful-shove', 'hand');
+    mana(t, 'P2', { R: 2, C: 2 });
+    for (const id of [c, d]) t = settle(act(t, { type: 'CastSpell', player: 'P2', card: id, targets: [{ kind: 'player', player: 'P1' }] })).state;
+    expect([t.players.P1!.life, t.players.P2!.life]).toEqual([18, 18]);
+  });
+
+  it('Hired Claw: 1 damage when you attack with Lizards; its counter ability only after an opponent lost life, once each turn', () => {
+    let s = game();
+    const claw = put(s, 'P1', 'hired-claw');
+    put(s, 'P1', 'test-lizard');
+    mana(s, 'P1', { R: 1, C: 1 });
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: claw, ability: 0 })).toMatch(/opponent lost life/);
+    s = fight(s, [{ attacker: claw, defender: 'P2' }]).state;
+    expect(s.players.P2!.life).toBe(18);
+    s = goTo(s, 'main2');
+    mana(s, 'P1', { R: 2, C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: claw, ability: 0 }).state;
+    expect(plusOnes(s, claw)).toBe(1);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: claw, ability: 0 })).toMatch(/once each turn/);
+  });
+
+  it('Kindlespark Duo pings an opponent and untaps whenever you cast a noncreature spell', () => {
+    let s = game();
+    const duo = put(s, 'P1', 'kindlespark-duo');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: duo, ability: 0, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    expect([s.players.P2!.life, s.cards[duo]!.tapped]).toEqual([19, true]);
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    expect([s.players.P2!.life, s.cards[duo]!.tapped]).toEqual([18, false]);
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: duo, ability: 0, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect(s.cards[duo]!.tapped).toBe(true);
+  });
+
+  it('Might of the Meek: trample, +1/+0 only if you control a Mouse, and a card; Playful Shove: 1 damage and a card', () => {
+    for (const mouse of [false, true]) {
+      let s = game();
+      const bear = put(s, 'P1', 'test-bear');
+      if (mouse) put(s, 'P1', 'test-mouse');
+      const spell = put(s, 'P1', 'might-of-the-meek', 'hand');
+      mana(s, 'P1', { R: 1 });
+      s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(bear)] }).state;
+      expect([hasKeyword(s, s.cards[bear]!, 'Trample'), powerOf(s, s.cards[bear]!), s.players.P1!.hand.length]).toEqual([true, mouse ? 2 : 1, 1]);
+    }
+    let s = game();
+    const bear = put(s, 'P2', 'test-bear');
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [card(bear)] }).state;
+    expect([zone(s, bear), s.players.P1!.hand.length]).toEqual(['graveyard', 1]);
+  });
+
+  it('Rabid Gnaw: +1/+0, then your creature deals damage equal to its power to a creature you don\'t control', () => {
+    let s = game();
+    const mine = put(s, 'P1', 'brambleguard-captain');
+    const theirs = put(s, 'P2', 'brambleguard-captain');
+    const spell = put(s, 'P1', 'rabid-gnaw', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(mine), card(mine)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(mine), card(theirs)] }).state;
+    expect([zone(s, theirs), s.cards[mine]!.damage, powerOf(s, s.cards[mine]!)]).toEqual(['graveyard', 0, 3]);
+  });
+
+  it('Raccoon Rallier gives a creature you control haste, only as a sorcery', () => {
+    let s = game();
+    const rallier = put(s, 'P1', 'raccoon-rallier');
+    const fresh = put(s, 'P1', 'test-bear', 'battlefield', { summoningSick: true });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: rallier, ability: 0, targets: [card(fresh)] }).state;
+    expect(hasKeyword(s, s.cards[fresh]!, 'Haste')).toBe(true);
+    s = fight(s, [{ attacker: fresh, defender: 'P2' }]).state;
+    expect(s.players.P2!.life).toBe(19);
+    let t = game();
+    const r2 = put(t, 'P1', 'raccoon-rallier');
+    t = goTo(t, 'beginCombat');
+    expect(rejected(t, { type: 'ActivateAbility', player: 'P1', card: r2, ability: 0, targets: [card(r2)] })).toBeTruthy();
+  });
+
+  it('Stormsplitter makes a token copy of itself for each instant or sorcery you cast, exiled at the next end step', () => {
+    let s = game();
+    const splitter = put(s, 'P1', 'stormsplitter');
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    const copies = s.players.P1!.battlefield.filter((id) => id !== splitter && s.cards[id]!.defId === 'stormsplitter');
+    expect(copies.length).toBe(1);
+    expect([s.cards[copies[0]!]!.isToken, hasKeyword(s, s.cards[copies[0]!]!, 'Haste')]).toEqual([true, true]);
+    // A creature spell doesn't copy it.
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect(s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'stormsplitter').length).toBe(2);
+    s = goTo(s, 'end');
+    expect([onField(s, copies[0]!), onField(s, splitter)]).toEqual([false, true]);
+  });
+
+  it('Take Out the Trash: 3 damage to a creature or planeswalker; with a Raccoon you may discard a card to draw one', () => {
+    let s = game();
+    const target = put(s, 'P2', 'brambleguard-captain');
+    const spell = put(s, 'P1', 'take-out-the-trash', 'hand');
+    put(s, 'P1', 'island', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(target)] }).state;
+    // No Raccoon: nothing to decide.
+    expect([zone(s, target), s.pending.kind, s.players.P1!.hand.length]).toEqual(['graveyard', 'priority', 1]);
+    let t = game();
+    put(t, 'P1', 'raccoon-rallier');
+    const t2 = put(t, 'P2', 'brambleguard-captain');
+    const land = put(t, 'P1', 'island', 'hand');
+    const again = put(t, 'P1', 'take-out-the-trash', 'hand');
+    mana(t, 'P1', { R: 1, C: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: again, targets: [card(t2)] }).state;
+    expect(t.pending).toMatchObject({ kind: 'chooseCards', purpose: 'discard', min: 0, max: 1 });
+    t = pick(t, [land]);
+    expect([zone(t, land), t.players.P1!.hand.length]).toEqual(['graveyard', 1]);
+  });
+
+  it("War Squeak: when it enters, an opponent's creature can't block this turn; the enchanted creature gets +1/+1 and haste", () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear', 'battlefield', { summoningSick: true });
+    const blocker = put(s, 'P2', 'test-bear');
+    const aura = put(s, 'P1', 'war-squeak', 'hand');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: aura, targets: [card(bear)] }, { targets: toCard(blocker) }).state;
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!), hasKeyword(s, s.cards[bear]!, 'Haste')]).toEqual([2, 2, true]);
+    s = goTo(s, 'declareAttackers');
+    s = act(s, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: bear, defender: 'P2' }] });
+    s = settle(s).state;
+    s = nextStep(s);
+    expect(rejected(s, { type: 'DeclareBlockers', player: 'P2', blocks: [{ blocker, attacker: bear }] })).toBeTruthy();
+  });
+
+  it('Flamecache Gecko adds {B}{R} as it enters only if an opponent lost life this turn; {1}{R}, discard a card: draw a card', () => {
+    let s = game();
+    const first = put(s, 'P1', 'flamecache-gecko', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: first }).state;
+    expect([s.players.P1!.manaPool.B, s.players.P1!.manaPool.R]).toEqual([0, 0]);
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [{ kind: 'player', player: 'P2' }] }).state;
+    const second = put(s, 'P1', 'flamecache-gecko', 'hand');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second }).state;
+    expect([s.players.P1!.manaPool.B, s.players.P1!.manaPool.R]).toEqual([1, 1]);
+    const land = put(s, 'P1', 'island', 'hand');
+    const hand = s.players.P1!.hand.length;
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: second, ability: 0, costCards: [land] }).state;
+    expect([zone(s, land), s.players.P1!.hand.length]).toEqual(['graveyard', hand]);
+  });
+});
+
+describe('BLB8d part 1: card text', () => {
+  it("reads as the Oracle text does (Brambleguard Captain, Brazen Collector, Festival of Embers, Frilled Sparkshooter, Harnesser of Storms, Hearthborn Battler, Hired Claw, Raccoon Rallier, Stormsplitter, Flamecache Gecko)", () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d['brambleguard-captain']!)).toBe("2/3 At the beginning of combat on your turn, target creature you control gets +X/+0 until end of turn, where X is this creature's power.");
+    expect(rulesSummary(d['brazen-collector']!)).toBe("2/1 First strike. When this attacks, add {R}. Until end of turn, you don't lose this mana as steps and phases end.");
+    expect(rulesSummary(d['festival-of-embers']!)).toBe('During your turn, you may cast instant and sorcery spells from your graveyard by paying 1 life in addition to their other costs. If a card or token would be put into your graveyard from anywhere, exile it instead.');
+    expect(rulesSummary(d['frilled-sparkshooter']!)).toBe('3/3 Reach, menace. This creature enters with a +1/+1 counter on it if an opponent lost life this turn.');
+    expect(rulesSummary(d['harnesser-of-storms']!)).toBe('1/4 Whenever you cast a noncreature or Otter spell, you may exile the top card of your library; until end of turn, you may play it. This triggers only once each turn.');
+    expect(rulesSummary(d['hearthborn-battler']!)).toBe('2/3 Haste. Whenever a player casts their second spell each turn, deal 2 damage to target opponent.');
+    expect(rulesSummary(d['hired-claw']!)).toBe('1/2 Whenever one or more Lizards you control attack, deal 1 damage to target opponent.');
+    expect(activatedText(d['hired-claw']!.activated![0]!)).toBe('{1}{R}: put a +1/+1 counter on this card. Activate only if an opponent lost life this turn and only once each turn');
+    expect(activatedText(d['raccoon-rallier']!.activated![0]!)).toBe('{T}: target creature you control gains haste until end of turn. Activate only as a sorcery');
+    expect(rulesSummary(d['stormsplitter']!)).toBe("1/4 Haste. Whenever you cast an instant or sorcery, create a token that's a copy of this card. Exile that token at the beginning of the next end step.");
+    expect(rulesSummary(d['flamecache-gecko']!)).toBe('2/2 When this enters, if an opponent lost life this turn, add {B}{R}.');
+    expect(activatedText(d['flamecache-gecko']!.activated![0]!)).toBe('{1}{R}, discard a card: draw a card');
   });
 });

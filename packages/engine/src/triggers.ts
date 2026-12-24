@@ -11,7 +11,7 @@ import { parseManaCost } from './cost.ts';
 import { characteristics, countOf, countersOf, manaSpentOverPowerOrToughness, wardInstances } from './characteristics.ts';
 import { lostAllAbilitiesAt } from './cardface.ts';
 import { matchesObject } from './filters.ts';
-import { aliveFromActive, battlefield, defOf, eventNumbers, newId, reject, type Ctx } from './state.ts';
+import { aliveFromActive, battlefield, defOf, eventNumbers, newId, opponentLostLifeThisTurn, reject, type Ctx } from './state.ts';
 import { givePriority } from './turn.ts';
 import type {
   AbilityItem,
@@ -371,6 +371,7 @@ function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, con
   if (spec.ifYourGraveyardAtLeast !== undefined && p.graveyard.length < spec.ifYourGraveyardAtLeast) return false;
   // Star Charter: "if you gained or lost life this turn".
   if (spec.ifGainedOrLostLifeThisTurn && !((p.lifeGainedThisTurn ?? 0) > 0 || (p.lifeLostThisTurn ?? 0) > 0)) return false;
+  if (spec.ifOpponentLostLifeThisTurn && !opponentLostLifeThisTurn(s, controller)) return false;
   // Waterspout Warden: "if another creature entered the battlefield under your control this turn" (not counting this one's own entry).
   if (spec.ifAnotherCreatureEnteredThisTurn) {
     const self = s.cards[source];

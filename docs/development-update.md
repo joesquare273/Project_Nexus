@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8d part 1: 19 red cards (2026-12-24)
+
+19 of the set's 25 red cards (docs/bloomburrow.md, "BLB8d: red, part 1"):
+Agate Assault, Alania's Pathmaker, Brambleguard Captain, Brazen Collector,
+Conduct Electricity, Festival of Embers, Frilled Sparkshooter, Harnesser of
+Storms, Hearthborn Battler, Hired Claw, Kindlespark Duo, Might of the Meek,
+Playful Shove, Rabid Gnaw, Raccoon Rallier, Stormsplitter, Take Out the
+Trash, War Squeak and Flamecache Gecko. None are in the Commander decks.
+
+- "If an opponent lost life this turn": `opponentLostLifeThisTurn` in
+  `state.ts`, used by the activation condition `ifOpponentLostLifeThisTurn`
+  (Hired Claw), the intervening trigger condition of the same name
+  (Flamecache Gecko) and the card field `entersWithCountersIf:
+  'opponentLostLifeThisTurn'` (Frilled Sparkshooter; `entryCounters` applies
+  it to cards, tokens and copies as they enter). `validate.ts` checks the new
+  field.
+- Fix: a token copy made from the source's last known information (the
+  offspring path, also Stormsplitter's) now keeps `exileAtEndStep`.
+- Narration: one-color mana ("add {R}", "add {B}{R}", mana kept until end of
+  turn), "+X/+0 where X is this creature's power", "noncreature or Otter
+  spell", "their second spell each turn", "one or more Lizards you control",
+  "discard a card" costs, "Activate only as a sorcery", Festival of Embers'
+  statics and Frilled Sparkshooter's counter. Other cards with those shapes
+  read better too.
+- The group table's BLB8a-f count is now 153 (Flamecache Gecko had been
+  counted under red and multicolor); 60 are left.
+- Tests: `blb-set-cards.test.ts`, "BLB8d part 1: red" (17 tests) and
+  "BLB8d part 1: card text".
+
 ### Speed: faster games and a parallel check (2026-12-23)
 
 Games had become about three times slower as the sets grew: the engine works
@@ -34,12 +63,12 @@ characteristics thousands of times on one unchanged state.
   check again only after an earlier one changed something; the legend rule
   and the "as this enters, choose" checks skip permanents whose printed or
   copied card has no such rule.
-- Every move is unchanged: 23 games compared with the code before (Starter
+- Every move is unchanged: 30 games compared with the code before (Starter
   Kits and the built Commander precons, 2-4 players, AI and random bots) play
   the same action by action. `NEXUS_VERIFY_QUERY_CACHE=1` recomputes every
   kept answer, compares it and checks the state is unchanged; 19 games played
   that way found nothing.
-- Timing: those 23 games took 2,891 s before and 183 s now. A 111-turn
+- Timing: those 30 games took 4,766 s before and 410 s now. A 111-turn
   3-player AI game took 2,045 s and now 33.5 s; one 4-player AI game alone,
   22.9 s and now about 5 s. `npm run check` takes about 8 minutes (465 s;
   about 77 minutes before) and `npm run fuzz -- --games 20` 83 s (453 s).

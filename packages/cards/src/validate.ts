@@ -311,6 +311,7 @@ export function validateCardDefinition(raw: unknown): string[] {
   if (c.saga !== undefined && !c.subtypes?.includes('Saga')) err('only Sagas have "saga".');
   if (c.subtypes?.includes('Saga') && !c.notBuilt && !c.saga) err('a Saga needs "saga": its final chapter number.');
   if (c.entersWithCounterKind && !c.entersWithCounters && !c.entersWithXCounters) err('entersWithCounterKind needs entersWithCounters or entersWithXCounters.');
+  if (c.entersWithCountersIf !== undefined && (c.entersWithCountersIf !== 'opponentLostLifeThisTurn' || !c.entersWithCounters)) err('entersWithCountersIf must be opponentLostLifeThisTurn, with entersWithCounters.');
   const ma = c.manaAbility;
   if (ma?.paidForage && !ma.paid) err('paidForage needs a paid mana ability.');
   if (c.additionalCost?.forage && (c.additionalCost.discard || c.additionalCost.sacrifice || c.additionalCost.exileGraveyard || c.additionalCost.behold)) err('additionalCost forage cannot share costCards with other choices.');

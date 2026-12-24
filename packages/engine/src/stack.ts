@@ -56,6 +56,8 @@ import {
   turnFaceDown,
   turnFaceUp,
   newEvent,
+  entryCounters,
+  opponentLostLifeThisTurn,
 } from './state.ts';
 import { enterStep, givePriority } from './turn.ts';
 import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, paidManaTimes, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, manaValueOf, objectManaValue, tapOtherManaTypes } from './typerules.ts';
@@ -2386,6 +2388,7 @@ export function activationProblem(s: GameState, playerId: PlayerId, c: CardInsta
   if (spec.onlyOnce && index !== undefined && c.exhausted?.includes(index)) return 'That ability can be activated only once.';
   if (spec.ifLoyaltyAmongAtLeast && battlefield(s).filter((x) => x.controller === playerId && !x.phasedOut && subtypesOf(s, x).includes(spec.ifLoyaltyAmongAtLeast!.subtype)).reduce((n, x) => n + (x.namedCounters?.loyalty ?? 0), 0) < spec.ifLoyaltyAmongAtLeast.atLeast) return 'Not enough loyalty among your planeswalkers of that type.';
   if (spec.ifThreshold && player(s, playerId).graveyard.length < 7) return 'That can be activated only if there are seven or more cards in your graveyard.';
+  if (spec.ifOpponentLostLifeThisTurn && !opponentLostLifeThisTurn(s, playerId)) return 'That can be activated only if an opponent lost life this turn.';
   if (spec.ifSubtypeEnteredThisTurn) {
     const seen = player(s, playerId).enteredSubtypes;
     const entered = seen?.turn === s.turnNumber && (seen.everyCreatureType || spec.ifSubtypeEnteredThisTurn.some((t) => seen.subtypes.includes(t)));
@@ -5280,7 +5283,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         // The token shows the card's own printed 1/1 token (Intrepid Rabbit's is TBLB 2), not the card.
         const art = definition.offspringToken ? s.cardDefs[definition.offspringToken] : undefined;
         const artDefId = art ? art.id : from.artDefId, printing = art ? art.printing : from.printing;
-        r.createdTokens.push(createToken(ctx, from.defId, item.controller, { definition, artDefId, copiedName: definition.name, ...(printing ? { printing } : {}) }));
+        const token = createToken(ctx, from.defId, item.controller, { definition, artDefId, copiedName: definition.name, ...(printing ? { printing } : {}) });
+        r.createdTokens.push(token);
+        // Stormsplitter: "Exile that token at the beginning of the next end step."
+        if (effect.exileAtEndStep) s.cards[token]!.exileAtEndStep = true;
         quinaFrogs(ctx, item.controller, r);
         return;
       }
@@ -7843,7 +7849,7 @@ function enterAsCopy(ctx: Ctx, c: CardInstance, chosen: { card: InstanceId; obje
   newTimestamp(s);
   ctx.ev.push({ type: 'BecameCopy', card: c.id, copied: chosen.card, name: copy.copiedName });
   const d = copy.definition;
-  if (d.entersWithCounters) addCounters(ctx, c.id, d.entersWithCounters, undefined, d.entersWithCounterKind);
+  if (entryCounters(s, d, c.controller)) addCounters(ctx, c.id, entryCounters(s, d, c.controller), undefined, d.entersWithCounterKind);
   applyCastEntryRules(ctx, c, d, cast);
   if (entersTapped(s, c)) c.tapped = true;
   if (d.entersPrepared) becomePrepared(ctx, c.id);

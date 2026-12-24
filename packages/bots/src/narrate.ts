@@ -198,7 +198,8 @@ function handCardText(f: ObjectFilter | undefined): string {
 }
 /** "instant or sorcery" for a filter of those two types (in `anyOf` or `types`), else what the filter names. */
 function spellKind(f: ObjectFilter | undefined): string {
-  const kinds = f?.anyOf?.flatMap((x) => x.types ?? []) ?? f?.types ?? [];
+  // Harnesser of Storms: "a noncreature or Otter spell".
+  const kinds = f?.anyOf?.map((x) => [...(x.nonTypes ?? []).map((k) => `non${k}`), ...(x.subtypes ?? []), ...(x.types ?? [])].join(' ')).filter(Boolean) ?? f?.types ?? [];
   return kinds.length ? kinds.join(' or ') : '';
 }
 /** A creature type's plural ("Mice"). */
@@ -259,6 +260,17 @@ function effectTexts(effects: readonly EffectSpec[]): string[] {
     if (e.perAnyTarget && e.target === 'PreviousTarget') {
       out.push(conditioned(e, effectText(e, { each: several })));
       continue;
+    }
+    // Flamecache Gecko: "add {B}{R}" (one effect per color).
+    if (e.effect === 'AddMana' && e.manaType && typeof e.amount === 'number' && e.target === 'You' && !e.manaUntilEndOfTurn) {
+      let k = 1;
+      let mana = `{${e.manaType}}`.repeat(e.amount);
+      for (let f = effects[i + k]; f?.effect === 'AddMana' && f.manaType && typeof f.amount === 'number' && f.target === 'You' && !f.manaUntilEndOfTurn && Object.keys(f).length === Object.keys(e).length; f = effects[i + ++k]) mana += `{${f.manaType}}`.repeat(f.amount);
+      if (k > 1) {
+        out.push(conditioned(e, `add ${mana}`));
+        i += k - 1;
+        continue;
+      }
     }
     const text = conditioned(e, effectText(e, { slots: n, other: !!e.group && groups.has(e.group) }));
     // "... Otherwise, they discard a card" (Thought-Stalker Warlock) ends the sentence before it.
@@ -565,7 +577,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       // Offspring: "create a 1/1 token copy of it".
       // Season of Weaving: "Choose an artifact or creature you control. Create a token that's a copy of it."
       if (e.chooseOnResolution && e.filter) return `choose ${/^[aeiou]/.test(subjectText(e.filter, 'permanent')) ? 'an' : 'a'} ${subjectText(e.filter, 'permanent')} and create a token that's a copy of it`;
-      return `create a token that's a copy of ${who}${e.copyBasePT ? `, except it's ${e.copyBasePT[0]}/${e.copyBasePT[1]}` : ''}`;
+      return `create a token that's a copy of ${who}${e.copyBasePT ? `, except it's ${e.copyBasePT[0]}/${e.copyBasePT[1]}` : ''}${e.exileAtEndStep ? '. Exile that token at the beginning of the next end step' : ''}`;
     case 'Myriad':
       return `for each opponent other than the defending player, you may create a token copy of ${who}, tapped and attacking that player or a planeswalker they control`;
     case 'SetBasePT':
@@ -585,6 +597,10 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
         const x = e.amount.count.map((k) => COUNT_TEXT[k] ?? k).join(' plus ');
         const s = e.subtractAmount ? '-' : '+';
         return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} ${s}X/${s}X until end of turn, where X is ${x.startsWith('the ') ? x : `the number of ${x}`}`;
+      }
+      // Brambleguard Captain: "+X/+0 until end of turn, where X is this creature's power"; Hemosymbic Mite: "+X/+X".
+      if (e.powerFromAmount && typeof e.amount === 'object' && 'of' in e.amount) {
+        return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} +X/${e.toughnessFromAmount ? '+X' : sign(e.toughness)} until end of turn, where X is ${n}`;
       }
       // "Creatures you control get +2/+0" (all of them), "each creature gets", "target creature gets".
       return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} ${sign(e.power)}/${sign(e.toughness)} until end of turn`;
@@ -618,7 +634,14 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return 'exile the top card of your library; you may play it for as long as you control this';
     case 'AddMana':
       if (e.manaTypes?.length && typeof e.amount === 'object' && 'matching' in e.amount) return `${you ? 'add' : `${who} adds`} ${e.manaTypes.map((m) => `{${m}}`).join(' or ')} for each ${subjectText(e.amount.matching, 'permanent').replace(/^(\w+) permanent( you control)?$/, '$1$2')}`;
-      return who + ' adds ' + n + ' mana of any color (chosen when this resolves)';
+      // "Add {R}. Until end of turn, you don't lose this mana as steps and phases end" (Brazen Collector).
+      if (e.manaType) {
+        const sym = `{${e.manaType}}`;
+        const mana = typeof e.amount === 'number' ? sym.repeat(Math.max(1, e.amount)) : e.amount === undefined ? sym : `${sym} equal to ${n}`;
+        const keep = e.manaUntilEndOfTurn ? `. Until end of turn, ${you ? "you don't" : `${who} doesn't`} lose this mana as steps and phases end` : '';
+        return `${you ? 'add' : `${who} adds`} ${mana}${keep}`;
+      }
+      return `${you ? 'add' : `${who} adds`} ${n} mana of any color (chosen when this resolves)`;
     case 'CopyCreature': return 'you may have this creature become a copy of ' + who + (e.copyName ? ', except its name is ' + e.copyName : '') + (e.copyUntilEndOfTurn ? ' until end of turn' : '') + (e.copyKeepTrigger ? ', retaining this ability and vigilance' : '') + (e.copyBuffBoth ? '; if you do, both creatures get +2/+0, haste, and must attack this turn if able' : '');
     case 'MillAndGrantOneCast': return who + ' mills ' + n + (e.token ? '; if a land was milled, create one ' + tokenWord(e.token) + ' token' : '') + '; until end of turn, you may cast one spell from those cards';
     case 'Mill':
@@ -962,6 +985,8 @@ export function activatedText(a: ActivatedSpec): string {
     // "Sacrifice a Snail" (Wick, the Whorled Mind), "sacrifice a creature", "sacrifice a land".
     a.cost.sacrifice && `sacrifice ${aOrAn(a.cost.sacrifice.subtypes?.length === 1 && Object.keys(a.cost.sacrifice).every((k) => k === 'subtypes') ? a.cost.sacrifice.subtypes[0]! : a.cost.sacrifice.types?.length === 1 ? subjectText({ ...a.cost.sacrifice, controller: undefined }, 'permanent') : 'permanent')}`,
     a.cost.discardThis && 'discard this card',
+    // Flamecache Gecko: "{1}{R}, Discard a card".
+    a.cost.discard && (a.cost.discard === 1 ? 'discard a card' : `discard ${a.cost.discard} cards`),
     a.cost.exileThis && 'exile this',
     // Camellia, the Seedmiser: "{2}, Forage".
     a.cost.forage && 'forage',
@@ -979,11 +1004,17 @@ export function activatedText(a: ActivatedSpec): string {
     ? `. Activate only if ${a.ifCardsLeftGraveyardOrFoodSacrificed} or more cards left your graveyard this turn or if you've sacrificed a Food this turn`
     : a.ifThreshold
     ? `. Activate only if there are seven or more cards in your graveyard${a.onlyOnce ? ' and only once' : ''}`
+    // Hired Claw: "Activate only if an opponent lost life this turn and only once each turn."
+    : a.ifOpponentLostLifeThisTurn
+    ? `. Activate only if an opponent lost life this turn${a.oncePerTurn ? ' and only once each turn' : ''}`
     : a.onlyOnce
     ? '. Activate only once'
     // Kitsa, Otterball Elite: "Activate only if Kitsa's power is 3 or greater."
     : a.ifSourcePowerAtLeast !== undefined
     ? `. Activate only if this creature's power is ${a.ifSourcePowerAtLeast} or greater`
+    // Raccoon Rallier: "Activate only as a sorcery."
+    : a.sorcerySpeed && !a.equip
+    ? '. Activate only as a sorcery'
     : '';
   return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}${only}`;
 }
@@ -1153,6 +1184,11 @@ function triggerCondition(t: TriggerSpec): string {
   if (!t.what) return `When this ${verb}`;
   // "Only the card itself" (Loamcrafter Faun: "When this creature enters").
   if (t.what.self && t.when !== 'SpellCast') return `When this ${verb}`;
+  // Hearthborn Battler: "Whenever a player casts their second spell each turn".
+  if (t.when === 'SpellCast' && t.nthSpellThisTurn !== undefined && Object.keys(t.what).every((k) => k === 'controller')) {
+    const nth = ORDINALS[t.nthSpellThisTurn] ?? `${t.nthSpellThisTurn}th`;
+    return t.what.controller === 'You' ? `Whenever you cast your ${nth} spell each turn` : `Whenever ${t.what.controller === 'Opponent' ? 'an opponent' : 'a player'} casts their ${nth} spell each turn`;
+  }
   if (t.when === 'SpellCast') {
     const kind = t.what.anyOf && Object.keys(t.what).every((k) => k === 'anyOf' || k === 'controller') ? `${spellKind(t.what)} spell` : subjectText({ ...t.what, controller: undefined }, 'spell');
     return `Whenever ${t.what.controller === 'You' ? 'you cast' : 'a player casts'} ${aOrAn(kind)}`;
@@ -1170,7 +1206,9 @@ function triggerCondition(t: TriggerSpec): string {
   }
   if (t.oneOrMore) {
     const plural = verb === 'dies' ? 'die' : verb === 'enters' ? 'enter' : verb === 'attacks' ? 'attack' : verb.replace('deals', 'deal').replace(/^leaves/, 'leave');
-    return `Whenever one or more ${t.what.other ? 'other ' : ''}${subjectText(t.what, 'permanent', true)} ${plural}`;
+    // Hired Claw: "Whenever you attack with one or more Lizards" reads "one or more Lizards you control attack".
+    const { other: _o, ...rest } = t.what;
+    return `Whenever one or more ${t.what.other ? 'other ' : ''}${Object.keys(rest).some((k) => k !== 'subtypes' && k !== 'controller') ? subjectText(t.what, 'permanent', true) : kindText(rest, true)} ${plural}`;
   }
   // Harvestrite Host: "Whenever this creature or another Rabbit you control enters"; Jackdaw Savior's "another creature you control with flying".
   const others = t.what.anyOf?.length === 2 && t.what.anyOf.some((x) => x.self) ? t.what.anyOf.find((x) => !x.self) : undefined;
@@ -1208,7 +1246,7 @@ export function triggerText(t: TriggerSpec): string {
   // "Whenever this creature attacks while you control a token" (Seasoned Warrenguard); "if you control ..." on other triggers.
   const control = t.ifYouControl && (t.ifYouControl.atLeast ?? 1) === 1 ? `${t.when === 'Attacks' ? ' while' : ', if'} you control ${aOrAn(kindText(t.ifYouControl.filter))}` : '';
   const yourTurn = t.duringYourTurn ? ' during your turn' : '';
-  const life = t.ifGainedOrLostLifeThisTurn ? ', if you gained or lost life this turn' : '';
+  const life = t.ifGainedOrLostLifeThisTurn ? ', if you gained or lost life this turn' : t.ifOpponentLostLifeThisTurn ? ', if an opponent lost life this turn' : '';
   const entered = t.ifAnotherCreatureEnteredThisTurn ? ', if another creature entered the battlefield under your control this turn' : '';
   // Bandit's Talent: "if that player has one or fewer cards in hand".
   const theirHand = t.ifActivePlayerHandAtMost !== undefined ? `, if that player has ${SLOT_WORDS[t.ifActivePlayerHandAtMost] ?? t.ifActivePlayerHandAtMost} or fewer cards in hand` : '';
@@ -1288,7 +1326,17 @@ export function rulesSummary(def: CardDefinition): string {
       ? `This creature's power and toughness are each equal to the number of ${ptCounts[0]![0]}`
       : `This creature gets +1/+1 for each ${ptCounts.map((c) => c![1]).join(' and each ')}`);
   }
+  // Frilled Sparkshooter: "This creature enters with a +1/+1 counter on it if an opponent lost life this turn."
+  if (def.entersWithCounters && def.entersWithCountersIf === 'opponentLostLifeThisTurn' && !def.entersWithCounterKind) {
+    parts.push(`This creature enters with ${def.entersWithCounters === 1 ? 'a +1/+1 counter' : `${def.entersWithCounters} +1/+1 counters`} on it if an opponent lost life this turn`);
+  }
   for (const st of def.statics ?? []) {
+    // Festival of Embers: "During your turn, you may cast instant and sorcery spells from your graveyard by paying 1 life in addition to their other costs."
+    const cfg = st.castFromGraveyard;
+    if (cfg?.unlimited && cfg.payLife && Object.keys(cfg.filter).every((k) => k === 'types') && cfg.filter.types?.length) {
+      parts.push(`During your turn, you may cast ${cfg.filter.types.join(' and ')} spells from your graveyard by paying ${cfg.payLife} life in addition to their other costs`);
+    }
+    if (st.exileInsteadOfYourGraveyard) parts.push('If a card or token would be put into your graveyard from anywhere, exile it instead');
     // Long River Lurker: "Other Frogs you control have ward {1}"; Bronze Guardian: "Other artifacts you control have ward {2}".
     if (st.affects === 'EachMatching' && st.ward !== undefined && Object.keys(st).every((k) => ['affects', 'filter', 'ward'].includes(k))
       && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other'].includes(k))) {
