@@ -3045,6 +3045,8 @@ function resolvedAmount(s: GameState, effect: EffectSpec, r: Resolving): number 
           ? (r.destroyedCount ?? 0)
           : a.of === 'exiledThisWay'
           ? (r.exiledCount ?? 0)
+          : a.of === 'stillExiledThisWay'
+          ? (effect.exiledThisWay ?? []).filter(({ card, object }) => s.cards[card]?.zone === 'exile' && (s.cards[card]!.zoneChanges ?? 0) === object).length
           : a.of === 'chosenCount'
             ? (r.chosen ?? []).reduce((n, c) => n + c.cards.length, 0)
           : a.of === 'chosenNonlandCount'
@@ -3581,6 +3583,13 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           const lethal = isCreature ? Math.max(0, toughnessOf(s, c) - c.damage) : Math.max(0, c.namedCounters?.loyalty ?? 0);
           dealDamage(ctx, from, t, damage, false);
           r.excessDamage = (r.excessDamage ?? 0) + Math.max(0, damage - lethal);
+          continue;
+        }
+        // Sunspine Lynx: "damage to each player equal to the number of nonbasic lands that player controls".
+        if (effect.perPlayerMatching && t.kind === 'player') {
+          const viewpoint = { controller: item.controller, source };
+          const n = battlefield(s).filter((c) => c.controller === t.player && !c.phasedOut && matchesObject(s, effect.perPlayerMatching, c, viewpoint)).length;
+          dealDamage(ctx, from, t, n, false);
           continue;
         }
         dealDamage(ctx, from, t, damage, false);
@@ -5409,6 +5418,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       for (const id of topOfLibrary(s, item.controller, Math.max(1, amount))) {
         moveCard(ctx, id, 'exile');
+        r.exiledTopToPlay = [...(r.exiledTopToPlay ?? []), { card: id, object: s.cards[id]!.zoneChanges ?? 0 }];
         r.revealedManaValue = manaValue(parseManaCost(defOf(s, s.cards[id]!).manaCost));
         s.cards[id]!.playableFromExile = {
           player: item.controller,
@@ -5564,6 +5574,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       const spec = structuredClone(effect.trigger!);
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'exiledThisWay') e.amount = r.exiledCount ?? 0;
       for (const e of spec.effects) if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'counteredManaSpent') e.amount = r.counteredManaSpent ?? 0;
+      // Dragonhawk, Fate's Tempest: "for each of those cards that are still exiled".
+      if (effect.keepExiledToPlay) for (const e of spec.effects) e.exiledThisWay = [...(r.exiledTopToPlay ?? [])];
       const kept = effect.keepPreviousTarget ? (r.previousTarget?.kind === 'card' ? r.previousTarget.card : undefined) : effect.keepSubject && item.kind === 'ability' ? item.subject : undefined;
       if (effect.keepPreviousTarget && !kept) return;
       // Arcane Denial: the countered spell's controller.
@@ -5996,9 +6008,17 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         }
       }
       return;
-    case 'Attach':
-      for (const id of onBattlefield) attach(ctx, source, id);
+    case 'Attach': {
+      // Blacksmith's Talent: "attach target Equipment you control to up to one target creature you control"; nothing
+      // happens if the Equipment is no longer a legal target.
+      // The Equipment is the target slot before this one (the creature's slot is the previous target by now).
+      const slot = r.chosenUsed - 2;
+      const before = effect.attachPreviousTarget && slot >= 0 && sameTargetObject(s, item, slot) ? item.targets[slot] : undefined;
+      const attachment = effect.attachPreviousTarget ? (before?.kind === 'card' ? before.card : undefined) : source;
+      if (!attachment) return;
+      for (const id of onBattlefield) attach(ctx, attachment, id);
       return;
+    }
     case 'AttachOneOfPut': {
       // Gilgamesh: "you may attach one of them to a Samurai you control": neither is targeted; both are chosen as this resolves.
       // An Equipment that left the battlefield (or came back as a new object) is no longer one of them.
@@ -6458,7 +6478,11 @@ function continueResolving(ctx: Ctx): void {
       const t = r.previousTarget?.kind === 'card' ? s.cards[r.previousTarget.card] : undefined;
       const lastPower = t?.lastPower;
       const power = !t ? undefined : isCreatureOnBattlefield(s, t) ? powerOf(s, t) : lastPower;
-      if (power === undefined || power > effect.ifPreviousTargetPowerAtMost) continue;
+      // Reptilian Recruiter: "If that creature's power is 2 or less or if you control another Lizard".
+      const other = effect.orIfYouControl;
+      const viewpoint = { controller: item.controller, source: sourceOf(item) };
+      const orHolds = !!other && battlefield(s).filter((c) => c.controller === item.controller && !c.phasedOut && matchesObject(s, other.filter, c, viewpoint)).length >= (other.atLeast ?? 1);
+      if ((power === undefined || power > effect.ifPreviousTargetPowerAtMost) && !orHolds) continue;
     }
     if (effect.ifYourTurn !== undefined && (s.activePlayer === r.item.controller) !== effect.ifYourTurn) continue;
     if (effect.ifAttackingYourOpponent !== undefined) {

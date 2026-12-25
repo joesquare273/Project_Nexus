@@ -13,6 +13,7 @@
 // Group BLB8b part 2: the last six blue cards (Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity, Wishing Well).
 // Group BLB8c: the 24 black cards (Wick, the Whorled Mind among them).
 // Group BLB8d part 1: 19 of the set's 25 red cards.
+// Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -3497,6 +3498,7 @@ describe('BLB8b part 2: blue', () => {
 // ---------------------------------------------------------------------------
 // Group BLB8c: the black cards
 // Group BLB8d part 1: 19 of the set's 25 red cards.
+// Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -4184,5 +4186,273 @@ describe('BLB8d part 1: card text', () => {
     expect(rulesSummary(d['stormsplitter']!)).toBe("1/4 Haste. Whenever you cast an instant or sorcery, create a token that's a copy of this card. Exile that token at the beginning of the next end step.");
     expect(rulesSummary(d['flamecache-gecko']!)).toBe('2/2 When this enters, if an opponent lost life this turn, add {B}{R}.');
     expect(activatedText(d['flamecache-gecko']!.activated![0]!)).toBe('{1}{R}, discard a card: draw a card');
+  });
+});
+
+describe('BLB8d part 2: red', () => {
+  const shoveAt = (s: GameState, who: Target): GameState => {
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    return act(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [who] });
+  };
+  const toP2: Target = { kind: 'player', player: 'P2' };
+  /** Casts Playful Shove and, if the Talent asks, discards nothing. */
+  const shoveDeclining = (s: GameState, who: Target): GameState => {
+    s = settle(shoveAt(s, who)).state;
+    return s.pending.kind === 'chooseCards' && s.pending.purpose === 'discard' ? settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state : s;
+  };
+  const swordOf = (s: GameState) => s.players.P1!.battlefield.find((id) => s.cards[id]!.defId === 'sword-token-blb');
+
+  it("Artist's Talent, level 1: whenever you cast a noncreature spell, you may discard a card; if you do, draw a card", () => {
+    let s = game();
+    put(s, 'P1', 'artists-talent');
+    const land = put(s, 'P1', 'mountain', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = settle(shoveAt(s, toP2)).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'discard', min: 0, max: 1 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [land] })).state;
+    // The Mountain went; the Talent's card and the Shove's card came.
+    expect([zone(s, land), s.players.P1!.hand.length, s.players.P2!.life]).toEqual(['graveyard', 2, 19]);
+    // Declining: no draw.
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = settle(shoveAt(s, toP2)).state;
+    const before = s.players.P1!.hand.length;
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect(s.players.P1!.hand.length).toBe(before + 1);
+    // A creature spell doesn't trigger it.
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect([zone(s, bear), s.pending.kind]).toEqual(['battlefield', 'priority']);
+  });
+
+  it("Artist's Talent, level 2: noncreature spells you cast cost {1} less; level 3: noncombat damage to opponents and their permanents gets +2", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'artists-talent');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 0 }).state;
+    expect(s.cards[talent]!.classLevel).toBe(2);
+    // Playful Shove ({1}{R}) costs {R}.
+    mana(s, 'P1', { R: 1 });
+    s = shoveDeclining(s, toP2);
+    expect(s.players.P2!.life).toBe(19);
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 1 }).state;
+    expect(s.cards[talent]!.classLevel).toBe(3);
+    // 1 damage becomes 3: to an opponent, and to a permanent an opponent controls (a 2/3 dies).
+    mana(s, 'P1', { R: 1 });
+    s = shoveDeclining(s, toP2);
+    expect(s.players.P2!.life).toBe(16);
+    const captain = put(s, 'P2', 'brambleguard-captain');
+    mana(s, 'P1', { R: 1 });
+    s = shoveDeclining(s, card(captain));
+    expect(zone(s, captain)).toBe('graveyard');
+    // Not to you or your own permanents, and not combat damage.
+    mana(s, 'P1', { R: 1 });
+    s = shoveDeclining(s, { kind: 'player', player: 'P1' });
+    expect(s.players.P1!.life).toBe(19);
+    const bear = put(s, 'P1', 'test-bear');
+    s = fight(s, [{ attacker: bear, defender: 'P2' }]).state;
+    expect(s.players.P2!.life).toBe(15);
+  });
+
+  it("Blacksmith's Talent: a Sword token as it enters; level 2 attaches an Equipment at the beginning of combat on your turn", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'blacksmiths-talent', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: talent }).state;
+    const sword = swordOf(s)!;
+    expect(sword).toBeTruthy();
+    expect(s.cards[sword]!.isToken).toBe(true);
+    // Equip {2}: +1/+1.
+    mana(s, 'P1', { C: 2 });
+    const equip = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === sword)!;
+    expect(equip).toBeTruthy();
+    s = cast(s, { ...equip, targets: [card(bear)] } as Action).state;
+    expect([s.cards[sword]!.attachedTo, powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!)]).toEqual([bear, 2, 2]);
+    // Level 2: at the beginning of combat, move it to another creature you control.
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 0 }).state;
+    expect(s.cards[talent]!.classLevel).toBe(2);
+    const rat = put(s, 'P1', 'test-rat');
+    s = goTo(s, 'beginCombat', { targets: (options) => options.find((o) => o.length === 2 && o[0]?.kind === 'card' && o[0].card === sword && o[1]?.kind === 'card' && o[1].card === rat)! });
+    s = settle(s, { targets: (options) => options.find((o) => o.length === 2 && o[0]?.kind === 'card' && o[0].card === sword && o[1]?.kind === 'card' && o[1].card === rat)! }).state;
+    expect([s.cards[sword]!.attachedTo, powerOf(s, s.cards[rat]!), powerOf(s, s.cards[bear]!)]).toEqual([rat, 2, 1]);
+  });
+
+  it("Blacksmith's Talent, level 3: during your turn, equipped creatures you control have double strike and haste", () => {
+    let s = game();
+    put(s, 'P1', 'blacksmiths-talent', 'battlefield', { classLevel: 3 });
+    const bear = put(s, 'P1', 'test-bear', 'battlefield', { summoningSick: true });
+    const plain = put(s, 'P1', 'test-rat');
+    const sword = put(s, 'P1', 'sword-token-blb', 'battlefield', { isToken: true, attachedTo: bear });
+    expect([hasKeyword(s, s.cards[bear]!, 'DoubleStrike'), hasKeyword(s, s.cards[bear]!, 'Haste'), hasKeyword(s, s.cards[plain]!, 'DoubleStrike')]).toEqual([true, true, false]);
+    // A summoning-sick 2/2 with double strike: 4 damage.
+    s = fight(s, [{ attacker: bear, defender: 'P2' }], {}, { targets: (o) => o.find((x) => x[0]?.kind === 'card' && x[0].card === sword && x[1]?.kind === 'card' && x[1].card === bear) ?? o[0]! }).state;
+    expect(s.players.P2!.life).toBe(16);
+    // Not on an opponent's turn.
+    s = { ...s, activePlayer: 'P2' };
+    expect(hasKeyword(s, s.cards[bear]!, 'DoubleStrike')).toBe(false);
+  });
+
+  it("Dragonhawk, Fate's Tempest: exiles one card per creature you control with power 4 or greater, playable until your next end step; 2 damage to each opponent then for each still exiled", () => {
+    let s = game(3);
+    put(s, 'P1', 'reptilian-recruiter');
+    const land = put(s, 'P1', 'mountain', 'library');
+    const spell = put(s, 'P1', 'playful-shove', 'library');
+    const hawk = put(s, 'P1', 'dragonhawk-fates-tempest', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: hawk }).state;
+    // Dragonhawk and the 4/2 Recruiter: two cards.
+    expect([zone(s, land), zone(s, spell)]).toEqual(['exile', 'exile']);
+    s = act(s, { type: 'PlayLand', player: 'P1', card: land });
+    expect(zone(s, land)).toBe('battlefield');
+    s = goTo(s, 'end');
+    s = settle(s).state;
+    // The Shove is still exiled: 2 damage to each opponent.
+    expect([s.players.P1!.life, s.players.P2!.life, s.players.P3!.life]).toEqual([20, 18, 18]);
+    mana(s, 'P1', { R: 1, C: 1 });
+    expect(castWays(s, spell)).toEqual([]);
+  });
+
+  it('Dragonhawk: whenever it attacks too, and the delayed damage waits for your next end step', () => {
+    let s = game();
+    const hawk = put(s, 'P1', 'dragonhawk-fates-tempest');
+    const top = put(s, 'P1', 'playful-shove', 'library');
+    s = fight(s, [{ attacker: hawk, defender: 'P2' }]).state;
+    expect([zone(s, top), s.players.P2!.life]).toEqual(['exile', 15]);
+    s = goTo(s, 'end');
+    s = settle(s).state;
+    expect(s.players.P2!.life).toBe(13);
+    // Only once.
+    s = goTo(goTo(s, 'main1'), 'end');
+    s = goTo(goTo(s, 'main1'), 'end');
+    expect(s.players.P2!.life).toBe(13);
+  });
+
+  it('Reptilian Recruiter: gains control of a creature with power 2 or less, untaps it, gives it haste, until end of turn', () => {
+    let s = game();
+    const bear = put(s, 'P2', 'test-bear', 'battlefield', { tapped: true });
+    const big = put(s, 'P2', 'sunspine-lynx');
+    const recruiter = put(s, 'P1', 'reptilian-recruiter', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: recruiter }, { targets: (o) => o.find((x) => x[0]?.kind === 'card' && x[0].card === bear)! }).state;
+    expect([s.cards[bear]!.controller, s.cards[bear]!.tapped, hasKeyword(s, s.cards[bear]!, 'Haste')]).toEqual(['P1', false, true]);
+    // A 5-power creature: only if you control another Lizard (the Recruiter itself doesn't count).
+    const second = put(s, 'P1', 'reptilian-recruiter', 'hand');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second }, { targets: (o) => o.find((x) => x[0]?.kind === 'card' && x[0].card === big)! }).state;
+    expect(s.cards[big]!.controller).toBe('P1');
+    s = goTo(goTo(s, 'end'), 'upkeep');
+    expect([s.cards[bear]!.controller, s.cards[big]!.controller]).toEqual(['P2', 'P2']);
+  });
+
+  it("Reptilian Recruiter: a creature with power 3 or more stays put when you control no other Lizard", () => {
+    let s = game();
+    const big = put(s, 'P2', 'sunspine-lynx');
+    const recruiter = put(s, 'P1', 'reptilian-recruiter', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: recruiter }, { targets: (o) => o.find((x) => x[0]?.kind === 'card' && x[0].card === big)! }).state;
+    expect(s.cards[big]!.controller).toBe('P2');
+    // With another Lizard, it's yours.
+    put(s, 'P1', 'test-lizard');
+    const again = put(s, 'P1', 'reptilian-recruiter', 'hand');
+    mana(s, 'P1', { R: 2, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: again }, { targets: (o) => o.find((x) => x[0]?.kind === 'card' && x[0].card === big)! }).state;
+    expect(s.cards[big]!.controller).toBe('P1');
+  });
+
+  it("Sunspine Lynx: damage to each player for each nonbasic land they control; players can't gain life; damage can't be prevented", () => {
+    let s = game();
+    put(s, 'P1', 'lilypad-village');
+    put(s, 'P1', 'mountain');
+    put(s, 'P2', 'lilypad-village');
+    put(s, 'P2', 'rockface-village');
+    const lynx = put(s, 'P1', 'sunspine-lynx', 'hand');
+    s = goTo(s, 'main1');
+    // Damage to P2 would be prevented this turn, but can't be.
+    s.players.P2!.preventDamageTurn = s.turnNumber;
+    mana(s, 'P1', { R: 2, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lynx }).state;
+    expect([s.players.P1!.life, s.players.P2!.life]).toEqual([19, 18]);
+    const food = put(s, 'P1', 'food-token-blb', 'battlefield', { isToken: true });
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: food, ability: 0 }).state;
+    expect([onField(s, food), s.players.P1!.life]).toEqual([false, 19]);
+    // Without it, both work again.
+    moveCard({ s, ev: [] }, lynx, 'graveyard');
+    const food2 = put(s, 'P1', 'food-token-blb', 'battlefield', { isToken: true });
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: food2, ability: 0 }).state;
+    expect(s.players.P1!.life).toBe(22);
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = settle(shoveAt(s, toP2)).state;
+    expect(s.players.P2!.life).toBe(18);
+  });
+
+  it('Valley Flamecaller: Lizards, Mice, Otters and Raccoons you control deal 1 more damage', () => {
+    let s = game();
+    const flame = put(s, 'P1', 'valley-flamecaller');
+    const lizard = put(s, 'P1', 'test-lizard');
+    const mouse = put(s, 'P1', 'test-mouse');
+    const bear = put(s, 'P1', 'test-bear');
+    const captain = put(s, 'P1', 'brambleguard-captain');
+    const theirs = put(s, 'P2', 'test-lizard');
+    s = fight(s, [flame, lizard, mouse, bear, captain].map((attacker) => ({ attacker, defender: 'P2' })), { P2: [{ blocker: theirs, attacker: captain }] }, { targets: (o) => o.find((x) => x[0]?.kind === 'card' && x[0].card === bear) ?? o[0]! }).state;
+    // Flamecaller 3+1, Lizard 1+1, Mouse 1+1, the Bear 1+2 from the Captain's trigger (not a Lizard, Mouse, Otter or Raccoon): 11.
+    expect(s.players.P2!.life).toBe(9);
+    // Their Lizard isn't yours: 1 damage to the 2/3 Captain, which deals 2 back.
+    expect([s.cards[captain]!.damage, zone(s, theirs)]).toEqual([1, 'graveyard']);
+  });
+
+  it("Memorial Team Leader's +1/+0 applies only during your turn (an \"each matching\" static with a turn condition)", () => {
+    const s = game();
+    put(s, 'P1', 'memorial-team-leader');
+    const bear = put(s, 'P1', 'test-bear');
+    expect(powerOf(s, s.cards[bear]!)).toBe(2);
+    expect(powerOf({ ...s, activePlayer: 'P2' }, s.cards[bear]!)).toBe(1);
+  });
+
+  it("Mana Sculpt cast on an opponent's turn adds its mana at the beginning of your next main phase", () => {
+    let s = game();
+    put(s, 'P1', 'tomik-izzet-sparkmage');
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect(s.activePlayer).toBe('P2');
+    const theirs = put(s, 'P2', 'playful-shove', 'hand');
+    mana(s, 'P2', { R: 1, C: 1 });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: theirs, targets: [{ kind: 'player', player: 'P1' }] });
+    s = act(s, { type: 'PassPriority', player: 'P2' });
+    const sculpt = put(s, 'P1', 'mana-sculpt', 'hand');
+    mana(s, 'P1', { U: 2, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: sculpt, targets: [card(theirs)] }).state;
+    expect(zone(s, theirs)).toBe('graveyard');
+    // Not their second main phase: yours.
+    s = settle(goTo(s, 'main2')).state;
+    expect(s.players.P1!.manaPool.C).toBe(0);
+    s = settle(goTo(goTo(s, 'end'), 'main1')).state;
+    expect([s.activePlayer, s.players.P1!.manaPool.C]).toEqual(['P1', 2]);
+  });
+});
+
+describe('BLB8d part 2: card text', () => {
+  it("reads as the Oracle text does", () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d['artists-talent']!)).toBe('Whenever you cast a noncreature spell, you may discard a card and if you do, draw a card. Level 2 — Noncreature spells you cast cost {1} less to cast. Level 3 — If a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead.');
+    expect(d['artists-talent']!.activated!.map(activatedText)).toEqual(['{2}{R}: it becomes level 2. Activate only as a sorcery', '{2}{R}: it becomes level 3. Activate only as a sorcery']);
+    expect(rulesSummary(d['blacksmiths-talent']!)).toBe('When this enters, create a sword token. Level 2 — At the beginning of combat on your turn, attach target Equipment you control to up to one target creature you control. Level 3 — During your turn, equipped creatures you control have double strike and haste.');
+    expect(d['blacksmiths-talent']!.activated!.map(activatedText)).toEqual(['{2}{R}: it becomes level 2. Activate only as a sorcery', '{3}{R}: it becomes level 3. Activate only as a sorcery']);
+    expect(rulesSummary(d['sword-token-blb']!)).toBe('Equipped creature gets +1/+1. Equip {2}.');
+    expect(rulesSummary(d['dragonhawk-fates-tempest']!)).toBe('5/5 Flying. Whenever this enters or attacks, exile the top X cards of your library, where X is the number of creatures you control with power 4 or greater; until your next end step, you may play those cards and at the beginning of your next end step, deal 2 damage to each opponent for each of those cards that are still exiled.');
+    expect(rulesSummary(d['reptilian-recruiter']!)).toBe("4/2 Trample. When this enters, choose target creature. If that creature's power is 2 or less or if you control another Lizard, gain control of it until end of turn, untap it, and it gains haste until end of turn.");
+    expect(rulesSummary(d['sunspine-lynx']!)).toBe("5/4 Players can't gain life. Damage can't be prevented. When this enters, deal damage to each player equal to the number of nonbasic lands that player controls.");
+    expect(rulesSummary(d['valley-flamecaller']!)).toBe('3/3 If a Lizard, Mouse, Otter, or Raccoon you control would deal damage to a permanent or player, it deals that much damage plus 1 instead.');
+    expect(rulesSummary(d['tomik-izzet-sparkmage']!)).toBe('1/2 Prowess. If a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead.');
+    expect(rulesSummary(d['memorial-team-leader']!)).toContain('During your turn, other creatures you control get +1/+0');
   });
 });

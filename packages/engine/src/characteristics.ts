@@ -390,6 +390,8 @@ export function staticAffects(s: GameState, source: CardInstance, spec: StaticSp
   if (spec.affects === 'EachMatching') {
     // An ability an Equipment grants to others while attached (Dancer's Chakrams).
     if (spec.conditions?.includes('attached') && !source.attachedTo) return false;
+    // "During your turn, ..." (Memorial Team Leader, Blacksmith's Talent).
+    if (spec.conditions?.includes('yourTurn') && s.activePlayer !== source.controller) return false;
     // Filters avoid power/toughness; subtypes are evaluated separately in layer 4.
     return c.zone === 'battlefield' && matchesObject(s, spec.filter, c, { controller: source.controller, source: source.id });
   }

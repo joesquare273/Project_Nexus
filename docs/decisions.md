@@ -1050,6 +1050,16 @@ an emblem's static ability, and a defined power or toughness
 (`powerFromCount`, `ptPlusCounts`). A new card that needs one needs its order
 built first.
 
+## 2026-12-25: The order of damage increases (known simplification)
+
+When several replacement effects change the same damage, the player being
+dealt damage (or the damaged permanent's controller) chooses their order
+(rule 616.1). The engine doesn't ask: it doubles first (Trance Kuja, Stagger)
+and adds "that much damage plus N" (Valley Flamecaller, Artist's Talent,
+Tomik, Izzet Sparkmage) after every doubling, the order that deals the least
+damage, which that player would almost always choose. Damage redirection
+(Ancient Adamantoise) comes before both, and prevention after.
+
 ## 2026-12-22: Osteomancer Adept's forage casting (known simplification)
 
 Osteomancer Adept lets you cast creature spells from your graveyard "by

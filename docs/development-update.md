@@ -18,6 +18,36 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8d part 2: the last six red cards (2026-12-25)
+
+Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian
+Recruiter; Sunspine Lynx; Valley Flamecaller (docs/bloomburrow.md, "BLB8d:
+red, part 2"). None are in the Commander decks. The red cards are done.
+
+- Statics: `damagePlus` ({ amount, sources?, noncombat?, toOpponents? },
+  applied after every doubling, `damagePlusFor` in `state.ts`; Tomik, Izzet
+  Sparkmage's `noncombatDamageToOpponentsPlusOne` became one),
+  `playersCantGainLife` and `damageCantBePrevented`.
+- Effects: `perPlayerMatching` on DealDamage (Sunspine Lynx),
+  `attachPreviousTarget` on Attach (Blacksmith's Talent: the Equipment is the
+  target slot before the creature's), `orIfYouControl` beside
+  `ifPreviousTargetPowerAtMost` (Reptilian Recruiter), and `keepExiledToPlay`
+  on CreateDelayedTrigger with the amount `{ of: 'stillExiledThisWay' }`
+  (Dragonhawk; ExileTopCardToPlay records `Resolving.exiledTopToPlay`).
+  `validate.ts` knows the new amount. Redaction: both new id lists sit inside
+  `resolving` and `delayedTriggers`, already rewritten per player.
+- Fix: "each matching" statics with the `yourTurn` condition applied on every
+  turn (Memorial Team Leader's +1/+0 stayed on during opponents' turns).
+- Fix: `untilFires` delayed triggers were dropped at the end of the turn
+  they were made (Mana Sculpt cast on an opponent's turn never added its
+  mana); cleanup keeps them now.
+- Sword token (TBLB 28) in `tokens.json` and the Scryfall cache.
+- Narration for all of the above; a Class's abilities read in level order.
+- decisions.md: "2026-12-25: The order of damage increases".
+- BLB8a-f: 54 left.
+- Tests: `blb-set-cards.test.ts`, "BLB8d part 2: red" (12 tests) and "BLB8d
+  part 2: card text".
+
 ### The priority label shows yours only when you can act (2026-12-24)
 
 User report: the phase bar's gold "You have priority" flashed about once a

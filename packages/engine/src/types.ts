@@ -1234,7 +1234,9 @@ export type Amount =
         /** Votes cast for `vote` (council's dilemma: Fateful Tempest). */
         | 'votesFor'
         /** The total mana value of cards this spell or ability milled (Fateful Tempest). */
-        | 'manaValueMilledThisWay';
+        | 'manaValueMilledThisWay'
+        /** How many of the effect's `exiledThisWay` cards are still in exile as the same objects (Dragonhawk, Fate's Tempest). */
+        | 'stillExiledThisWay';
       /** For `votesFor`: which option. */
       vote?: string;
       plus?: number;
@@ -1671,6 +1673,28 @@ export interface EffectSpec {
   ifPreviousTargetPowerAtLeast?: number;
   /** Only if the previous target's power is at most this; its last known power if it left the battlefield (Driftgloom Coyote: "if that creature had power 2 or less"). */
   ifPreviousTargetPowerAtMost?: number;
+  /**
+   * With `ifPreviousTargetPowerAtMost`: it also happens if you control at least `atLeast` (default 1) permanents
+   * matching `filter` (Reptilian Recruiter: "If that creature's power is 2 or less or if you control another Lizard").
+   */
+  orIfYouControl?: { filter: ObjectFilter; atLeast?: number };
+  /**
+   * DealDamage to players: each player is dealt damage equal to the number of permanents matching this filter that
+   * they control, instead of `amount` (Sunspine Lynx: "it deals damage to each player equal to the number of nonbasic
+   * lands that player controls").
+   */
+  perPlayerMatching?: ObjectFilter;
+  /**
+   * Attach: attach the previous target (an Equipment or Aura) to this effect's targets, rather than the source
+   * (Blacksmith's Talent: "attach target Equipment you control to up to one target creature you control").
+   */
+  attachPreviousTarget?: boolean;
+  /**
+   * CreateDelayedTrigger: the delayed trigger's effects remember the cards ExileTopCardToPlay exiled earlier in this
+   * resolution, each as the object it became in exile (their `exiledThisWay`), for `{of: 'stillExiledThisWay'}`
+   * (Dragonhawk, Fate's Tempest: "for each of those cards that are still exiled").
+   */
+  keepExiledToPlay?: boolean;
   /** Only happens if the source's power is at least this ("if Cloud has power 7 or greater"). */
   ifSourcePowerAtLeast?: number;
   /** Only happens if the source has at least this many +1/+1 counters ("then if it has three or more +1/+1 counters on it"). */
@@ -2579,8 +2603,14 @@ export interface StaticSpec {
   opponentCreaturesExiledInsteadOfDying?: boolean;
   /** "Artifacts and creatures entering the battlefield don't cause abilities to trigger" (Karn, Argent Defender; rule 603.2g). */
   enteringArtifactsAndCreaturesDontTrigger?: boolean;
-  /** "If a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead" (Tomik, Izzet Sparkmage). */
-  noncombatDamageToOpponentsPlusOne?: boolean;
+  /**
+   * "If a source you control would deal damage ..., it deals that much damage plus N instead": `amount` more damage
+   * from sources this card's controller controls that match `sources`; with `noncombat`, only noncombat damage, and
+   * with `toOpponents`, only to an opponent or a permanent an opponent controls. Tomik, Izzet Sparkmage and Artist's
+   * Talent (level 3: plus 2) are noncombat to opponents; Valley Flamecaller: "If a Lizard, Mouse, Otter, or Raccoon
+   * you control would deal damage to a permanent or player, it deals that much damage plus 1 instead."
+   */
+  damagePlus?: { amount: number; sources?: ObjectFilter; noncombat?: boolean; toOpponents?: boolean };
   /** "Instant and sorcery spells you control have split second" (Samut, Tyrant of Naktamun; rule 702.61). */
   yourInstantsAndSorceriesHaveSplitSecond?: boolean;
   /** "Each instant and sorcery card in your hand has miracle {2}" (Lorehold, the Historian; rule 702.94a): the miracle cost. */
@@ -2801,6 +2831,10 @@ export interface StaticSpec {
   controllerProtectedFromOpponents?: boolean;
   /** Archfiend of Despair: "Your opponents can't gain life." */
   opponentsCantGainLife?: boolean;
+  /** Sunspine Lynx: "Players can't gain life." */
+  playersCantGainLife?: boolean;
+  /** Sunspine Lynx: "Damage can't be prevented." (all damage, combat or not; rule 615.12). */
+  damageCantBePrevented?: boolean;
   /** Serra's Emissary: you and creatures you control have protection from the card type chosen as it entered. */
   protectionFromChosenType?: boolean;
   /** Omnath, Locus of the Void: "If you would lose unspent mana, that mana becomes colorless instead." */
@@ -4326,6 +4360,8 @@ export interface Resolving {
   chosenTypes?: { creature: boolean; noncreature: boolean };
   /** Cards exiled by ExileTopCardToPlay in this resolution, waiting for AllowPlayExiledThisWay. */
   exiledToPlay?: InstanceId[];
+  /** Cards ExileTopCardToPlay exiled from your library in this resolution, each as the object it became in exile (for `keepExiledToPlay`). */
+  exiledTopToPlay?: { card: InstanceId; object: number }[];
   /** Subtypes of the cards chosen so far ("if you put a Town card into your hand this way"). */
   chosenSubtypes?: string[];
   /**

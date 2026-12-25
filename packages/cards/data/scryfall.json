@@ -41846,6 +41846,28 @@
     "scryfallId": "f5208aff-a33e-48d9-94eb-98a517099741",
     "relatedTokens": []
   },
+  "sword-token-blb": {
+    "name": "Sword",
+    "typeLine": "Token Artifact — Equipment",
+    "oracleText": "Equipped creature gets +1/+1\nEquip {2}",
+    "set": "tblb",
+    "number": "28",
+    "artist": "Vincent Christiaens",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/b/b/bb1e78e6-a9e7-48a4-9231-61fb331c5837.jpg?1783909763",
+      "normal": "https://cards.scryfall.io/normal/front/b/b/bb1e78e6-a9e7-48a4-9231-61fb331c5837.jpg?1783909763",
+      "large": "https://cards.scryfall.io/large/front/b/b/bb1e78e6-a9e7-48a4-9231-61fb331c5837.jpg?1783909763",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/b/b/bb1e78e6-a9e7-48a4-9231-61fb331c5837.jpg?1783909763"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/28/sword?utm_source=api",
+    "scryfallId": "bb1e78e6-a9e7-48a4-9231-61fb331c5837",
+    "relatedTokens": [
+      {
+        "name": "Sword",
+        "scryfallId": "bb1e78e6-a9e7-48a4-9231-61fb331c5837"
+      }
+    ]
+  },
   "swords-to-plowshares": {
     "name": "Swords to Plowshares",
     "typeLine": "Instant",

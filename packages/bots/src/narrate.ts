@@ -222,6 +222,12 @@ function conditioned(e: EffectSpec, text: string): string {
   const more = e.ifCount && e.ifCount.atLeast === 1 && !e.ifCount.not ? OPPONENT_HAS_MORE[e.ifCount.count] : undefined;
   if (more) return `if an opponent ${more} than you, ${text}`;
   // Driftgloom Coyote: "If that creature had power 2 or less".
+  if (e.ifPreviousTargetPowerAtMost !== undefined && e.orIfYouControl) {
+    const f = e.orIfYouControl.filter;
+    const { other: another, ...rest } = f;
+    const other = another ? `another ${kindText(rest)}` : aOrAn(kindText(f));
+    return `if that creature's power is ${e.ifPreviousTargetPowerAtMost} or less or if you control ${other}, ${text}`;
+  }
   if (e.ifPreviousTargetPowerAtMost !== undefined) return `if that creature had power ${e.ifPreviousTargetPowerAtMost} or less, ${text}`;
   // Tannuk, Harvestrite Host: "If this is the second time this ability has resolved this turn".
   if (e.ifNthResolutionThisTurn !== undefined) return `if this is the ${ORDINALS[e.ifNthResolutionThisTurn] ?? `${e.ifNthResolutionThisTurn}th`} time this ability has resolved this turn, ${text}`;
@@ -259,6 +265,26 @@ function effectTexts(effects: readonly EffectSpec[]): string[] {
     }
     if (e.perAnyTarget && e.target === 'PreviousTarget') {
       out.push(conditioned(e, effectText(e, { each: several })));
+      continue;
+    }
+    // Blacksmith's Talent: "attach target Equipment you control to up to one target creature you control".
+    const nextEffect = effects[i + 1];
+    if (e.effect === 'ChooseTarget' && nextEffect?.effect === 'Attach' && nextEffect.attachPreviousTarget) {
+      out.push(`attach ${targetText(e).replace(/^target (\w+) permanent/, 'target $1')} to ${targetText(nextEffect)}`);
+      i++;
+      continue;
+    }
+    // Reptilian Recruiter: "choose target creature. If ..., gain control of that creature until end of turn, untap it,
+    // and it gains haste until end of turn": one condition for the run of effects that share it.
+    if (e.ifPreviousTargetPowerAtMost !== undefined && e.orIfYouControl) {
+      const key = (x: EffectSpec) => JSON.stringify([x.ifPreviousTargetPowerAtMost, x.orIfYouControl]);
+      let k = 1;
+      while (effects[i + k] && key(effects[i + k]!) === key(e)) k++;
+      const bare = (x: EffectSpec) => effectText({ ...x, ifPreviousTargetPowerAtMost: undefined, orIfYouControl: undefined });
+      const text = conditioned(e, listText(effects.slice(i, i + k).map(bare), 'and'));
+      if (prev?.effect === 'ChooseTarget' && out.length) out[out.length - 1] = `${out[out.length - 1]}. ${capitalize(text)}`;
+      else out.push(text);
+      i += k - 1;
       continue;
     }
     // Flamecache Gecko: "add {B}{R}" (one effect per color).
@@ -302,6 +328,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ExileUntilOpponentMonarch': return `exile ${who} until an opponent becomes the monarch`;
     case 'ChooseFate': return 'An opponent chooses an exiled card for the bottom of your library; return the other tapped';
     case 'DealDamage':
+      if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'stillExiledThisWay') return `deal ${e.amount.times ?? 1} damage to ${who} for each of those cards that are still exiled`;
+      // Sunspine Lynx: "it deals damage to each player equal to the number of nonbasic lands that player controls".
+      if (e.perPlayerMatching) return `deal damage to ${who} equal to the number of ${subjectText(e.perPlayerMatching, 'permanent', true)} that player controls`;
       return `deal ${n} damage to ${who}`;
     case 'Destroy':
       if (e.ofChosenCardType) return 'destroy all permanents of the chosen type';
@@ -630,6 +659,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ExileTopCardToPlay':
       // "Exile the top card of your library. Until end of turn, you may play that card" (Emberheart Challenger, Urza).
       if (e.thisTurn) return `exile the top ${(e.amount ?? 1) === 1 ? 'card' : `${n} cards`} of your library; until end of turn, you may play ${(e.amount ?? 1) === 1 ? 'it' : 'them'}${e.free ? ' without paying its mana cost' : ''}`;
+      if (e.playUntil && typeof e.amount === 'object' && 'matching' in e.amount) {
+        return `exile the top X cards of your library, where X is the number of ${subjectText(e.amount.matching, 'permanent', true)}; until ${e.playUntil === 'endOfYourNextTurn' ? 'the end of your next turn' : 'your next end step'}, you may play those cards`;
+      }
       if (e.playUntil) return `exile the top ${(e.amount ?? 1) === 1 ? 'card' : `${SLOT_WORDS[Number(e.amount)] ?? n} cards`} of your library; until ${e.playUntil === 'endOfYourNextTurn' ? 'the end of your next turn' : 'your next end step'}, you may play ${(e.amount ?? 1) === 1 ? 'it' : 'them'}`;
       return 'exile the top card of your library; you may play it for as long as you control this';
     case 'AddMana':
@@ -675,6 +707,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
         const at = text.indexOf(', ');
         return `${text.slice(0, at).replace(/^Whenever/, 'whenever')}${e.thisCombat ? ' this combat' : ' this turn'}${text.slice(at)}`;
       }
+      if (e.next && e.trigger?.when === 'EndStep') return `at the beginning of your next end step, ${effectTexts(e.trigger.effects).join(' and ')}`;
       return 'until end of turn, a delayed triggered ability';
     case 'ExileAndCopyToCast':
       return `exile ${who}; you may cast a copy of it${e.castCost ? ` by paying ${e.castCost}` : ''}`;
@@ -1040,7 +1073,9 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
       : []),
     ...(f.nonSubtypes ?? []).map((t) => `non-${t} `),
     ...(f.nonTypes ?? []).map((t) => `non${t} `),
+    ...(f.nonSupertypes ?? []).map((t) => `non${t.toLowerCase()} `),
     f.tapped ? 'tapped ' : '',
+    f.equipped ? 'equipped ' : '',
     // Gossip's Talent: "target attacking creature with power 3 or less".
     f.attacking ? 'attacking ' : '',
     f.token === false ? 'nontoken ' : '',
@@ -1337,6 +1372,24 @@ export function rulesSummary(def: CardDefinition): string {
       parts.push(`During your turn, you may cast ${cfg.filter.types.join(' and ')} spells from your graveyard by paying ${cfg.payLife} life in addition to their other costs`);
     }
     if (st.exileInsteadOfYourGraveyard) parts.push('If a card or token would be put into your graveyard from anywhere, exile it instead');
+    const staticLevel = st.ifClassLevelAtLeast !== undefined ? `Level ${st.ifClassLevelAtLeast} — ` : '';
+    // Sunspine Lynx.
+    if (st.playersCantGainLife) parts.push(`${staticLevel}Players can't gain life`);
+    if (st.damageCantBePrevented) parts.push(`${staticLevel}Damage can't be prevented`);
+    // Valley Flamecaller: "If a Lizard, Mouse, Otter, or Raccoon you control would deal damage to a permanent or player, it
+    // deals that much damage plus 1 instead"; Tomik, Izzet Sparkmage and Artist's Talent: "If a source you control would
+    // deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 (2) instead".
+    const dp = st.damagePlus;
+    if (dp) {
+      const sources = dp.sources?.subtypes?.length && Object.keys(dp.sources).length === 1 ? aOrAn(listText(dp.sources.subtypes, 'or')) : dp.sources ? aOrAn(subjectText(dp.sources, 'permanent')) : 'a source';
+      const to = dp.toOpponents ? 'an opponent or a permanent an opponent controls' : 'a permanent or player';
+      parts.push(`${staticLevel}If ${sources} you control would deal ${dp.noncombat ? 'noncombat ' : ''}damage to ${to}, it deals that much damage plus ${dp.amount} instead`);
+    }
+    // Artist's Talent: "Noncreature spells you cast cost {1} less to cast."
+    const less = st.spellCostReduction;
+    if (less?.generic && less.filter && Object.keys(less).every((k) => k === 'generic' || k === 'filter')) {
+      parts.push(`${staticLevel}${capitalize(subjectText(less.filter, 'spell', true))} you cast cost {${less.generic}} less to cast`);
+    }
     // Long River Lurker: "Other Frogs you control have ward {1}"; Bronze Guardian: "Other artifacts you control have ward {2}".
     if (st.affects === 'EachMatching' && st.ward !== undefined && Object.keys(st).every((k) => ['affects', 'filter', 'ward'].includes(k))
       && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other'].includes(k))) {
@@ -1380,10 +1433,11 @@ export function rulesSummary(def: CardDefinition): string {
     const CONDITION_TEXT: Record<string, string> = {
       threshold: 'Threshold — as long as there are seven or more cards in your graveyard, ',
       lostLifeThisTurn: "As long as you've lost life this turn, ",
+      yourTurn: 'During your turn, ',
     };
     const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions', 'keywords', 'ifClassLevelAtLeast'].includes(k))
       && (st.conditions?.length ?? 0) <= 1 && (st.conditions ?? []).every((c) => c in CONDITION_TEXT)
-      && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other', 'token'].includes(k))
+      && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other', 'token', 'equipped'].includes(k))
       && (st.toughness === undefined || typeof st.toughness === 'number')
       && (st.power === undefined || typeof st.power === 'number' || (typeof st.power === 'object' && 'matching' in st.power && Object.keys(st.power).length === 1));
     const changes = st.power !== undefined || st.toughness !== undefined || st.cantBeBlocked || !!st.keywords?.length;
@@ -1488,6 +1542,11 @@ export function rulesSummary(def: CardDefinition): string {
         ? "Not built yet: can't be played"
         : "Not built yet: can't be cast",
     );
+  }
+  // A Class reads level by level (Artist's Talent: its level 1 trigger, then "Level 2 — ...", then "Level 3 — ...").
+  if (def.subtypes?.includes('Class')) {
+    const levelOf = (text: string) => Number(/^Level (\d+) — /.exec(text)?.[1] ?? /^When this Class becomes level (\d+)/.exec(text)?.[1] ?? 0);
+    parts.sort((a, b) => levelOf(a) - levelOf(b));
   }
   let body = parts.join('. ');
   // An Aura's "equipped creature" is the one it enchants.

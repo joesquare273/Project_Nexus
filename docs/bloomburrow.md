@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8d part 1, 2026-12-24: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8d part 2, 2026-12-25: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's or BLB8d part 1's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's or BLB8d's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,7 +174,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d: 19 in part 1, done 2026-12-24; Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21, multicolor and colorless 33 | 153 (60 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21, multicolor and colorless 33 | 153 (54 left) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
@@ -1153,3 +1153,78 @@ The cards:
 Nothing in this part is simplified.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts` (BLB8d part 1, 18 tests).
+
+## BLB8d: red, part 2 (built 2026-12-25)
+
+The last six red cards. None of them are in the Commander decks.
+
+New in the engine:
+
+- **Damage increases**: the static `damagePlus` ("it deals that much damage
+  plus N instead"), with `sources` (a filter on the source), `noncombat` and
+  `toOpponents` (an opponent or a permanent an opponent controls). It applies
+  to sources its controller controls, after every doubling (Trance Kuja,
+  Stagger); see docs/decisions.md. Tomik, Izzet Sparkmage's own field
+  (`noncombatDamageToOpponentsPlusOne`) became `damagePlus` too.
+- **"Players can't gain life"** (`playersCantGainLife`) and **"Damage can't
+  be prevented"** (`damageCantBePrevented`, any damage, beside the existing
+  combat-only field) as statics of a permanent.
+- **"Damage to each player equal to the number of ... that player
+  controls"** (`perPlayerMatching` on DealDamage).
+- **"Attach target Equipment you control to up to one target creature you
+  control"**: ChooseTarget for the Equipment, then Attach with
+  `attachPreviousTarget`; the Equipment is read from its own target slot.
+- **"For each of those cards that are still exiled"**: ExileTopCardToPlay
+  records the cards it exiles (`exiledTopToPlay`, with their objects), a
+  delayed trigger with `keepExiledToPlay` keeps them, and the amount
+  `stillExiledThisWay` counts those still in exile as the same objects.
+- **"If that creature's power is 2 or less or if you control another
+  Lizard"** (`orIfYouControl` beside `ifPreviousTargetPowerAtMost`).
+- Two bugs found on the way:
+  - an "each matching" static with "during your turn" applied on every turn
+    (Memorial Team Leader's +1/+0 to your other creatures stayed on during
+    opponents' turns); it now checks the turn;
+  - a delayed trigger that waits until it fires (`untilFires`: Mana Sculpt's
+    "at the beginning of your next main phase") was dropped at the end of the
+    turn it was made; cast on an opponent's turn, Mana Sculpt's mana never
+    came. Such triggers now wait.
+- Narration: the new statics (with their Class level), a Class's abilities
+  in level order, "nonbasic lands", "equipped creatures you control", "during
+  your turn", the Recruiter's one condition for its three effects, "at the
+  beginning of your next end step" and "exile the top X cards, where X is".
+- The Sword token (`sword-token-blb`, TBLB 28) is in `tokens.json`.
+
+The cards:
+
+- **Artist's Talent** {1}{R} Class: whenever you cast a noncreature spell,
+  you may discard a card; if you do, draw a card. Level 2 ({2}{R}):
+  noncreature spells you cast cost {1} less. Level 3 ({2}{R}): noncombat
+  damage your sources would deal to an opponent or a permanent an opponent
+  controls is that much plus 2.
+- **Blacksmith's Talent** {R} Class: when it enters, create a Sword
+  (Equipment, "Equipped creature gets +1/+1", equip {2}). Level 2 ({2}{R}):
+  at the beginning of combat on your turn, attach target Equipment you
+  control to up to one target creature you control. Level 3 ({3}{R}): during
+  your turn, equipped creatures you control have double strike and haste.
+- **Dragonhawk, Fate's Tempest** {3}{R}{R}, 5/5 flying legendary Bird
+  Dragon: whenever it enters or attacks, exile the top X cards of your
+  library, X the number of creatures you control with power 4 or greater
+  (Dragonhawk counts itself); you may play them until your next end step. At
+  the beginning of your next end step, 2 damage to each opponent for each of
+  those cards still in exile.
+- **Reptilian Recruiter** {3}{R}{R}, 4/2 trample Lizard Warrior: when it
+  enters, choose target creature. If its power is 2 or less, or you control
+  another Lizard, gain control of it until end of turn, untap it, and it
+  gains haste until end of turn.
+- **Sunspine Lynx** {2}{R}{R}, 5/4 Elemental Cat: players can't gain life;
+  damage can't be prevented; when it enters, it deals damage to each player
+  equal to the number of nonbasic lands that player controls.
+- **Valley Flamecaller** {2}{R}, 3/3 Lizard Warlock: Lizards, Mice, Otters
+  and Raccoons you control deal 1 more damage to permanents and players.
+
+Simplified: the order of damage replacement effects isn't asked (rule
+616.1); docs/decisions.md, "2026-12-25: The order of damage increases".
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8d part 2: red" (12
+tests, with Memorial Team Leader's and Mana Sculpt's fixes) and "BLB8d part
+2: card text".

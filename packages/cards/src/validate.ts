@@ -149,6 +149,7 @@ function validateAmount(a: Amount | undefined, err: Err): void {
       'greatestPowerAsCast',
       'votesFor',
       'manaValueMilledThisWay',
+      'stillExiledThisWay',
       'opponentsWhoDidntDiscardTwoNonland',
       'previousTargetLoyalty',
       'revealedManaValue',

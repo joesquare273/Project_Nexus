@@ -957,6 +957,8 @@ export function changeLife(ctx: Ctx, playerId: PlayerId, delta: number): void {
   if (p.shielded) return;
   // Archfiend of Despair: "Your opponents can't gain life."
   if (delta > 0 && battlefield(ctx.s).some((c) => c.controller !== playerId && !c.phasedOut && defOf(ctx.s, c).statics?.some((st) => st.opponentsCantGainLife))) return;
+  // Sunspine Lynx: "Players can't gain life."
+  if (delta > 0 && battlefield(ctx.s).some((c) => !c.phasedOut && defOf(ctx.s, c).statics?.some((st) => st.playersCantGainLife && staticAffects(ctx.s, c, st, c)))) return;
   // The Wind Crystal: each one its controller controls doubles life they'd gain (rule 614.1a).
   if (delta > 0) {
     // Pest Rescuer's "+1" goes first, then doubling: the order that gains the most (the player chooses, rule 616.1).
@@ -972,6 +974,24 @@ export function changeLife(ctx: Ctx, playerId: PlayerId, delta: number): void {
   if (delta < 0) p.lifeLostThisTurn = (p.lifeLostThisTurn ?? 0) - delta;
   else p.lifeGainedThisTurn = (p.lifeGainedThisTurn ?? 0) + delta;
   ctx.ev.push({ type: 'LifeChanged', player: playerId, from, to: p.life });
+}
+
+/** The "deals that much damage plus N instead" total for damage from `source` to `target`. */
+function damagePlusFor(s: GameState, source: CardInstance, target: Target, combat: boolean): number {
+  const victim = target.kind === 'player' ? target.player : target.kind === 'card' && s.cards[target.card]?.zone === 'battlefield' ? s.cards[target.card]!.controller : undefined;
+  if (!victim) return 0;
+  let plus = 0;
+  for (const c of battlefield(s)) {
+    if (c.phasedOut || c.controller !== source.controller) continue;
+    for (const st of defOf(s, c).statics ?? []) {
+      const dp = st.damagePlus;
+      if (!dp || (dp.noncombat && combat) || (dp.toOpponents && victim === c.controller)) continue;
+      if (!staticAffects(s, c, st, c)) continue;
+      if (dp.sources && !matchesObject(s, dp.sources, source, { controller: c.controller, source: c.id })) continue;
+      plus += dp.amount;
+    }
+  }
+  return plus;
 }
 
 /** Deals damage from a source, applying deathtouch and lifelink. */
@@ -992,7 +1012,8 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     if (shell) target = { kind: 'card', card: shell.id };
   }
   // Frenzied Baloth: "Combat damage can't be prevented."
-  const unpreventable = s.damageUnpreventableTurn === s.turnNumber || combat && battlefield(s).some((c) => !c.phasedOut && !!defOf(s, c).statics?.some((st) => st.combatDamageCantBePrevented));
+  // Sunspine Lynx: "Damage can't be prevented."
+  const unpreventable = s.damageUnpreventableTurn === s.turnNumber || battlefield(s).some((c) => !c.phasedOut && !!defOf(s, c).statics?.some((st) => (st.damageCantBePrevented || combat && st.combatDamageCantBePrevented) && staticAffects(s, c, st, c)));
   // "Prevent all damage that would be dealt to you this turn" (Ultimate Magic: Holy).
   if (!unpreventable && target.kind === 'player' && s.players[target.player]!.preventDamageTurn === s.turnNumber) return;
   // Summon: Alexander: "prevent all damage that would be dealt to creatures you control this turn".
@@ -1002,16 +1023,12 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     const kujas = battlefield(s).filter((c) => c.controller === source.controller && !c.phasedOut && (defOf(s, c).statics ?? []).some((st) => st.doubleWizardDamage)).length;
     amount *= 2 ** kujas;
   }
-  // Tomik, Izzet Sparkmage: noncombat damage your sources deal to an opponent or their permanents, plus 1 each.
-  {
-    const victim = target.kind === 'player' ? target.player : target.kind === 'card' && s.cards[target.card]?.zone === 'battlefield' ? s.cards[target.card]!.controller : undefined;
-    if (!combat && victim && victim !== source.controller) {
-      amount += battlefield(s).filter((c) => c.controller === source.controller && !c.phasedOut && (defOf(s, c).statics ?? []).some((st) => st.noncombatDamageToOpponentsPlusOne)).length;
-    }
-  }
   // Stagger (Lightning, Army of One): damage to that player or their permanents is doubled.
   const hurt = target.kind === 'player' ? target.player : target.kind === 'card' ? s.cards[target.card]?.controller : undefined;
   if (hurt && (s.players[hurt]?.staggeredBy?.length ?? 0) > 0) amount *= 2 ** s.players[hurt]!.staggeredBy!.length;
+  // "It deals that much damage plus N instead" (Tomik, Artist's Talent, Valley Flamecaller), after every doubling: the
+  // order that deals the least, as the player dealt damage (or the permanent's controller) would choose (rule 616.1).
+  amount += damagePlusFor(s, source, target, combat);
   // Teferi's Reproach: protection from everything prevents all damage to that player.
   if (!unpreventable && target.kind === 'player' && s.players[target.player]!.shielded) return;
   // Serra's Emissary: protection from the chosen card type prevents that damage to its controller.
