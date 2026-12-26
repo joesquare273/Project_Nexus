@@ -365,6 +365,7 @@ function matchesFilter(
 function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, controller: PlayerId): boolean {
   const p = s.players[controller]!;
   if (spec.ifYouGainedLifeThisTurn && !((p.lifeGainedThisTurn ?? 0) > 0)) return false;
+  if (spec.ifYouLostLifeThisTurn && !((p.lifeLostThisTurn ?? 0) > 0)) return false;
   if (spec.ifVoid && s.voidTurn !== s.turnNumber) return false;
   if (spec.ifChosenOption !== undefined && s.cards[source]?.chosenOption !== spec.ifChosenOption) return false;
   if (spec.ifNotPrepared && s.cards[source]?.prepared) return false;

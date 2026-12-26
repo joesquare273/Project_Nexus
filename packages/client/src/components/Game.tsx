@@ -2143,6 +2143,7 @@ function PromptBar(p: PromptProps) {
                   : c.purpose === 'exiledToGraveyard' ? "to put into its owner's graveyard"
                   : c.purpose === 'shuffleIntoLibrary' ? 'to shuffle into your library'
                   : c.purpose === 'iterateHand' ? 'to put into your hand'
+                  : c.purpose === 'playOneExiled' ? 'that you may play until end of turn (the other stays exiled)'
                   : c.purpose === 'castOneFree' ? 'to cast without paying its mana cost (or none); the rest go into your hand'
                   : c.purpose === 'denyCast' ? 'that the caster can’t cast; they may cast up to two of the others free'
                   : c.purpose === 'tokenModel' ? 'for each other token you control to become a copy of (or none)'

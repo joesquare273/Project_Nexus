@@ -1854,6 +1854,11 @@ export interface EffectSpec {
   manaValueAtMostCount?: CountKind;
   /** ExileTopCardToPlay: playable until your next end step, or until the end of your next turn. */
   playUntil?: 'yourNextEndStep' | 'endOfYourNextTurn';
+  /**
+   * ExileTopCardToPlay: "Exile the top two cards of your library. Choose one of them. Until end of turn, you may play
+   * that card" (Fireglass Mentor): the cards are exiled, then one is chosen (`playOneExiled`) and only it may be played.
+   */
+  chooseOneToPlay?: boolean;
   /** ExileTopCardToPlay: playable until another card is exiled with the same source (Furious Rise). */
   untilNextFromSource?: boolean;
   /** Only if the last coin flip of this spell or ability was won ("If you win the flip, ..."). */
@@ -2336,6 +2341,8 @@ export interface TriggerSpec {
   ifNotEnteredThisTurn?: boolean;
   /** Intervening "if": "if you gained life this turn". */
   ifYouGainedLifeThisTurn?: boolean;
+  /** Intervening "if": "if you lost life this turn"; with `ifYouGainedLifeThisTurn`, "if you gained and lost life this turn" (Lunar Convocation). */
+  ifYouLostLifeThisTurn?: boolean;
   /** Only while the option chosen as the source entered is this one (Windcrag Siege: "Jeskai"). */
   ifChosenOption?: string;
   /** Void: intervening "if a nonland permanent left the battlefield this turn or a spell was warped this turn". */
@@ -4404,7 +4411,7 @@ export interface CardChoice {
   markPrevious?: boolean;
   player: PlayerId;
   /** What happens to the chosen cards: discarded, sacrificed, kept (and the other candidates sacrificed), or put onto the battlefield. */
-  purpose: 'auraHost' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'attachOneOf' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'topOrder' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder' | 'exileNamedToSearch' | /** Forage (rule 701.61): one Food you control or three cards from your graveyard. */ 'forage';
+  purpose: 'auraHost' | 'playOneExiled' | 'battlefieldElseHand' | 'devourOnEntry' | 'tap' | 'search' | 'digLands' | 'removeCountersOnEntry' | 'attachToSource' | 'attachOneOf' | 'hideaway' | 'copyOnEntry' | 'fateBottom' | 'handSize' | 'discard' | 'sacrifice' | 'keep' | 'battlefield' | 'destroy' | 'hand' | 'reanimate' | 'keepVow' | 'library' | 'offerDraw' | 'payHalfLife' | 'payToAvoidCounter' | 'handToTop' | 'distributeCounter' | 'divideDamage' | 'addCounters' | 'lookTop' | 'exileFromGraveyard' | 'castFree' | 'removeLore' | 'memories' | 'castOrTreasure' | 'counterUpTo' | 'attachToTarget' | 'bounce' | 'link' | 'counter' | 'attachSource' | 'mayDraw' | 'mark' | 'dredge' | 'discardOrSacrifice' | 'separatePiles' | 'choosePile' | 'manifestDread' | 'exiledToGraveyard' | 'amass' | 'giveToOpponent' | 'wheel' | 'revealOutside' | 'pickOutside' | 'wardDiscard' | 'wardSacrifice' | 'shuffleIntoLibrary' | 'copyCard' | 'iterateHand' | 'iterateBottom' | 'tokenModel' | 'castOneFree' | 'denyCast' | 'exile' | 'graveyardInstead' | 'drawnThisTurn' | 'payLifeToKeep' | 'topOrder' | 'damageSource' | 'bottomOrder' | 'copyToken' | 'proliferate' | 'conniveOrder' | 'exileNamedToSearch' | /** Forage (rule 701.61): one Food you control or three cards from your graveyard. */ 'forage';
   /** The cards to choose from. */
   cards: InstanceId[];
   min: number;

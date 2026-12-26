@@ -146,6 +146,9 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   if (e.target === 'AllPermanents' && e.filter?.subtypes && e.filter.subtypes.length > 1 && Object.keys(e.filter).every((k) => ['types', 'subtypes', 'controller'].includes(k)) && (e.filter.types ?? ['creature']).join() === 'creature') {
     return `all ${listText(e.filter.subtypes.map(pluralType), 'and')}${e.filter.controller === 'You' ? ' you control' : ''}`;
   }
+  // Finneas, Ace Archer: "each other creature you control that's a token or a Rabbit".
+  const tokenOr = e.filter?.anyOf?.length === 2 && e.filter.anyOf[0]!.token === true && Object.keys(e.filter.anyOf[0]!).length === 1 && e.filter.anyOf[1]!.subtypes?.length === 1 ? e.filter.anyOf[1]!.subtypes[0] : undefined;
+  if (e.target === 'AllPermanents' && tokenOr && (e.filter!.types ?? ['creature']).join() === 'creature') return `each ${e.filter!.other ? 'other ' : ''}creature${e.filter!.controller === 'You' ? ' you control' : ''} that's a token or ${aOrAn(tokenOr)}`;
   if (e.target === 'AllPermanents' && e.filter) return `all ${subjectText(e.filter, 'permanent', true)}`;
   // "Any number of target Equipment" (Armory Automaton, Deepglow Skate, Perpetual Timepiece);
   // "up to that many target ..." (Loamcrafter Faun, Seasoned Cryomancer); "up to three target ..." (Scout for Survivors).
@@ -236,7 +239,11 @@ function conditioned(e: EffectSpec, text: string): string {
   // Rabbit Response, Sonar Strike: "If you control a Rabbit".
   if (e.ifYouControl && (e.ifYouControl.atLeast ?? 1) === 1) return `if you control ${aOrAn(kindText(e.ifYouControl.filter))}, ${text}`;
   // Azure Beastbinder: "If it's a creature"; Splash Portal: "If that creature is a Bird, Frog, Otter, or Rat".
+  // Finneas, Ace Archer: "Then if creatures you control have total power 10 or greater, draw a card."
+  if (e.ifCount?.count === 'TotalPowerOfCreaturesYouControl' && !e.ifCount.not) return `if creatures you control have total power ${e.ifCount.atLeast} or greater, ${text}`;
   const is = e.ifPreviousTargetIs;
+  // Dreamdew Entrancer: "If you control that creature, draw two cards."
+  if (is?.controller === 'You' && Object.keys(is).length === 1) return `if you control that creature, ${text}`;
   if (is?.token === true && Object.keys(is).length === 1) return `if that creature is a token, ${text}`;
   if (is?.types?.length === 1 && Object.keys(is).length === 1) return `if it's ${aOrAn(is.types[0]!)}, ${text}`;
   if (is?.subtypes?.length && Object.keys(is).length === 1) return `if that creature is ${aOrAn(listText(is.subtypes, 'or'))}, ${text}`;
@@ -674,6 +681,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ExileUntilSourceLeaves':
       return `exile ${who} until this leaves the battlefield`;
     case 'ExileTopCardToPlay':
+      // Fireglass Mentor: "Exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card."
+      if (e.chooseOneToPlay) return `exile the top ${SLOT_WORDS[Number(e.amount ?? 1)] ?? n} cards of your library. Choose one of them. Until end of turn, you may play that card`;
       // "Exile the top card of your library. Until end of turn, you may play that card" (Emberheart Challenger, Urza).
       if (e.thisTurn) return `exile the top ${(e.amount ?? 1) === 1 ? 'card' : `${n} cards`} of your library; until end of turn, you may play ${(e.amount ?? 1) === 1 ? 'it' : 'them'}${e.free ? ' without paying its mana cost' : ''}`;
       if (e.playUntil && typeof e.amount === 'object' && 'matching' in e.amount) {
@@ -841,7 +850,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'GraveyardToLibraryBottom': return 'put all the cards from their graveyard on the bottom of their library in a random order';
     case 'CantCastSpellsThisTurn': return "they can't cast spells this turn";
     case 'Transform': return `${e.optional ? 'you may ' : ''}transform it`;
-    case 'ExileAndReturn': return `exile ${e.target === 'This' || e.target === 'TriggeringObject' ? 'it' : who}, then return it to the battlefield ${e.transformed ? 'transformed ' : ''}under its owner's control`;
+    // Lilysplash Mentor, Daydream: "with a +1/+1 counter on it".
+    case 'ExileAndReturn': return `exile ${e.target === 'This' || e.target === 'TriggeringObject' ? 'it' : who}, then return it to the battlefield ${e.transformed ? 'transformed ' : ''}under its owner's control${e.counters ? ` with ${countersText(e.counters, e.counter)} on it` : ''}`;
     case 'Meld': return 'exile it and its meld partner, then meld them';
     case 'EachMatchingDealsDamage': return `each ${subjectText(e.filter ?? {}, 'creature')} deals damage equal to its power to it`;
     case 'RollDie': return `roll a d${typeof e.amount === 'number' ? e.amount : 'X'}`;
@@ -982,8 +992,12 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return 'prevent all damage that would be dealt to creatures you control this turn';
     case 'AddSubtypes':
       return `${who} becomes ${(e.addSubtypes ?? []).join(' ')} in addition to its other types`;
-    case 'SearchLibraryToTop':
-      return `${who} searches their library for a card${e.revealFound ? ', reveals it,' : ''} then shuffles and puts that card on top`;
+    case 'SearchLibraryToTop': {
+      // Fountainport Bell: "you may search your library for a basic land card, reveal it, then shuffle and put that card on top".
+      const what = e.filter && Object.keys(e.filter).length ? subjectText({ ...e.filter, controller: undefined }, 'card', false, true) : 'card';
+      if (you) return `${e.optional ? 'you may ' : ''}search your library for ${aOrAn(what)}${e.revealFound ? ', reveal it,' : ''} then shuffle and put that card on top`;
+      return `${who} searches their library for ${aOrAn(what)}${e.revealFound ? ', reveals it,' : ''} then shuffles and puts that card on top`;
+    }
     case 'SearchLibraryToGraveyard':
       return `search your library for an ${e.filter?.types?.join(' or ') ?? ''} card and put it into your graveyard`;
     case 'SearchLibraryToHand':
@@ -1100,6 +1114,8 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
     ...(f.nonSubtypes ?? []).map((t) => `non-${t} `),
     ...(f.nonTypes ?? []).map((t) => `non${t} `),
     ...(f.nonSupertypes ?? []).map((t) => `non${t.toLowerCase()} `),
+    // Fountainport Bell: "a basic land card"; "legendary creature".
+    ...(f.supertypes ?? []).map((t) => `${t.toLowerCase()} `),
     f.tapped ? 'tapped ' : '',
     f.equipped ? 'equipped ' : '',
     // Gossip's Talent: "target attacking creature with power 3 or less".
@@ -1311,7 +1327,8 @@ export function triggerText(t: TriggerSpec): string {
   // "Whenever this creature attacks while you control a token" (Seasoned Warrenguard); "if you control ..." on other triggers.
   const control = t.ifYouControl && (t.ifYouControl.atLeast ?? 1) === 1 ? `${t.when === 'Attacks' ? ' while' : ', if'} you control ${aOrAn(kindText(t.ifYouControl.filter))}` : '';
   const yourTurn = t.duringYourTurn ? ' during your turn' : '';
-  const life = t.ifGainedOrLostLifeThisTurn ? ', if you gained or lost life this turn' : t.ifOpponentLostLifeThisTurn ? ', if an opponent lost life this turn' : '';
+  const youLife = t.ifYouGainedLifeThisTurn && t.ifYouLostLifeThisTurn ? 'gained and lost' : t.ifYouGainedLifeThisTurn ? 'gained' : t.ifYouLostLifeThisTurn ? 'lost' : undefined;
+  const life = t.ifGainedOrLostLifeThisTurn ? ', if you gained or lost life this turn' : t.ifOpponentLostLifeThisTurn ? ', if an opponent lost life this turn' : youLife ? `, if you ${youLife} life this turn` : '';
   const entered = t.ifAnotherCreatureEnteredThisTurn ? ', if another creature entered the battlefield under your control this turn' : '';
   // Bandit's Talent: "if that player has one or fewer cards in hand".
   const theirHand = t.ifActivePlayerHandAtMost !== undefined ? `, if that player has ${SLOT_WORDS[t.ifActivePlayerHandAtMost] ?? t.ifActivePlayerHandAtMost} or fewer cards in hand` : '';
@@ -1600,8 +1617,11 @@ export function rulesSummary(def: CardDefinition): string {
   let body = parts.join('. ');
   // An Aura's "equipped creature" is the one it enchants.
   if (def.subtypes?.includes('Aura')) body = body.replace(/([Ee])quipped creature/g, (_, e: string) => (e === 'E' ? 'Enchanted ' : 'enchanted ') + (def.enchant?.types?.length === 1 && def.enchant.types[0] === 'creature' && !def.enchant.anyOf ? 'creature' : 'permanent'));
-  const stats = def.types.includes('creature') ? `${def.power}/${def.toughness}` : '';
-  return [stats, body && `${body}.`].filter(Boolean).join(' ');
+  // A characteristic-defining ability (rule 604.3): Burrowguard Mentor's "power and toughness are each equal to the number of creatures you control".
+  const counted = def.powerFromCount && COUNT_TEXT[def.powerFromCount];
+  const stats = !def.types.includes('creature') ? '' : counted && def.toughnessFromCountPlus === 0 ? '*/*' : counted && def.toughnessFromCountPlus === undefined ? `*/${def.toughness}` : `${def.power}/${def.toughness}`;
+  const cda = !counted ? '' : def.toughnessFromCountPlus === 0 ? `This creature's power and toughness are each equal to the number of ${counted}.` : def.toughnessFromCountPlus === undefined ? `This creature's power is equal to the number of ${counted}.` : '';
+  return [stats, cda, body && `${body}.`].filter(Boolean).join(' ');
 }
 
 const STEP_NAMES: Record<string, string> = {

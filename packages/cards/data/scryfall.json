@@ -50584,5 +50584,55 @@
     "scryfallUri": "https://scryfall.com/card/sld/2111/zuran-orb?utm_source=api",
     "scryfallId": "69937b20-f145-4be0-aaa5-79ceae0d66fb",
     "relatedTokens": []
+  },
+  "bat-token-blb": {
+    "name": "Bat",
+    "typeLine": "Token Creature — Bat",
+    "oracleText": "Flying",
+    "set": "tblb",
+    "number": "10",
+    "artist": "Josh Hass",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/1/0/100c0127-49dd-4a78-9c88-1881e7923674.jpg?1783909768",
+      "normal": "https://cards.scryfall.io/normal/front/1/0/100c0127-49dd-4a78-9c88-1881e7923674.jpg?1783909768",
+      "large": "https://cards.scryfall.io/large/front/1/0/100c0127-49dd-4a78-9c88-1881e7923674.jpg?1783909768",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/1/0/100c0127-49dd-4a78-9c88-1881e7923674.jpg?1783909768"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/10/bat?utm_source=api",
+    "scryfallId": "100c0127-49dd-4a78-9c88-1881e7923674",
+    "relatedTokens": [
+      {
+        "name": "Bat",
+        "scryfallId": "100c0127-49dd-4a78-9c88-1881e7923674"
+      }
+    ],
+    "power": "1",
+    "toughness": "1",
+    "colors": [
+      "B"
+    ]
+  },
+  "cragflame-token": {
+    "name": "Cragflame",
+    "typeLine": "Token Legendary Artifact — Equipment",
+    "oracleText": "Equipped creature gets +1/+1 and has vigilance, trample, and haste.\nEquip {2}",
+    "set": "tblb",
+    "number": "26",
+    "artist": "Ioannis Fiore",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/c/7/c76fa1c6-6000-47b2-9188-9c15b2c73f8f.jpg?1783909763",
+      "normal": "https://cards.scryfall.io/normal/front/c/7/c76fa1c6-6000-47b2-9188-9c15b2c73f8f.jpg?1783909763",
+      "large": "https://cards.scryfall.io/large/front/c/7/c76fa1c6-6000-47b2-9188-9c15b2c73f8f.jpg?1783909763",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/c/7/c76fa1c6-6000-47b2-9188-9c15b2c73f8f.jpg?1783909763"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblb/26/cragflame?utm_source=api",
+    "scryfallId": "c76fa1c6-6000-47b2-9188-9c15b2c73f8f",
+    "relatedTokens": [
+      {
+        "name": "Cragflame",
+        "scryfallId": "c76fa1c6-6000-47b2-9188-9c15b2c73f8f"
+      }
+    ],
+    "colors": []
   }
 }

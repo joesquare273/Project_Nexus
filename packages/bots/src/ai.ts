@@ -1623,7 +1623,7 @@ function chooseCardsToPick(s: GameState, me: PlayerId, legal: Action[]): Action 
   // Perpetual Timepiece: put everything back.
   if (p.purpose === 'shuffleIntoLibrary') return pick([...p.cards]);
   // Abstract Performance: cast the best spell; Plargg and Nassari (as the opponent): deny the best one.
-  if (p.purpose === 'castOneFree' || p.purpose === 'denyCast') return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
+  if (p.purpose === 'castOneFree' || p.purpose === 'denyCast' || p.purpose === 'playOneExiled') return pick([...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!)).slice(0, 1));
   // Brudiclad: copy the best token, if there's more than one kind.
   if (p.purpose === 'tokenModel') {
     const best = [...p.cards].sort((a, b) => value(s, s.cards[b]!) - value(s, s.cards[a]!))[0];
@@ -1900,7 +1900,7 @@ function scoreForController(s: GameState, boss: PlayerId, o: CostedOption): numb
 /** Choices where the chosen cards are lost to their owner or controller; for the purposes not listed, see below. */
 const LOSING_PURPOSES = new Set(['discard', 'handSize', 'sacrifice', 'destroy', 'bounce', 'discardOrSacrifice', 'wardDiscard', 'wardSacrifice']);
 /** Choices where the chosen cards (or payments) go to the player choosing: the hand, the battlefield, a free cast. */
-const GAINING_PURPOSES = new Set(['hand', 'battlefield', 'search', 'keep', 'reanimate', 'lookTop', 'castFree', 'castOneFree', 'hideaway', 'mayDraw', 'battlefieldElseHand', 'digLands', 'counterUpTo', 'dredge', 'payToAvoidCounter', 'payHalfLife', 'payLifeToKeep']);
+const GAINING_PURPOSES = new Set(['playOneExiled', 'hand', 'battlefield', 'search', 'keep', 'reanimate', 'lookTop', 'castFree', 'castOneFree', 'hideaway', 'mayDraw', 'battlefieldElseHand', 'digLands', 'counterUpTo', 'dredge', 'payToAvoidCounter', 'payHalfLife', 'payLifeToKeep']);
 
 /**
  * Cards `boss` chooses for `actor`: what `actor` loses, the best of theirs (never `boss`'s own); what `actor` gains,

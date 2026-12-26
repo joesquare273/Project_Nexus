@@ -16,6 +16,7 @@
 // Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
 // Group BLB8e part 1: 17 of the set's 21 green cards.
 // Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
+// Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -3503,6 +3504,7 @@ describe('BLB8b part 2: blue', () => {
 // Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
 // Group BLB8e part 1: 17 of the set's 21 green cards.
 // Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
+// Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -4897,5 +4899,352 @@ describe('BLB8e part 2: card text', () => {
     expect(rulesSummary(d['keen-eyed-curator']!)).toBe('3/3 As long as there are four or more card types among cards exiled with this creature, this creature gets +4/+4 and has trample.');
     expect(activatedText(d['keen-eyed-curator']!.activated![0]!)).toBe('{1}: exile target card from a graveyard');
     expect(rulesSummary(d['mistbreath-elder']!)).toBe("2/2 At the beginning of your upkeep, return another creature you control to its owner's hand and if you do, put a +1/+1 counter on this card. Otherwise, you may return this creature to its owner's hand.");
+  });
+});
+
+describe('BLB8f part 1: multicolor and colorless', () => {
+  const pickOnly = (id: string, seen: { ids: string[] }) => (options: Target[][]) => {
+    seen.ids = offeredIds(options);
+    return toCard(id)(options);
+  };
+
+  it('hybrid costs: Pond Prophet ({G/U}{G/U}) is cast with either color and draws a card; Head of the Homestead makes two Rabbits', () => {
+    let s = game();
+    const prophets = [put(s, 'P1', 'pond-prophet', 'hand'), put(s, 'P1', 'pond-prophet', 'hand'), put(s, 'P1', 'pond-prophet', 'hand')];
+    put(s, 'P1', 'island', 'library');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    const before = s.players.P1!.hand.length;
+    mana(s, 'P1', { U: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: prophets[0]! }).state;
+    expect([zone(s, prophets[0]!), s.players.P1!.hand.length]).toEqual(['battlefield', before]);
+    mana(s, 'P1', { G: 1, U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: prophets[1]! }).state;
+    expect(zone(s, prophets[1]!)).toBe('battlefield');
+    // White mana pays neither half.
+    mana(s, 'P1', { W: 2 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: prophets[2]! })).toBeTruthy();
+    // {3}{G/W}{G/W}, paid with one of each.
+    const head = put(s, 'P1', 'head-of-the-homestead', 'hand');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: head }).state;
+    expect([zone(s, head), tokensOf(s, 'P1', 'rabbit-token-blb').length]).toEqual(['battlefield', 2]);
+  });
+
+  it('Moonrise Cleric gains 1 life as it attacks; Seedpod Squire gives target creature you control without flying +1/+1', () => {
+    let s = game();
+    const cleric = put(s, 'P1', 'moonrise-cleric');
+    const squire = put(s, 'P1', 'seedpod-squire');
+    const bear = put(s, 'P1', 'test-bear');
+    const rat = put(s, 'P1', 'test-rat');
+    put(s, 'P2', 'test-bear');
+    s = goTo(s, 'main1');
+    const seen = { ids: [] as string[] };
+    s = fight(s, [{ attacker: cleric, defender: 'P2' }, { attacker: squire, defender: 'P2' }], {}, { targets: pickOnly(bear, seen) }).state;
+    // Only your Bear and Rat: the Cleric and the Squire fly, and the other Bear isn't yours.
+    expect(seen.ids.slice().sort()).toEqual([bear, rat].sort());
+    expect([s.players.P1!.life, s.players.P2!.life, powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!)]).toEqual([21, 15, 2, 2]);
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect(powerOf(s, s.cards[bear]!)).toBe(1);
+  });
+
+  it('Tempest Angler ({1}{U/R}{U/R}) gets a +1/+1 counter for each noncreature spell you cast', () => {
+    let s = game();
+    const angler = put(s, 'P1', 'tempest-angler', 'hand');
+    const bow = put(s, 'P1', 'short-bow', 'hand');
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1, U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: angler }).state;
+    expect(zone(s, angler)).toBe('battlefield');
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bow }).state;
+    expect(plusOnes(s, angler)).toBe(1);
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect(plusOnes(s, angler)).toBe(1);
+  });
+
+  it('Cindering Cutthroat enters with a +1/+1 counter only if an opponent lost life this turn; {1}{B/R}: menace until end of turn', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const first = put(s, 'P1', 'cindering-cutthroat', 'hand');
+    const second = put(s, 'P1', 'cindering-cutthroat', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { B: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: first }).state;
+    expect(plusOnes(s, first)).toBe(0);
+    s = goTo(fight(s, [{ attacker: bear, defender: 'P2' }]).state, 'main2');
+    expect(s.players.P2!.life).toBe(19);
+    mana(s, 'P1', { R: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second }).state;
+    expect(plusOnes(s, second)).toBe(1);
+    expect(hasKeyword(s, s.cards[first]!, 'Menace')).toBe(false);
+    mana(s, 'P1', { R: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: first, ability: 0 }).state;
+    expect(hasKeyword(s, s.cards[first]!, 'Menace')).toBe(true);
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect(hasKeyword(s, s.cards[first]!, 'Menace')).toBe(false);
+  });
+
+  it('Plumecreed Mentor: as it or another creature you control with flying enters, a +1/+1 counter on target creature you control without flying', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const frog = put(s, 'P1', 'test-frog');
+    put(s, 'P2', 'test-bear');
+    const mentor = put(s, 'P1', 'plumecreed-mentor', 'hand');
+    const cleric = put(s, 'P1', 'moonrise-cleric', 'hand');
+    const rat = put(s, 'P1', 'test-rat', 'hand');
+    s = goTo(s, 'main1');
+    const seen = { ids: [] as string[] };
+    mana(s, 'P1', { W: 1, U: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mentor }, { targets: pickOnly(bear, seen) }).state;
+    expect([seen.ids.slice().sort(), plusOnes(s, bear)]).toEqual([[bear, frog].sort(), 1]);
+    mana(s, 'P1', { W: 2, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: cleric }, { targets: toCard(bear) }).state;
+    expect(plusOnes(s, bear)).toBe(2);
+    // A creature without flying doesn't trigger it.
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rat }).state;
+    expect([plusOnes(s, bear), plusOnes(s, rat), s.stack.length]).toEqual([2, 0, 0]);
+  });
+
+  it('Burrowguard Mentor: its power and toughness are each the number of creatures you control', () => {
+    const s = game();
+    const mentor = put(s, 'P1', 'burrowguard-mentor');
+    const pt = () => [powerOf(s, s.cards[mentor]!), toughnessOf(s, s.cards[mentor]!)];
+    expect(pt()).toEqual([1, 1]);
+    put(s, 'P1', 'test-bear');
+    put(s, 'P1', 'test-rat');
+    put(s, 'P2', 'test-bear');
+    expect(pt()).toEqual([3, 3]);
+    expect(hasKeyword(s, s.cards[mentor]!, 'Trample')).toBe(true);
+  });
+
+  it('Starseer Mentor: at your end step, if you gained or lost life, target opponent loses 3 life unless they sacrifice a nonland permanent or discard', () => {
+    let s = game();
+    put(s, 'P1', 'starseer-mentor');
+    s = goTo(s, 'end');
+    expect([s.pending.kind, s.players.P2!.life]).toEqual(['priority', 20]);
+    let t = game();
+    put(t, 'P1', 'starseer-mentor');
+    const bear = put(t, 'P2', 'test-bear');
+    t = eatFood(t);
+    t = goTo(t, 'end');
+    expect(t.pending).toMatchObject({ kind: 'chooseOption', player: 'P2', forResolution: 'punisher', options: ['Sacrifice a nonland permanent', 'Lose 3 life'] });
+    t = settle(act(t, { type: 'ChooseOption', player: 'P2', option: 'Lose 3 life' })).state;
+    expect([t.players.P2!.life, zone(t, bear)]).toEqual([17, 'battlefield']);
+  });
+
+  it('Lilysplash Mentor: {1}{G}{U}, sorcery speed: exile another creature you control and return it with a +1/+1 counter', () => {
+    let s = game();
+    const mentor = put(s, 'P1', 'lilysplash-mentor');
+    const bear = put(s, 'P1', 'test-bear', 'battlefield', { counters: 2 });
+    put(s, 'P2', 'test-bear');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { G: 1, U: 1, C: 1 });
+    // Another creature you control: not itself, not the opponent's.
+    const offered = getLegalActions(s).flatMap((a) => (a.type === 'ActivateAbility' && a.card === mentor ? offeredIds([a.targets ?? []]) : []));
+    expect(offered).toEqual([bear]);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: mentor, ability: 0, targets: [card(bear)] }).state;
+    // A new object: its old counters are gone, and it gets one.
+    expect([zone(s, bear), plusOnes(s, bear), s.cards[bear]!.summoningSick]).toEqual(['battlefield', 1, true]);
+    s = goTo(s, 'beginCombat');
+    mana(s, 'P1', { G: 1, U: 1, C: 1 });
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: mentor, ability: 0, targets: [card(bear)] })).toBeTruthy();
+  });
+
+  it('Fireglass Mentor: at your second main phase, if an opponent lost life, exile the top two cards and choose one to play this turn', () => {
+    let s = game();
+    put(s, 'P1', 'fireglass-mentor');
+    const spell = put(s, 'P1', 'test-rat', 'library');
+    const land = put(s, 'P1', 'island', 'library');
+    // Nobody lost life: nothing happens.
+    let t = goTo(structuredClone(s), 'main2');
+    expect([choosing(t), zone(t, land), zone(t, spell)]).toEqual([undefined, 'library', 'library']);
+    const bear = put(s, 'P1', 'test-bear');
+    s = goTo(fight(s, [{ attacker: bear, defender: 'P2' }]).state, 'main2');
+    expect(choosing(s)).toMatchObject({ purpose: 'playOneExiled', min: 1, max: 1 });
+    expect(choosing(s)!.cards.slice().sort()).toEqual([land, spell].sort());
+    expect([zone(s, land), zone(s, spell)]).toEqual(['exile', 'exile']);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [land] })).state;
+    mana(s, 'P1', { U: 1 });
+    const actions = getLegalActions(s);
+    expect(actions.some((a) => a.type === 'PlayLand' && a.card === land)).toBe(true);
+    expect(actions.some((a) => a.type === 'CastSpell' && a.card === spell)).toBe(false);
+    // Not after this turn.
+    t = goTo(goTo(goTo(goTo(s, 'end'), 'main1'), 'end'), 'main1');
+    expect([t.activePlayer, zone(t, land), getLegalActions(t).some((a) => a.type === 'PlayLand' && a.card === land)]).toEqual(['P1', 'exile', false]);
+  });
+
+  it('Dreamdew Entrancer: tap up to one target creature with three stun counters; draw two if you control it', () => {
+    let s = game();
+    const theirs = put(s, 'P2', 'test-bear');
+    const mine = put(s, 'P1', 'test-rat');
+    for (let i = 0; i < 4; i++) put(s, 'P1', 'island', 'library');
+    const first = put(s, 'P1', 'dreamdew-entrancer', 'hand');
+    const second = put(s, 'P1', 'dreamdew-entrancer', 'hand');
+    s = goTo(s, 'main1');
+    const hand = s.players.P1!.hand.length;
+    mana(s, 'P1', { G: 1, U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: first }, { targets: toCard(theirs) }).state;
+    expect([s.cards[theirs]!.tapped, countersOf(s.cards[theirs]!, 'stun'), s.players.P1!.hand.length]).toEqual([true, 3, hand - 1]);
+    mana(s, 'P1', { G: 1, U: 1, C: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: second }, { targets: toCard(mine) }).state;
+    expect([s.cards[mine]!.tapped, countersOf(s.cards[mine]!, 'stun'), s.players.P1!.hand.length]).toEqual([true, 3, hand]);
+  });
+
+  it('Finneas, Ace Archer: attacking puts a +1/+1 counter on each other token or Rabbit you control, then draws if their total power is 10 or more', () => {
+    let s = game();
+    const finneas = put(s, 'P1', 'finneas-ace-archer');
+    const token = put(s, 'P1', 'test-bear', 'battlefield', { isToken: true });
+    const rabbit = put(s, 'P1', 'test-rabbit');
+    const rat = put(s, 'P1', 'test-rat');
+    const theirs = put(s, 'P2', 'test-rabbit');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    const hand = s.players.P1!.hand.length;
+    // 2 + 2 + 2 + 1 = 7 power: no card.
+    s = fight(s, [{ attacker: finneas, defender: 'P2' }]).state;
+    expect([plusOnes(s, token), plusOnes(s, rabbit), plusOnes(s, rat), plusOnes(s, finneas), plusOnes(s, theirs), s.players.P1!.hand.length]).toEqual([1, 1, 0, 0, 0, hand]);
+    let t = game();
+    const archer = put(t, 'P1', 'finneas-ace-archer');
+    put(t, 'P1', 'test-rabbit');
+    put(t, 'P1', 'test-rat', 'battlefield', { counters: 6 });
+    put(t, 'P1', 'island', 'library');
+    t = goTo(t, 'main1');
+    const before = t.players.P1!.hand.length;
+    // 2 + 2 + 7 = 11 power: a card.
+    t = fight(t, [{ attacker: archer, defender: 'P2' }]).state;
+    expect(t.players.P1!.hand.length).toBe(before + 1);
+  });
+
+  it('Lunar Convocation: 1 life from each opponent if you gained life; a Bat if you gained and lost life; {1}{B}, pay 2 life: draw', () => {
+    let s = game();
+    put(s, 'P1', 'lunar-convocation');
+    s = goTo(eatFood(s), 'end');
+    expect([s.players.P2!.life, tokensOf(s, 'P1', 'bat-token-blb').length]).toEqual([19, 0]);
+    let t = game();
+    const convocation = put(t, 'P1', 'lunar-convocation');
+    put(t, 'P1', 'island', 'library');
+    t = goTo(t, 'main1');
+    const hand = t.players.P1!.hand.length;
+    mana(t, 'P1', { B: 1, C: 1 });
+    t = cast(t, { type: 'ActivateAbility', player: 'P1', card: convocation, ability: 0 }).state;
+    expect([t.players.P1!.life, t.players.P1!.hand.length]).toEqual([18, hand + 1]);
+    t = goTo(eatFood(t), 'end');
+    const bats = tokensOf(t, 'P1', 'bat-token-blb');
+    expect([t.players.P2!.life, bats.length]).toEqual([19, 1]);
+    expect([powerOf(t, t.cards[bats[0]!]!), hasKeyword(t, t.cards[bats[0]!]!, 'Flying'), colorsOf(currentDefinition(t, t.cards[bats[0]!]!))]).toEqual([1, true, ['B']]);
+    // Only lost life: nothing.
+    let u = game();
+    const other = put(u, 'P1', 'lunar-convocation');
+    put(u, 'P1', 'island', 'library');
+    u = goTo(u, 'main1');
+    mana(u, 'P1', { B: 1, C: 1 });
+    u = goTo(cast(u, { type: 'ActivateAbility', player: 'P1', card: other, ability: 0 }).state, 'end');
+    expect([u.players.P2!.life, tokensOf(u, 'P1', 'bat-token-blb').length]).toEqual([20, 0]);
+  });
+
+  it('Mabel, Heir to Cragflame: other Mice get +1/+1; Cragflame, a legendary Equipment token: +1/+1, vigilance, trample and haste, equip {2}', () => {
+    let s = game();
+    const mouse = put(s, 'P1', 'test-mouse');
+    const bear = put(s, 'P1', 'test-bear');
+    const mabel = put(s, 'P1', 'mabel-heir-to-cragflame', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 1, W: 1, C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: mabel }).state;
+    expect([powerOf(s, s.cards[mouse]!), powerOf(s, s.cards[bear]!), powerOf(s, s.cards[mabel]!)]).toEqual([2, 1, 3]);
+    const cragflame = tokensOf(s, 'P1', 'cragflame-token')[0]!;
+    expect(currentDefinition(s, s.cards[cragflame]!).supertypes).toEqual(['Legendary']);
+    mana(s, 'P1', { C: 2 });
+    const equip = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === cragflame)!;
+    s = cast(s, { ...equip, targets: [card(bear)] } as Action).state;
+    const b = s.cards[bear]!;
+    expect([powerOf(s, b), toughnessOf(s, b), hasKeyword(s, b, 'Vigilance'), hasKeyword(s, b, 'Trample'), hasKeyword(s, b, 'Haste')]).toEqual([2, 2, true, true, true]);
+  });
+
+  it('Short Bow: equip {1}; equipped creature gets +1/+1 and has reach and vigilance', () => {
+    let s = game();
+    const bow = put(s, 'P1', 'short-bow');
+    const bear = put(s, 'P1', 'test-bear');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 1 });
+    const equip = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === bow)!;
+    s = cast(s, { ...equip, targets: [card(bear)] } as Action).state;
+    const b = s.cards[bear]!;
+    expect([s.cards[bow]!.attachedTo, powerOf(s, b), toughnessOf(s, b), hasKeyword(s, b, 'Reach'), hasKeyword(s, b, 'Vigilance')]).toEqual([bear, 2, 2, true, true]);
+  });
+
+  it('Fountainport Bell: you may put a basic land card from your library on top; {1}, sacrifice it: draw a card', () => {
+    let s = game();
+    const bell = put(s, 'P1', 'fountainport-bell', 'hand');
+    const city = put(s, 'P1', 'three-tree-city', 'library');
+    const basic = put(s, 'P1', 'island', 'library');
+    const bear = put(s, 'P1', 'test-bear', 'library');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: bell }));
+    while (s.pending.kind === 'decide') s = untilAsked(act(s, { type: 'Decide', player: 'P1', accept: true }));
+    expect(choosing(s)).toMatchObject({ purpose: 'search' });
+    // Basic land cards only (the deck's own basics too).
+    const offered = choosing(s)!.cards;
+    expect([offered.includes(basic), offered.includes(city), offered.includes(bear)]).toEqual([true, false, false]);
+    expect(offered.every((id) => currentDefinition(s, s.cards[id]!).supertypes?.includes('Basic'))).toBe(true);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [basic] })).state;
+    expect(s.players.P1!.library[0]).toBe(basic);
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: bell, ability: 0 }).state;
+    expect([zone(s, bell), zone(s, basic)]).toEqual(['graveyard', 'hand']);
+  });
+
+  it('Barkform Harvester: {2}: put target card from your graveyard on the bottom of your library', () => {
+    let s = game();
+    const harvester = put(s, 'P1', 'barkform-harvester');
+    const mine = put(s, 'P1', 'test-bear', 'graveyard');
+    put(s, 'P2', 'test-bear', 'graveyard');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 2 });
+    const offered = getLegalActions(s).flatMap((a) => (a.type === 'ActivateAbility' && a.card === harvester ? offeredIds([a.targets ?? []]) : []));
+    expect(offered).toEqual([mine]);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: harvester, ability: 0, targets: [card(mine)] }).state;
+    expect([zone(s, mine), s.players.P1!.library.at(-1)]).toEqual(['library', mine]);
+  });
+
+  it('Three Tree Mascot: {1}: add one mana of any color, once each turn, tapped or not', () => {
+    let s = game();
+    const mascot = put(s, 'P1', 'three-tree-mascot', 'battlefield', { tapped: true, summoningSick: true });
+    s = goTo(s, 'main1');
+    expect(manaWays(s, mascot)).toEqual([]);
+    mana(s, 'P1', { C: 1 });
+    expect(manaWays(s, mascot).map((a) => a.mana).sort()).toEqual(['B', 'G', 'R', 'U', 'W']);
+    s = act(s, manaWays(s, mascot).find((a) => a.mana === 'R')!);
+    expect([s.players.P1!.manaPool.R, s.players.P1!.manaPool.C]).toEqual([1, 0]);
+    // Only once each turn.
+    mana(s, 'P1', { C: 1 });
+    expect(manaWays(s, mascot)).toEqual([]);
+    expect(rejected(s, { type: 'ActivateManaAbility', player: 'P1', card: mascot, mana: 'G', output: 4, payWith: 0 })).toBeTruthy();
+    // The computer can use it to fix its colors: tap an Island, pay {1}, get {R}.
+    const t = game();
+    const island = put(t, 'P1', 'island');
+    const other = put(t, 'P1', 'three-tree-mascot');
+    expect(planTaps(t, 'P1', '{R}', {})?.map((tap) => [tap.card, tap.mana])).toEqual([[island, 'U'], [other, 'R']]);
+  });
+});
+
+describe('BLB8f part 1: card text', () => {
+  it('reads as the Oracle text does', () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d['plumecreed-mentor']!)).toBe('2/3 Flying. Whenever this creature or another creature you control with flying enters, put a +1/+1 counter on target creature you control without flying.');
+    expect(rulesSummary(d['burrowguard-mentor']!)).toBe("*/* This creature's power and toughness are each equal to the number of creatures you control. Trample.");
+    expect(activatedText(d['lilysplash-mentor']!.activated![0]!)).toBe("{1}{G}{U}: exile another target creature you control, then return it to the battlefield under its owner's control with a +1/+1 counter on it. Activate only as a sorcery");
+    expect(rulesSummary(d['fireglass-mentor']!)).toBe('2/1 At the beginning of your second main phase, if an opponent lost life this turn, exile the top two cards of your library. Choose one of them. Until end of turn, you may play that card.');
+    expect(rulesSummary(d['dreamdew-entrancer']!)).toBe('3/4 Reach. When this enters, tap up to one target creature and put 3 stun counters on it and if you control that creature, draw 2 cards.');
+    expect(rulesSummary(d['finneas-ace-archer']!)).toBe("2/2 Reach, vigilance. When this attacks, put a +1/+1 counter on each other creature you control that's a token or a Rabbit and if creatures you control have total power 10 or greater, draw a card.");
+    expect(rulesSummary(d['lunar-convocation']!)).toBe('At the beginning of your end step, if you gained life this turn, each opponent loses 1 life. At the beginning of your end step, if you gained and lost life this turn, create a bat token.');
+    expect(rulesSummary(d['fountainport-bell']!)).toBe('When this enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top.');
+    expect(rulesSummary(d['starseer-mentor']!)).toBe('3/5 Flying, vigilance. At the beginning of your end step, if you gained or lost life this turn, target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card.');
+    expect(rulesSummary(d['short-bow']!)).toBe('Equipped creature gets +1/+1 and has reach and vigilance. Equip {1}.');
+    expect(rulesSummary(d['cragflame-token']!)).toBe('Equipped creature gets +1/+1 and has vigilance, trample, and haste. Equip {2}.');
   });
 });

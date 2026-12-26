@@ -1079,12 +1079,15 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
   const out = paid.outputs[output];
   const cost = paid.costs[payWith];
   if (out === undefined || cost === undefined) reject('That permanent has no such mana ability.');
-  if (c.tapped) reject('That permanent is already tapped.');
-  if (hasType(ctx.s, c, 'creature') && c.summoningSick && !hasKeyword(ctx.s, c, 'Haste')) reject('Creatures with summoning sickness can’t use tap abilities.');
+  // Three Tree Mascot: "{1}: Add one mana of any color" has no {T}, so being tapped or summoning sick doesn't matter.
+  const noTap = !!defOf(ctx.s, c).manaAbility?.noTap;
+  if (!noTap && c.tapped) reject('That permanent is already tapped.');
+  if (!noTap && hasType(ctx.s, c, 'creature') && c.summoningSick && !hasKeyword(ctx.s, c, 'Haste')) reject('Creatures with summoning sickness can’t use tap abilities.');
   const times = paidManaTimes(ctx.s, c);
   if (times === 0) reject('That mana ability can’t be activated now.');
   payMana(ctx, playerId, parseManaCost(cost));
-  tap(ctx, c);
+  if (!noTap) tap(ctx, c);
+  if (defOf(ctx.s, c).manaAbility?.oncePerTurn) c.manaAbilityTurn = ctx.s.turnNumber;
   if (forage) payForage(ctx, playerId, costCards!);
   // Codie: "When you next cast a spell this turn, exile cards from the top of your library until ..."
   if (defOf(ctx.s, c).manaAbility?.paidCascadeNextSpell) {
@@ -1144,10 +1147,6 @@ export function activateManaAbility(
     return;
   }
   if (output !== undefined) {
-    if (c.tapped) reject('That permanent is already tapped.');
-    if (hasType(s, c, 'creature') && c.summoningSick && !hasKeyword(s, c, 'Haste')) {
-      reject('Creatures with summoning sickness can’t use tap abilities.');
-    }
     activatePaidManaAbility(ctx, playerId, c, output, payWith, costCards);
     return;
   }
@@ -5414,6 +5413,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         }
         return;
       }
+      // Fireglass Mentor: exile them all, then choose the one that may be played this turn.
+      if (effect.chooseOneToPlay) {
+        const exiled = topOfLibrary(s, item.controller, Math.max(1, amount));
+        for (const id of exiled) moveCard(ctx, id, 'exile');
+        const still = exiled.filter((id) => s.cards[id]?.zone === 'exile');
+        if (still.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'playOneExiled', cards: still, min: 1, max: 1 }];
+        return;
+      }
       for (const id of topOfLibrary(s, item.controller, Math.max(1, amount))) {
         moveCard(ctx, id, 'exile');
         r.exiledTopToPlay = [...(r.exiledTopToPlay ?? []), { card: id, object: s.cards[id]!.zoneChanges ?? 0 }];
@@ -7403,6 +7410,12 @@ export function chooseCards(ctx: Ctx, playerId: PlayerId, cards: InstanceId[]): 
       moveCard(ctx, id, 'graveyard');
       const token = land ? pending.landToken : pending.nonlandToken;
       if (token) r.createdTokens.push(createToken(ctx, token, pending.player));
+    }
+  } else if (pending.purpose === 'playOneExiled') {
+    // Fireglass Mentor: "Until end of turn, you may play that card."
+    for (const id of cards) {
+      const c = s.cards[id];
+      if (c?.zone === 'exile') c.playableFromExile = { player: pending.player, source: sourceOf(r.item), untilTurn: s.turnNumber };
     }
   } else if (pending.purpose === 'castOneFree') {
     // Abstract Performance: the chosen spell may be cast free right away (or it goes to the hand); the rest go to the hand.

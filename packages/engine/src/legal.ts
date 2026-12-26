@@ -637,6 +637,8 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
       if (def.manaAbility?.anyCombination && kinds.length > 1) {
         for (const mix of manaMixes(kinds, manaAbilityAmount(c, def, s))) actions.push({ type: 'ActivateManaAbility', player, card: id, mana: mix[0]!, mix });
       } else for (const mana of kinds) actions.push({ type: 'ActivateManaAbility', player, card: id, mana });
+      // Three Tree Mascot: "{1}: Add one mana of any color" (a paid ability without {T}).
+      paidManaActions(s, player, c, actions);
       continue;
     }
     if (c.tapped || c.controller !== player || sick) continue;
@@ -657,21 +659,26 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
       continue;
     }
     for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana });
-    // Paid mana abilities, for each way to pay that the pool covers.
-    const paid = def.manaAbility?.paid;
-    if (!paid) continue;
-    if (paidManaTimes(s, c) === 0) continue;
-    // Thornvault Forager: "{T}, Forage": each way to forage (three graveyard cards: any three from `costPool`).
-    const forage = def.manaAbility?.paidForage ? forageWays(s, player) : [undefined];
-    paid.costs.forEach((cost, payWith) => {
-      if (!canPayFromPool(s, player, parseManaCost(cost))) return;
-      for (const costCards of forage) paid.outputs.forEach((out, output) => {
-        const mana = MANA_TYPES.find((t) => (parseManaCost(out)[t] ?? 0) > 0)!;
-        actions.push({ type: 'ActivateManaAbility', player, card: id, mana, output, payWith, ...(costCards ? { costCards, ...(costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, player) } : {}) } : {}) });
-      });
-    });
+    paidManaActions(s, player, c, actions);
   }
   return actions;
+}
+
+/** A permanent's paid mana ability ("{1}, {T}: Add {R}{G}"), for each way to pay that the pool covers. */
+function paidManaActions(s: GameState, player: PlayerId, c: CardInstance, actions: Action[]): void {
+  const def = currentDefinition(s, c);
+  const paid = def.manaAbility?.paid;
+  if (!paid) return;
+  if (paidManaTimes(s, c) === 0) return;
+  // Thornvault Forager: "{T}, Forage": each way to forage (three graveyard cards: any three from `costPool`).
+  const forage = def.manaAbility?.paidForage ? forageWays(s, player) : [undefined];
+  paid.costs.forEach((cost, payWith) => {
+    if (!canPayFromPool(s, player, parseManaCost(cost))) return;
+    for (const costCards of forage) paid.outputs.forEach((out, output) => {
+      const mana = MANA_TYPES.find((t) => (parseManaCost(out)[t] ?? 0) > 0)!;
+      actions.push({ type: 'ActivateManaAbility', player, card: c.id, mana, output, payWith, ...(costCards ? { costCards, ...(costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, player) } : {}) } : {}) });
+    });
+  });
 }
 
 function blockActions(s: GameState, player: PlayerId): Action[] {

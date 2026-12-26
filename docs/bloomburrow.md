@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8e part 2, 2026-12-26: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8f part 1, 2026-12-26: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's, BLB8d's or BLB8e's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's, BLB8d's, BLB8e's or BLB8f part 1's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,7 +174,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 | 153 (33 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, in three parts: 19 in part 1, 2026-12-26) | 153 (14 left) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
@@ -1376,3 +1376,105 @@ effect, without asking the order (rule 616.1); docs/decisions.md,
 
 Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8e part 2: green" (7
 tests) and "BLB8e part 2: card text".
+
+## BLB8f: multicolor and colorless, part 1 (built 2026-12-26)
+
+19 of the set's 33 multicolor and colorless cards: the five uncommon
+Mentors, the six cards with hybrid costs, and the ones that mostly needed
+pieces the engine already had. None of them are in the Commander decks.
+Part 2 takes the cards whose costs tap tokens or creatures (Baylen, Tangle
+Tumbler, Heirloom Epic) with Gev, Kastral, Zoraline, Clement, Helga and
+Vren; part 3 takes Alania, Glarb, Hugs, The Infamous Cruelclaw and Ral.
+
+The six hybrid cards had no mana cost in the import (the engine couldn't pay
+hybrid mana then); their costs are read from the cards: Cindering Cutthroat
+{2}{B/R}, Head of the Homestead {3}{G/W}{G/W}, Moonrise Cleric
+{1}{W/B}{W/B}, Pond Prophet {G/U}{G/U}, Seedpod Squire {3}{W/U} and Tempest
+Angler {1}{U/R}{U/R}.
+
+New in the engine:
+
+- **A paid mana ability without {T}** (Three Tree Mascot's "{1}: Add one
+  mana of any color. Activate only once each turn"): `noTap` with `paid`.
+  It can be used tapped or summoning sick, once each turn
+  (`oncePerTurn`, also on paid abilities now), and the computer's mana
+  planner uses it to fix colors. The listing of paid mana actions moved into
+  one helper (`paidManaActions` in `legal.ts`).
+- **"Exile the top two cards of your library. Choose one of them. Until end
+  of turn, you may play that card"** (Fireglass Mentor):
+  `ExileTopCardToPlay` with `chooseOneToPlay`, and the choice
+  `playOneExiled`. The other card stays in exile.
+- **"If you lost life this turn"** as a trigger condition
+  (`ifYouLostLifeThisTurn`); with `ifYouGainedLifeThisTurn`, "if you gained
+  and lost life this turn" (Lunar Convocation).
+- Two tokens from their exact printings: the 1/1 black Bat with flying
+  (TBLB 10) and Cragflame (TBLB 26), a legendary Equipment.
+- Narration: characteristic-defining power and toughness ("*/* This
+  creature's power and toughness are each equal to the number of creatures
+  you control"), "with a +1/+1 counter on it" after exile-and-return, "If
+  you control that creature", "if creatures you control have total power 10
+  or greater", "each other creature you control that's a token or a
+  Rabbit", Fountainport Bell's search ("you may search your library for a
+  basic land card"; filters now name their supertypes), Fireglass Mentor's
+  choice, and "if you gained life / lost life / gained and lost life this
+  turn" on triggers.
+
+The cards:
+
+- **Barkform Harvester** {3}, 2/3 artifact creature, changeling, reach:
+  {2}: put target card from your graveyard on the bottom of your library.
+- **Burrowguard Mentor** {G}{W}, */* Rabbit Soldier, trample: its power and
+  toughness are each equal to the number of creatures you control.
+- **Cindering Cutthroat** {2}{B/R}, 3/2 Lizard Assassin: enters with a
+  +1/+1 counter if an opponent lost life this turn; {1}{B/R}: menace until
+  end of turn.
+- **Dreamdew Entrancer** {2}{G}{U}, 3/4 Frog Wizard, reach: when it enters,
+  tap up to one target creature and put three stun counters on it; if you
+  control that creature, draw two cards.
+- **Finneas, Ace Archer** {G}{W}, 2/2, reach, vigilance: whenever it
+  attacks, put a +1/+1 counter on each other creature you control that's a
+  token or a Rabbit; then if creatures you control have total power 10 or
+  greater, draw a card.
+- **Fireglass Mentor** {B}{R}, 2/1 Lizard Warlock: at the beginning of your
+  second main phase, if an opponent lost life this turn, exile the top two
+  cards of your library, choose one, and you may play it until end of turn.
+- **Fountainport Bell** {1} artifact: when it enters, you may search your
+  library for a basic land card, reveal it, then shuffle and put it on top;
+  {1}, sacrifice it: draw a card.
+- **Head of the Homestead** {3}{G/W}{G/W}, 3/2 Rabbit Citizen: when it
+  enters, create two 1/1 white Rabbit tokens.
+- **Lilysplash Mentor** {2}{G}{U}, 4/4 Frog Druid, reach: {1}{G}{U}:
+  exile another target creature you control, then return it with a +1/+1
+  counter on it; activate only as a sorcery.
+- **Lunar Convocation** {W}{B} enchantment: at the beginning of your end
+  step, if you gained life this turn, each opponent loses 1 life; at the
+  beginning of your end step, if you gained and lost life this turn, create
+  a 1/1 black Bat with flying; {1}{B}, pay 2 life: draw a card.
+- **Mabel, Heir to Cragflame** {1}{R}{W}, 3/3 Mouse Soldier: other Mice you
+  control get +1/+1; when it enters, create Cragflame, a legendary Equipment
+  token: equipped creature gets +1/+1 and has vigilance, trample and haste;
+  equip {2}.
+- **Moonrise Cleric** {1}{W/B}{W/B}, 2/3 Bat Cleric, flying: whenever it
+  attacks, you gain 1 life.
+- **Plumecreed Mentor** {1}{W}{U}, 2/3 Bird Scout, flying: whenever it or
+  another creature you control with flying enters, put a +1/+1 counter on
+  target creature you control without flying.
+- **Pond Prophet** {G/U}{G/U}, 1/1 Frog Advisor: when it enters, draw a
+  card.
+- **Seedpod Squire** {3}{W/U}, 3/3 Bird Scout, flying: whenever it attacks,
+  target creature you control without flying gets +1/+1 until end of turn.
+- **Short Bow** {2} Equipment: equipped creature gets +1/+1 and has reach
+  and vigilance; equip {1}.
+- **Starseer Mentor** {3}{W}{B}, 3/5 Bat Warlock, flying, vigilance: at the
+  beginning of your end step, if you gained or lost life this turn, target
+  opponent loses 3 life unless they sacrifice a nonland permanent of their
+  choice or discard a card.
+- **Tempest Angler** {1}{U/R}{U/R}, 2/2 Otter Wizard: whenever you cast a
+  noncreature spell, put a +1/+1 counter on it.
+- **Three Tree Mascot** {2}, 2/1 artifact creature, changeling: {1}: add one
+  mana of any color; activate only once each turn.
+
+Nothing in this part is simplified.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8f part 1:
+multicolor and colorless" (18 tests) and "BLB8f part 1: card text".

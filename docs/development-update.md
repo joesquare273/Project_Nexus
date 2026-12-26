@@ -18,6 +18,37 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8f part 1: 19 multicolor and colorless cards (2026-12-26)
+
+The five Mentors (Burrowguard, Fireglass, Lilysplash, Plumecreed,
+Starseer), the six hybrid-cost cards (Cindering Cutthroat, Head of the
+Homestead, Moonrise Cleric, Pond Prophet, Seedpod Squire, Tempest Angler),
+Dreamdew Entrancer, Finneas, Lunar Convocation, Mabel, Short Bow,
+Fountainport Bell, Barkform Harvester and Three Tree Mascot
+(docs/bloomburrow.md, "BLB8f: multicolor and colorless, part 1"). None are
+in the Commander decks.
+
+- The hybrid cards' costs, left out at import, are read from the cards.
+- A paid mana ability with `noTap` (Three Tree Mascot): no tapping, usable
+  tapped or summoning sick; `oncePerTurn` works on paid abilities
+  (`paidManaTimes`). Paid mana actions are listed by one helper,
+  `paidManaActions` in `legal.ts`; the computer's planner
+  (`paidManaSources`) uses the ones without {T} even when tapped.
+- `ExileTopCardToPlay` with `chooseOneToPlay` and the choice
+  `playOneExiled` (Fireglass Mentor), with the computer's pick and the
+  board's label.
+- Trigger condition `ifYouLostLifeThisTurn` (Lunar Convocation's "gained
+  and lost life").
+- Tokens: `bat-token-blb` (TBLB 10) and `cragflame-token` (TBLB 26), moved
+  from `pending-tokens.json` into `scryfall.json`.
+- Narration: characteristic-defining P/T, exile-and-return counters, "if you
+  control that creature", total power, "that's a token or a Rabbit",
+  supertypes in filters ("basic land card"), Fountainport Bell's search,
+  Fireglass Mentor, and the life conditions on triggers.
+- BLB8a-f: 14 left (parts 2 and 3 of the multicolor and colorless cards).
+- Tests: `blb-set-cards.test.ts`, "BLB8f part 1: multicolor and colorless"
+  (18 tests) and "BLB8f part 1: card text".
+
 ### Bloomburrow group BLB8e part 2: the last four green cards (2026-12-26)
 
 For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath

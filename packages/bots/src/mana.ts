@@ -108,7 +108,9 @@ export function paidManaSources(s: GameState, playerId: PlayerId): CardInstance[
     .filter((c) => {
       const def = currentDefinition(s,c);
       const sick = def.types.includes('creature') && c.summoningSick && !def.keywords?.includes('Haste');
-      return !!def.manaAbility?.paid && !def.manaAbility.paidRestricted && !def.manaAbility.paidForage && paidManaTimes(s, c) > 0 && !c.tapped && c.controller === playerId && !sick;
+      // Three Tree Mascot's "{1}: Add one mana of any color" has no {T}: tapped or summoning sick doesn't matter.
+      const untapped = def.manaAbility?.noTap || (!c.tapped && !sick);
+      return !!def.manaAbility?.paid && !def.manaAbility.paidRestricted && !def.manaAbility.paidForage && paidManaTimes(s, c) > 0 && untapped && c.controller === playerId;
     });
 }
 
