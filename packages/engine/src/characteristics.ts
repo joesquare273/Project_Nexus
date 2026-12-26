@@ -118,6 +118,11 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
         const types = def(s, s.cards[id]!).types;
         return !types.includes('creature') && !types.includes('land');
       }).length;
+    case 'CardTypesAmongCardsExiledWithThis': {
+      const from = source ? s.cards[source] : undefined;
+      if (!from) return 0;
+      return new Set(Object.values(s.cards).filter((c) => c.zone === 'exile' && c.exiledWith?.source === from.id && c.exiledWith.sourceObject === (from.zoneChanges ?? 0)).flatMap((c) => def(s, c).types)).size;
+    }
     case 'CardTypesInAllGraveyards':
       return new Set(s.turnOrder.flatMap((pid) => s.players[pid]!.graveyard.flatMap((id) => def(s, s.cards[id]!).types))).size;
     case 'TotalToughnessOfCreaturesYouControl':
@@ -375,6 +380,8 @@ export function staticAffects(s: GameState, source: CardInstance, spec: StaticSp
   if (spec.conditions?.includes('cityBlessing') && !s.players[source.controller]!.cityBlessing) return false;
   if (spec.conditions?.includes('opponentAtMostTenLife') && !s.turnOrder.some((p) => p !== source.controller && !s.players[p]!.eliminated && s.players[p]!.life <= 10)) return false;
   if (spec.ifClassLevelAtLeast !== undefined && (source.classLevel ?? 1) < spec.ifClassLevelAtLeast) return false;
+  // Keen-Eyed Curator: "as long as there are four or more card types among cards exiled with this creature".
+  if (spec.ifCount && countOf(s, spec.ifCount.count, source.controller, source.id) < spec.ifCount.atLeast) return false;
   if (spec.conditions?.includes('opponentDealtNoncombatDamage') && !s.turnOrder.some((pid) => pid !== source.controller && s.players[pid]!.noncombatDamageTurn === s.turnNumber)) return false;
   // "As long as you control a Mountain" (printed subtypes, so this never asks for characteristics).
   if (spec.ifYouControlSubtype) {

@@ -1050,6 +1050,20 @@ an emblem's static ability, and a defined power or toughness
 (`powerFromCount`, `ptPlusCounts`). A new card that needs one needs its order
 built first.
 
+## 2026-12-26: Innkeeper's Talent's doubling (known simplification)
+
+Innkeeper's Talent's level 3 doubles the counters its controller puts on a
+permanent or player. When "that many plus one" effects (Hardened Scales) and
+doublings (The Earth Crystal, Loading Zone, Innkeeper's Talent) apply to the
+same counters, the permanent's controller chooses their order (rule 616.1).
+The engine doesn't ask: it adds first and doubles after, the order that
+gives more counters, as it already did for The Earth Crystal.
+
+Who puts the counters: the player whose spell or ability puts them; for
+counters a permanent enters with, its controller (rule 122.6a); for poison
+counters from infect or toxic damage, the source's controller; for
+proliferate, the player who proliferates.
+
 ## 2026-12-25: The order of damage increases (known simplification)
 
 When several replacement effects change the same damage, the player being

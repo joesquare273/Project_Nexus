@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8e part 1, 2026-12-26: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8e part 2, 2026-12-26: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's, BLB8d's or BLB8e part 1's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's, BLB8d's or BLB8e's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,7 +174,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e: 17 in part 1, done 2026-12-26; For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 | 153 (37 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 | 153 (33 left) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
@@ -1324,3 +1324,55 @@ Nothing in this part is simplified.
 Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8e part 1: green" (18
 tests: one per card, and one that an opponent's update doesn't name the card
 Fecund Greenshell looks at) and "BLB8e part 1: card text".
+
+## BLB8e: green, part 2 (built 2026-12-26)
+
+The last four green cards. None of them are in the Commander decks. The
+green cards are done.
+
+New in the engine:
+
+- **"If you would put one or more counters on a permanent or player, put
+  twice that many"** (the static `doubleCountersYouPut`, Innkeeper's
+  Talent): counters its controller puts on any permanent, any kind, and
+  poison counters on players. Counters a permanent enters with are put by
+  its controller unless the effect says otherwise (rule 122.6a), so they're
+  doubled too. Poison now goes through one helper (`givePoison` in
+  `state.ts`) for infect, toxic, "that player gets N poison counters" and
+  proliferate; the player putting them is the source's controller (the
+  proliferating player for proliferate).
+- **Statics with a count condition** (`ifCount` on a static, as triggers and
+  effects already had) and the count `CardTypesAmongCardsExiledWithThis`
+  (the cards exiled with this permanent's current object, by their printed
+  card types).
+- Narration: "Create X tokens that are copies of ...", "until your next
+  turn" on granted keywords, "You gain 1 life for each token you control",
+  "Permanents you control with counters on them have ward {1}", the
+  doubler, the Curator's condition, "return another creature you control to
+  its owner's hand" and "Otherwise, ..." (which also makes The Gitrog
+  Monster, Pulsar Squadron Ace, Terrapact Intimidator and Command Bridge
+  read as two branches rather than both).
+
+The cards:
+
+- **For the Common Good** {X}{X}{G} sorcery: create X tokens that are copies
+  of target token you control. Then tokens you control gain indestructible
+  until your next turn. You gain 1 life for each token you control.
+- **Innkeeper's Talent** {1}{G} Class: at the beginning of combat on your
+  turn, put a +1/+1 counter on target creature you control. Level 2 ({G}):
+  permanents you control with counters on them have ward {1}. Level 3
+  ({3}{G}): counters you'd put on a permanent or player are doubled.
+- **Keen-Eyed Curator** {G}{G}, 3/3 Raccoon Scout: {1}: exile target card
+  from a graveyard. As long as there are four or more card types among cards
+  exiled with it, it gets +4/+4 and has trample.
+- **Mistbreath Elder** {G}, 2/2 Frog Warrior: at the beginning of your
+  upkeep, return another creature you control to its owner's hand (chosen
+  as it resolves, not targeted); if you do, put a +1/+1 counter on it.
+  Otherwise, you may return it to its owner's hand.
+
+Simplified: Innkeeper's Talent doubles after any "that many plus one"
+effect, without asking the order (rule 616.1); docs/decisions.md,
+"2026-12-26: Innkeeper's Talent's doubling".
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8e part 2: green" (7
+tests) and "BLB8e part 2: card text".

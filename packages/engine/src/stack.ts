@@ -11,6 +11,7 @@ import { canForage, choosesCostCards, FORAGE_EXILE, forageCastAllowed, forageFoo
 import { randomInt, shuffleInPlace } from './rng.ts';
 import {
   addCounters,
+  givePoison,
   addMana,
   emptyManaPool,
   aliveFromActive,
@@ -4420,11 +4421,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       return;
     }
     case 'GivePoison':
-      for (const pid of targetPlayers(targets)) {
-        const p = player(s, pid);
-        p.poison = (p.poison ?? 0) + amount;
-        ctx.ev.push({ type: 'PoisonChanged', player: pid, total: p.poison });
-      }
+      for (const pid of targetPlayers(targets)) givePoison(ctx, pid, amount, item.controller);
       return;
     case 'EndTheTurn':
       s.endingTurn = true;
@@ -7748,10 +7745,7 @@ function proliferateOnce(ctx: Ctx, r: Resolving, pid: PlayerId, chosen: Instance
     // A chosen player gets another counter of each kind they have (poison).
     const chosenPlayer = s.players[id];
     if (chosenPlayer) {
-      if (!chosenPlayer.eliminated && (chosenPlayer.poison ?? 0) > 0) {
-        chosenPlayer.poison! += 1;
-        ctx.ev.push({ type: 'PoisonChanged', player: id, total: chosenPlayer.poison! });
-      }
+      if (!chosenPlayer.eliminated && (chosenPlayer.poison ?? 0) > 0) givePoison(ctx, id, 1, pid);
       continue;
     }
     const c = s.cards[id];

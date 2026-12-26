@@ -1108,19 +1108,14 @@ export function dealDamage(ctx: Ctx, sourceId: InstanceId, target: Target, amoun
     const hurtPlayer = player(s, target.player);
     // Infect (rule 702.90b): poison counters instead of life loss.
     if (hasKeyword(s, source, 'Infect')) {
-      hurtPlayer.poison = (hurtPlayer.poison ?? 0) + amount;
-      ctx.ev.push({ type: 'PoisonChanged', player: target.player, total: hurtPlayer.poison });
+      givePoison(ctx, target.player, amount, source.controller);
     } else {
       const lifeLoss = hurtPlayer.cantLoseTurn === s.turnNumber ? Math.max(0, Math.min(amount, hurtPlayer.life - 1)) : amount;
       changeLife(ctx, target.player, -lifeLoss);
     }
     // Toxic (rule 702.164c): combat damage to a player also gives poison counters.
     const toxic = combat && amount > 0 ? (defOf(s, source).toxic ?? 0) : 0;
-    if (toxic > 0) {
-      const p = player(s, target.player);
-      p.poison = (p.poison ?? 0) + toxic;
-      ctx.ev.push({ type: 'PoisonChanged', player: target.player, total: p.poison });
-    }
+    if (toxic > 0) givePoison(ctx, target.player, toxic, source.controller);
     // Commander damage (rule 903.10a): combat damage from a commander is tracked per commander.
     if (combat && source.isCommander) {
       const taken = player(s, target.player).commanderDamage;
@@ -1259,6 +1254,7 @@ export function addCounters(ctx: Ctx, id: InstanceId, amount: number, by?: Playe
       if (spec.doubleAnyCounters && staticAffects(s, source, spec, c)) amount *= 2;
     }
   }
+  if (kind !== '+1/+1') amount *= countersYouPutMultiplier(s, by ?? c.controller);
   if (kind !== '+1/+1') {
     setCounters(c, kind, countersOf(c, kind) + amount);
     // A keyword counter applies in timestamp order with other ability effects (rules 122.1b, 613.7c).
@@ -1282,10 +1278,37 @@ export function addCounters(ctx: Ctx, id: InstanceId, amount: number, by?: Playe
       if (spec.doubleCounters && staticAffects(s, source, spec, c)) amount *= 2;
     }
   }
+  amount *= countersYouPutMultiplier(s, by ?? c.controller);
   c.counters = (c.counters ?? 0) + amount;
   c.countersTurn = s.turnNumber;
   if (by && hasType(s, c, 'creature')) player(s, by).counterOnCreatureTurn = s.turnNumber;
   ctx.ev.push({ type: 'CountersAdded', card: id, amount, ...(by ? { by } : {}) });
+}
+
+/**
+ * Innkeeper's Talent: "If you would put one or more counters on a permanent or player, put twice that many ... instead",
+ * once for each such permanent `putter` controls. Counters a permanent enters with are put by its controller unless the
+ * effect says otherwise (rule 122.6a), so `addCounters` without a `by` reads the permanent's controller.
+ */
+export function countersYouPutMultiplier(s: GameState, putter: PlayerId | undefined): number {
+  if (!putter) return 1;
+  let times = 1;
+  for (const source of battlefield(s)) {
+    if (source.controller !== putter || source.phasedOut) continue;
+    for (const spec of defOf(s, source).statics ?? []) if (spec.doubleCountersYouPut && staticAffects(s, source, spec, source)) times *= 2;
+  }
+  return times;
+}
+
+/**
+ * A player gets poison counters (infect, toxic, "target player gets a poison counter", proliferate). `by`: the
+ * player putting them (the source's controller), whose Innkeeper's Talent doubles them.
+ */
+export function givePoison(ctx: Ctx, pid: PlayerId, amount: number, by?: PlayerId): void {
+  const p = player(ctx.s, pid);
+  if (amount <= 0 || p.eliminated) return;
+  p.poison = (p.poison ?? 0) + amount * countersYouPutMultiplier(ctx.s, by);
+  ctx.ev.push({ type: 'PoisonChanged', player: pid, total: p.poison });
 }
 
 /** Sets how many counters of a kind a card has, replacing (never changing) its counter object. */

@@ -950,6 +950,8 @@ export type EffectKind = (typeof EFFECT_KINDS)[number];
 /** Things whose number an amount can count, from the point of view of the spell or ability's controller. */
 export const COUNT_KINDS = [
   'OpponentsDamagedBySourceOrDragonThisTurn',
+  /** Card types among cards exiled with this permanent (Keen-Eyed Curator). */
+  'CardTypesAmongCardsExiledWithThis',
   'EquipmentYouControl',
   'CreaturesYouControl',
   'EquippedCreaturesYouControl',
@@ -2671,6 +2673,11 @@ export interface StaticSpec {
   doubleCounters?: boolean;
   /** "Twice that many of each of those kinds of counters" on each affected permanent (Loading Zone). */
   doubleAnyCounters?: boolean;
+  /** "If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of
+   *  counters on that permanent or player instead" (Innkeeper's Talent): counters its controller puts, on anything. */
+  doubleCountersYouPut?: boolean;
+  /** "As long as there are four or more card types among cards exiled with this creature" (Keen-Eyed Curator). */
+  ifCount?: { count: CountKind; atLeast: number };
   /** "If one or more tokens would be created under your control, twice that many are created instead" (Exalted Sunborn). */
   doubleTokens?: boolean;
   /** "As long as you have N or fewer cards in hand, if you would draw one or more cards, you draw that many plus one instead" (Quantum Riddler). */

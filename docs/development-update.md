@@ -18,6 +18,27 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8e part 2: the last four green cards (2026-12-26)
+
+For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath
+Elder (docs/bloomburrow.md, "BLB8e: green, part 2"). None are in the
+Commander decks. The green cards are done.
+
+- Static `doubleCountersYouPut` (Innkeeper's Talent level 3):
+  `countersYouPutMultiplier` in `state.ts`, applied in `addCounters` (after
+  any "that many plus one") and in the new `givePoison`, which infect,
+  toxic, GivePoison and proliferate now share. `addCounters` without a `by`
+  counts as put by the permanent's controller (rule 122.6a).
+- Static `ifCount` (a count condition) and the count
+  `CardTypesAmongCardsExiledWithThis` (Keen-Eyed Curator); `validate.ts`
+  checks both new static fields.
+- Narration for all four, and "Otherwise, ..." for effects with
+  `ifChose: 'none'`.
+- decisions.md: "2026-12-26: Innkeeper's Talent's doubling".
+- BLB8a-f: 33 left (the multicolor and colorless cards).
+- Tests: `blb-set-cards.test.ts`, "BLB8e part 2: green" (7 tests) and
+  "BLB8e part 2: card text".
+
 ### Bloomburrow group BLB8e part 1: 17 green cards (2026-12-26)
 
 Clifftop Lookout, Druid of the Spade, Fecund Greenshell, Hazardroot

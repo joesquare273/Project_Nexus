@@ -216,6 +216,8 @@ function conditioned(e: EffectSpec, text: string): string {
   if (e.if === 'giftNotPromised') return `if the gift wasn't promised, ${text}`;
   // "You may discard a card. If you do, draw a card" (Whiskerquill Scribe); a reflexive trigger says "when you do" itself.
   if (e.ifChose === 'any' && e.effect !== 'ReflexiveTrigger') return `if you do, ${text}`;
+  // Mistbreath Elder: "Otherwise, you may return this creature to its owner's hand."
+  if (e.ifChose === 'none') return `otherwise, ${text}`;
   // Cache Grab: "If you control a Squirrel or returned a Squirrel card to your hand this way".
   if (e.ifControlOrChoseSubtype) return `if you control a ${e.ifControlOrChoseSubtype} or returned a ${e.ifControlOrChoseSubtype} card to your hand this way, ${text}`;
   // Beza, the Bounding Spring: "if an opponent controls more lands than you", and so on.
@@ -511,6 +513,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'SetLifeHalfStarting':
       return `${you ? 'your' : `${who}'s`} life total becomes half the starting life total, rounded up`;
     case 'GainLife':
+      if (you && typeof e.amount === 'object' && 'matching' in e.amount && Object.keys(e.amount).length === 1) return `you gain 1 life for each ${kindText(e.amount.matching)}`;
       return `${you ? 'you gain' : `${who} gains`} ${n} life`;
     case 'LoseLife':
       if (e.lifeLostThisTurn) return `${who} loses life equal to the life they lost this turn`;
@@ -616,6 +619,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       // Offspring: "create a 1/1 token copy of it".
       // Season of Weaving: "Choose an artifact or creature you control. Create a token that's a copy of it."
       if (e.chooseOnResolution && e.filter) return `choose ${/^[aeiou]/.test(subjectText(e.filter, 'permanent')) ? 'an' : 'a'} ${subjectText(e.filter, 'permanent')} and create a token that's a copy of it`;
+      if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'x') return `create X tokens that are copies of ${who}`;
       return `create a token that's a copy of ${who}${e.copyBasePT ? `, except it's ${e.copyBasePT[0]}/${e.copyBasePT[1]}` : ''}${e.exileAtEndStep ? '. Exile that token at the beginning of the next end step' : ''}`;
     case 'Myriad':
       return `for each opponent other than the defending player, you may create a token copy of ${who}, tapped and attacking that player or a planeswalker they control`;
@@ -650,7 +654,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'GrantTrigger':
       return `${who} gains "${triggerText(e.trigger!)}" until end of turn`;
     case 'GrantKeywords':
-      return `${who} ${who.startsWith('all ') ? 'gain' : 'gains'} ${listText((e.keywords ?? []).map(keywordName), 'and')} ${e.whileYouControlSource ? 'for as long as you control this' : 'until end of turn'}`;
+      return `${who} ${who.startsWith('all ') ? 'gain' : 'gains'} ${listText((e.keywords ?? []).map(keywordName), 'and')} ${e.whileYouControlSource ? 'for as long as you control this' : e.untilYourNextTurn ? 'until your next turn' : 'until end of turn'}`;
     case 'GrantFlags':
       return (e.flags ?? [])
         .map((f) =>
@@ -962,7 +966,12 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'MayAttachEquipmentToPreviousTarget':
       return 'you may attach an Equipment you control to that creature';
     case 'ChoosePermanent':
-      return e.choiceThen === 'link' ? 'choose a creature' : `${e.optional ? 'you may ' : ''}return a permanent to its owner's hand`;
+      if (e.choiceThen === 'link') return 'choose a creature';
+      if ((e.choiceThen ?? 'bounce') === 'bounce') {
+        const what = e.filter?.self ? 'this creature' : e.filter?.other && Object.keys(e.filter).every((k) => ['types', 'controller', 'other'].includes(k)) ? `another ${subjectText({ ...e.filter, other: undefined }, 'permanent')}` : 'a permanent';
+        return `${e.optional ? 'you may ' : ''}return ${what} to its owner's hand`;
+      }
+      return `${e.optional ? 'you may ' : ''}return a permanent to its owner's hand`;
     case 'EndTheTurn':
       return 'end the turn';
     case 'CreateDemonCopy':
@@ -1412,6 +1421,12 @@ export function rulesSummary(def: CardDefinition): string {
       parts.push(`${staticLevel}${capitalize(subjectText(less.filter, 'spell', true))} you cast cost {${less.generic}} less to cast`);
     }
     // Long River Lurker: "Other Frogs you control have ward {1}"; Bronze Guardian: "Other artifacts you control have ward {2}".
+    if (st.affects === 'EachMatching' && st.ward !== undefined && Object.keys(st).every((k) => ['affects', 'filter', 'ward', 'ifClassLevelAtLeast'].includes(k))
+      && st.filter?.hasAnyCounters && Object.keys(st.filter).every((k) => ['types', 'controller', 'hasAnyCounters'].includes(k))) {
+      parts.push(`${staticLevel}${capitalize(subjectText({ ...st.filter, hasAnyCounters: undefined }, 'permanent', true))} with counters on them have ward {${st.ward}}`);
+    }
+    // Innkeeper's Talent, level 3.
+    if (st.doubleCountersYouPut) parts.push(`${staticLevel}If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead`);
     if (st.affects === 'EachMatching' && st.ward !== undefined && Object.keys(st).every((k) => ['affects', 'filter', 'ward'].includes(k))
       && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other'].includes(k))) {
       const f = st.filter ?? {};
@@ -1456,8 +1471,12 @@ export function rulesSummary(def: CardDefinition): string {
       lostLifeThisTurn: "As long as you've lost life this turn, ",
       yourTurn: 'During your turn, ',
     };
-    const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions', 'keywords', 'ifClassLevelAtLeast', 'ifYouControlAtLeast'].includes(k))
-      && (!st.ifYouControlAtLeast || !st.conditions?.length)
+    const COUNT_CONDITION_TEXT: Partial<Record<string, (n: number) => string>> = {
+      CardTypesAmongCardsExiledWithThis: (n) => `As long as there are ${SLOT_WORDS[n] ?? n} or more card types among cards exiled with this creature, `,
+    };
+    const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions', 'keywords', 'ifClassLevelAtLeast', 'ifYouControlAtLeast', 'ifCount'].includes(k))
+      && [st.ifYouControlAtLeast, st.conditions?.length, st.ifCount].filter(Boolean).length <= 1
+      && (!st.ifCount || !!COUNT_CONDITION_TEXT[st.ifCount.count])
       && (st.conditions?.length ?? 0) <= 1 && (st.conditions ?? []).every((c) => c in CONDITION_TEXT)
       && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other', 'token', 'equipped'].includes(k))
       && (st.toughness === undefined || typeof st.toughness === 'number')
@@ -1488,7 +1507,7 @@ export function rulesSummary(def: CardDefinition): string {
       const controlled = control && (control.atLeast === 1
         ? aOrAn(subjectText(control.filter, 'permanent'))
         : `${SLOT_WORDS[control.atLeast] ?? control.atLeast} or more ${subjectText(control.filter, 'permanent', true)}`);
-      const condition = st.conditions?.[0] ? CONDITION_TEXT[st.conditions[0]] : controlled ? `As long as you control ${controlled}, ` : undefined;
+      const condition = st.conditions?.[0] ? CONDITION_TEXT[st.conditions[0]] : controlled ? `As long as you control ${controlled}, ` : st.ifCount ? COUNT_CONDITION_TEXT[st.ifCount.count]!(st.ifCount.atLeast) : undefined;
       const level = st.ifClassLevelAtLeast !== undefined ? `Level ${st.ifClassLevelAtLeast} — ` : '';
       parts.push(level + (condition ? `${condition}${text}` : capitalize(text)));
     }

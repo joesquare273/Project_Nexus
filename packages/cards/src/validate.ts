@@ -600,6 +600,9 @@ function validateStatic(st: StaticSpec, err: Err): void {
   const dependent = (where: string, read: string | undefined) => { if (read) e(`${where} can't read ${read}: power, toughness and abilities are what static abilities change (a layer dependency, rule 613.8).`); };
   if (st.affects === 'EachMatching') dependent('an EachMatching filter', layeredRead(st.filter));
   dependent('ifYouControlAtLeast', layeredRead(st.ifYouControlAtLeast?.filter));
+  dependent('ifCount', st.ifCount && LAYERED_COUNTS.includes(st.ifCount.count) ? st.ifCount.count : undefined);
+  if (st.ifCount && (!COUNT_KINDS.includes(st.ifCount.count) || !isNonNegativeInt(st.ifCount.atLeast))) e('ifCount needs a known count and a whole number.');
+  if (st.doubleCountersYouPut && st.affects !== 'Self') e('doubleCountersYouPut needs affects Self (it applies to counters its controller puts on anything).');
   dependent('its power', layeredAmount(st.power));
   dependent('its toughness', layeredAmount(st.toughness));
   if (st.controlAffected && st.affects !== 'EquippedCreature') e('controlAffected ("you control enchanted creature") needs affects EquippedCreature.');

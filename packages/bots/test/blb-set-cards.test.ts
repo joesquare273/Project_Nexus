@@ -15,6 +15,7 @@
 // Group BLB8d part 1: 19 of the set's 25 red cards.
 // Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
 // Group BLB8e part 1: 17 of the set's 21 green cards.
+// Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -3501,6 +3502,7 @@ describe('BLB8b part 2: blue', () => {
 // Group BLB8d part 1: 19 of the set's 25 red cards.
 // Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
 // Group BLB8e part 1: 17 of the set's 21 green cards.
+// Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -4754,5 +4756,146 @@ describe('BLB8e part 1: card text', () => {
     expect(rulesSummary(d['three-tree-scribe']!)).toBe('2/3 Whenever this or another creature you control leaves the battlefield without dying, put a +1/+1 counter on target creature you control.');
     expect(rulesSummary(d['treeguard-duo']!)).toBe('3/4 When this enters, target creature you control gains vigilance until end of turn and it gets +X/+X until end of turn, where X is the number of creatures you control.');
     expect(rulesSummary(d['valley-mightcaller']!)).toBe('1/1 Trample. Whenever another Frog, Rabbit, Raccoon, or Squirrel you control enters, put a +1/+1 counter on this card.');
+  });
+});
+
+describe('BLB8e part 2: green', () => {
+  const tokenBear = (s: GameState, owner: string) => put(s, owner, 'test-bear', 'battlefield', { isToken: true });
+  const bears = (s: GameState) => s.players.P1!.battlefield.filter((id) => s.cards[id]!.defId === 'test-bear' && s.cards[id]!.isToken);
+  const castIt = (s: GameState, id: string, pool: Partial<Record<'G' | 'C' | 'U', number>>, opts: Parameters<typeof settle>[1] = {}) => {
+    mana(s, 'P1', pool);
+    return cast(s, { type: 'CastSpell', player: 'P1', card: id }, opts).state;
+  };
+
+  it('For the Common Good: X copies of target token you control; your tokens are indestructible until your next turn; 1 life per token', () => {
+    let s = game();
+    const token = tokenBear(s, 'P1');
+    const rat = put(s, 'P1', 'test-rat');
+    const theirs = tokenBear(s, 'P2');
+    const spell = put(s, 'P1', 'for-the-common-good', 'hand');
+    s = goTo(s, 'main1');
+    // {X}{X}{G} with X = 2.
+    mana(s, 'P1', { G: 1, C: 4 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, x: 2, targets: [card(theirs)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, x: 2, targets: [card(token)] }).state;
+    expect(bears(s)).toHaveLength(3);
+    expect(s.players.P1!.life).toBe(23);
+    expect(bears(s).every((id) => hasKeyword(s, s.cards[id]!, 'Indestructible'))).toBe(true);
+    expect([hasKeyword(s, s.cards[rat]!, 'Indestructible'), hasKeyword(s, s.cards[theirs]!, 'Indestructible')]).toEqual([false, false]);
+    // Through the opponent's turn, gone at the start of yours.
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect([s.activePlayer, hasKeyword(s, s.cards[token]!, 'Indestructible')]).toEqual(['P2', true]);
+    s = goTo(goTo(s, 'end'), 'upkeep');
+    expect([s.activePlayer, hasKeyword(s, s.cards[token]!, 'Indestructible')]).toEqual(['P1', false]);
+  });
+
+  it("Innkeeper's Talent: a +1/+1 counter at the beginning of combat on your turn; level 2 gives your permanents with counters ward {1}", () => {
+    let s = game();
+    const talent = put(s, 'P1', 'innkeepers-talent');
+    const bear = put(s, 'P1', 'test-bear');
+    const theirs = put(s, 'P2', 'test-bear', 'battlefield', { counters: 1 });
+    s = goTo(s, 'main1');
+    expect(wardInstances(s, s.cards[bear]!)).toEqual([]);
+    s = settle(goTo(s, 'beginCombat'), { targets: toCard(bear) }).state;
+    expect(countersOf(s.cards[bear]!, '+1/+1')).toBe(1);
+    // Level 1 alone: no ward.
+    expect(wardInstances(s, s.cards[bear]!)).toEqual([]);
+    s = goTo(s, 'main2');
+    mana(s, 'P1', { G: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 0 }).state;
+    expect(s.cards[talent]!.classLevel).toBe(2);
+    expect(wardInstances(s, s.cards[bear]!)).toEqual([{ generic: 1 }]);
+    // Not an opponent's permanent, and not one of yours without counters.
+    const plain = put(s, 'P1', 'test-rat');
+    expect([wardInstances(s, s.cards[theirs]!), wardInstances(s, s.cards[plain]!)]).toEqual([[], []]);
+  });
+
+  it("Innkeeper's Talent level 3 doubles counters you put on any permanent, entering counters included, but not an opponent's", () => {
+    let s = game();
+    s.cardDefs = { ...s.cardDefs, 'test-entering': { id: 'test-entering', name: 'Test Entering', types: ['creature'], manaCost: '{U}', power: 1, toughness: 1, colorIdentity: [], entersWithCounters: 2 } };
+    put(s, 'P1', 'innkeepers-talent', 'battlefield', { classLevel: 3 });
+    const bear = put(s, 'P1', 'test-bear');
+    const theirs = put(s, 'P2', 'test-bear');
+    s = goTo(s, 'main1');
+    // Sunshower Druid's counter, on your creature and on an opponent's.
+    s = castIt(s, put(s, 'P1', 'sunshower-druid', 'hand'), { G: 1 }, { targets: toCard(bear) });
+    expect(countersOf(s.cards[bear]!, '+1/+1')).toBe(2);
+    s = castIt(s, put(s, 'P1', 'sunshower-druid', 'hand'), { G: 1 }, { targets: toCard(theirs) });
+    expect(countersOf(s.cards[theirs]!, '+1/+1')).toBe(2);
+    // A permanent you control enters with twice its counters (you put them, rule 122.6a).
+    const entering = put(s, 'P1', 'test-entering', 'hand');
+    s = castIt(s, entering, { U: 1 });
+    expect(countersOf(s.cards[entering]!, '+1/+1')).toBe(4);
+    // An opponent's counters aren't doubled.
+    const theirEntering = put(s, 'P2', 'test-entering', 'hand');
+    s = goTo(goTo(s, 'end'), 'main1');
+    mana(s, 'P2', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P2', card: theirEntering }).state;
+    expect(countersOf(s.cards[theirEntering]!, '+1/+1')).toBe(2);
+  });
+
+  it("Innkeeper's Talent level 3 doubles poison counters you give a player", () => {
+    let s = game();
+    put(s, 'P1', 'innkeepers-talent', 'battlefield', { classLevel: 3 });
+    const fynn = put(s, 'P1', 'fynn-the-fangbearer');
+    s = fight(s, [{ attacker: fynn, defender: 'P2' }], {}).state;
+    // Fynn's "that player gets two poison counters", doubled.
+    expect(s.players.P2!.poison).toBe(4);
+  });
+
+  it('Keen-Eyed Curator: {1} exiles any card from a graveyard; with four card types among them it is a 7/7 with trample', () => {
+    let s = game();
+    const curator = put(s, 'P1', 'keen-eyed-curator');
+    const cards = [put(s, 'P2', 'forest', 'graveyard'), put(s, 'P2', 'test-bear', 'graveyard'), put(s, 'P1', 'playful-shove', 'graveyard'), put(s, 'P2', 'high-stride', 'graveyard')];
+    s = goTo(s, 'main1');
+    const exile = (g: GameState, id: string) => {
+      mana(g, 'P1', { C: 1 });
+      return cast(g, { type: 'ActivateAbility', player: 'P1', card: curator, ability: 0, targets: [card(id)] }).state;
+    };
+    for (const id of cards.slice(0, 3)) s = exile(s, id);
+    expect(cards.slice(0, 3).map((id) => zone(s, id))).toEqual(['exile', 'exile', 'exile']);
+    expect([powerOf(s, s.cards[curator]!), hasKeyword(s, s.cards[curator]!, 'Trample')]).toEqual([3, false]);
+    s = exile(s, cards[3]!);
+    expect([powerOf(s, s.cards[curator]!), toughnessOf(s, s.cards[curator]!), hasKeyword(s, s.cards[curator]!, 'Trample')]).toEqual([7, 7, true]);
+    // A new Curator object (it left and came back) has none exiled with it.
+    moveCard({ s, ev: [] }, curator, 'hand');
+    moveCard({ s, ev: [] }, curator, 'battlefield');
+    expect(powerOf(s, s.cards[curator]!)).toBe(3);
+  });
+
+  it('Mistbreath Elder: at your upkeep, return another creature you control and get a +1/+1 counter; otherwise you may return the Elder', () => {
+    // The game starts in P1's main phase: on to P1's next upkeep (P2's upkeep comes first).
+    const yourUpkeep = (g: GameState) => settle(goTo(goTo(settle(goTo(g, 'upkeep')).state, 'end'), 'upkeep')).state;
+    let s = game();
+    const elder = put(s, 'P1', 'mistbreath-elder');
+    const bear = put(s, 'P1', 'test-bear');
+    put(s, 'P2', 'test-rat');
+    s = yourUpkeep(s);
+    expect(s.activePlayer).toBe('P1');
+    // Returning one is not optional, and it's one of yours.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'bounce', cards: [bear], min: 1, max: 1 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [bear] })).state;
+    expect([zone(s, bear), countersOf(s.cards[elder]!, '+1/+1')]).toEqual(['hand', 1]);
+    // Alone, it may return itself.
+    let t = game();
+    const alone = put(t, 'P1', 'mistbreath-elder');
+    t = yourUpkeep(t);
+    expect(t.pending).toMatchObject({ kind: 'chooseCards', purpose: 'bounce', cards: [alone], min: 0, max: 1 });
+    const kept = settle(act(t, { type: 'ChooseCards', player: 'P1', cards: [] })).state;
+    expect([zone(kept, alone), countersOf(kept.cards[alone]!, '+1/+1')]).toEqual(['battlefield', 0]);
+    const back = settle(act(t, { type: 'ChooseCards', player: 'P1', cards: [alone] })).state;
+    expect(zone(back, alone)).toBe('hand');
+  });
+});
+
+describe('BLB8e part 2: card text', () => {
+  it('reads as the Oracle text does', () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d['for-the-common-good']!)).toBe('Create X tokens that are copies of target token you control. All tokens you control gain indestructible until your next turn. You gain 1 life for each token you control.');
+    expect(rulesSummary(d['innkeepers-talent']!)).toBe('At the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Level 2 — Permanents you control with counters on them have ward {1}. Level 3 — If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.');
+    expect(d['innkeepers-talent']!.activated!.map(activatedText)).toEqual(['{G}: it becomes level 2. Activate only as a sorcery', '{3}{G}: it becomes level 3. Activate only as a sorcery']);
+    expect(rulesSummary(d['keen-eyed-curator']!)).toBe('3/3 As long as there are four or more card types among cards exiled with this creature, this creature gets +4/+4 and has trample.');
+    expect(activatedText(d['keen-eyed-curator']!.activated![0]!)).toBe('{1}: exile target card from a graveyard');
+    expect(rulesSummary(d['mistbreath-elder']!)).toBe("2/2 At the beginning of your upkeep, return another creature you control to its owner's hand and if you do, put a +1/+1 counter on this card. Otherwise, you may return this creature to its owner's hand.");
   });
 });
