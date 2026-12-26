@@ -65,7 +65,9 @@ export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the
  * an 8/8 blue Octopus (Octomancer), or an extra turn after this one (Perch Protection).
  */
 export type GiftKind = 'card' | 'food' | 'tappedFish' | 'treasure' | 'octopus' | 'extraTurn';
-export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost' | 'creatureSpell';
+export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost' | 'creatureSpell'
+  /** Helga, Skittish Seer: "only to cast creature spells with mana value 4 or greater or creature spells with {X} in their mana costs". */
+  | 'bigOrXCreatureSpell';
 
 /**
  * Card types (rule 300.1). Kindred (rule 308) is always printed with another type ("Kindred Enchantment — Eldrazi
@@ -979,6 +981,10 @@ export const COUNT_KINDS = [
   /** Counters of every kind on the ability's source (Gavel of the Righteous). */
   'CountersOnThis',
   'PlayersWhoLostLifeThisTurn',
+  /** Opponents who lost life this turn (Gev, Scaled Scorch: "an additional +1/+1 counter for each opponent who lost life this turn"). */
+  'OpponentsWhoLostLifeThisTurn',
+  /** Creatures put into exile from the battlefield under your opponents' control this turn (Vren, the Relentless). */
+  'CreaturesExiledUnderOpponentsControlThisTurn',
   /** Soul counters on the card with the ability (Reaper's Scythe). */
   'SoulCountersOnThis',
   /** Lore counters on the card with the ability (Summon: Esper Valigarmanda). */
@@ -1366,7 +1372,7 @@ export interface EffectSpec {
   chooseOnResolution?: boolean;
   /** ReturnToBattlefield with `chooseOnResolution`: "from a graveyard": any player's graveyard, not only yours. */
   fromAnyGraveyard?: boolean;
-  /** PutFromHand: from your graveyard too, and the cards enter tapped (Worldsoul's Rage). */
+  /** PutFromHand: from your graveyard too (Worldsoul's Rage, Kastral); with `counters`, each enters with them (Kastral's finality counter). */
   alsoFromGraveyard?: boolean;
   /** CreateToken: an X/X token, X being this count as it's created (Formless Genesis: land cards in your graveyard). */
   tokenSizeFromCount?: CountKind;
@@ -2537,6 +2543,12 @@ export interface ActivatedSpec {
     /** "Tap five untapped Wizards you control" (chosen with `costCards`; summoning sickness doesn't matter). */
     /** `countX`: "Tap X untapped artifacts you control": any number, and X is how many (Secluded Starforge). */
     tapUntapped?: { filter: ObjectFilter; count: number; countX?: boolean };
+    /**
+     * Heirloom Epic: "For each mana in this ability's activation cost, you may tap an untapped creature you control
+     * rather than pay that mana." The creatures tapped are the action's `costCards` (any of `costPool`); each pays {1}
+     * of the generic mana (summoning sickness doesn't matter).
+     */
+    tapCreaturesForMana?: boolean;
     /** Ninjutsu: return an unblocked attacker you control to its owner's hand (chosen with the action, `costCards`). */
     returnUnblockedAttacker?: boolean;
   };
@@ -3002,6 +3014,11 @@ export interface CardDefinition {
     tapLegendaryCreature?: boolean;
     /** A separate ability: "Tap an untapped artifact you control: Add {U}" (Urza; summoning sickness doesn't matter). */
     tapArtifactForBlue?: boolean;
+    /**
+     * A separate ability: "Tap two untapped tokens you control: Add one mana of any color" (Baylen, the Haymaker). The
+     * permanents tapped are the action's `costCards` (any `count` of `costPool`); summoning sickness doesn't matter.
+     */
+    tapPermanents?: { filter: ObjectFilter; count: number };
     /** "Spend this mana only to cast an Equipment spell or activate an equip ability." */
     onlyForEquipment?: boolean;
     /** Strixhaven Stadium: "Put a point counter on this artifact" as part of the mana ability. */
@@ -4264,7 +4281,7 @@ export interface Resolving {
   myriad?: { creature: InstanceId; object: number; opponents: PlayerId[]; chosen: { defender: PlayerId; planeswalker?: InstanceId }[] };
   /** PutFromHand with enchantmentsEnterAttacking: the player a chosen enchantment card attacks. */
   putAttackingDefender?: PlayerId;
-  /** PutFromHand with alsoFromGraveyard: the chosen cards enter tapped. */
+  /** PutFromHand with entersTapped: the chosen cards enter tapped. */
   putTapped?: boolean;
   /** PutFromHand for Terminal Velocity. */
   putTerminal?: boolean;
@@ -4749,6 +4766,8 @@ export interface GameState {
   cardsExiledThisTurn?: number;
   /** Nontoken creatures that entered this turn and have left again, by the player who controlled them (Gyome). */
   enteredAndLeftThisTurn?: Record<PlayerId, number>;
+  /** Creatures put into exile from the battlefield this turn, tokens too, by the player who controlled them (Vren, the Relentless). */
+  creaturesExiledThisTurn?: Record<PlayerId, number>;
   /** Numbers the copies of spells (their ids). */
   nextCopyId?: number;
   /** Creatures that died this turn, by the player who controlled them (Sidequest: Hunt the Mark). */

@@ -302,6 +302,14 @@ export function legendaryManaCreatures(s: GameState, source: CardInstance): Card
     (ability.tapArtifactForBlue ? currentDefinition(s, c).types.includes('artifact') : currentDefinition(s,c).types.includes('creature') && isLegendary(currentDefinition(s, c))));
 }
 
+/** Baylen, the Haymaker: the untapped permanents its "Tap two untapped tokens you control: Add one mana of any color" could tap. */
+export function manaTapPermanentsPool(s: GameState, source: CardInstance): string[] {
+  const t = source.zone === 'battlefield' && !source.phasedOut ? currentDefinition(s, source).manaAbility?.tapPermanents : undefined;
+  if (!t) return [];
+  return Object.values(s.cards).filter((c) => c.zone === 'battlefield' && !c.phasedOut && c.controller === source.controller && !c.tapped &&
+    matchesObject(s, t.filter, c, { controller: source.controller, source: source.id })).map((c) => c.id);
+}
+
 /** The mana a "tap another permanent" ability makes: any color (Relic of Legends) or {U} (Urza). */
 export function tapOtherManaTypes(s: GameState, source: CardInstance): ManaType[] {
   return currentDefinition(s, source).manaAbility?.tapArtifactForBlue ? ['U'] : ['W', 'U', 'B', 'R', 'G'];

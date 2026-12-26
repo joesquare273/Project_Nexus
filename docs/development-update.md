@@ -18,6 +18,46 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8f part 2: nine multicolor and colorless cards (2026-12-26)
+
+Baylen, the Haymaker; Clement, the Worrywort; Gev, Scaled Scorch; Helga,
+Skittish Seer; Kastral, the Windcrested; Vren, the Relentless; Zoraline,
+Cosmos Caller; Heirloom Epic; and Tangle Tumbler (docs/bloomburrow.md,
+"BLB8f: multicolor and colorless, part 2"). None are in the Commander decks.
+
+- `manaAbility.tapPermanents` (Baylen: "Tap two untapped tokens you control:
+  Add one mana of any color"): the tokens are the action's `costCards`, any
+  two of `costPool`; the board asks which tokens, then the color.
+  `manaTapPermanentsPool` (typerules) lists them. The computer doesn't use it
+  on its own.
+- `cost.tapCreaturesForMana` (Heirloom Epic): each creature in `costCards`
+  pays {1} of the ability's generic mana (`manaTapCreatureCandidates`); the
+  legal actions list each count with `costPool`, and the board asks how many
+  and which.
+- `PutFromHand` takes `counters`/`counter` (Kastral's finality counter);
+  `alsoFromGraveyard` no longer implies tapped (Worldsoul's Rage has
+  `entersTapped` now).
+- Counts `OpponentsWhoLostLifeThisTurn` and
+  `CreaturesExiledUnderOpponentsControlThisTurn`, the latter from the new
+  `GameState.creaturesExiledThisTurn` (redacted as `copy`, cleared each
+  turn).
+- Mana restriction `bigOrXCreatureSpell` (Helga), with its board title.
+- The computer's planner uses granted creature-spell-only mana (Clement's
+  Frogs) for creature spells.
+- Token `rat-token-vren` (TBLB 13), moved from `pending-tokens.json` into
+  `scryfall.json`.
+- Narration: the "tap N untapped ... you control" cost, Heirloom Epic's
+  rider, "this Vehicle becomes an artifact creature", ward—pay life, granted
+  mana abilities, "enter with an additional +1/+1 counter for each",
+  "If a creature an opponent controls would die, exile it instead", "creature
+  spell with mana value N or greater", "lesser mana value" targets, and a
+  paid trigger whose reflexive trigger says "When you do" itself.
+- BLB8a-f: 5 left (part 3 of the multicolor and colorless cards).
+- Tests: `blb-set-cards.test.ts`, "BLB8f part 2: multicolor and colorless"
+  (14 tests) and "BLB8f part 2: card text".
+  The mana-ability sweep (`mana-abilities.test.ts`) lists Baylen with the
+  cards whose mana needs more than its setup (two untapped tokens).
+
 ### Bloomburrow group BLB8f part 1: 19 multicolor and colorless cards (2026-12-26)
 
 The five Mentors (Burrowguard, Fireglass, Lilysplash, Plumecreed,

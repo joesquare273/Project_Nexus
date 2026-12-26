@@ -17,9 +17,10 @@
 // Group BLB8e part 1: 17 of the set's 21 green cards.
 // Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
 // Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
+// Group BLB8f part 2: nine more multicolor and colorless cards (Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic, Tangle Tumbler).
 
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
@@ -3505,6 +3506,7 @@ describe('BLB8b part 2: blue', () => {
 // Group BLB8e part 1: 17 of the set's 21 green cards.
 // Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
 // Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
+// Group BLB8f part 2: nine more multicolor and colorless cards (Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic, Tangle Tumbler).
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -5246,5 +5248,300 @@ describe('BLB8f part 1: card text', () => {
     expect(rulesSummary(d['starseer-mentor']!)).toBe('3/5 Flying, vigilance. At the beginning of your end step, if you gained or lost life this turn, target opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card.');
     expect(rulesSummary(d['short-bow']!)).toBe('Equipped creature gets +1/+1 and has reach and vigilance. Equip {1}.');
     expect(rulesSummary(d['cragflame-token']!)).toBe('Equipped creature gets +1/+1 and has vigilance, trample, and haste. Equip {2}.');
+  });
+});
+
+describe('BLB8f part 2: multicolor and colorless', () => {
+  const token = (s: GameState, pid = 'P1', defId = 'rabbit-token-blb', extra: Partial<GameState['cards'][string]> = {}) => put(s, pid, defId, 'battlefield', { isToken: true, ...extra });
+  const pickOnly = (id: string, seen: { ids: string[] }) => (options: Target[][]) => {
+    seen.ids = offeredIds(options);
+    return toCard(id)(options);
+  };
+  const toPlayer = (pid: string) => (options: Target[][]) => options.find((o) => o[0]?.kind === 'player' && o[0].player === pid)!;
+  type Activate = Extract<Action, { type: 'ActivateAbility' }>;
+  const isCreature = (s: GameState, id: string) => currentDefinition(s, s.cards[id]!).types.includes('creature');
+
+  it('Baylen: tap two untapped tokens you control (summoning-sick ones too) for one mana of any color, without tapping Baylen', () => {
+    let s = game();
+    const baylen = put(s, 'P1', 'baylen-the-haymaker');
+    const rabbits = [token(s), token(s), token(s, 'P1', 'rabbit-token-blb', { summoningSick: true })];
+    const bear = put(s, 'P1', 'test-bear');
+    s = goTo(s, 'main1');
+    const ways = manaWays(s, baylen);
+    expect(ways.map((a) => a.mana).sort()).toEqual(['B', 'G', 'R', 'U', 'W']);
+    expect([ways[0]!.costCards?.length, ways[0]!.costPool?.slice().sort()]).toEqual([2, rabbits.slice().sort()]);
+    // Two tokens: not the Bear, and not just one token.
+    expect(rejected(s, { ...ways[0]!, costCards: [rabbits[0]!, bear] })).toBeTruthy();
+    expect(rejected(s, { ...ways[0]!, costCards: [rabbits[0]!] })).toBeTruthy();
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: baylen, mana: 'G', costCards: [rabbits[1]!, rabbits[2]!] });
+    expect([s.players.P1!.manaPool.G, s.cards[rabbits[1]!]!.tapped, s.cards[rabbits[2]!]!.tapped, s.cards[baylen]!.tapped]).toEqual([1, true, true, false]);
+    // One untapped token left: no more mana, and the computer never taps tokens for it on its own.
+    expect(manaWays(s, baylen)).toHaveLength(0);
+    expect(planTaps(s, 'P1', parseManaCost('{W}'))).toBeNull();
+  });
+
+  it('Baylen: tap three tokens to draw a card; tap four to put three +1/+1 counters on it, and it gains trample until end of turn', () => {
+    let s = game();
+    const baylen = put(s, 'P1', 'baylen-the-haymaker');
+    const t = Array.from({ length: 7 }, () => token(s));
+    put(s, 'P1', 'test-bear');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: baylen, ability: 0, targets: [], costCards: t.slice(0, 3) }).state;
+    expect([s.players.P1!.hand.length, t.slice(0, 3).every((k) => s.cards[k]!.tapped)]).toEqual([hand + 1, true]);
+    // A tapped token can't be tapped again.
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: baylen, ability: 1, targets: [], costCards: [t[0]!, t[3]!, t[4]!, t[5]!] })).toBeTruthy();
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: baylen, ability: 1, targets: [], costCards: t.slice(3, 7) }).state;
+    expect([plusOnes(s, baylen), hasKeyword(s, s.cards[baylen]!, 'Trample'), powerOf(s, s.cards[baylen]!)]).toEqual([3, true, 7]);
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect([plusOnes(s, baylen), hasKeyword(s, s.cards[baylen]!, 'Trample')]).toEqual([3, false]);
+  });
+
+  it('Tangle Tumbler: {3}, {T} puts a +1/+1 counter on target creature even the turn it arrives; tapping two tokens makes it an artifact creature with vigilance until end of turn', () => {
+    let s = game();
+    const fresh = put(s, 'P1', 'tangle-tumbler', 'battlefield', { summoningSick: true });
+    const tumbler = put(s, 'P1', 'tangle-tumbler');
+    const bear = put(s, 'P1', 'test-bear');
+    const t = [token(s), token(s)];
+    s = goTo(s, 'main1');
+    // Not a creature, so summoning sickness doesn't stop its {T} ability.
+    mana(s, 'P1', { C: 3 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: fresh, ability: 0, targets: [{ kind: 'card', card: bear }] }).state;
+    expect([plusOnes(s, bear), s.cards[fresh]!.tapped, isCreature(s, tumbler)]).toEqual([1, true, false]);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: tumbler, ability: 1, targets: [], costCards: t }).state;
+    expect([isCreature(s, tumbler), powerOf(s, s.cards[tumbler]!), t.every((k) => s.cards[k]!.tapped)]).toEqual([true, 6, true]);
+    s = fight(s, [{ attacker: tumbler, defender: 'P2' }]).state;
+    expect([s.players.P2!.life, s.cards[tumbler]!.tapped]).toEqual([14, false]);
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect(isCreature(s, tumbler)).toBe(false);
+  });
+
+  it('Heirloom Epic: {4}, {T}: draw a card, tapping untapped creatures you control (summoning-sick ones too) rather than paying {1} each; only as a sorcery', () => {
+    let s = game();
+    const epic = put(s, 'P1', 'heirloom-epic');
+    const mine = [put(s, 'P1', 'test-bear'), put(s, 'P1', 'test-bear', 'battlefield', { summoningSick: true }), put(s, 'P1', 'test-rat'), put(s, 'P1', 'test-frog'), put(s, 'P1', 'test-bird')];
+    const theirs = put(s, 'P2', 'test-bear');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 2 });
+    // With {2} floating: two, three or four creatures (any of the five) make up the rest.
+    const ways = getLegalActions(s).filter((a): a is Activate => a.type === 'ActivateAbility' && a.card === epic);
+    expect(ways.map((a) => a.costCards?.length ?? 0).sort()).toEqual([2, 3, 4]);
+    expect(ways.every((a) => a.costPool?.slice().sort().join() === mine.slice().sort().join())).toBe(true);
+    const base: Activate = { type: 'ActivateAbility', player: 'P1', card: epic, ability: 0, targets: [] };
+    // At most one creature for each of the four mana, and only creatures you control.
+    expect(rejected(s, { ...base, costCards: mine })).toBeTruthy();
+    expect(rejected(s, { ...base, costCards: [theirs, mine[0]!] })).toBeTruthy();
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { ...base, costCards: [mine[1]!, mine[3]!] }).state;
+    expect([s.players.P1!.hand.length, s.cards[epic]!.tapped, s.cards[mine[1]!]!.tapped, s.cards[mine[3]!]!.tapped, s.cards[mine[0]!]!.tapped, s.players.P1!.manaPool.C]).toEqual([hand + 1, true, true, true, false, 0]);
+    // Only as a sorcery: not during combat.
+    const other = put(s, 'P1', 'heirloom-epic');
+    s = goTo(s, 'declareAttackers');
+    expect(rejected(s, { ...base, card: other, costCards: [mine[0]!, mine[2]!, mine[4]!, mine[1]!] })).toBeTruthy();
+  });
+
+  it('Heirloom Epic and Baylen online: any creatures or tokens from the pool map back to the real ones', () => {
+    const s = game();
+    const epic = put(s, 'P1', 'heirloom-epic');
+    const baylen = put(s, 'P1', 'baylen-the-haymaker');
+    const t = [token(s), token(s), token(s)];
+    // Five creatures (Baylen, three Rabbits, a Bear): more than the four Heirloom Epic can tap.
+    put(s, 'P1', 'test-bear');
+    let n = 0;
+    const book = new AliasBook(() => `a${n++}`);
+    const ready = goTo(s, 'main1');
+    const update = playerUpdate(ready, 'P1', book);
+    const tap = update.legal.find((a): a is ManaTap => a.type === 'ActivateManaAbility' && a.costPool !== undefined)!;
+    const draw = update.legal.find((a): a is Activate => a.type === 'ActivateAbility' && a.costPool !== undefined && a.costCards?.length === 4)!;
+    expect([...tap.costPool!, ...draw.costPool!].some((id) => t.includes(id))).toBe(false);
+    const chosen = resolveAction({ ...tap, costCards: [tap.costPool![2]!, tap.costPool![0]!] }, book) as ManaTap;
+    expect([chosen.card, chosen.costCards?.slice().sort()]).toEqual([baylen, [t[0]!, t[2]!].sort()]);
+    expect(applyAction(ready, chosen).ok).toBe(true);
+    const activated = resolveAction(draw, book) as Activate;
+    expect([activated.card, activated.costCards?.length]).toEqual([epic, 4]);
+    expect(applyAction(ready, activated).ok).toBe(true);
+  });
+
+  it('Gev: other creatures you control enter with a +1/+1 counter for each opponent who lost life this turn; a Lizard spell deals 1 damage to target opponent', () => {
+    let s = game(3);
+    const gev = put(s, 'P1', 'gev-scaled-scorch');
+    const lizards = [put(s, 'P1', 'test-lizard', 'hand'), put(s, 'P1', 'test-lizard', 'hand')];
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    s = goTo(s, 'main1');
+    // Your own life loss doesn't count.
+    s.players.P1!.life = 19;
+    s.players.P1!.lifeLostThisTurn = 1;
+    // The Lizard's trigger resolves first: P2 has lost life as it enters.
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lizards[0]! }, { targets: toPlayer('P2') }).state;
+    expect([s.players.P2!.life, s.players.P3!.life, plusOnes(s, lizards[0]!)]).toEqual([19, 20, 1]);
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: lizards[1]! }, { targets: toPlayer('P3') }).state;
+    expect([s.players.P3!.life, plusOnes(s, lizards[1]!)]).toEqual([19, 2]);
+    // Not a Lizard: no damage, but two opponents have lost life.
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect([s.players.P2!.life, s.players.P3!.life, plusOnes(s, bear), plusOnes(s, gev)]).toEqual([19, 19, 2, 0]);
+    // Ward—Pay 2 life.
+    expect(wardInstances(s, s.cards[gev]!)).toContainEqual(expect.objectContaining({ life: 2 }));
+  });
+
+  it('Kastral: once when one or more Birds you control deal combat damage to a player, you may put a Bird creature card from your hand or graveyard onto the battlefield with a finality counter', () => {
+    let s = game();
+    const kastral = put(s, 'P1', 'kastral-the-windcrested');
+    const bird = put(s, 'P1', 'test-bird');
+    const inHand = put(s, 'P1', 'test-bird', 'hand');
+    const inYard = put(s, 'P1', 'test-bird', 'graveyard');
+    put(s, 'P1', 'test-bear', 'hand');
+    put(s, 'P1', 'test-bear', 'graveyard');
+    s = goTo(s, 'main1');
+    s = fight(s, [{ attacker: kastral, defender: 'P2' }, { attacker: bird, defender: 'P2' }]).state;
+    expect([s.pending.kind, s.players.P2!.life]).toEqual(['chooseModes', 15]);
+    s = settle(act(s, { type: 'ChooseModes', player: 'P1', modes: [0] })).state;
+    expect(choosing(s)?.cards.slice().sort()).toEqual([inHand, inYard].sort());
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [inYard] })).state;
+    expect([zone(s, inYard), countersOf(s.cards[inYard]!, 'finality'), s.cards[inYard]!.tapped, zone(s, inHand)]).toEqual(['battlefield', 1, false, 'hand']);
+    // One trigger for both Birds.
+    expect(s.pending.kind).not.toBe('chooseModes');
+  });
+
+  it('Kastral: or a +1/+1 counter on each Bird you control, or draw a card', () => {
+    let s = game();
+    const kastral = put(s, 'P1', 'kastral-the-windcrested');
+    const bird = put(s, 'P1', 'test-bird');
+    const bear = put(s, 'P1', 'test-bear');
+    const theirs = put(s, 'P2', 'test-bird');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    s = fight(s, [{ attacker: kastral, defender: 'P2' }]).state;
+    s = settle(act(s, { type: 'ChooseModes', player: 'P1', modes: [1] })).state;
+    expect([plusOnes(s, kastral), plusOnes(s, bird), plusOnes(s, bear), plusOnes(s, theirs)]).toEqual([1, 1, 0, 0]);
+    let t = game();
+    const k2 = put(t, 'P1', 'kastral-the-windcrested');
+    put(t, 'P1', 'island', 'library');
+    t = goTo(t, 'main1');
+    const hand = t.players.P1!.hand.length;
+    t = fight(t, [{ attacker: k2, defender: 'P2' }]).state;
+    t = settle(act(t, { type: 'ChooseModes', player: 'P1', modes: [2] })).state;
+    expect(t.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('Zoraline: as it enters you may pay {W}{B} and 2 life; when you do, return a nonland permanent card with mana value 3 or less from your graveyard with a finality counter', () => {
+    let s = game();
+    const zoraline = put(s, 'P1', 'zoraline-cosmos-caller', 'hand');
+    const bear = put(s, 'P1', 'test-bear', 'graveyard');
+    const frog = put(s, 'P1', 'test-frog', 'graveyard');
+    put(s, 'P1', 'vren-the-relentless', 'graveyard');
+    put(s, 'P1', 'plains', 'graveyard');
+    put(s, 'P2', 'test-rat', 'graveyard');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 1, W: 2, B: 2 });
+    const seen = { ids: [] as string[] };
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: zoraline }, { targets: pickOnly(bear, seen) }).state;
+    // Not the land, the four-mana Vren, or the opponent's card.
+    expect(seen.ids.slice().sort()).toEqual([bear, frog].sort());
+    expect([zone(s, zoraline), zone(s, bear), countersOf(s.cards[bear]!, 'finality'), s.players.P1!.life, s.players.P1!.manaPool.W, s.players.P1!.manaPool.B]).toEqual(['battlefield', 'battlefield', 1, 18, 0, 0]);
+  });
+
+  it('Zoraline: whenever a Bat you control attacks, you gain 1 life; declining the payment as it attacks returns nothing', () => {
+    let s = game();
+    const zoraline = put(s, 'P1', 'zoraline-cosmos-caller');
+    const bat = token(s, 'P1', 'bat-token-blb');
+    const bear = put(s, 'P1', 'test-bear');
+    const dead = put(s, 'P1', 'test-bear', 'graveyard');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { W: 1, B: 1 });
+    s = fight(s, [{ attacker: zoraline, defender: 'P2' }, { attacker: bat, defender: 'P2' }, { attacker: bear, defender: 'P2' }], {}, { accept: false }).state;
+    // Two Bats attacked (Zoraline is one); the Bear isn't one.
+    expect([s.players.P1!.life, zone(s, dead), s.players.P2!.life]).toEqual([22, 'graveyard', 15]);
+  });
+
+  it('Clement: as it or another creature you control enters, return up to one target creature you control with lesser mana value; Frogs you control tap for {G} or {U} to cast creature spells', () => {
+    let s = game();
+    const clement = put(s, 'P1', 'clement-the-worrywort', 'hand');
+    const bear = put(s, 'P1', 'test-bear');
+    const rat = put(s, 'P1', 'test-rat');
+    put(s, 'P1', 'baylen-the-haymaker');
+    put(s, 'P2', 'test-bear');
+    const frog = put(s, 'P1', 'test-frog');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 1, G: 1, U: 1 });
+    const seen = { ids: [] as string[] };
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: clement }, { targets: pickOnly(bear, seen) }).state;
+    // Mana value less than Clement's 3: not Baylen (3) or the opponent's Bear.
+    expect(seen.ids.slice().sort()).toEqual([bear, rat, frog].sort());
+    expect([zone(s, bear), zone(s, clement)]).toEqual(['hand', 'battlefield']);
+    // The Frog (and Clement, a Frog too) taps for creature-spell mana.
+    expect(manaWays(s, frog).filter((a) => a.grantedBy === clement).map((a) => a.mana).sort()).toEqual(['G', 'U']);
+    expect(planTaps(s, 'P1', parseManaCost('{U}'), { forCreatureSpell: true })?.map((tap) => tap.card)).toContain(frog);
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: frog, mana: 'U', grantedBy: clement });
+    expect([s.players.P1!.restrictedMana?.creatureSpell?.U, s.players.P1!.manaPool.U]).toEqual([1, 0]);
+    const bow = put(s, 'P1', 'short-bow', 'hand');
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: bow })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }, { targets: (options) => options.find((o) => o.length === 0) ?? options[0]! }).state;
+    expect([zone(s, bear), s.players.P1!.restrictedMana?.creatureSpell?.U ?? 0]).toEqual(['battlefield', 0]);
+  });
+
+  it('Helga: a creature spell with mana value 4 or greater draws, gains 1 life and grows her; she taps for X mana of one color (X is her power) for those spells or creature spells with {X}', () => {
+    let s = game();
+    const helga = put(s, 'P1', 'helga-skittish-seer');
+    const vren = put(s, 'P1', 'vren-the-relentless', 'hand');
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    put(s, 'P1', 'island', 'library');
+    s = goTo(s, 'main1');
+    expect(manaWays(s, helga).map((a) => a.mana).sort()).toEqual(['B', 'G', 'R', 'U', 'W']);
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: helga, mana: 'U' });
+    expect([s.players.P1!.restrictedMana?.bigOrXCreatureSpell?.U, s.players.P1!.manaPool.U]).toEqual([1, 0]);
+    // Not for a one-mana creature.
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: bear })).toBeTruthy();
+    mana(s, 'P1', { C: 2, B: 1 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: vren }).state;
+    expect([zone(s, vren), s.players.P1!.life, plusOnes(s, helga), s.players.P1!.hand.length]).toEqual(['battlefield', 21, 1, hand]);
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect([zone(s, bear), s.players.P1!.life, plusOnes(s, helga)]).toEqual(['battlefield', 21, 1]);
+    // Power 3: three mana of one color.
+    const big = put(s, 'P1', 'helga-skittish-seer', 'battlefield', { counters: 2 });
+    s = act(s, { type: 'ActivateManaAbility', player: 'P1', card: big, mana: 'G' });
+    expect(s.players.P1!.restrictedMana?.bigOrXCreatureSpell?.G).toBe(3);
+  });
+
+  it("Vren: an opponent's creature that would die is exiled instead; at each end step, create a Rat for each creature exiled under your opponents' control this turn (tokens too)", () => {
+    let s = game();
+    const vren = put(s, 'P1', 'vren-the-relentless');
+    const mine = put(s, 'P1', 'test-bear');
+    const blocker = put(s, 'P2', 'test-bear');
+    const fish = token(s, 'P2', 'fish-token-blb');
+    s = goTo(s, 'main1');
+    s = fight(s, [{ attacker: vren, defender: 'P2' }, { attacker: mine, defender: 'P2' }], { P2: [{ blocker, attacker: vren }, { blocker: fish, attacker: mine }] }).state;
+    // Your own Bear still goes to your graveyard.
+    // The Fish token was exiled, then ceased to exist.
+    expect([zone(s, blocker), zone(s, mine), zone(s, fish)]).toEqual(['exile', 'graveyard', 'void']);
+    s = goTo(s, 'end');
+    s = settle(s).state;
+    const rats = tokensOf(s, 'P1', 'rat-token-vren');
+    // Two Rats, each +1/+1 for each other Rat: the other token and Vren.
+    expect([rats.length, ...rats.map((id) => powerOf(s, s.cards[id]!)), toughnessOf(s, s.cards[rats[0]!]!)]).toEqual([2, 3, 3, 3]);
+    // The count starts again each turn: nothing at the next end step.
+    s = settle(goTo(goTo(s, 'main1'), 'end')).state;
+    expect(tokensOf(s, 'P1', 'rat-token-vren')).toHaveLength(2);
+  });
+});
+
+describe('BLB8f part 2: card text', () => {
+  it('reads as the Oracle text does', () => {
+    const d = newGame().cardDefs;
+    expect(activatedText(d['baylen-the-haymaker']!.activated![1]!)).toBe('tap four untapped tokens you control: put 3 +1/+1 counters on this card and this card gains trample until end of turn');
+    expect(activatedText(d['tangle-tumbler']!.activated![1]!)).toBe('tap two untapped tokens you control: this Vehicle becomes an artifact creature until end of turn');
+    expect(activatedText(d['heirloom-epic']!.activated![0]!)).toBe("{4}, {T}: draw a card. For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana. Activate only as a sorcery");
+    expect(rulesSummary(d['gev-scaled-scorch']!)).toBe('3/2 Other creatures you control enter with an additional +1/+1 counter on them for each opponent who lost life this turn. Whenever you cast a Lizard spell, deal 1 damage to target opponent. Ward—Pay 2 life.');
+    expect(rulesSummary(d['zoraline-cosmos-caller']!)).toBe('3/3 Flying, vigilance. Whenever this or another Bat creature you control attacks, you gain 1 life. Whenever this enters or attacks, you may pay {W}{B} and 2 life. When you do, return target nonland permanent card with mana value 3 or less from your graveyard to the battlefield with a finality counter on it.');
+    expect(rulesSummary(d['clement-the-worrywort']!)).toBe('3/3 Vigilance. Frog creatures you control have "{T}: Add {G} or {U}. Spend this mana only to cast a creature spell". Whenever this creature or another creature you control enters, return up to one target creature you control with lesser mana value to its owner\'s hand.');
+    expect(rulesSummary(d['helga-skittish-seer']!)).toBe('1/3 Whenever you cast a creature spell with mana value 4 or greater, draw a card and you gain 1 life and put a +1/+1 counter on this card.');
+    expect(rulesSummary(d['vren-the-relentless']!)).toBe("3/4 If a creature an opponent controls would die, exile it instead. At the beginning of each end step, create X (the number of creatures exiled under your opponents' control this turn) rat tokens. Ward {2}.");
+    expect(rulesSummary(d['kastral-the-windcrested']!)).toContain('you may put a Bird creature card from your hand or graveyard onto the battlefield with a finality counter on it');
   });
 });

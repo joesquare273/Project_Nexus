@@ -468,7 +468,8 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   if (e.effect === 'AllowCastFromGraveyard' && e.target !== 'TargetCardInGraveyard') err('AllowCastFromGraveyard needs a TargetCardInGraveyard target.');
   if (e.effect === 'ChooseAndDestroy' && !e.filter) err('ChooseAndDestroy needs a filter.');
   validateCounterKind(e.counter, err);
-  if (e.counter && e.effect !== 'AddCounters' && e.effect !== 'RemoveCounters' && e.effect !== 'ReturnToBattlefield' && !(e.effect === 'KeepAndSacrificeRest' && e.counter === 'vow')) err('"counter" needs AddCounters, ReturnToBattlefield, or a vow on KeepAndSacrificeRest.');
+  // PutFromHand: Kastral's "with a finality counter on it".
+  if (e.counter && e.effect !== 'AddCounters' && e.effect !== 'RemoveCounters' && e.effect !== 'ReturnToBattlefield' && !(e.effect === 'PutFromHand' && e.counters) && !(e.effect === 'KeepAndSacrificeRest' && e.counter === 'vow')) err('"counter" needs AddCounters, ReturnToBattlefield, PutFromHand with counters, or a vow on KeepAndSacrificeRest.');
   if ((e.monstrosity || e.ifSourceHasNoCounters) && e.effect !== 'AddCounters') err('monstrosity and ifSourceHasNoCounters are only for AddCounters.');
   if (e.allCounters && e.effect !== 'MoveCounters') err('allCounters is only for MoveCounters.');
   if (e.anyKind && e.effect !== 'MoveCounters' && e.effect !== 'RemoveCounters') err('anyKind is only for MoveCounters and RemoveCounters.');

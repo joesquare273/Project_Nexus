@@ -78,6 +78,8 @@ const COUNT_TEXT: Record<string, string> = {
   ArtificersYouControlAndInYourGraveyard: 'Artificers you control and Artificer cards in your graveyard',
   CountersAmongCreaturesYouControl: 'counters among creatures you control',
   PlayersWhoLostLifeThisTurn: 'players who lost life this turn',
+  OpponentsWhoLostLifeThisTurn: 'opponents who lost life this turn',
+  CreaturesExiledUnderOpponentsControlThisTurn: "creatures exiled under your opponents' control this turn",
   SoulCountersOnThis: 'soul counters on this',
   ArtifactsYouControl: 'artifacts you control',
   GreatestManaValueAmongYourArtifacts: 'the greatest mana value among artifacts you control',
@@ -170,6 +172,8 @@ function targetText(e: EffectSpec, read: Reading = {}): string {
   // "Target creature with flying" (Pawpatch Formation, Sureshot Sower, Konstrari Charm).
   if (e.target === 'TargetCreature' && e.filter?.withKeywords?.length) return `${lead}target creature with ${keywordText(e.filter.withKeywords)}`;
   if (e.target === 'TargetCreature' && e.filter?.controller === 'You' && Object.keys(e.filter).length === 1) return `${lead}target creature you control`;
+  // Clement, the Worrywort: "up to one target creature you control with lesser mana value".
+  if (e.target === 'TargetCreature' && e.filter?.manaValueLessThanSubject && Object.keys(e.filter).every((k) => ['controller', 'manaValueLessThanSubject'].includes(k))) return `${lead}target creature${e.filter.controller === 'You' ? ' you control' : ''} with lesser mana value`;
   // Season of the Bold: "up to one target creature"; Mabel's Mettle: "up to one other target creature".
   if (e.target === 'TargetCreature' && !e.filter && (lead || read.other)) return `${lead}${read.other ? 'other ' : ''}target creature`;
   // "Target creature you control without flying" (Pileated Provisioner, Salvation Swan).
@@ -493,7 +497,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'AttachEquipmentTo':
       return `attach the Equipment to ${who}`;
     case 'PutFromHand':
-      return `${you ? 'you may put' : `${who} may put`} a ${subjectText({ ...e.filter, controller: undefined }, 'card')} from your hand onto the battlefield`;
+      return `${you ? 'you may put' : `${who} may put`} a ${subjectText({ ...e.filter, controller: undefined }, 'card')}${e.alsoFromGraveyard && !subjectText({ ...e.filter, controller: undefined }, 'card').endsWith('card') ? ' card' : ''} from your hand${e.alsoFromGraveyard ? ' or graveyard' : ''} onto the battlefield${e.alsoFromGraveyard && e.entersTapped ? ' tapped' : ''}${e.counters ? ` with ${countersText(e.counters, e.counter)} on it` : ''}`;
     case 'KeepAndSacrificeRest': {
       const kept = e.onePerType ? `one ${e.onePerType.join(', one ')}` : `${n} ${subjectText({ ...e.filter, controller: undefined }, 'permanent', true)}`;
       return `${who} keeps ${kept} and sacrifices the rest`;
@@ -838,7 +842,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
         return `its controller searches their library for a basic land card and puts it onto the battlefield${e.entersTapped ? ' tapped' : ''}`;
       }
       return `search your library for a ${e.filter?.supertypes?.includes('Basic') ? 'basic land' : (e.filter?.subtypes?.join(' or ') ?? '')} card${e.revealFound ? ', reveal it,' : ''} and put it onto the battlefield${e.entersTapped ? ' tapped' : ''}`;
-    case 'AnimateVehicle': return 'become an artifact creature until end of turn';
+    case 'AnimateVehicle': return `${e.target === 'This' ? 'this Vehicle becomes' : `${who} becomes`} an artifact creature until end of turn`;
     case 'SacrificeIt': return 'sacrifice it';
     case 'ExtraTurn': return 'take an extra turn after this one';
     case 'PayHalfLifeToCounter': return 'any player may pay half their life, rounded up, to counter this spell';
@@ -1063,6 +1067,8 @@ export function activatedText(a: ActivatedSpec): string {
     a.cost.exileThis && 'exile this',
     // Camellia, the Seedmiser: "{2}, Forage".
     a.cost.forage && 'forage',
+    // "Tap two untapped tokens you control" (Baylen, Tangle Tumbler); "Tap X untapped artifacts you control".
+    a.cost.tapUntapped && `tap ${a.cost.tapUntapped.countX ? 'X' : SLOT_WORDS[a.cost.tapUntapped.count] ?? a.cost.tapUntapped.count} untapped ${subjectText({ ...a.cost.tapUntapped.filter, controller: undefined }, 'permanent', a.cost.tapUntapped.countX || a.cost.tapUntapped.count !== 1)} you control`,
     // "Remove a charge counter from this" (Umezawa's Jitte).
     rc && `remove ${counters} ${rc.counter ? `${rc.counter} ` : ''}counter${counters === 'a' ? '' : 's'} from ${rc.from ? 'a permanent you control' : 'this'}`,
     // The Dominion Bracelet's ability on the equipped creature.
@@ -1073,7 +1079,9 @@ export function activatedText(a: ActivatedSpec): string {
   const body = (a.stationLevel ? `(${a.stationLevel}+ charge) ` : '') + (a.modes ? 'Choose one — ' : '') + (a.equip ? 'Equip' : effects);
   // Bonecache Overseer: "Activate only if three or more cards left your graveyard this turn or if you've sacrificed a Food this turn."
   // Thought-Shucker: "Activate only if there are seven or more cards in your graveyard and only once."
-  const only = a.ifCardsLeftGraveyardOrFoodSacrificed !== undefined
+  // Heirloom Epic: "For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana."
+  const tapForMana = a.cost.tapCreaturesForMana ? ". For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana" : '';
+  const only = tapForMana + (a.ifCardsLeftGraveyardOrFoodSacrificed !== undefined
     ? `. Activate only if ${a.ifCardsLeftGraveyardOrFoodSacrificed} or more cards left your graveyard this turn or if you've sacrificed a Food this turn`
     : a.ifThreshold
     ? `. Activate only if there are seven or more cards in your graveyard${a.onlyOnce ? ' and only once' : ''}`
@@ -1088,7 +1096,7 @@ export function activatedText(a: ActivatedSpec): string {
     // Raccoon Rallier: "Activate only as a sorcery."
     : a.sorcerySpeed && !a.equip
     ? '. Activate only as a sorcery'
-    : '';
+    : '');
   return a.equip ? `${body} ${a.cost.mana}` : `${cost}: ${body}${only}`;
 }
 
@@ -1268,6 +1276,10 @@ function triggerCondition(t: TriggerSpec): string {
     const nth = ORDINALS[t.nthSpellThisTurn] ?? `${t.nthSpellThisTurn}th`;
     return t.what.controller === 'You' ? `Whenever you cast your ${nth} spell each turn` : `Whenever ${t.what.controller === 'Opponent' ? 'an opponent' : 'a player'} casts their ${nth} spell each turn`;
   }
+  // Helga, Skittish Seer: "Whenever you cast a creature spell with mana value 4 or greater".
+  if (t.when === 'SpellCast' && t.what.manaValueAtLeast !== undefined && t.what.types?.length === 1 && Object.keys(t.what).every((k) => ['types', 'controller', 'manaValueAtLeast'].includes(k))) {
+    return `Whenever ${t.what.controller === 'You' ? 'you cast' : 'a player casts'} ${aOrAn(t.what.types[0]!)} spell with mana value ${t.what.manaValueAtLeast} or greater`;
+  }
   if (t.when === 'SpellCast') {
     const kind = t.what.anyOf && Object.keys(t.what).every((k) => k === 'anyOf' || k === 'controller') ? `${spellKind(t.what)} spell` : subjectText({ ...t.what, controller: undefined }, 'spell');
     return `Whenever ${t.what.controller === 'You' ? 'you cast' : 'a player casts'} ${aOrAn(kind)}`;
@@ -1316,7 +1328,7 @@ export function triggerText(t: TriggerSpec): string {
     : t.modes ? `choose one${t.bothIfCommander ? ' or both if you control a commander' : ''}: ${t.modes.map((m) => effectTexts(m).join(' and ')).join('; or ')}`
     : effectTexts(t.effects).join(t.effects.some(e => e.effect === 'AddCounters' && e.optional) ? '. Then ' : ' and ');
   const body = t.cost
-    ? `you may pay ${[t.cost.mana, t.cost.life && `${t.cost.life} life`, t.cost.lifeOf && "life equal to that spell's mana value", t.cost.discard && `discard ${t.cost.discard} card${t.cost.discard === 1 ? '' : 's'}`].filter(Boolean).join(' and ')}. If you do, ${effects}`
+    ? `you may pay ${[t.cost.mana, t.cost.life && `${t.cost.life} life`, t.cost.lifeOf && "life equal to that spell's mana value", t.cost.discard && `discard ${t.cost.discard} card${t.cost.discard === 1 ? '' : 's'}`].filter(Boolean).join(' and ')}. ${t.effects[0]?.effect === 'ReflexiveTrigger' && !t.modes ? capitalize(effects) : `If you do, ${effects}`}`
     : t.optional
       ? `you may ${effects}`
       : effects;
@@ -1342,6 +1354,7 @@ export const GIFT_NAMES: Record<GiftKind, string> = { card: 'a card', food: 'a F
 
 /** The counts a cost reduction goes by, one at a time ("for each instant and sorcery card in your graveyard"). */
 const PER_COUNT_TEXT: Record<string, string> = {
+  OpponentsWhoLostLifeThisTurn: 'opponent who lost life this turn',
   InstantAndSorceryCardsInYourGraveyard: 'instant and sorcery card in your graveyard',
   LandsYouControlWithFloodCounters: 'land you control with a flood counter on it',
   CreatureCardsYouOwnInExileAndGraveyard: 'creature card you own in exile and in your graveyard',
@@ -1419,6 +1432,18 @@ export function rulesSummary(def: CardDefinition): string {
       parts.push(`During your turn, you may cast ${cfg.filter.types.join(' and ')} spells from your graveyard by paying ${cfg.payLife} life in addition to their other costs`);
     }
     if (st.exileInsteadOfYourGraveyard) parts.push('If a card or token would be put into your graveyard from anywhere, exile it instead');
+    // Vren, the Relentless; Garruk, Veiled Butcher.
+    if (st.opponentCreaturesExiledInsteadOfDying) parts.push('If a creature an opponent controls would die, exile it instead');
+    // Gev, Scaled Scorch: "Other creatures you control enter with an additional +1/+1 counter on them for each opponent who lost life this turn."
+    if (st.affects === 'EachMatching' && st.entersWithExtraCountersFromCount && st.filter) {
+      const per = PER_COUNT_TEXT[st.entersWithExtraCountersFromCount] ?? COUNT_TEXT[st.entersWithExtraCountersFromCount] ?? st.entersWithExtraCountersFromCount;
+      parts.push(`${st.filter.other ? 'Other ' : ''}${subjectText({ ...st.filter, other: undefined }, 'permanent', true)} enter with an additional +1/+1 counter on them for each ${per}`);
+    }
+    // Clement, the Worrywort: 'Frogs you control have "{T}: Add {G} or {U}. Spend this mana only to cast a creature spell."'
+    if (st.affects === 'EachMatching' && st.grantsMana && st.filter && !st.grantsManaToChosenName) {
+      const only = st.grantsManaRestricted === 'creatureSpell' ? '. Spend this mana only to cast a creature spell' : st.grantsManaRestricted ? ` (${st.grantsManaRestricted} only)` : '';
+      parts.push(`${capitalize(subjectText(st.filter, 'permanent', true))} have "{T}: Add ${st.grantsMana.length === 5 ? 'one mana of any color' : st.grantsMana.map((m) => `{${m}}`).join(' or ')}${only}"`);
+    }
     const staticLevel = st.ifClassLevelAtLeast !== undefined ? `Level ${st.ifClassLevelAtLeast} — ` : '';
     // Sunspine Lynx.
     if (st.playersCantGainLife) parts.push(`${staticLevel}Players can't gain life`);
@@ -1583,6 +1608,8 @@ export function rulesSummary(def: CardDefinition): string {
   if (def.equip) parts.push(`Equip ${def.equip}`);
   if (def.flashback) parts.push(`Flashback ${def.flashback}`);
   if (def.ward) parts.push(`Ward {${def.ward}}`);
+  // Gev, Scaled Scorch: "Ward—Pay 2 life."
+  if (def.wardLife) parts.push(`Ward—Pay ${def.wardLife} life`);
   // "An artifact or creature", "a legendary creature".
   const costSubject = (f: ObjectFilter) => {
     const noun = `${f.supertypes?.includes('Legendary') ? 'legendary ' : ''}${f.anyOf ? f.anyOf.map((alt) => subjectText(alt, 'permanent')).join(' or ') : subjectText(f, 'permanent')}`;

@@ -198,6 +198,10 @@ export function countOf(s: GameState, kind: CountKind, player: PlayerId, source?
       return yours().filter(creature).reduce((n, c) => n + totalCounters(c), 0);
     case 'PlayersWhoLostLifeThisTurn':
       return s.turnOrder.filter((pid) => (s.players[pid]!.lifeLostThisTurn ?? 0) > 0).length;
+    case 'OpponentsWhoLostLifeThisTurn':
+      return s.turnOrder.filter((pid) => pid !== player && !s.players[pid]!.eliminated && (s.players[pid]!.lifeLostThisTurn ?? 0) > 0).length;
+    case 'CreaturesExiledUnderOpponentsControlThisTurn':
+      return Object.entries(s.creaturesExiledThisTurn ?? {}).reduce((n, [pid, k]) => n + (pid !== player ? k : 0), 0);
     case 'OpponentsYouAttackedThisCombat': {
       if (s.combat?.declaredOpponents) return (s.combat.declaredOpponents[player] ?? []).length;
       const attacked = (s.combat?.attacks ?? []).filter((a) => s.cards[a.attacker]?.controller === player).map((a) => a.defender);

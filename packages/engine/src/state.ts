@@ -531,6 +531,8 @@ export function moveCard(ctx: Ctx, id: InstanceId, to: ZoneName, opts: { silent?
   }
   if (from === 'battlefield' && !c.isToken && lastTypes?.includes('creature') && c.enteredTurn === s.turnNumber) s.enteredAndLeftThisTurn = { ...s.enteredAndLeftThisTurn, [c.controller]: (s.enteredAndLeftThisTurn?.[c.controller] ?? 0) + 1 };
   if (to === 'exile' && from !== 'exile' && !c.isToken) s.cardsExiledThisTurn = (s.cardsExiledThisTurn ?? 0) + 1;
+  // Vren, the Relentless: creatures exiled from the battlefield this turn (tokens too), by who controlled them.
+  if (from === 'battlefield' && to === 'exile' && lastTypes?.includes('creature')) s.creaturesExiledThisTurn = { ...s.creaturesExiledThisTurn, [controller]: (s.creaturesExiledThisTurn?.[controller] ?? 0) + 1 };
   if (from === 'battlefield' && to === 'graveyard') s.permanentsToGraveyardThisTurn = (s.permanentsToGraveyardThisTurn ?? 0) + 1;
   if (from === 'battlefield' && to === 'graveyard' && lastTypes?.includes('creature')) {
     s.creaturesDiedThisTurn += 1;
@@ -1530,7 +1532,7 @@ function gainControlWhileAttached(ctx: Ctx, aura: CardInstance, id: InstanceId):
 /** Adds one mana; `restricted` mana goes to its own pool and can only pay for what it says. */
 export function addMana(ctx: Ctx, playerId: PlayerId, mana: ManaType, source: InstanceId, restricted?: 'equipment' | 'noncreatureSpell' | 'artifact' | ManaRestriction): void {
   const p = player(ctx.s, playerId);
-  if (restricted === 'artifactSpell' || restricted === 'artifactAbility' || restricted === 'notFromHand' || restricted === 'planeswalkerSpell' || restricted === 'instantOrSorcerySpell' || restricted === 'bigOrXSpell' || restricted === 'xCost' || restricted === 'creatureSpell') ((p.restrictedMana ??= {})[restricted] ??= emptyManaPool())[mana] += 1;
+  if (restricted === 'artifactSpell' || restricted === 'artifactAbility' || restricted === 'notFromHand' || restricted === 'planeswalkerSpell' || restricted === 'instantOrSorcerySpell' || restricted === 'bigOrXSpell' || restricted === 'xCost' || restricted === 'creatureSpell' || restricted === 'bigOrXCreatureSpell') ((p.restrictedMana ??= {})[restricted] ??= emptyManaPool())[mana] += 1;
   else if (restricted === 'equipment') p.equipmentMana[mana] += 1;
   else if (restricted === 'artifact') (p.artifactMana ??= emptyManaPool())[mana] += 1;
   else if (restricted === 'noncreatureSpell') p.noncreatureSpellMana[mana] += 1;

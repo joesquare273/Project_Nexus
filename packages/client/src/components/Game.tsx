@@ -645,6 +645,37 @@ export function Game({
         ],
       });
     };
+    // Baylen, the Haymaker: "Tap two untapped tokens you control": which ones (identical tokens ask "how many"), then the color.
+    const tapping = def.manaAbility?.tapPermanents;
+    if (tapping) {
+      const pool = actions[0]!.costPool ?? actions[0]!.costCards ?? [];
+      const what = tapping.filter.token ? 'token' : 'permanent';
+      const colors = (costCards: InstanceId[]) => setMenu({
+        title: `${cardName(s, id)}: add which mana?`,
+        options: actions.map((a) => ({ label: `Add {${a.mana}}`, pick: () => go({ ...a, costCards }) })),
+      });
+      const pickNext = (chosen: InstanceId[]) => {
+        if (chosen.length >= tapping.count) { colors(chosen); return; }
+        setMenu({
+          title: `${cardName(s, id)}: tap which ${what}? (${chosen.length + 1} of ${tapping.count})`,
+          options: groupTokenCards(pool.filter((k) => !chosen.includes(k)), (k) => tokenStackKey(s, k)).map((g) => ({
+            label: g.members.length > 1 ? `${cardName(s, g.id)} (${g.members.length})` : cardName(s, g.id),
+            pick: () => {
+              const most = Math.min(g.members.length, tapping.count - chosen.length);
+              if (most <= 1) { pickNext([...chosen, g.members[0]!]); return; }
+              setMenu({
+                title: `${cardName(s, id)}: tap how many ${cardName(s, g.id)}?`,
+                options: Array.from({ length: most }, (_, i) => i + 1).map((n) => ({ label: String(n), pick: () => pickNext([...chosen, ...g.members.slice(0, n)]) })),
+              });
+            },
+          })),
+        });
+      };
+      // Only as many as it needs: nothing to choose.
+      if (pool.length <= tapping.count) colors(pool.slice(0, tapping.count));
+      else pickNext([]);
+      return;
+    }
     if (actions.length === 1) return choose(actions[0]!);
     setMenu({
       title: `${cardName(s, id)}: add which mana?`,
@@ -823,6 +854,38 @@ export function Game({
       pickNext([]);
       return;
     }
+    // Heirloom Epic: "you may tap an untapped creature you control rather than pay that mana": how many, then which
+    // (identical tokens ask "how many"; any of the legal action's `costPool` may be tapped).
+    const tapForMana = play.kind === 'ability' && !!activatedAbilities(def)[play.ability ?? -1]?.cost.tapCreaturesForMana;
+    if (costKey === undefined && tapForMana && costKeys.length > 1) {
+      const pool = forMode.map((c) => c.action).find((a): a is Extract<Action, { type: 'ActivateAbility' }> => a.type === 'ActivateAbility' && !!a.costPool)?.costPool;
+      const counts = costKeys.map((k) => (JSON.parse(k) as InstanceId[]).length);
+      const pickNext = (chosen: InstanceId[], need: number) => {
+        if (chosen.length >= need) { startPlay(play, modeKey, JSON.stringify(chosen)); return; }
+        setMenu({
+          title: `${def.name}: tap which creature? (${chosen.length + 1} of ${need})`,
+          options: groupTokenCards(pool!.filter((k) => !chosen.includes(k)), (k) => tokenStackKey(s, k)).map((g) => ({
+            label: g.members.length > 1 ? `${cardName(s, g.id)} (${g.members.length})` : cardName(s, g.id),
+            pick: () => {
+              const most = Math.min(g.members.length, need - chosen.length);
+              if (most <= 1) { pickNext([...chosen, g.members[0]!], need); return; }
+              setMenu({
+                title: `${def.name}: tap how many ${cardName(s, g.id)}?`,
+                options: Array.from({ length: most }, (_, i) => i + 1).map((n) => ({ label: String(n), pick: () => pickNext([...chosen, ...g.members.slice(0, n)], need) })),
+              });
+            },
+          })),
+        });
+      };
+      setMenu({
+        title: `${def.name}: tap creatures you control rather than pay {1} each?`,
+        options: costKeys.map((k, i) => ({
+          label: counts[i] === 0 ? 'Pay all the mana' : `Tap ${counts[i]} creature${counts[i] === 1 ? '' : 's'}`,
+          pick: () => (counts[i] === 0 || !pool ? startPlay(play, modeKey, k) : pickNext([], counts[i]!)),
+        })),
+      });
+      return;
+    }
     if (costKey === undefined && costKeys.length > 1) {
       const ability = play.kind === 'ability' ? activatedAbilities(def)[play.ability ?? -1] : undefined;
       const spellSacrifice = play.kind !== 'ability' && (!!def.additionalCost?.sacrifice || !!def.kickerSacrifice);
@@ -856,6 +919,9 @@ export function Game({
       ? withForageCards(forMode, chosenCost)
       : pooled?.costPool && costKey !== undefined && costKey !== '[]'
       ? forMode.map((c) => (c.action.type === 'CastSpell' ? { ...c, action: { ...c.action, costCards: JSON.parse(costKey) as InstanceId[] } } : c))
+      // Heirloom Epic: the way that taps as many creatures, with the ones chosen.
+      : tapForMana && costKey !== undefined && costKey !== '[]'
+      ? forMode.filter((c) => (JSON.parse(costOf(c)) as InstanceId[]).length === (JSON.parse(costKey) as InstanceId[]).length).map((c) => (c.action.type === 'ActivateAbility' ? { ...c, action: { ...c.action, costCards: JSON.parse(costKey) as InstanceId[] } } : c))
       : forMode.filter((c) => costKey === undefined || costOf(c) === costKey);
     // Casualty (Silverquill, rule 702.153a): "As you cast that spell, you may sacrifice a creature with power N or greater";
     // if you do, the spell's own trigger copies it. Identical tokens show once; choosing the stack sacrifices one of them.

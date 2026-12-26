@@ -13,12 +13,13 @@ import { canAttackPlayer, hasAttackRequirements, completeRequiredAttacks, attack
 import { isEquipment, totalCounters } from './characteristics.ts';
 import { attackTaxFor, attackersFor, blockersNeeded, blockProblem, canBlock, defaultDamageAssignment, requiredBlocks } from './combat.ts';
 import { hasFlag } from './characteristics.ts';
-import { canPay, manaValue, parseManaCost } from './cost.ts';
+import { canPay, manaValue, parseManaCost, reduceGeneric } from './cost.ts';
 import { matchesObject } from './filters.ts';
 import { canForage, choosesCostCards, FORAGE_EXILE, forageCastAllowed, forageGraveyard, forageWays } from './forage.ts';
 import {
   canChooseCopy,
   abilityCost,
+  manaTapCreatureCandidates,
   activatedAbilities,
   activatedMode,
   activationProblem,
@@ -90,7 +91,7 @@ import {
 import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './state.ts';
 import { cardsToBottom } from './mulligan.ts';
 import { differentPlayersProblem, triggerModeOptions, triggerTargetOptions } from './triggers.ts';
-import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, manaMixes, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, manaMixes, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, manaTapPermanentsPool, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
 import { COLORS, MANA_TYPES, PHYREXIAN_COLORS, type PhyrexianColor, type Action, type ActivatedSpec, type Block, type CardDefinition, type CardInstance, type EffectSpec, type GameState, type InstanceId, type ManaCost, type PlayerId, type Target } from './types.ts';
 
 const MAX_TARGET_COMBOS = 96;
@@ -484,6 +485,11 @@ function availableMana(s: GameState, playerId: PlayerId, improvisedSpell?: CardI
   let available = MANA_TYPES.reduce((n, t) => n + p.manaPool[t], 0);
   for (const c of Object.values(s.cards).filter((card) => card.zone === 'battlefield' && !card.phasedOut && card.controller === playerId)) {
     const d = currentDefinition(s,c);
+    // Baylen: one mana for each two untapped tokens.
+    if (d.manaAbility?.tapPermanents) {
+      if (manaChoices(s, c).length > 0) available += Math.floor(manaTapPermanentsPool(s, c).length / d.manaAbility.tapPermanents.count);
+      continue;
+    }
     // "Remove a charge counter: Add one mana": once per counter, tapped or not.
     if (tapFreeManaAbility(d)) {
       if (manaChoices(s, c).length > 0) available += d.manaAbility?.removeCounter ? manaCounters(c, d) : manaAbilityAmount(c, d, s);
@@ -591,11 +597,13 @@ export function abilityOptions(s: GameState, playerId: PlayerId): CostedOption[]
          const pool = removing ? counterRemovalPool(s, playerId, spec, c.id, costCards) : [];
          const removal = pool.length > 1 ? { counterRemovals: defaultCounterRemovals(pool, removing!), counterPool: pool } : {};
          for (const counterKind of kinds.length ? kinds : [undefined]) {
-          const cost = abilityCost(s, spec, targets, c, x ?? 0);
+          // Heirloom Epic: each creature tapped pays {1} rather than mana; any of `costPool` may be tapped instead.
+          const cost = spec.cost.tapCreaturesForMana ? reduceGeneric(abilityCost(s, spec, targets, c, x ?? 0), costCards.length) : abilityCost(s, spec, targets, c, x ?? 0);
+          const creaturePool = spec.cost.tapCreaturesForMana && costCards.length ? manaTapCreatureCandidates(s, playerId, c.id) : [];
           // {U/P} (Tekuthal): paying 2 life even with the mana there is its own way to activate it.
           for (const pay of [{ cost }, ...phyrexianLifeChoices(s, playerId, cost)]) {
           out.push({
-            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, ...(mode !== undefined ? { mode } : {}), targets, ...(costCards.length ? { costCards } : {}), ...(spec.cost.forage && costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId) } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal, ...('lifeForPhyrexian' in pay ? { lifeForPhyrexian: pay.lifeForPhyrexian } : {}) },
+            action: { type: 'ActivateAbility', player: playerId, card: c.id, ability, ...(mode !== undefined ? { mode } : {}), targets, ...(costCards.length ? { costCards } : {}), ...(spec.cost.forage && costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId) } : {}), ...(creaturePool.length > costCards.length ? { costPool: creaturePool } : {}), ...(x !== undefined ? { x } : {}), ...xMaxFor(xs, x), ...(counterKind ? { counterKind } : {}), ...removal, ...('lifeForPhyrexian' in pay ? { lifeForPhyrexian: pay.lifeForPhyrexian } : {}) },
             cost: pay.cost,
             forEquipment: spec.equip ?? false,
             forArtifact: hasType(s, c, 'artifact'),
@@ -629,6 +637,14 @@ function manaAbilities(s: GameState, player: PlayerId): Action[] {
     const sick = def.types.includes('creature') && c.summoningSick && !hasKeyword(s, c, 'Haste');
     for (const creature of legendaryManaCreatures(s, c)) {
       for (const mana of tapOtherManaTypes(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana, tapCreature: creature.id });
+    }
+    // Baylen, the Haymaker: "Tap two untapped tokens you control: Add one mana of any color" (no {T} of its own):
+    // the first two tokens, and any two of `costPool` may be submitted instead.
+    const tapping = def.manaAbility?.tapPermanents;
+    if (tapping) {
+      const pool = manaTapPermanentsPool(s, c);
+      if (pool.length >= tapping.count) for (const mana of manaChoices(s, c)) actions.push({ type: 'ActivateManaAbility', player, card: id, mana, costCards: pool.slice(0, tapping.count), ...(pool.length > tapping.count ? { costPool: pool } : {}) });
+      continue;
     }
     // "Remove a counter: Add one mana" needs no {T}: tapped or summoning sick doesn't matter.
     if (tapFreeManaAbility(def)) {

@@ -445,6 +445,7 @@ const GAME_FIELDS = {
   permanentsToGraveyardThisTurn: 'copy',
   cardsExiledThisTurn: 'copy',
   enteredAndLeftThisTurn: 'copy',
+  creaturesExiledThisTurn: 'copy',
   nextCopyId: 'copy',
   creatureDeathsByController: 'copy',
   combatsThisTurn: 'copy',

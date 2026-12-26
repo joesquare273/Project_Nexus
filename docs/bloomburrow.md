@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8f part 1, 2026-12-26: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8f part 2, 2026-12-26: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's, BLB8d's, BLB8e's or BLB8f part 1's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's, BLB8d's, BLB8e's or BLB8f parts 1 and 2's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,7 +174,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, in three parts: 19 in part 1, 2026-12-26) | 153 (14 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, in three parts: 19 in part 1, then Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic and Tangle Tumbler in part 2, 2026-12-26) | 153 (5 left) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
@@ -1478,3 +1478,91 @@ Nothing in this part is simplified.
 
 Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8f part 1:
 multicolor and colorless" (18 tests) and "BLB8f part 1: card text".
+
+## BLB8f: multicolor and colorless, part 2 (built 2026-12-26)
+
+Nine more of the multicolor and colorless cards: the ones whose costs tap
+tokens or creatures (Baylen, Tangle Tumbler, Heirloom Epic) and six
+legends. None of them are in the Commander decks. Part 3 takes Alania,
+Glarb, Hugs, The Infamous Cruelclaw and Ral.
+
+New in the engine:
+
+- **Tapping several permanents for mana** (Baylen's "Tap two untapped
+  tokens you control: Add one mana of any color"): `manaAbility.tapPermanents`
+  (`filter`, `count`), a mana ability without {T}. The tokens are the
+  action's `costCards`; the legal action lists the first two and every
+  untapped token in `costPool`, and any two may be sent. Summoning sickness
+  doesn't matter, and Baylen itself stays untapped. On the board, choosing
+  Baylen asks which tokens (identical tokens ask "how many"), then the color.
+  The computer doesn't tap tokens for it on its own; it does use Baylen's
+  other two abilities, which tap three and four tokens (the existing
+  `tapUntapped` cost, now also in the ability text).
+- **Tapping creatures rather than paying mana** (Heirloom Epic's "For each
+  mana in this ability's activation cost, you may tap an untapped creature
+  you control rather than pay that mana"): `cost.tapCreaturesForMana`. Each
+  creature in `costCards` pays {1}; the legal actions list each count of
+  creatures (none, one, up to four) with `costPool`, and any creatures of
+  that count may be sent. Summoning-sick creatures can be tapped. The board
+  asks how many creatures to tap, then which ones.
+- **Putting a card from your hand or graveyard with a counter** (Kastral):
+  `PutFromHand` with `alsoFromGraveyard` and `counters`/`counter`; the cards
+  enter with them (the choice's `extraCounters`). `alsoFromGraveyard` no
+  longer makes the cards enter tapped: Worldsoul's Rage says
+  `entersTapped` itself now.
+- **Counts:** `OpponentsWhoLostLifeThisTurn` (Gev) and
+  `CreaturesExiledUnderOpponentsControlThisTurn` (Vren), from the new
+  per-turn `creaturesExiledThisTurn` (creatures put into exile from the
+  battlefield, tokens too, by their controller).
+- **Mana restriction `bigOrXCreatureSpell`** (Helga): creature spells with
+  mana value 4 or greater or with {X} in their mana costs.
+- The computer's mana planner uses creature-spell-only mana that other
+  permanents grant (Clement's Frogs) when it pays for a creature spell.
+
+The cards:
+
+- **Baylen, the Haymaker** {R}{G}{W}, 4/3 legendary Rabbit Warrior: tap two
+  untapped tokens you control: add one mana of any color. Tap three: draw a
+  card. Tap four: put three +1/+1 counters on Baylen; it gains trample until
+  end of turn.
+- **Clement, the Worrywort** {1}{G}{U}, 3/3 legendary Frog Druid, vigilance:
+  whenever Clement or another creature you control enters, return up to one
+  target creature you control with lesser mana value than it to its owner's
+  hand. Frogs you control have "{T}: Add {G} or {U}. Spend this mana only to
+  cast a creature spell."
+- **Gev, Scaled Scorch** {B}{R}, 3/2 legendary Lizard Mercenary: ward—pay 2
+  life. Other creatures you control enter with an additional +1/+1 counter
+  for each opponent who lost life this turn. Whenever you cast a Lizard
+  spell, Gev deals 1 damage to target opponent.
+- **Helga, Skittish Seer** {G}{W}{U}, 1/3 legendary Frog Druid: whenever you
+  cast a creature spell with mana value 4 or greater, draw a card, gain 1
+  life and put a +1/+1 counter on Helga. {T}: add X mana of any one color,
+  where X is Helga's power, only for creature spells with mana value 4 or
+  greater or with {X} in their mana costs.
+- **Kastral, the Windcrested** {3}{W}{U}, 4/5 legendary Bird Scout, flying:
+  whenever one or more Birds you control deal combat damage to a player
+  (once for each player), choose one: you may put a Bird creature card from
+  your hand or graveyard onto the battlefield with a finality counter; or a
+  +1/+1 counter on each Bird you control; or draw a card.
+- **Vren, the Relentless** {2}{U}{B}, 3/4 legendary Rat Rogue: ward {2}. If
+  a creature an opponent controls would die, exile it instead. At the
+  beginning of each end step, create X 1/1 black Rat tokens with "This token
+  gets +1/+1 for each other Rat you control", where X is the number of
+  creatures exiled under your opponents' control this turn (`rat-token-vren`,
+  TBLB 13).
+- **Zoraline, Cosmos Caller** {1}{W}{B}, 3/3 legendary Bat Cleric, flying,
+  vigilance: whenever a Bat you control attacks, gain 1 life. Whenever
+  Zoraline enters or attacks, you may pay {W}{B} and 2 life; when you do,
+  return target nonland permanent card with mana value 3 or less from your
+  graveyard to the battlefield with a finality counter.
+- **Heirloom Epic** {1} artifact Book: {4}, {T}: draw a card, tapping
+  creatures you control rather than paying mana; only as a sorcery.
+- **Tangle Tumbler** {3} artifact Vehicle 6/6, vigilance: {3}, {T}: put a
+  +1/+1 counter on target creature. Tap two untapped tokens you control: it
+  becomes an artifact creature until end of turn.
+
+Nothing in this part is simplified.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8f part 2:
+multicolor and colorless" (14 tests, an online check of the new pools among
+them) and "BLB8f part 2: card text".

@@ -3354,33 +3354,6 @@
       "G"
     ]
   },
-  "1c0977b2-3342-4b7e-b1c7-f06bd8ab7fbf": {
-    "name": "Rat",
-    "typeLine": "Token Creature — Rat",
-    "oracleText": "This creature gets +1/+1 for each other Rat you control.",
-    "set": "tblb",
-    "number": "13",
-    "artist": "Raph Lomotan",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/1/c/1c0977b2-3342-4b7e-b1c7-f06bd8ab7fbf.jpg?1783909768",
-      "normal": "https://cards.scryfall.io/normal/front/1/c/1c0977b2-3342-4b7e-b1c7-f06bd8ab7fbf.jpg?1783909768",
-      "large": "https://cards.scryfall.io/large/front/1/c/1c0977b2-3342-4b7e-b1c7-f06bd8ab7fbf.jpg?1783909768",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/1/c/1c0977b2-3342-4b7e-b1c7-f06bd8ab7fbf.jpg?1783909768"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblb/13/rat?utm_source=api",
-    "scryfallId": "1c0977b2-3342-4b7e-b1c7-f06bd8ab7fbf",
-    "relatedTokens": [
-      {
-        "name": "Rat",
-        "scryfallId": "1c0977b2-3342-4b7e-b1c7-f06bd8ab7fbf"
-      }
-    ],
-    "power": "1",
-    "toughness": "1",
-    "colors": [
-      "B"
-    ]
-  },
   "d4498fac-e345-4cea-8d7e-7e0759600f33": {
     "name": "Storm Crow",
     "typeLine": "Token Creature — Bird",

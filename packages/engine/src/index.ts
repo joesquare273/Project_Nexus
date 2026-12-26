@@ -80,6 +80,7 @@ export {
   paidManaTimes,
   manaCounters,
   tapFreeManaAbility,
+  manaTapPermanentsPool,
   objectManaValue,
   colorsOf,
 } from './typerules.ts';

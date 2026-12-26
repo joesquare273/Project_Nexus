@@ -76,7 +76,8 @@ export function manaSources(s: GameState, playerId: PlayerId, opts: TapOptions =
       if (opts.exclude?.includes(c.id) || manaChoices(s, c).length === 0 || (c.tapped && !tapFree) || c.controller !== playerId) return false;
       if (def.manaAbility?.onlyForEquipment && !opts.forEquipment) return false;
       // "{T}, Sacrifice a land" needs a land chosen: never used to pay automatically.
-      if (def.manaAbility?.sacrificeLand || def.manaAbility?.exileFromGraveyard || def.manaAbility?.tapAnother) return false;
+      // Baylen's "Tap two untapped tokens you control" too: the tokens may be wanted for combat.
+      if (def.manaAbility?.sacrificeLand || def.manaAbility?.exileFromGraveyard || def.manaAbility?.tapAnother || def.manaAbility?.tapPermanents) return false;
       if (def.manaAbility?.onlyForNoncreatureSpells && !opts.forNoncreatureSpell) return false;
       if (def.manaAbility?.onlyForArtifacts && !opts.forArtifact) return false;
       // Other restricted mana (artifact spells only, and so on) is never tapped automatically.
@@ -148,7 +149,8 @@ function sourceChoices(s: GameState, src: TapSource): ManaType[] {
 }
 function grantedSources(s: GameState, player: PlayerId, opts: TapOptions): TapSource[] {
   return Object.values(s.cards).filter((c) => c.zone === 'battlefield' && !c.phasedOut && c.controller === player && !c.tapped && !opts.exclude?.includes(c.id) && (!c.summoningSick || hasKeyword(s, c, 'Haste')))
-    .flatMap((c) => grantedManaAbilities(s, c).filter((a) => !a.restricted).map((a) => ({ ...c, grantedBy: a.source })));
+    // Clement, the Worrywort's Frogs: their creature-spell-only mana pays for creature spells.
+    .flatMap((c) => grantedManaAbilities(s, c).filter((a) => !a.restricted || (a.restricted === 'creatureSpell' && opts.forCreatureSpell)).map((a) => ({ ...c, grantedBy: a.source })));
 }
 function legendarySources(s: GameState, player: PlayerId, opts: TapOptions): TapSource[] {
   const out: TapSource[] = [];

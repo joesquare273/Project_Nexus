@@ -61,7 +61,7 @@ import {
   opponentLostLifeThisTurn,
 } from './state.ts';
 import { enterStep, givePriority } from './turn.ts';
-import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, paidManaTimes, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, manaValueOf, objectManaValue, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, colorsOf, entersTapped, isPermanentCard, landEntersUntapped, isSpellCard, manaAbilityAmount, manaTapPermanentsPool, paidManaTimes, grantedManaAbilities, canCastLibraryTop, legendaryManaCreatures, manaChoices, manaValueOf, objectManaValue, tapOtherManaTypes } from './typerules.ts';
 import {
   CHOSEN_TARGET_KINDS,
   COLORS,
@@ -1058,6 +1058,8 @@ export function spellManaRestrictions(def: CardDefinition, from: string): ManaRe
   return [...(def.types.includes('artifact') ? ['artifactSpell' as const] : []), ...(def.types.includes('creature') ? ['creatureSpell' as const] : []), ...(def.types.includes('planeswalker') ? ['planeswalkerSpell' as const] : []), ...(def.types.includes('instant') || def.types.includes('sorcery') ? ['instantOrSorcerySpell' as const] : []), ...(from !== 'hand' ? ['notFromHand' as const] : []),
     // Troyan: "spells with mana value 5 or greater or spells with {X} in their mana costs".
     ...(manaValue(parseManaCost(def.manaCost)) >= 5 || (parseManaCost(def.manaCost).x ?? 0) > 0 ? ['bigOrXSpell' as const] : []),
+    // Helga, Skittish Seer: "creature spells with mana value 4 or greater or creature spells with {X} in their mana costs".
+    ...(def.types.includes('creature') && (manaValue(parseManaCost(def.manaCost)) >= 4 || (parseManaCost(def.manaCost).x ?? 0) > 0) ? ['bigOrXCreatureSpell' as const] : []),
     // Elementalist's Palette: "Spend this mana only on costs that contain {X}."
     ...((parseManaCost(def.manaCost).x ?? 0) > 0 ? ['xCost' as const] : [])];
 }
@@ -1121,7 +1123,7 @@ export function activateManaAbility(
   const s = ctx.s;
   const c = card(s, id);
   const def = defOf(s, c);
-  if (costCards?.length && output === undefined) reject('Only a forage mana ability takes cost cards.');
+  if (costCards?.length && output === undefined && !def.manaAbility?.tapPermanents) reject('Only a forage mana ability takes cost cards.');
   if (mix !== undefined && !def.manaAbility?.anyCombination) reject('That mana ability adds only one kind of mana.');
   if (sacrificed !== undefined && !def.manaAbility?.sacrificeLand && !def.manaAbility?.exileFromGraveyard && !def.manaAbility?.tapAnother) reject('That mana ability has no sacrifice cost.');
   if (def.manaAbility?.tapAnother && output === undefined && grantedBy === undefined && tapCreature === undefined && !manaTapOthers(s, playerId, id).includes(sacrificed!)) reject('Choose another untapped permanent you control to tap.');
@@ -1129,6 +1131,16 @@ export function activateManaAbility(
   if (def.manaAbility?.sacrificeLand && !manaSacrificeLands(s, playerId, id).includes(sacrificed!)) reject('Choose a land you control to sacrifice.');
   if (c.zone !== 'battlefield' || c.phasedOut || c.controller !== playerId) reject('You do not control that permanent.');
   if (staticRule(s, c, 'cantActivateAbilities')) reject("That permanent's activated abilities can't be activated.");
+  // Baylen, the Haymaker: "Tap two untapped tokens you control: Add one mana of any color" (summoning sickness doesn't matter).
+  const tapping = def.manaAbility?.tapPermanents;
+  if (tapping && grantedBy === undefined && tapCreature === undefined && output === undefined) {
+    const pool = manaTapPermanentsPool(s, c);
+    if (!costCards || costCards.length !== tapping.count || new Set(costCards).size !== costCards.length || costCards.some((k) => !pool.includes(k))) reject(`Choose ${tapping.count} untapped permanents you control to tap.`);
+    if (!manaChoices(s, c).includes(mana)) reject(`That permanent can't produce {${mana}}.`);
+    for (const k of costCards!) tap(ctx, card(s, k));
+    addMana(ctx, playerId, mana, id);
+    return;
+  }
   if (grantedBy !== undefined) {
     if (tapCreature !== undefined || output !== undefined || !grantedManaAbilities(s, c).some((ability) => ability.source === grantedBy && ability.mana.includes(mana))) reject('That granted mana ability is not available.');
     if (c.tapped || (hasType(s, c, 'creature') && c.summoningSick && !hasKeyword(s, c, 'Haste'))) reject('That permanent cannot tap for mana right now.');
@@ -2644,6 +2656,11 @@ function tapCostCandidates(s: GameState, playerId: PlayerId, spec: ActivatedSpec
   return t ? battlefield(s).filter((c) => c.controller === playerId && !c.tapped && !c.phasedOut && matchesObject(s, t.filter, c, { controller: playerId, source })).map((c) => c.id) : [];
 }
 
+/** Heirloom Epic: the untapped creatures you control that could each pay {1} of an ability's generic mana instead. */
+export function manaTapCreatureCandidates(s: GameState, playerId: PlayerId, source: InstanceId): InstanceId[] {
+  return battlefield(s).filter((c) => c.id !== source && c.controller === playerId && !c.tapped && !c.phasedOut && hasType(s, c, 'creature')).map((c) => c.id);
+}
+
 function graveyardCostCandidates(s: GameState, playerId: PlayerId, spec: ActivatedSpec, source: InstanceId): InstanceId[] {
   return spec.cost.exileGraveyard ? player(s, playerId).graveyard.filter(id => matchesObject(s, spec.cost.exileGraveyard!.filter, s.cards[id]!, { controller: playerId, source })) : [];
 }
@@ -2666,6 +2683,12 @@ export function costCardChoices(s: GameState, playerId: PlayerId, spec: Activate
     return all.length ? [all, []] : [[]];
   }
   if (spec.cost.tapUntapped) return subsets(tapCostCandidates(s, playerId, spec, source), spec.cost.tapUntapped.count, spec.cost.tapUntapped.count).slice(0, 50);
+  // Heirloom Epic: tap no creatures, or one, up to one for each generic mana (any of them: the legal action's `costPool`).
+  if (spec.cost.tapCreaturesForMana) {
+    const pool = manaTapCreatureCandidates(s, playerId, source);
+    const most = Math.min(pool.length, parseManaCost(spec.cost.mana).generic);
+    return Array.from({ length: most + 1 }, (_, k) => pool.slice(0, k));
+  }
   if (spec.cost.station) return crewCandidates(s, playerId, source).map((k) => [k.id]);
   if (spec.cost.exileGraveyard) return subsets(graveyardCostCandidates(s, playerId, spec, source), spec.cost.exileGraveyard.amount, spec.cost.exileGraveyard.amount);
   // Forage: each Food, or three graveyard cards (any three: the legal action's `costPool`).
@@ -2757,6 +2780,9 @@ export function activateAbility(
   } else if (spec.cost.tapUntapped) {
     const able = tapCostCandidates(s, playerId, spec, id);
     if ((!spec.cost.tapUntapped.countX && costCards.length !== spec.cost.tapUntapped.count) || new Set(costCards).size !== costCards.length || costCards.some((k) => !able.includes(k))) reject(`Choose ${spec.cost.tapUntapped.count} untapped matching permanents you control to tap.`);
+  } else if (spec.cost.tapCreaturesForMana) {
+    const able = manaTapCreatureCandidates(s, playerId, id);
+    if (costCards.length > abilityCost(s, spec, targets, c, x ?? 0).generic || new Set(costCards).size !== costCards.length || costCards.some((k) => !able.includes(k))) reject('Tap different untapped creatures you control, at most one for each generic mana in the cost.');
   } else if (spec.cost.exileGraveyard) {
     const available = graveyardCostCandidates(s, playerId, spec, id);
     if (costCards.length !== spec.cost.exileGraveyard.amount || new Set(costCards).size !== costCards.length || costCards.some(card => !available.includes(card))) reject('Choose distinct matching creature cards from your graveyard to exile.');
@@ -2784,7 +2810,9 @@ export function activateAbility(
   }
   if (rc && !rc.from && (!counterToRemove(c, rc.counter) || countersOf(c, counterToRemove(c, rc.counter)!) < (rc.amount ?? 1))) reject(`There ${rc.amount && rc.amount > 1 ? `aren't ${rc.amount} counters` : "is no counter"} to remove for that.`);
   const removalPool = counterRemovalPool(s, playerId, spec, id, costCards);
-  payMana(ctx, playerId, abilityCost(s, spec, targets, c, x ?? 0), { equipment: spec.equip ?? false, artifact: hasType(s, c, 'artifact'), ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}), ...(lifeForPhyrexian ? { lifeForPhyrexian } : {}) });
+  // Heirloom Epic: each creature tapped pays {1} rather than mana.
+  const manaCost = spec.cost.tapCreaturesForMana ? reduceGeneric(abilityCost(s, spec, targets, c, x ?? 0), costCards.length) : abilityCost(s, spec, targets, c, x ?? 0);
+  payMana(ctx, playerId, manaCost, { equipment: spec.equip ?? false, artifact: hasType(s, c, 'artifact'), ...(abilityRestrictions(s, c, spec).length ? { restricted: abilityRestrictions(s, c, spec) } : {}), ...(lifeForPhyrexian ? { lifeForPhyrexian } : {}) });
   if (spec.equip && s.activePlayer === playerId) player(s, playerId).equipActivatedTurn = s.turnNumber;
   if (creatureTargets.some((target) => s.cards[target]!.controller === playerId)) player(s, playerId).friendlyTargetAbilityTurn = s.turnNumber;
   if (spec.cost.life) changeLife(ctx, playerId, -spec.cost.life);
@@ -2800,7 +2828,7 @@ export function activateAbility(
   }
   if (spec.cost.tap) tap(ctx, c);
   for (const top of topOfLibrary(s, playerId, spec.cost.mill ?? 0)) moveCard(ctx, top, 'graveyard');
-  if (spec.cost.tapUntapped || spec.cost.station) for (const k of costCards) tap(ctx, s.cards[k]!);
+  if (spec.cost.tapUntapped || spec.cost.station || spec.cost.tapCreaturesForMana) for (const k of costCards) tap(ctx, s.cards[k]!);
   if (spec.cost.crew !== undefined) {
     for (const crew of costCards) tap(ctx,s.cards[crew]!);
     // "A Vehicle crewed by Balthier and Fran this turn".
@@ -2834,7 +2862,7 @@ export function activateAbility(
   else if (spec.cost.returnToHand) for (const k of costCards) moveCard(ctx, k, 'hand');
   else if (spec.cost.sacrifice) for (const k of costCards) sacrifice(ctx, k);
   else if (spec.cost.forage) payForage(ctx, playerId, costCards);
-  else if (!rc?.from && !spec.cost.returnToHand && !spec.cost.exileGraveyard && spec.cost.crew === undefined && !spec.cost.tapUntapped && !spec.cost.station) for (const discarded of costCards) discard(ctx, discarded, true);
+  else if (!rc?.from && !spec.cost.returnToHand && !spec.cost.exileGraveyard && spec.cost.crew === undefined && !spec.cost.tapUntapped && !spec.cost.station && !spec.cost.tapCreaturesForMana) for (const discarded of costCards) discard(ctx, discarded, true);
   const sacrificedPower = spec.cost.sacrifice && costCards[0] ? Math.max(0, s.cards[costCards[0]]!.lastPower ?? 0) : undefined;
   const sacrificedManaValue = spec.cost.sacrifice && costCards[0] ? objectManaValue(s, s.cards[costCards[0]]!) : undefined;
   if (spec.cost.sacrificeThis) sacrifice(ctx, id);
@@ -3151,7 +3179,7 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
       const defender = effect.enchantmentsEnterAttacking && r.item.kind === 'ability' ? r.item.defender : undefined;
       if (defender) r.putAttackingDefender = defender;
       else delete r.putAttackingDefender;
-      if (effect.alsoFromGraveyard || effect.entersTapped) r.putTapped = true;
+      if (effect.entersTapped) r.putTapped = true;
       else delete r.putTapped;
       if (effect.terminalVelocity) r.putTerminal = true;
       else delete r.putTerminal;
@@ -3163,7 +3191,9 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
       // "Up to X": none when X is 0.
       if (cards.length === 0 || (effect.alsoFromGraveyard && amount <= 0)) continue;
       const max = Math.min(Math.max(1, amount), cards.length);
-      r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'battlefield', cards, min: effect.optional ? 0 : max, max }];
+      // Kastral: "with a finality counter on it".
+      const counters = effect.counters ? { extraCounters: effect.counters, ...(effect.counter ? { extraCounterKind: effect.counter } : {}) } : {};
+      r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'battlefield', cards, min: effect.optional ? 0 : max, max, ...counters }];
       continue;
     }
     if (effect.effect === 'Discard' && effect.chooser === 'You') {
