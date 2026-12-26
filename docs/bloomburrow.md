@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8d part 2, 2026-12-25: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8e part 1, 2026-12-26: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's or BLB8d's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's, BLB8d's or BLB8e part 1's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,7 +174,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21, multicolor and colorless 33 | 153 (54 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e: 17 in part 1, done 2026-12-26; For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 | 153 (37 left) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
@@ -1228,3 +1228,99 @@ Simplified: the order of damage replacement effects isn't asked (rule
 Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8d part 2: red" (12
 tests, with Memorial Team Leader's and Mana Sculpt's fixes) and "BLB8d part
 2: card text".
+
+## BLB8e: green, part 1 (built 2026-12-26)
+
+17 of the set's 21 green cards. None of them are in the Commander decks.
+For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath
+Elder are part 2.
+
+New in the engine:
+
+- **"With toughness greater than its power"** (the filter
+  `toughnessGreaterThanPower`, layered: it reads the creature's current
+  power and toughness).
+- **"Look at the top card. If it's a land card, you may put it onto the
+  battlefield tapped. Otherwise, put it into your hand"**: PutTopCardIfLand
+  gains `elseToHand`.
+- **"Look at" stays private**: the look told every player which card it was
+  (an event everyone received). Now only its controller learns it
+  (`lookedAt` on the CardRevealed event, dropped for everyone else in
+  `filterEventsFor`); otherwise Fecund Greenshell would have shown opponents
+  the card it puts into your hand. This fixes Explorer's Scope too, whose
+  non-land card stays on top. Summon: Esper Maduin's chapter I says "reveal",
+  so it keeps showing the card to everyone (`revealTop` on its effect).
+- **Supply counters** (Stocking the Pantry).
+- **"Damage equal to twice its power"**: the amount's `times` (and `plus`)
+  now also applies when a creature deals damage equal to its power as the
+  spell resolves (Polliwallop); it was ignored there.
+- Narration: "reveal ... until you reveal a land card ... in a random
+  order", "As long as you control a token" and "ten or more lands", "if that
+  creature is a token", "When this enters and when you sacrifice it",
+  "target creature you control deals damage equal to (twice) its power to
+  target creature you don't control", "+X/+X, where X is the number of
+  creatures you control", "Whenever you put one or more +1/+1 counters on a
+  creature you control", "return all land cards from your graveyard", and
+  "Otherwise, put it into your hand".
+
+The cards:
+
+- **Clifftop Lookout** {2}{G}, 1/2 reach Frog Scout: when it enters, reveal
+  cards from the top of your library until you reveal a land card; put it
+  onto the battlefield tapped and the rest on the bottom in a random order.
+- **Druid of the Spade** {2}{G}, 2/3 Rabbit Druid: as long as you control a
+  token, it gets +2/+0 and has trample.
+- **Fecund Greenshell** {3}{G}{G}, 4/6 reach Turtle: as long as you control
+  ten or more lands, creatures you control get +2/+2. Whenever it or another
+  creature you control with toughness greater than its power enters, look at
+  the top card of your library; if it's a land card, you may put it onto the
+  battlefield tapped, otherwise put it into your hand.
+- **Hazardroot Herbalist** {2}{G}, 1/4 Rabbit Druid: whenever you attack,
+  target creature you control gets +1/+0 until end of turn; if it's a token,
+  it also gains deathtouch until end of turn.
+- **Heaped Harvest** {2}{G} Food artifact: when it enters and when you
+  sacrifice it, you may search your library for a basic land card, put it
+  onto the battlefield tapped, then shuffle. {2}, {T}, sacrifice it: you gain
+  3 life.
+- **High Stride** {G} instant: target creature gets +1/+3 and gains reach
+  until end of turn. Untap it.
+- **Hivespine Wolverine** {3}{G}{G}, 5/4 Badger: when it enters, choose one:
+  a +1/+1 counter on target creature you control; it fights target creature
+  token; or destroy target artifact or enchantment.
+- **Hunter's Talent** {1}{G} Class: when it enters, target creature you
+  control deals damage equal to its power to target creature you don't
+  control. Level 2 ({1}{G}): whenever you attack, target attacking creature
+  gets +1/+0 and gains trample until end of turn. Level 3 ({3}{G}): at the
+  beginning of your end step, if you control a creature with power 4 or
+  greater, draw a card.
+- **Lumra, Bellow of the Woods** {4}{G}{G}, legendary Elemental Bear with
+  vigilance and reach: its power and toughness are each the number of lands
+  you control; when it enters, mill four cards, then return all land cards
+  from your graveyard to the battlefield tapped.
+- **Overprotect** {1}{G} instant: target creature you control gets +3/+3 and
+  gains trample, hexproof and indestructible until end of turn.
+- **Polliwallop** {3}{G} instant: costs {1} less for each Frog you control;
+  target creature you control deals damage equal to twice its power to target
+  creature you don't control.
+- **Stickytongue Sentinel** {2}{G}, 3/3 reach Frog Warrior: when it enters,
+  return up to one other target permanent you control to its owner's hand.
+- **Stocking the Pantry** {G} enchantment: whenever you put one or more
+  +1/+1 counters on a creature you control, put a supply counter on it. {2},
+  remove a supply counter from it: draw a card.
+- **Sunshower Druid** {G}, 0/2 Frog Druid: when it enters, put a +1/+1
+  counter on target creature and you gain 1 life.
+- **Three Tree Scribe** {1}{G}, 2/3 Frog Druid: whenever it or another
+  creature you control leaves the battlefield without dying, put a +1/+1
+  counter on target creature you control.
+- **Treeguard Duo** {3}{G}, 3/4 Frog Rabbit: when it enters, until end of
+  turn, target creature you control gains vigilance and gets +X/+X, X the
+  number of creatures you control.
+- **Valley Mightcaller** {G}, 1/1 trample Frog Warrior: whenever another
+  Frog, Rabbit, Raccoon or Squirrel you control enters, put a +1/+1 counter
+  on it.
+
+Nothing in this part is simplified.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8e part 1: green" (18
+tests: one per card, and one that an opponent's update doesn't name the card
+Fecund Greenshell looks at) and "BLB8e part 1: card text".

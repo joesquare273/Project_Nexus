@@ -14,6 +14,7 @@
 // Group BLB8c: the 24 black cards (Wick, the Whorled Mind among them).
 // Group BLB8d part 1: 19 of the set's 25 red cards.
 // Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
+// Group BLB8e part 1: 17 of the set's 21 green cards.
 
 import { describe, expect, it } from 'vitest';
 import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
@@ -3499,6 +3500,7 @@ describe('BLB8b part 2: blue', () => {
 // Group BLB8c: the black cards
 // Group BLB8d part 1: 19 of the set's 25 red cards.
 // Group BLB8d part 2: the last six red cards (Artist's and Blacksmith's Talent, Dragonhawk, Reptilian Recruiter, Sunspine Lynx, Valley Flamecaller).
+// Group BLB8e part 1: 17 of the set's 21 green cards.
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -4454,5 +4456,303 @@ describe('BLB8d part 2: card text', () => {
     expect(rulesSummary(d['valley-flamecaller']!)).toBe('3/3 If a Lizard, Mouse, Otter, or Raccoon you control would deal damage to a permanent or player, it deals that much damage plus 1 instead.');
     expect(rulesSummary(d['tomik-izzet-sparkmage']!)).toBe('1/2 Prowess. If a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead.');
     expect(rulesSummary(d['memorial-team-leader']!)).toContain('During your turn, other creatures you control get +1/+0');
+  });
+});
+
+describe('BLB8e part 1: green', () => {
+  const both = (a: string, b: string) => (options: Target[][]) => options.find((o) => o[0]?.kind === 'card' && o[0].card === a && o[1]?.kind === 'card' && o[1].card === b) as never;
+  const castIt = (s: GameState, id: string, pool: Partial<Record<'G' | 'C' | 'W' | 'U' | 'B' | 'R', number>>, opts: Parameters<typeof settle>[1] = {}, targets?: Target[]) => {
+    mana(s, 'P1', pool);
+    return cast(s, { type: 'CastSpell', player: 'P1', card: id, ...(targets ? { targets } : {}) }, opts).state;
+  };
+
+  it('Clifftop Lookout reveals until a land, puts it onto the battlefield tapped and the rest on the bottom', () => {
+    let s = game();
+    const land = put(s, 'P1', 'forest', 'library');
+    const a = put(s, 'P1', 'playful-shove', 'library');
+    const b = put(s, 'P1', 'high-stride', 'library');
+    const lookout = put(s, 'P1', 'clifftop-lookout', 'hand');
+    s = goTo(s, 'main1');
+    s = castIt(s, lookout, { G: 1, C: 2 });
+    expect([zone(s, land), s.cards[land]!.tapped, hasKeyword(s, s.cards[lookout]!, 'Reach')]).toEqual(['battlefield', true, true]);
+    expect(s.players.P1!.library.slice(-2).sort()).toEqual([a, b].sort());
+  });
+
+  it("Fecund Greenshell only looks at the card: an opponent's update doesn't name the card it puts into your hand", () => {
+    let s = game();
+    const shell = put(s, 'P1', 'fecund-greenshell', 'hand');
+    const secret = put(s, 'P1', 'playful-shove', 'library');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { G: 2, C: 3 });
+    const all = [actWithEvents(s, { type: 'CastSpell', player: 'P1', card: shell })];
+    let g = all[0]!.state;
+    while (g.cards[secret]!.zone === 'library' && g.pending.kind === 'priority') {
+      const next = actWithEvents(g, { type: 'PassPriority', player: g.pending.player });
+      all.push(next);
+      g = next.state;
+    }
+    expect(g.cards[secret]!.zone).toBe('hand');
+    const events = all.flatMap((x) => x.events);
+    expect(events.some((e) => e.type === 'CardRevealed' && e.lookedAt && e.player === 'P1')).toBe(true);
+    // P1 is told; P2's update has no CardRevealed and no card name for it.
+    let n = 0;
+    expect(playerUpdate(g, 'P1', new AliasBook(() => `a${n++}`), events).events.some((e) => e.type === 'CardRevealed')).toBe(true);
+    const theirs = playerUpdate(g, 'P2', new AliasBook(() => `b${n++}`), events);
+    expect(theirs.events.some((e) => e.type === 'CardRevealed')).toBe(false);
+    expect(JSON.stringify(theirs.events)).not.toContain('playful-shove');
+    expect(describeEvent(g, events.find((e) => e.type === 'CardRevealed')!, 'P1')).toContain('You look at Playful Shove');
+  });
+
+  it('Druid of the Spade gets +2/+0 and trample while you control a token', () => {
+    const s = game();
+    const druid = put(s, 'P1', 'druid-of-the-spade');
+    expect([powerOf(s, s.cards[druid]!), hasKeyword(s, s.cards[druid]!, 'Trample')]).toEqual([2, false]);
+    put(s, 'P1', 'test-bear', 'battlefield', { isToken: true });
+    expect([powerOf(s, s.cards[druid]!), toughnessOf(s, s.cards[druid]!), hasKeyword(s, s.cards[druid]!, 'Trample')]).toEqual([4, 3, true]);
+  });
+
+  it('Fecund Greenshell: +2/+2 with ten lands; creatures with toughness greater than power look at the top card (a land may enter tapped, anything else goes to your hand)', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    for (let i = 0; i < 9; i++) put(s, 'P1', 'forest');
+    const shell = put(s, 'P1', 'fecund-greenshell', 'hand');
+    const land = put(s, 'P1', 'forest', 'library');
+    s = goTo(s, 'main1');
+    s = castIt(s, shell, { G: 2, C: 3 });
+    // A 4/6: it looks; you may put the Forest onto the battlefield tapped, the tenth land.
+    expect(s.pending).toMatchObject({ kind: 'chooseCards', purpose: 'lookTop', cards: [land], min: 0, max: 1 });
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [land] })).state;
+    expect([zone(s, land), s.cards[land]!.tapped]).toEqual(['battlefield', true]);
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!), powerOf(s, s.cards[shell]!)]).toEqual([3, 3, 6]);
+    // A 0/2 enters: the top card isn't a land, so it goes to your hand.
+    const spell = put(s, 'P1', 'playful-shove', 'library');
+    const druid = put(s, 'P1', 'sunshower-druid', 'hand');
+    s = castIt(s, druid, { G: 1 }, { targets: toCard(bear) });
+    expect(zone(s, spell)).toBe('hand');
+    // A 1/1 doesn't count.
+    const top = put(s, 'P1', 'forest', 'library');
+    const rat = put(s, 'P1', 'test-rat', 'hand');
+    s = castIt(s, rat, { U: 1 });
+    expect([zone(s, rat), zone(s, top)]).toEqual(['battlefield', 'library']);
+  });
+
+  it('Hazardroot Herbalist: whenever you attack, target creature you control gets +1/+0, and deathtouch if it is a token', () => {
+    let s = game();
+    const herbalist = put(s, 'P1', 'hazardroot-herbalist');
+    const token = put(s, 'P1', 'test-bear', 'battlefield', { isToken: true });
+    const blocker = put(s, 'P2', 'brambleguard-captain');
+    s = fight(s, [{ attacker: token, defender: 'P2' }, { attacker: herbalist, defender: 'P2' }], { P2: [{ blocker, attacker: token }] }, { targets: toCard(token) }).state;
+    // 2 deathtouch damage kills the 2/3.
+    expect(zone(s, blocker)).toBe('graveyard');
+    let t = game();
+    const herb2 = put(t, 'P1', 'hazardroot-herbalist');
+    const bear = put(t, 'P1', 'test-bear');
+    t = goTo(t, 'declareAttackers');
+    t = settle(act(t, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: herb2, defender: 'P2' }] }), { targets: toCard(bear) }).state;
+    expect([powerOf(t, t.cards[bear]!), hasKeyword(t, t.cards[bear]!, 'Deathtouch')]).toEqual([2, false]);
+  });
+
+  it('Heaped Harvest: you may search for a basic land as it enters and when you sacrifice it', () => {
+    let s = game();
+    const harvest = put(s, 'P1', 'heaped-harvest', 'hand');
+    const basics = (g: GameState) => g.players.P1!.battlefield.filter((id) => g.cards[id]!.tapped && g.cardDefs[g.cards[id]!.defId]!.supertypes?.includes('Basic') && g.cardDefs[g.cards[id]!.defId]!.types.includes('land')).length;
+    s = goTo(s, 'main1');
+    s = castIt(s, harvest, { G: 1, C: 2 });
+    expect(basics(s)).toBe(1);
+    mana(s, 'P1', { C: 2 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: harvest, ability: 0 }).state;
+    expect([zone(s, harvest), s.players.P1!.life, basics(s)]).toEqual(['graveyard', 23, 2]);
+  });
+
+  it('High Stride: +1/+3 and reach until end of turn, and untap it', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear', 'battlefield', { tapped: true });
+    const spell = put(s, 'P1', 'high-stride', 'hand');
+    s = goTo(s, 'main1');
+    s = castIt(s, spell, { G: 1 }, {}, [card(bear)]);
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!), hasKeyword(s, s.cards[bear]!, 'Reach'), s.cards[bear]!.tapped]).toEqual([2, 4, true, false]);
+  });
+
+  it('Hivespine Wolverine: a +1/+1 counter, a fight with a creature token, or destroy an artifact or enchantment', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const token = put(s, 'P2', 'brambleguard-captain', 'battlefield', { isToken: true });
+    const card2 = put(s, 'P2', 'test-rat');
+    const pantry = put(s, 'P2', 'stocking-the-pantry');
+    s = goTo(s, 'main1');
+    const w1 = put(s, 'P1', 'hivespine-wolverine', 'hand');
+    mana(s, 'P1', { G: 2, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: w1 }));
+    s = settle(act(s, { type: 'ChooseModes', player: 'P1', modes: [0] }), { targets: toCard(bear) }).state;
+    expect(countersOf(s.cards[bear]!, '+1/+1')).toBe(1);
+    const w2 = put(s, 'P1', 'hivespine-wolverine', 'hand');
+    mana(s, 'P1', { G: 2, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: w2 }));
+    s = act(s, { type: 'ChooseModes', player: 'P1', modes: [1] });
+    // Only a creature token can be fought.
+    if (s.pending.kind === 'chooseTargets') expect(offeredIds(getLegalActions(s).filter((a): a is Extract<Action, { type: 'ChooseTargets' }> => a.type === 'ChooseTargets').map((a) => a.targets))).toEqual([token]);
+    s = settle(s).state;
+    expect([onField(s, token), s.cards[w2]!.damage, zone(s, card2)]).toEqual([false, 2, 'battlefield']);
+    const w3 = put(s, 'P1', 'hivespine-wolverine', 'hand');
+    mana(s, 'P1', { G: 2, C: 3 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: w3 }));
+    s = settle(act(s, { type: 'ChooseModes', player: 'P1', modes: [2] }), { targets: toCard(pantry) }).state;
+    expect(zone(s, pantry)).toBe('graveyard');
+  });
+
+  it("Hunter's Talent: as it enters, your creature deals damage equal to its power to a creature you don't control; level 2 pumps an attacker; level 3 draws with a 4-power creature", () => {
+    let s = game();
+    const captain = put(s, 'P1', 'brambleguard-captain');
+    const theirs = put(s, 'P2', 'brambleguard-captain');
+    const talent = put(s, 'P1', 'hunters-talent', 'hand');
+    s = goTo(s, 'main1');
+    s = castIt(s, talent, { G: 1, C: 1 }, { targets: both(captain, theirs) });
+    expect(s.cards[theirs]!.damage).toBe(2);
+    mana(s, 'P1', { G: 1, C: 1 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 0 }).state;
+    expect(s.cards[talent]!.classLevel).toBe(2);
+    const bear = put(s, 'P1', 'test-bear');
+    s = fight(s, [{ attacker: bear, defender: 'P2' }], {}, { targets: toCard(bear) }).state;
+    // The Captain's own trigger also picks the Bear: 1 + 2 + 1.
+    expect([hasKeyword(s, s.cards[bear]!, 'Trample'), s.players.P2!.life]).toEqual([true, 16]);
+    // Level 3: at the beginning of your end step, a card if you control a creature with power 4 or greater (the
+    // Bear is a 4/1 until end of turn).
+    s = goTo(s, 'main2');
+    mana(s, 'P1', { G: 1, C: 3 });
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: talent, ability: 1 }).state;
+    const hand = s.players.P1!.hand.length;
+    s = settle(goTo(s, 'end')).state;
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+    // Without one, no card.
+    let t = game();
+    put(t, 'P1', 'hunters-talent', 'battlefield', { classLevel: 3 });
+    put(t, 'P1', 'test-bear');
+    t = settle(goTo(goTo(t, 'main1'), 'end')).state;
+    expect(t.players.P1!.hand.length).toBe(0);
+  });
+
+  it('Lumra, Bellow of the Woods mills four and returns every land card from your graveyard tapped; it is as big as your land count', () => {
+    let s = game();
+    const old = put(s, 'P1', 'forest', 'graveyard');
+    put(s, 'P1', 'forest');
+    const milled = [put(s, 'P1', 'playful-shove', 'library'), put(s, 'P1', 'mountain', 'library'), put(s, 'P1', 'high-stride', 'library'), put(s, 'P1', 'forest', 'library')];
+    const lumra = put(s, 'P1', 'lumra-bellow-of-the-woods', 'hand');
+    s = goTo(s, 'main1');
+    s = castIt(s, lumra, { G: 2, C: 4 });
+    expect([old, milled[1]!, milled[3]!].map((id) => [zone(s, id), s.cards[id]!.tapped])).toEqual([['battlefield', true], ['battlefield', true], ['battlefield', true]]);
+    expect([zone(s, milled[0]!), zone(s, milled[2]!)]).toEqual(['graveyard', 'graveyard']);
+    expect([powerOf(s, s.cards[lumra]!), toughnessOf(s, s.cards[lumra]!), hasKeyword(s, s.cards[lumra]!, 'Vigilance')]).toEqual([4, 4, true]);
+  });
+
+  it('Overprotect: target creature you control gets +3/+3 and gains trample, hexproof and indestructible', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const theirs = put(s, 'P2', 'test-bear');
+    const spell = put(s, 'P1', 'overprotect', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { G: 1, C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(theirs)] })).toBeTruthy();
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: spell, targets: [card(bear)] }).state;
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!), ...(['Trample', 'Hexproof', 'Indestructible'] as const).map((k) => hasKeyword(s, s.cards[bear]!, k))]).toEqual([4, 4, true, true, true]);
+  });
+
+  it('Polliwallop costs {1} less for each Frog you control; your creature deals twice its power to a creature you don\'t control', () => {
+    let s = game();
+    put(s, 'P1', 'test-frog');
+    put(s, 'P1', 'test-frog');
+    const captain = put(s, 'P1', 'brambleguard-captain');
+    const lynx = put(s, 'P2', 'sunspine-lynx');
+    const spell = put(s, 'P1', 'polliwallop', 'hand');
+    s = goTo(s, 'main1');
+    // {3}{G} less {2}.
+    s = castIt(s, spell, { G: 1, C: 1 }, {}, [card(captain), card(lynx)]);
+    expect([zone(s, spell), zone(s, lynx)]).toEqual(['graveyard', 'graveyard']);
+  });
+
+  it('Stickytongue Sentinel returns up to one other permanent you control to its owner\'s hand', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    const sentinel = put(s, 'P1', 'stickytongue-sentinel', 'hand');
+    s = goTo(s, 'main1');
+    s = castIt(s, sentinel, { G: 1, C: 2 }, { targets: toCard(bear) });
+    expect([zone(s, bear), zone(s, sentinel)]).toEqual(['hand', 'battlefield']);
+  });
+
+  it('Stocking the Pantry gets a supply counter when you put +1/+1 counters on a creature you control; {2}, remove one: draw', () => {
+    let s = game();
+    const pantry = put(s, 'P1', 'stocking-the-pantry');
+    const bear = put(s, 'P1', 'test-bear');
+    const druid = put(s, 'P1', 'sunshower-druid', 'hand');
+    s = goTo(s, 'main1');
+    s = castIt(s, druid, { G: 1 }, { targets: toCard(bear) });
+    expect([countersOf(s.cards[bear]!, '+1/+1'), countersOf(s.cards[pantry]!, 'supply'), s.players.P1!.life]).toEqual([1, 1, 21]);
+    mana(s, 'P1', { C: 2 });
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: pantry, ability: 0 }).state;
+    expect([countersOf(s.cards[pantry]!, 'supply'), s.players.P1!.hand.length]).toEqual([0, hand + 1]);
+    mana(s, 'P1', { C: 2 });
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: pantry, ability: 0 })).toBeTruthy();
+  });
+
+  it('Three Tree Scribe: a creature you control leaving without dying puts a +1/+1 counter on target creature you control', () => {
+    let s = game();
+    const scribe = put(s, 'P1', 'three-tree-scribe');
+    const bear = put(s, 'P1', 'test-bear');
+    const rat = put(s, 'P1', 'test-rat');
+    const sentinel = put(s, 'P1', 'stickytongue-sentinel', 'hand');
+    s = goTo(s, 'main1');
+    // The Sentinel returns the Bear; then the Scribe's trigger targets the Scribe.
+    s = castIt(s, sentinel, { G: 1, C: 2 }, { targets: (o) => toCard(bear)(o) ?? toCard(scribe)(o) });
+    expect(zone(s, bear)).toBe('hand');
+    expect(countersOf(s.cards[scribe]!, '+1/+1')).toBe(1);
+    // Dying isn't leaving without dying.
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    s = castIt(s, shove, { R: 1, C: 1 }, {}, [card(rat)]);
+    expect([zone(s, rat), countersOf(s.cards[scribe]!, '+1/+1')]).toEqual(['graveyard', 1]);
+  });
+
+  it('Treeguard Duo: target creature you control gains vigilance and gets +X/+X, X the number of creatures you control', () => {
+    let s = game();
+    const bear = put(s, 'P1', 'test-bear');
+    put(s, 'P1', 'test-rat');
+    const duo = put(s, 'P1', 'treeguard-duo', 'hand');
+    s = goTo(s, 'main1');
+    s = castIt(s, duo, { G: 1, C: 3 }, { targets: toCard(bear) });
+    expect([powerOf(s, s.cards[bear]!), toughnessOf(s, s.cards[bear]!), hasKeyword(s, s.cards[bear]!, 'Vigilance')]).toEqual([4, 4, true]);
+  });
+
+  it('Valley Mightcaller grows when another Frog, Rabbit, Raccoon or Squirrel you control enters', () => {
+    let s = game();
+    const caller = put(s, 'P1', 'valley-mightcaller');
+    s = goTo(s, 'main1');
+    // Four of them count; the Bear doesn't.
+    for (const id of ['test-frog', 'test-rabbit', 'test-raccoon', 'test-squirrel', 'test-bear']) s = castIt(s, put(s, 'P1', id, 'hand'), { U: 1 });
+    expect([countersOf(s.cards[caller]!, '+1/+1'), powerOf(s, s.cards[caller]!), hasKeyword(s, s.cards[caller]!, 'Trample')]).toEqual([4, 5, true]);
+  });
+});
+
+describe('BLB8e part 1: card text', () => {
+  it('reads as the Oracle text does', () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d['clifftop-lookout']!)).toBe('1/2 Reach. When this enters, reveal cards from the top of your library until you reveal a land card; put it onto the battlefield tapped and the rest on the bottom in a random order.');
+    expect(rulesSummary(d['druid-of-the-spade']!)).toBe('2/3 As long as you control a token, this creature gets +2/+0 and has trample.');
+    expect(rulesSummary(d['fecund-greenshell']!)).toBe("4/6 Reach. As long as you control ten or more lands, creatures you control get +2/+2. Whenever this or another creature you control with toughness greater than its power enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. Otherwise, put it into your hand.");
+    expect(rulesSummary(d['hazardroot-herbalist']!)).toBe('1/4 Whenever you attack, target creature you control gets +1/+0 until end of turn and if that creature is a token, it gains deathtouch until end of turn.');
+    expect(rulesSummary(d['heaped-harvest']!)).toBe('When this enters and when you sacrifice it, you may search your library for a basic land card and put it onto the battlefield tapped.');
+    expect(activatedText(d['heaped-harvest']!.activated![0]!)).toBe('{2}, {T}, sacrifice this: you gain 3 life');
+    expect(rulesSummary(d['high-stride']!)).toBe('Target creature gets +1/+3 until end of turn. It gains reach until end of turn. Untap it.');
+    expect(rulesSummary(d['hivespine-wolverine']!)).toBe('5/4 When this enters, choose one: put a +1/+1 counter on target creature you control; or this creature fights target creature token; or destroy target artifact or enchantment.');
+    expect(rulesSummary(d['hunters-talent']!)).toBe('When this enters, target creature you control deals damage equal to its power to target creature an opponent controls. Level 2 — Whenever you attack, target attacking creature gets +1/+0 until end of turn and it gains trample until end of turn. Level 3 — At the beginning of your end step, if you control a creature with power 4 or greater, draw a card.');
+    expect(d['hunters-talent']!.activated!.map(activatedText)).toEqual(['{1}{G}: it becomes level 2. Activate only as a sorcery', '{3}{G}: it becomes level 3. Activate only as a sorcery']);
+    expect(rulesSummary(d['lumra-bellow-of-the-woods']!)).toBe("0/0 Reach, vigilance. This creature's power and toughness are each equal to the number of lands you control. When this enters, mill 4 and return all land cards from your graveyard to the battlefield tapped.");
+    expect(rulesSummary(d['overprotect']!)).toBe('Target creature you control gets +3/+3 until end of turn. It gains trample, hexproof, and indestructible until end of turn.');
+    expect(rulesSummary(d['polliwallop']!)).toBe('This spell costs {1} less to cast for each Frog you control. Target creature you control deals damage equal to twice its power to target creature an opponent controls.');
+    expect(rulesSummary(d['stickytongue-sentinel']!)).toBe("3/3 Reach. When this enters, return up to one other target permanent you control to its owner's hand.");
+    expect(rulesSummary(d['stocking-the-pantry']!)).toBe('Whenever you put one or more +1/+1 counters on a creature you control, put a supply counter on this card.');
+    expect(activatedText(d['stocking-the-pantry']!.activated![0]!)).toBe('{2}, remove a supply counter from this: draw a card');
+    expect(rulesSummary(d['sunshower-druid']!)).toBe('0/2 When this enters, put a +1/+1 counter on target creature and you gain 1 life.');
+    expect(rulesSummary(d['three-tree-scribe']!)).toBe('2/3 Whenever this or another creature you control leaves the battlefield without dying, put a +1/+1 counter on target creature you control.');
+    expect(rulesSummary(d['treeguard-duo']!)).toBe('3/4 When this enters, target creature you control gains vigilance until end of turn and it gets +X/+X until end of turn, where X is the number of creatures you control.');
+    expect(rulesSummary(d['valley-mightcaller']!)).toBe('1/1 Trample. Whenever another Frog, Rabbit, Raccoon, or Squirrel you control enters, put a +1/+1 counter on this card.');
   });
 });

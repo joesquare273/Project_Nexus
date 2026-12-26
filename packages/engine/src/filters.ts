@@ -113,8 +113,9 @@ export function matchesObject(
     const subtypes = definition ? definitionSubtypes(definition) : subtypesOf(s, obj);
     if (f.nonSubtypes.some((t) => subtypes.includes(t))) return false;
   }
-  if (f.powerAtLeast !== undefined || f.powerAtMost !== undefined || f.toughnessAtLeast !== undefined || f.toughnessAtMost !== undefined) {
+  if (f.powerAtLeast !== undefined || f.powerAtMost !== undefined || f.toughnessAtLeast !== undefined || f.toughnessAtMost !== undefined || f.toughnessGreaterThanPower) {
     const ch = characteristics(s, obj);
+    if (f.toughnessGreaterThanPower && (from.toughness ?? ch.toughness) <= (from.power ?? ch.power)) return false;
     if (f.powerAtLeast !== undefined && (from.power ?? ch.power) < f.powerAtLeast) return false;
     if (f.powerAtMost !== undefined && (from.power ?? ch.power) > f.powerAtMost) return false;
     if (f.toughnessAtLeast !== undefined && (from.toughness ?? ch.toughness) < f.toughnessAtLeast) return false;

@@ -235,6 +235,7 @@ function conditioned(e: EffectSpec, text: string): string {
   if (e.ifYouControl && (e.ifYouControl.atLeast ?? 1) === 1) return `if you control ${aOrAn(kindText(e.ifYouControl.filter))}, ${text}`;
   // Azure Beastbinder: "If it's a creature"; Splash Portal: "If that creature is a Bird, Frog, Otter, or Rat".
   const is = e.ifPreviousTargetIs;
+  if (is?.token === true && Object.keys(is).length === 1) return `if that creature is a token, ${text}`;
   if (is?.types?.length === 1 && Object.keys(is).length === 1) return `if it's ${aOrAn(is.types[0]!)}, ${text}`;
   if (is?.subtypes?.length && Object.keys(is).length === 1) return `if that creature is ${aOrAn(listText(is.subtypes, 'or'))}, ${text}`;
   // Otterball Antics, Antiquities on the Loose.
@@ -265,6 +266,14 @@ function effectTexts(effects: readonly EffectSpec[]): string[] {
     }
     if (e.perAnyTarget && e.target === 'PreviousTarget') {
       out.push(conditioned(e, effectText(e, { each: several })));
+      continue;
+    }
+    // Hunter's Talent, Polliwallop: "target creature you control deals damage equal to (twice) its power to target creature you don't control".
+    const bite = effects[i + 1];
+    if (e.effect === 'ChooseTarget' && bite?.effect === 'DealDamage' && bite.damageSource === 'PreviousTarget' && typeof bite.amount === 'object' && 'of' in bite.amount && bite.amount.of === 'previousTargetPower') {
+      const times = bite.amount.times ?? 1;
+      out.push(`${targetText(e)} deals damage equal to ${times === 2 ? 'twice its power' : times === 1 ? 'its power' : `${times} times its power`} to ${targetText(bite)}`);
+      i++;
       continue;
     }
     // Blacksmith's Talent: "attach target Equipment you control to up to one target creature you control".
@@ -539,7 +548,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       const what = subjectText({ ...e.filter, controller: undefined }, 'card');
       if (e.untilCount !== undefined) return `reveal cards from the top of your library until you reveal ${amountText(e.untilCount)} ${what}s; put them onto the battlefield, then shuffle${e.goadForever ? '; they\'re goaded for the rest of the game' : ''}${e.giveToDifferentOpponents ? '; choose a different opponent for each, who gains control of it' : ''}`;
       const where = e.toBattlefield || e.fromMovedPermanentController || e.entersTapped || e.fromTargetPlayer ? 'onto the battlefield' : 'into your hand';
-      return `reveal cards from the top of ${e.fromMovedPermanentController ? "that creature's controller's" : 'your'} library until you reveal a ${what}; put it ${where} and the rest on the bottom`;
+      const card = subjectText({ ...e.filter, controller: undefined }, 'card', false, true);
+      return `reveal cards from the top of ${e.fromMovedPermanentController ? "that creature's controller's" : 'your'} library until you reveal a ${card}; put it ${where}${e.entersTapped ? ' tapped' : ''} and the rest on the bottom${e.restAnyOrder ? ' in any order' : ' in a random order'}`;
     }
     case 'Explore':
       return `${who} explores`;
@@ -626,6 +636,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
         const x = e.amount.count.map((k) => COUNT_TEXT[k] ?? k).join(' plus ');
         const s = e.subtractAmount ? '-' : '+';
         return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} ${s}X/${s}X until end of turn, where X is ${x.startsWith('the ') ? x : `the number of ${x}`}`;
+      }
+      if (e.powerFromAmount && typeof e.amount === 'object' && 'matching' in e.amount) {
+        return `${who} ${who.startsWith('all ') ? 'get' : 'gets'} +X/${e.toughnessFromAmount ? '+X' : sign(e.toughness)} until end of turn, where X is the number of ${subjectText(e.amount.matching, 'permanent', true)}`;
       }
       // Brambleguard Captain: "+X/+0 until end of turn, where X is this creature's power"; Hemosymbic Mite: "+X/+X".
       if (e.powerFromAmount && typeof e.amount === 'object' && 'of' in e.amount) {
@@ -888,8 +901,12 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `untap ${who}`;
     case 'Proliferate':
       return 'proliferate';
-    case 'PutTopCardIfLand':
-      return `look at the top card of your library; if it's a land card, put it onto the battlefield${e.entersTapped ? ' tapped' : ''}`;
+    case 'PutTopCardIfLand': {
+      // Explorer's Scope, Fecund Greenshell ("look at"); Summon: Esper Maduin ("reveal ... if it's a permanent card, put it into your hand").
+      const kind = e.filter ? subjectText(e.filter, 'card', false, true) : 'land card';
+      const where = e.lookTo === 'hand' ? 'into your hand' : `onto the battlefield${e.entersTapped ? ' tapped' : ''}`;
+      return `${e.revealTop ? 'reveal' : 'look at'} the top card of your library. If it's ${aOrAn(kind)}, ${e.optional ? 'you may put' : 'put'} it ${where}${e.elseToHand ? '. Otherwise, put it into your hand' : ''}`;
+    }
     case 'ReturnFromGraveyardTotalManaValue':
       return `return any number of creature cards with total mana value ${n} or less from your graveyard to the battlefield`;
     case 'AllowCastTargetFromAnyGraveyard':
@@ -913,7 +930,7 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'CastExiledOrTreasure':
       return "you may cast it; if you don't, create a Treasure";
     case 'ReturnAllFromGraveyard':
-      return `return all matching cards from your graveyard to the battlefield${e.entersTapped ? ' tapped' : ''}`;
+      return `return all ${e.filter && Object.keys(e.filter).length ? subjectText(e.filter, 'card', true, true) : 'matching cards'} from your graveyard to the battlefield${e.entersTapped ? ' tapped' : ''}`;
     case 'AdditionalLandThisTurn':
       return 'you may play an additional land this turn';
     case 'AdditionalEndStep':
@@ -1101,6 +1118,8 @@ function subjectText(f: ObjectFilter, noun: string, plural = false, cards = fals
   const qualities = [
     f.powerAtLeast !== undefined && `power ${f.powerAtLeast} or greater`,
     f.toughnessAtLeast !== undefined && `toughness ${f.toughnessAtLeast} or greater`,
+    // Fecund Greenshell.
+    f.toughnessGreaterThanPower && 'toughness greater than its power',
     f.manaValueAtMost !== undefined && `mana value ${f.manaValueAtMost} or less`,
     f.manaValueAtLeast !== undefined && `mana value ${f.manaValueAtLeast} or greater`,
     f.manaValueIsX && 'mana value X',
@@ -1228,6 +1247,8 @@ function triggerCondition(t: TriggerSpec): string {
     const kind = t.what.anyOf && Object.keys(t.what).every((k) => k === 'anyOf' || k === 'controller') ? `${spellKind(t.what)} spell` : subjectText({ ...t.what, controller: undefined }, 'spell');
     return `Whenever ${t.what.controller === 'You' ? 'you cast' : 'a player casts'} ${aOrAn(kind)}`;
   }
+  // Stocking the Pantry, Terrasymbiosis: "Whenever you put one or more +1/+1 counters on a creature you control".
+  if (t.when === 'CountersAdded' && t.byYou && t.plusOneCountersOnly) return `Whenever you put one or more +1/+1 counters on ${aOrAn(subjectText(t.what, 'permanent'))}`;
   // Camellia: "Whenever you sacrifice one or more Foods".
   if (t.when === 'Sacrificed' && t.oneOrMore && t.what.controller === 'You' && t.what.subtypes?.length && Object.keys(t.what).every((k) => k === 'subtypes' || k === 'controller')) {
     return `Whenever you sacrifice one or more ${t.what.subtypes.map((x) => `${x}s`).join(' or ')}`;
@@ -1435,7 +1456,8 @@ export function rulesSummary(def: CardDefinition): string {
       lostLifeThisTurn: "As long as you've lost life this turn, ",
       yourTurn: 'During your turn, ',
     };
-    const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions', 'keywords', 'ifClassLevelAtLeast'].includes(k))
+    const described = Object.keys(st).every((k) => ['affects', 'filter', 'power', 'toughness', 'cantBeBlocked', 'conditions', 'keywords', 'ifClassLevelAtLeast', 'ifYouControlAtLeast'].includes(k))
+      && (!st.ifYouControlAtLeast || !st.conditions?.length)
       && (st.conditions?.length ?? 0) <= 1 && (st.conditions ?? []).every((c) => c in CONDITION_TEXT)
       && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other', 'token', 'equipped'].includes(k))
       && (st.toughness === undefined || typeof st.toughness === 'number')
@@ -1461,7 +1483,12 @@ export function rulesSummary(def: CardDefinition): string {
       const has = kws.length ? `${one ? 'has' : 'have'} ${kws.length > 2 ? `${kws.slice(0, -1).join(', ')}, and ${kws.at(-1)}` : kws.join(' and ')}` : '';
       const unblockable = st.cantBeBlocked ? "can't be blocked" : '';
       const text = `${whom} ${[pt, has, unblockable].filter(Boolean).join(' and ')}`;
-      const condition = st.conditions?.[0] ? CONDITION_TEXT[st.conditions[0]] : undefined;
+      // Druid of the Spade: "As long as you control a token"; Fecund Greenshell: "As long as you control ten or more lands".
+      const control = st.ifYouControlAtLeast;
+      const controlled = control && (control.atLeast === 1
+        ? aOrAn(subjectText(control.filter, 'permanent'))
+        : `${SLOT_WORDS[control.atLeast] ?? control.atLeast} or more ${subjectText(control.filter, 'permanent', true)}`);
+      const condition = st.conditions?.[0] ? CONDITION_TEXT[st.conditions[0]] : controlled ? `As long as you control ${controlled}, ` : undefined;
       const level = st.ifClassLevelAtLeast !== undefined ? `Level ${st.ifClassLevelAtLeast} — ` : '';
       parts.push(level + (condition ? `${condition}${text}` : capitalize(text)));
     }
@@ -1499,16 +1526,19 @@ export function rulesSummary(def: CardDefinition): string {
   // Moonstone Harbinger, Wax-Wane Witness: "Whenever you gain or lose life during your turn".
   const selfOnly = (t: TriggerSpec) => !t.what || (t.what.self === true && Object.keys(t.what).length === 1);
   const mergedLife = new Set<number>();
+  const mergedSacrifice = new Set<number>();
   for (const [i, t] of triggers.entries()) {
     const next = triggers[i + 1];
     if (t.when === 'EntersBattlefield' && selfOnly(t) && next?.when === 'Attacks' && selfOnly(next) && sameBody(t, next)) mergedAttack.add(i + 1);
     if (t.when === 'LifeGained' && next?.when === 'YouLoseLife' && sameBody(t, next)) mergedLife.add(i + 1);
+    if (t.when === 'EntersBattlefield' && selfOnly(t) && next?.when === 'Sacrificed' && next.what?.self && Object.keys(next.what).length === 1 && sameBody({ ...t, what: undefined }, { ...next, what: undefined })) mergedSacrifice.add(i + 1);
   }
   for (const [i, t] of triggers.entries()) {
-    if (mergedAttack.has(i) || mergedLife.has(i)) continue;
+    if (mergedAttack.has(i) || mergedLife.has(i) || mergedSacrifice.has(i)) continue;
     const merged = mergedAttack.has(i + 1);
     const text = merged ? triggerText(t).replace(/\.$/, '').replace(/^When this enters/, 'Whenever this enters or attacks')
       : mergedLife.has(i + 1) ? triggerText(t).replace(/\.$/, '').replace(/^Whenever you gain life/, 'Whenever you gain or lose life')
+      : mergedSacrifice.has(i + 1) ? triggerText(t).replace(/\.$/, '').replace(/^When this enters/, 'When this enters and when you sacrifice it')
       : triggerText(t).replace(/\.$/, '');
     // A Class or other noncreature permanent isn't one of "this or another creature" (Gossip's Talent: "Whenever a creature you control enters").
     parts.push(!def.types.includes('creature') && t.what?.types?.includes('creature') ? text.replace('Whenever this or another creature', 'Whenever a creature') : text);
@@ -1652,7 +1682,7 @@ export function describe(s: GameState, e: GameEvent, viewer?: string): string | 
       return `  ${cardName(s, e.card)} loses ${countersText(e.amount, e.counter)}.`;
     case 'LandPlayed': return '';
     // A revealed card: every player sees which (by its definition, since others may not know the card itself).
-    case 'CardRevealed': return `  ${who(e.player)} ${e.player === viewer ? 'reveal' : 'reveals'} ${s.cardDefs[e.defId]?.name ?? cardName(s, e.card)}.`;
+    case 'CardRevealed': return `  ${who(e.player)} ${e.lookedAt ? (e.player === viewer ? 'look at' : 'looks at') : e.player === viewer ? 'reveal' : 'reveals'} ${s.cardDefs[e.defId]?.name ?? cardName(s, e.card)}.`;
     case 'FaceDownExiled': return '  ' + who(e.player) + ' exiles a card face down.';
     case 'Foretold':
       return `  ${who(e.player)} foretold a card.`;

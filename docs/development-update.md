@@ -18,6 +18,43 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8e part 1: 17 green cards (2026-12-26)
+
+Clifftop Lookout, Druid of the Spade, Fecund Greenshell, Hazardroot
+Herbalist, Heaped Harvest, High Stride, Hivespine Wolverine, Hunter's Talent,
+Lumra, Bellow of the Woods, Overprotect, Polliwallop, Stickytongue Sentinel,
+Stocking the Pantry, Sunshower Druid, Three Tree Scribe, Treeguard Duo and
+Valley Mightcaller (docs/bloomburrow.md, "BLB8e: green, part 1"). None are in
+the Commander decks. Part 2 is For the Common Good, Innkeeper's Talent,
+Keen-Eyed Curator and Mistbreath Elder.
+
+- Filter: `toughnessGreaterThanPower` (layered; `validate.ts` knows it).
+- Effects: `elseToHand` on PutTopCardIfLand ("Otherwise, put it into your
+  hand"); the `supply` counter.
+- Fix: "damage equal to twice its power" ignored the amount's `times` (and
+  `plus`) when a creature dealt damage equal to its power (Polliwallop dealt
+  its creature's power once).
+- Fix (hidden information): "look at the top card of your library" told
+  every player which card it was. The CardRevealed event gains `lookedAt`,
+  and `filterEventsFor` drops it for everyone but its player, in local and
+  online games alike. Explorer's Scope gains this too; Summon: Esper Maduin's
+  chapter I says "reveal", so its effect has `revealTop` and stays public
+  (`validate.ts` allows `revealTop` on PutTopCardIfLand; the part 62 test of
+  its message now expects the new wording). The game log reads "You look at
+  ..." for a look.
+- Narration: "reveal ... until you reveal a land card ... in a random order",
+  "As long as you control a token / ten or more lands", "if that creature is
+  a token", "When this enters and when you sacrifice it", "target creature
+  you control deals damage equal to (twice) its power to target creature ...",
+  "+X/+X, where X is the number of creatures you control", "Whenever you put
+  one or more +1/+1 counters on a creature you control", "return all land
+  cards from your graveyard", and the look's own filter and destination
+  ("reveal the top card ... if it's a permanent card, put it into your hand").
+- BLB8a-f: 37 left.
+- Tests: `blb-set-cards.test.ts`, "BLB8e part 1: green" (18 tests, one of
+  them the hidden-information check; it fails without the filter) and "BLB8e
+  part 1: card text".
+
 ### Bloomburrow group BLB8d part 2: the last six red cards (2026-12-25)
 
 Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian

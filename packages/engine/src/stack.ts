@@ -3559,7 +3559,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       let excess = false;
       // "Deals damage equal to its power": its power now, if it's still on the battlefield (rule 608.2h).
       let damage = host && typeof effect.amount === 'object' && effect.amount !== null && 'of' in effect.amount && effect.amount.of === 'sourcePower' ? Math.max(0, powerOf(s, s.cards[host]!)) : amount;
-      if (chosen && s.cards[chosen]!.zone === 'battlefield' && typeof effect.amount === 'object' && effect.amount !== null && 'of' in effect.amount && effect.amount.of === 'previousTargetPower') damage = Math.max(0, powerOf(s, s.cards[chosen]!)) * (effect.doubleIfKicked && item.kind === 'spell' && (item.kicks ?? 0) > 0 ? 2 : 1);
+      if (chosen && s.cards[chosen]!.zone === 'battlefield' && typeof effect.amount === 'object' && effect.amount !== null && 'of' in effect.amount && effect.amount.of === 'previousTargetPower') damage = (Math.max(0, powerOf(s, s.cards[chosen]!)) + (effect.amount.plus ?? 0)) * (effect.amount.times ?? 1) * (effect.doubleIfKicked && item.kind === 'spell' && (item.kicks ?? 0) > 0 ? 2 : 1);
+      // (Polliwallop: "damage equal to twice its power": `times`.)
       // Compel Brutality: "Target planeswalker you control deals damage equal to its loyalty".
       if (chosen && s.cards[chosen]!.zone === 'battlefield' && typeof effect.amount === 'object' && effect.amount !== null && 'of' in effect.amount && effect.amount.of === 'previousTargetLoyalty') damage = s.cards[chosen]!.namedCounters?.loyalty ?? 0;
       // Cut Propulsion: "If that creature has flying, it deals twice that much damage to itself instead."
@@ -6195,9 +6196,14 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         const top = s.players[pid]!.library[0];
         if (top === undefined) continue;
         const c = s.cards[top]!;
-        ctx.ev.push({ type: 'CardRevealed', player: pid, card: top, defId: c.defId });
+        // Summon: Esper Maduin reveals the card; Explorer's Scope and Fecund Greenshell only look at it.
+        ctx.ev.push({ type: 'CardRevealed', player: pid, card: top, defId: c.defId, ...(effect.revealTop ? {} : { lookedAt: true }) });
         // Summon: Esper Maduin: "if it's a permanent card, put it into your hand".
-        if (effect.filter ? !matchesObject(s, effect.filter, c, { controller: pid }) : !defOf(s, c).types.includes('land')) continue;
+        if (effect.filter ? !matchesObject(s, effect.filter, c, { controller: pid }) : !defOf(s, c).types.includes('land')) {
+          // Fecund Greenshell: "Otherwise, put it into your hand."
+          if (effect.elseToHand) moveCard(ctx, top, 'hand');
+          continue;
+        }
         // Explorer's Scope: "you may put it onto the battlefield tapped" (it stays on top if you don't).
         if (effect.optional && effect.lookTo !== 'hand') {
           r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'lookTop', cards: [top], min: 0, max: 1, looked: [top], lookTo: 'battlefield', restOnTop: true, ...(effect.entersTapped ? { lookTapped: true } : {}) }];

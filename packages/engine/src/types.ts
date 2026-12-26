@@ -176,7 +176,7 @@ export type CardFinish = (typeof CARD_FINISHES)[number];
  * shield counter prevents damage or destruction once; a stun counter stops
  * the next untap; a flying counter grants flying.
  */
-export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study', 'growth', /** Hoarder's Overflow. */ 'stash', /** Eluge, the Shoreless Sea. */ 'flood', /** Wishing Well. */ 'coin'] as const;
+export const COUNTER_KINDS = ['shield', 'stun', 'flying', 'indestructible', 'page', 'soul', 'lore', 'charge', 'vow', 'cell', 'finality', 'story', '-1/-1', 'point', 'blight', 'hatchling', 'loyalty', 'time', 'study', 'growth', /** Hoarder's Overflow. */ 'stash', /** Eluge, the Shoreless Sea. */ 'flood', /** Wishing Well. */ 'coin', /** Stocking the Pantry. */ 'supply'] as const;
 export type CounterKind = (typeof COUNTER_KINDS)[number];
 /** Any counter: '+1/+1' or a named kind. */
 export type AnyCounter = '+1/+1' | CounterKind;
@@ -1436,7 +1436,8 @@ export interface EffectSpec {
   stun?: boolean;
   /** LookAtTopPutMatching: the cards taken have total mana value at most this (Ao, the Dawn Sky). */
   maxTotalManaValue?: number;
-  /** LookAtTopPutMatching: "reveal the top four cards of your library" (Satyr Wayfinder, Atraxa): every player sees them, not only their controller. */
+  /** LookAtTopPutMatching: "reveal the top four cards of your library" (Satyr Wayfinder, Atraxa): every player sees them, not only their controller.
+   *  PutTopCardIfLand: "reveal the top card" (Summon: Esper Maduin); without it the card is only looked at (Explorer's Scope, Fecund Greenshell). */
   revealTop?: boolean;
   /** LookAtTopPutMatching: "you may reveal a land card from among them and put it into your hand" (Commune with Beavers): the cards taken are revealed. */
   revealTaken?: boolean;
@@ -1598,6 +1599,8 @@ export interface EffectSpec {
   ifCount?: { count: CountKind; atLeast: number; not?: boolean };
   /** LookAtTopPutMatching: where the chosen cards go, and whether any number may be chosen (otherwise up to one). */
   lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield' | 'exile';
+  /** PutTopCardIfLand: "Otherwise, put it into your hand" (Fecund Greenshell): a card that isn't a land goes to your hand. */
+  elseToHand?: boolean;
   /**
    * LookAtTopPutMatching with `lookTo: 'exile'` (Portent of Calamity): "You may cast a spell from among the exiled cards
    * without paying its mana cost if you exiled four or more cards this way. Then put the rest of the exiled cards into
@@ -2161,6 +2164,8 @@ export interface ObjectFilter {
   powerAtLeast?: number;
   powerAtMost?: number;
   toughnessAtLeast?: number;
+  /** "A creature ... with toughness greater than its power" (Fecund Greenshell). */
+  toughnessGreaterThanPower?: boolean;
   toughnessAtMost?: number;
   manaValueAtMost?: number;
   manaValueAtLeast?: number;
@@ -5031,7 +5036,7 @@ export type GameEvent =
   /** Cards went from hand to the bottom of the library. Which cards stays hidden. */
   | { type: 'CardsBottomed'; player: PlayerId; count: number }
   /** A card was revealed from a library (Chaos Warp). */
-  | { type: 'CardRevealed'; player: PlayerId; card: InstanceId; defId: CardDefId }
+  | { type: 'CardRevealed'; player: PlayerId; card: InstanceId; defId: CardDefId; /** "Look at the top card of your library" (Explorer's Scope, Fecund Greenshell): only `player` sees it. */ lookedAt?: boolean }
   | { type: 'PoisonChanged'; player: PlayerId; total: number }
   /** `by`: the controller of the spell or ability that put them there. */
   /** `total`: how many of that kind it has afterwards (for Saga chapters). */

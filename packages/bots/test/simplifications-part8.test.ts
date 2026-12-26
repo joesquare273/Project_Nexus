@@ -4280,7 +4280,7 @@ describe('rules simplifications, part 62: revealed cards are seen by everyone (S
     moveCard({ s, ev: [] }, oracle, 'graveyard');
     expect(visibleCards(s, 'P2').has(second)).toBe(false);
     expect(viewFor(s, 'P2').players.P1!.revealedTop).toBeUndefined();
-    expect(validateCardDefinition({ id: 'x', name: 'x', types: ['sorcery'], manaCost: '{1}', effects: [{ effect: 'DrawCards', amount: 1, target: 'You', revealTop: true }] }).join()).toMatch(/revealTop and revealTaken are only for LookAtTopPutMatching/);
+    expect(validateCardDefinition({ id: 'x', name: 'x', types: ['sorcery'], manaCost: '{1}', effects: [{ effect: 'DrawCards', amount: 1, target: 'You', revealTop: true }] }).join()).toMatch(/revealTop is only for LookAtTopPutMatching and PutTopCardIfLand/);
   });
 });
 

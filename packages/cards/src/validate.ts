@@ -431,7 +431,8 @@ function validateEffect(e: EffectSpec, inAbility: boolean, err: Err): void {
   for (const f of e.flags ?? []) if (!TEMPORARY_FLAGS.includes(f)) err(`unknown flag "${f}".`);
   if (e.effect === 'SetBasePT' && !e.powerFromAmount && !e.ptFromSource && (!Number.isInteger(e.power) || !Number.isInteger(e.toughness))) err('SetBasePT needs integer power and toughness.');
   if (e.effect === 'AddCounters' && e.optional && (e.amount !== 1 || !CHOSEN_TARGET_KINDS.includes(e.target))) err('optional AddCounters needs one counter on a chosen target.');
-  if ((e.revealTop || e.revealTaken) && e.effect !== 'LookAtTopPutMatching') err('revealTop and revealTaken are only for LookAtTopPutMatching.');
+  if (e.revealTaken && e.effect !== 'LookAtTopPutMatching') err('revealTaken is only for LookAtTopPutMatching.');
+  if (e.revealTop && e.effect !== 'LookAtTopPutMatching' && e.effect !== 'PutTopCardIfLand') err('revealTop is only for LookAtTopPutMatching and PutTopCardIfLand.');
   if (e.revealTop && e.revealTaken) err('revealTaken is for cards only looked at; with revealTop they are all revealed already.');
   if (e.revealFound && !['SearchLibraryToHand', 'SearchLibraryToBattlefield', 'SearchLibraryToTop'].includes(e.effect)) err('revealFound is only for SearchLibraryToHand, SearchLibraryToBattlefield and SearchLibraryToTop.');
   if (e.orCounters !== undefined) {
@@ -580,7 +581,7 @@ function validateActivated(a: ActivatedSpec, err: Err): void {
  * Layers); a general one would also make the evaluation ask for itself without end, so card data can't ask for these
  * there. A filter key or count that reads them, if any.
  */
-const LAYERED_FILTER_KEYS = ['powerAtLeast', 'powerAtMost', 'toughnessAtLeast', 'toughnessAtMost', 'powerLessThanSource', 'manaValueAtMostSourcePower', 'toughnessAtMostX', 'withKeywords', 'withoutKeywords'] as const;
+const LAYERED_FILTER_KEYS = ['powerAtLeast', 'powerAtMost', 'toughnessAtLeast', 'toughnessAtMost', 'toughnessGreaterThanPower', 'powerLessThanSource', 'manaValueAtMostSourcePower', 'toughnessAtMostX', 'withKeywords', 'withoutKeywords'] as const;
 const LAYERED_COUNTS: readonly string[] = ['TotalPowerOfCreaturesYouControl', 'TotalToughnessOfCreaturesYouControl', 'GreatestPowerAmongYourCreatures', 'GreatestToughnessAmongYourCreatures', 'OpponentsWithPower4Creature', 'SourcePower'];
 function layeredRead(f: ObjectFilter | undefined): string | undefined {
   if (!f) return undefined;

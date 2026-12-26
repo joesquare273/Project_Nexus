@@ -209,7 +209,9 @@ export function viewFor(s: GameState, viewer: PlayerId): GameView {
 
 /** Strips card identities that `viewer` must not learn. */
 export function filterEventsFor(events: readonly GameEvent[], viewer: PlayerId): GameEvent[] {
-  return events.map((e) => {
+  return events.flatMap((e): GameEvent | GameEvent[] => {
+    // A card only looked at (Fecund Greenshell, Explorer's Scope): its controller alone learns it.
+    if (e.type === 'CardRevealed' && e.lookedAt && e.player !== viewer) return [];
     if (e.type === 'FaceDownExiled' && e.player !== viewer) return { type: 'FaceDownExiled', player: e.player };
     // Morph: a spell cast face down is a 2/2 with no name to everyone else.
     if (e.type === 'SpellCast' && e.faceDown && e.player !== viewer) return { ...e, defId: e.faceDown };

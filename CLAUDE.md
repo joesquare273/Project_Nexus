@@ -76,7 +76,8 @@ this repo, not only in local memory.
   white (22 cards), is built (2026-12-23); BLB8b, blue (28), is built in two
   parts (2026-12-23). BLB8c, black (24), is built (2026-12-23). BLB8d, red
   (25), is built in two parts: part 1 (19 cards, 2026-12-24) and part 2
-  (the last six, 2026-12-25). BLB8e, green (21), is next.
+  (the last six, 2026-12-25). BLB8e, green (21), is built in two parts:
+  part 1 (17 cards, 2026-12-26); part 2 (the last four) is next.
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each
