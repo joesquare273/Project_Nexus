@@ -633,6 +633,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       // Season of Weaving: "Choose an artifact or creature you control. Create a token that's a copy of it."
       if (e.chooseOnResolution && e.filter) return `choose ${/^[aeiou]/.test(subjectText(e.filter, 'permanent')) ? 'an' : 'a'} ${subjectText(e.filter, 'permanent')} and create a token that's a copy of it`;
       if (typeof e.amount === 'object' && 'of' in e.amount && e.amount.of === 'x') return `create X tokens that are copies of ${who}`;
+      // Kindred Charge: "For each creature you control of the chosen type, create a token that's a copy of that creature."
+      if (e.ofChosenCreatureType && e.filter) return `for each ${subjectText(e.filter, 'permanent').replace(/( you control)$/, '$1 of the chosen type')}, create a token that's a copy of that ${e.filter.types?.length === 1 ? e.filter.types[0] : 'permanent'}${e.exileAtEndStep ? '. Exile those tokens at the beginning of the next end step' : ''}`;
       return `create a token that's a copy of ${who}${e.copyBasePT ? `, except it's ${e.copyBasePT[0]}/${e.copyBasePT[1]}` : ''}${e.exileAtEndStep ? '. Exile that token at the beginning of the next end step' : ''}`;
     case 'Myriad':
       return `for each opponent other than the defending player, you may create a token copy of ${who}, tapped and attacking that player or a planeswalker they control`;
@@ -667,6 +669,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'GrantTrigger':
       return `${who} gains "${triggerText(e.trigger!)}" until end of turn`;
     case 'GrantKeywords':
+      // Kindred Charge: "Those tokens gain haste" (no duration).
+      if (e.indefinitely) return `${e.target === 'CreatedTokens' ? 'those tokens gain' : `${who} ${who.startsWith('all ') ? 'gain' : 'gains'}`} ${listText((e.keywords ?? []).map(keywordName), 'and').toLowerCase()}`;
       return `${who} ${who.startsWith('all ') ? 'gain' : 'gains'} ${listText((e.keywords ?? []).map(keywordName), 'and')} ${e.whileYouControlSource ? 'for as long as you control this' : e.untilYourNextTurn ? 'until your next turn' : 'until end of turn'}`;
     case 'GrantFlags':
       return (e.flags ?? [])
@@ -1027,7 +1031,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'RevealSeparatePiles':
       return `reveal the top ${typeof e.amount === 'number' ? e.amount : ''} cards; an opponent separates them into two piles; put one into your hand and the other into your graveyard`;
     case 'Connive':
-      return `${who} connives`;
+      // Ledger Shredder: "this creature connives".
+      return `${e.target === 'This' ? 'this creature' : who} connives`;
     case 'LookAtTopPutInHand':
       return `look at the top ${n} cards of your library; put ${e.keep ?? 1} of them into your hand and the rest on the bottom`;
     case 'Fight':
@@ -1441,6 +1446,8 @@ export function rulesSummary(def: CardDefinition): string {
   if (reduction) parts.push(reduction);
   // Glarb, Calamity's Augur: "You may look at the top card of your library any time. You may play lands and cast spells with mana value 4 or greater from the top of your library."
   if (def.lookAtLibraryTop) parts.push('You may look at the top card of your library any time');
+  // Toski, Bearer of Secrets: "Toski attacks each combat if able."
+  if (def.attacksEachCombat) parts.push('This creature attacks each combat if able');
   if (def.revealLibraryTop) parts.push('Play with the top card of your library revealed');
   if (def.playFromLibraryTop) parts.push(`You may ${libraryTopText(def.playFromLibraryTop)} from the top of your library`);
   const copy = entersAsCopyText(def);
@@ -1554,7 +1561,8 @@ export function rulesSummary(def: CardDefinition): string {
       && (!st.ifCount || !!COUNT_CONDITION_TEXT[st.ifCount.count])
       && (st.conditions?.length ?? 0) <= 1 && (st.conditions ?? []).every((c) => c in CONDITION_TEXT)
       && Object.keys(st.filter ?? {}).every((k) => ['types', 'subtypes', 'controller', 'other', 'token', 'equipped'].includes(k))
-      && (st.toughness === undefined || typeof st.toughness === 'number')
+      // Relentless Rats: "+1/+1 for each ..." (the same count for both).
+      && (st.toughness === undefined || typeof st.toughness === 'number' || JSON.stringify(st.toughness) === JSON.stringify(st.power))
       && (st.power === undefined || typeof st.power === 'number' || (typeof st.power === 'object' && 'matching' in st.power && Object.keys(st.power).length === 1));
     const changes = st.power !== undefined || st.toughness !== undefined || st.cantBeBlocked || !!st.keywords?.length;
     if (described && changes && (st.affects === 'Self' || st.affects === 'EachMatching' || st.affects === 'EquippedCreature')) {
@@ -1568,10 +1576,12 @@ export function rulesSummary(def: CardDefinition): string {
       // "For each other Rat you control" (a creature type alone reads as itself, not "Rat permanent").
       const eachText = each && each.subtypes?.length === 1 && Object.keys(each).every((k) => ['subtypes', 'controller', 'other'].includes(k))
         ? `${each.subtypes[0]}${each.controller === 'You' ? ' you control' : ''}`
+        // Relentless Rats: "for each other creature on the battlefield named Relentless Rats".
+        : each?.name && !each.controller ? `${subjectText({ ...each, other: undefined, name: undefined }, 'permanent')} on the battlefield named ${each.name}`
         : each ? subjectText({ ...each, other: undefined }, 'permanent') : '';
       const per = each ? ` for each ${each.other ? 'other ' : ''}${eachText}` : '';
       const p0 = typeof st.power === 'number' ? st.power : per ? 1 : 0;
-      const t0 = typeof st.toughness === 'number' ? st.toughness : 0;
+      const t0 = typeof st.toughness === 'number' ? st.toughness : st.toughness !== undefined && per ? 1 : 0;
       const pt = st.power !== undefined || st.toughness !== undefined ? `${one ? 'gets' : 'get'} ${sign(p0)}/${sign(t0, t0 === 0 ? p0 : t0)}${per}` : '';
       const kws = (st.keywords ?? []).map((k) => keywordName(k).toLowerCase());
       const has = kws.length ? `${one ? 'has' : 'have'} ${kws.length > 2 ? `${kws.slice(0, -1).join(', ')}, and ${kws.at(-1)}` : kws.join(' and ')}` : '';
@@ -1634,6 +1644,11 @@ export function rulesSummary(def: CardDefinition): string {
       : mergedLife.has(i + 1) ? triggerText(t).replace(/\.$/, '').replace(/^Whenever you gain life/, 'Whenever you gain or lose life')
       : mergedSacrifice.has(i + 1) ? triggerText(t).replace(/\.$/, '').replace(/^When this enters/, 'When this enters and when you sacrifice it')
       : triggerText(t).replace(/\.$/, '');
+    // Sword of Fire and Ice: "Whenever equipped creature deals combat damage to a player" (an Aura's: "enchanted creature").
+    if (t.what?.equippedBySource && Object.keys(t.what).length === 1 && text.startsWith('Whenever this or another permanent ')) {
+      parts.push(text.replace('Whenever this or another permanent', `Whenever ${def.enchant ? 'enchanted' : 'equipped'} creature`));
+      continue;
+    }
     // A Class or other noncreature permanent isn't one of "this or another creature" (Gossip's Talent: "Whenever a creature you control enters").
     parts.push(!def.types.includes('creature') && t.what?.types?.includes('creature') ? text.replace('Whenever this or another creature', 'Whenever a creature') : text);
   }

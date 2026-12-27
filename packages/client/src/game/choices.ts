@@ -206,3 +206,18 @@ export function canAddMode(keys: readonly string[], picks: readonly number[], in
     return [...want].every(([m, n]) => (have.get(m) ?? 0) >= n);
   });
 }
+
+/** More options than this ("choose a creature type": every creature type) get a search box instead of one button each. */
+export const LONG_OPTION_LIST = 12;
+
+/**
+ * A long option list (Secluded Courtyard's "choose a creature type"): the options matching what was typed, those
+ * starting with it first, then those containing it; with nothing typed, the suggested ones (your own creatures' types).
+ */
+export function matchingOptions(options: readonly string[], query: string, suggested: readonly string[] = [], limit = LONG_OPTION_LIST): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...new Set(suggested)].filter((o) => options.includes(o)).slice(0, limit);
+  const starts = options.filter((o) => o.toLowerCase().startsWith(q));
+  const contains = options.filter((o) => !o.toLowerCase().startsWith(q) && o.toLowerCase().includes(q));
+  return [...starts, ...contains].slice(0, limit);
+}

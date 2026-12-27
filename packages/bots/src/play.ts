@@ -643,8 +643,11 @@ async function playOneGame(gameSeed: number): Promise<void> {
         : pending.forResolution === 'counterChoice'
         ? `\n  ${cardName(s, pending.card)}: which counters go on ${pending.onto ? cardName(s, pending.onto) : 'it'}?`
         : `\n  ${cardName(s, pending.card)}: choose one`);
-      pending.options.forEach((o, i) => console.log(`    ${i + 1}) ${o}`));
-      const picked = pending.options[Number(await ask('> ')) - 1] ?? pending.options[0]!;
+      // A long list (every creature type): shown compactly; type its name or number.
+      if (pending.options.length > 12) console.log(`    ${pending.options.map((o, i) => `${i + 1}) ${o}`).join(', ')}`);
+      else pending.options.forEach((o, i) => console.log(`    ${i + 1}) ${o}`));
+      const answer = (await ask(pending.options.length > 12 ? '  Name or number > ' : '> ')).trim();
+      const picked = pending.options[Number(answer) - 1] ?? pending.options.find((o) => o.toLowerCase() === answer.toLowerCase()) ?? pending.options[0]!;
       actions = [{ type: 'ChooseOption', player: YOU, option: picked }];
     } else {
       actions = await decidePriority(s);

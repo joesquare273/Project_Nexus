@@ -3,6 +3,7 @@
 
 import { readOnly } from './querycache.ts';
 import { copiableDefinition } from './cardface.ts';
+import { CREATURE_SUBTYPES } from './subtypes.ts';
 import type { InstanceId } from './types.ts';
 import { isMulliganing, repairMulligans } from './mulligan.ts';
 import { nextBlockerDecision, resumeCombatDamage } from './combat.ts';
@@ -463,7 +464,7 @@ function checkOptionChoice(ctx: Ctx): boolean {
   const asEnters = (d: CardDefinition) => !!(d.chooseOptionAsEnters?.length || d.chooseLandNameAsEnters || d.chooseCreatureTypeAsEnters);
   const c = battlefield(s).find((x) => !x.chosenOption && !x.phasedOut && asEnters(copiableDefinition(s, x)) && asEnters(defOf(s, x)));
   if (!c) return false;
-  const options = defOf(s, c).chooseOptionAsEnters ?? (defOf(s, c).chooseCreatureTypeAsEnters ? publicCreatureTypes(s) : landNames(s));
+  const options = defOf(s, c).chooseOptionAsEnters ?? (defOf(s, c).chooseCreatureTypeAsEnters ? ALL_CREATURE_TYPES : landNames(s));
   s.pending = { kind: 'chooseOption', player: c.controller, card: c.id, options: [...options], resume: s.pending };
   return true;
 }
@@ -637,15 +638,7 @@ export function stabilize(ctx: Ctx, opts: { holdTriggers?: boolean } = {}): void
 }
 
 /**
- * Creature types to choose from (Patchwork Banner): those of the cards in public zones (commanders included),
- * so the choice shows no hidden cards; Human when there are none.
+ * "Choose a creature type" as a permanent enters (Three Tree City, Patchwork Banner, Secluded Courtyard): any creature type (rule
+ * 205.3m), not only those on cards in play. The list is fixed and alphabetical, so offering it reveals nothing.
  */
-function publicCreatureTypes(s: GameState): string[] {
-  const types = new Set<string>();
-  for (const c of Object.values(s.cards)) {
-    if (!['battlefield', 'graveyard', 'exile', 'command'].includes(c.zone) || c.faceDown) continue;
-    const def = defOf(s, c);
-    if (def.types.includes('creature')) for (const t of def.subtypes ?? []) types.add(t);
-  }
-  return types.size ? [...types].sort() : ['Human'];
-}
+const ALL_CREATURE_TYPES: readonly string[] = [...CREATURE_SUBTYPES].sort();

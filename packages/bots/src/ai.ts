@@ -64,7 +64,7 @@ import {
   type Target,
 } from '@nexus/engine';
 import { openingAction } from './opening.ts';
-import { planTaps, tapActions, optionTapPlanner } from './mana.ts';
+import { planTaps, tapActions, optionTapPlanner, restrictedTapOptions } from './mana.ts';
 import type { Bot } from './index.ts';
 
 const def = (s: GameState, c: CardInstance): CardDefinition => currentDefinition(s,c);
@@ -451,7 +451,7 @@ function combatTricks(s: GameState, me: PlayerId, exclude: readonly InstanceId[]
     const end = later.findIndex((x) => x.target !== 'PreviousTarget');
     const buff = tempBuff(s, me, chosen[0]!, c, end < 0 ? later : later.slice(0, end));
     if (!buff || buff.power < 0 || buff.toughness < 0) continue;
-    if (!planTaps(s, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, forCreatureSpell: !!o.restricted?.includes('creatureSpell'), exclude: [...exclude] })) continue;
+    if (!planTaps(s, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, ...restrictedTapOptions(o.restricted), exclude: [...exclude] })) continue;
     out.push({ card: card.id, target: c.id, buff, option: o });
   }
   if (exclude.length === 0) trickCache.set(s, out);
@@ -912,7 +912,7 @@ function reserveFor(s: GameState, me: PlayerId, trick: Trick, worth: number, exc
   const pool = Object.fromEntries(MANA_TYPES.map((m) => [m, 0])) as Record<(typeof MANA_TYPES)[number], number>;
   const empty = { ...s, players: { ...s.players, [me]: { ...s.players[me]!, manaPool: pool, restrictedMana: {} } } };
   const o = trick.option;
-  const taps = planTaps(empty, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, forCreatureSpell: !!o.restricted?.includes('creatureSpell'), exclude: [...exclude, trick.target] });
+  const taps = planTaps(empty, me, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, ...restrictedTapOptions(o.restricted), exclude: [...exclude, trick.target] });
   return taps && taps.length > 0 ? { cards: taps.map((t) => t.card), worth } : undefined;
 }
 
@@ -2117,6 +2117,18 @@ export function basicAi(seed = 0): Bot {
       if (pending.forResolution === 'exileMore') {
         const total = s.resolving?.exiledAsChosen?.total ?? 0;
         return options.find((a) => a.option === (total <= 8 ? 'Exile the top card' : 'Stop')) ?? options[0] ?? legal[0]!;
+      }
+      // "As this enters, choose a creature type" (Three Tree City, Secluded Courtyard): the type most of our own
+      // creature cards have, wherever they are (we know our own deck).
+      if (def(s, s.cards[pending.card]!).chooseCreatureTypeAsEnters) {
+        const counts = new Map<string, number>();
+        for (const c of Object.values(s.cards)) {
+          if (c.owner !== pending.player || c.isToken) continue;
+          const d = def(s, c);
+          if (d.types.includes('creature')) for (const t of d.subtypes ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+        }
+        const best = [...options].sort((a, b) => (counts.get(b.option) ?? 0) - (counts.get(a.option) ?? 0))[0];
+        return best ?? legal[0]!;
       }
       return options.find((a) => a.option === 'Jeskai') ?? options[0] ?? legal[0]!;
     }

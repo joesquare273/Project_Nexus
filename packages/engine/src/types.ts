@@ -67,7 +67,15 @@ export type ManaCost = { generic: number; x?: number; /** {B/P}: how many of the
 export type GiftKind = 'card' | 'food' | 'tappedFish' | 'treasure' | 'octopus' | 'extraTurn';
 export type ManaRestriction = 'artifactSpell' | 'artifactAbility' | 'notFromHand' | 'planeswalkerSpell' | 'instantOrSorcerySpell' | 'bigOrXSpell' | 'xCost' | 'creatureSpell'
   /** Helga, Skittish Seer: "only to cast creature spells with mana value 4 or greater or creature spells with {X} in their mana costs". */
-  | 'bigOrXCreatureSpell';
+  | 'bigOrXCreatureSpell'
+  /**
+   * Secluded Courtyard, on its mana ability: "Spend this mana only to cast a creature spell of the chosen type or
+   * activate an ability of a creature source of the chosen type". The mana goes to the pool `creatureType:<type>`
+   * for the type its source chose as it entered.
+   */
+  | 'chosenCreatureType'
+  /** The pool of mana only creature spells and creature sources of this creature type can spend (Secluded Courtyard). */
+  | `creatureType:${string}`;
 
 /**
  * Card types (rule 300.1). Kindred (rule 308) is always printed with another type ("Kindred Enchantment — Eldrazi
@@ -1282,6 +1290,10 @@ export interface EffectSpec {
   upToCount?: Amount;
   /** Destroy: spare creatures of the type chosen earlier in this spell (Kindred Judgment). */
   exceptChosenCreatureType?: boolean;
+  /** CreateTokenCopy: only the permanents of the creature type chosen earlier as this resolves (Kindred Charge). */
+  ofChosenCreatureType?: boolean;
+  /** GrantKeywords with no duration: for as long as the permanent stays on the battlefield (Kindred Charge: "Those tokens gain haste"). */
+  indefinitely?: boolean;
   /** Destroy: only permanents of the card type chosen earlier as this resolves (ChooseCardType; Season of Gathering). */
   ofChosenCardType?: boolean;
   /** ChooseCardType: the card types to choose from. */
@@ -3357,6 +3369,8 @@ export interface CardDefinition {
   canBlockOnlyFlying?: boolean;
   /** Toxic N (rule 702.164): a player this creature deals combat damage to also gets N poison counters. */
   toxic?: number;
+  /** "[This creature] attacks each combat if able" (Toski, Bearer of Secrets). */
+  attacksEachCombat?: boolean;
   /** "This creature can't block" (the Phyrexian Mite token). */
   cantBlock?: boolean;
   /** "If you would draw a card while your library has no cards in it, you win the game instead" (Laboratory Maniac). */

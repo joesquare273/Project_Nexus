@@ -50,7 +50,7 @@ import { activatedText, cardName, modeText, stepName, targetDescription, trigger
 import { defOf, scryfallOf } from '../game/cards.ts';
 import { YOU, applyAll, type CardPlay, type GameSession, type PlayChoice } from '../game/session.ts';
 import { groupTokenCards, tokenStackKey } from '../game/tokenStacks.ts';
-import { addDamagePick, canAddMode, modesKey, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withForageCards, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
+import { addDamagePick, canAddMode, modesKey, convokeWayLabel, countersLeft, damagePicksAction, damagePicksProblem, defaultDamagePicks, keepUnits, LONG_OPTION_LIST, matchingOptions, needsOffBoardPanel, playWithX, toggleKeep, withCasualty, withChosenCreatures, withForageCards, withConvokePays, withCounterRemovals, withKeptMana } from '../game/choices.ts';
 import { CenterHub, seatColor } from './LifeTotals.tsx';
 import { PHASE_GROUPS, moveChip, priorityLabel, stepState, turnBanner } from '../game/turnSteps.ts';
 import { CardFace, ManaText } from './Card.tsx';
@@ -64,7 +64,7 @@ import { RewardScreen } from './RewardScreen.tsx';
 import type { Lesson } from '../tutorial/lesson.ts';
 import { currentTip } from '../tutorial/tips.ts';
 import { GameLog, Inspector } from './Sidebar.tsx';
-import { CardList, ExileList, Hand, OpponentZone, PlayerHeader, RESTRICTED_TITLES, YourZone, type Mark, type ZoneHandlers } from './Zones.tsx';
+import { CardList, ExileList, Hand, OpponentZone, PlayerHeader, restrictedTitle, YourZone, type Mark, type ZoneHandlers } from './Zones.tsx';
 
 /** How long a triggering card stays in the middle of the table. */
 const SPOTLIGHT_MS = 2000;
@@ -131,8 +131,9 @@ function paidManaLabel(s: GameState, c: CardInstance, def: CardDefinition, outpu
   const ability = def.manaAbility!;
   const cost = ability.paid!.costs[payWith] ?? '{0}';
   const made = (ability.paid!.outputs[output] ?? '').repeat(paidManaTimes(s, c));
-  // Lilypad Village: "Spend this mana only to cast a creature spell."
-  const only = ability.paidRestricted && RESTRICTED_TITLES[ability.paidRestricted] ? ` (${RESTRICTED_TITLES[ability.paidRestricted]!.toLowerCase()})` : '';
+  // Lilypad Village: "Spend this mana only to cast a creature spell." Secluded Courtyard: only for the type it chose.
+  const title = ability.paidRestricted ? restrictedTitle(ability.paidRestricted, c.chosenOption) : undefined;
+  const only = title ? ` (${title.charAt(0).toLowerCase()}${title.slice(1)})` : '';
   return cost === '{0}' ? `Add ${made}${only}` : `Pay ${cost}: add ${made}${only}`;
 }
 
@@ -1978,6 +1979,11 @@ function PromptBar(p: PromptProps) {
   const damageKey = pending.kind === 'assignCombatDamage' ? `${s.turnNumber}:${s.combat?.damageStep ?? ''}:${pending.attacker}:${pending.blockers.join()}` : '';
   const [damagePicks, setDamagePicks] = useState<number[]>([]);
   useEffect(() => setDamagePicks(pending.kind === 'assignCombatDamage' ? defaultDamagePicks(pending) : []), [damageKey]);
+  // A long "choose one" list (every creature type, as Secluded Courtyard enters): searched with a text box.
+  const optionKey = pending.kind === 'chooseOption' ? `${s.turnNumber}:${pending.card}:${pending.options.length}` : '';
+  const [optionQuery, setOptionQuery] = useState('');
+  useEffect(() => setOptionQuery(''), [optionKey]);
+  const longOptions = pending.kind === 'chooseOption' && pending.options.length > LONG_OPTION_LIST;
   let text: string;
   let buttons: { label: string; onClick: () => void; primary?: boolean; disabled?: boolean; title?: string }[] = [];
 
@@ -2001,7 +2007,7 @@ function PromptBar(p: PromptProps) {
     // The mana you'd have once the marked sources are tapped (floating mana included).
     const pl = p.planState.players[ME]!;
     const symbols = [pl.manaPool, pl.equipmentMana, pl.artifactMana ?? {}, pl.noncreatureSpellMana, ...Object.values(pl.restrictedMana ?? {})]
-      .flatMap((pool) => Object.entries(pool).flatMap(([m, n]) => Array.from({ length: n as number }, () => `{${m}}`)));
+      .flatMap((pool) => Object.entries(pool ?? {}).flatMap(([m, n]) => Array.from({ length: n as number }, () => `{${m}}`)));
     // A long list (lots of floating mana) is shown as counts: 5 {W}, 4 {U}.
     const counts = new Map<string, number>();
     for (const m of symbols) counts.set(m, (counts.get(m) ?? 0) + 1);
@@ -2308,7 +2314,11 @@ function PromptBar(p: PromptProps) {
       ? `${cardName(s, pending.card)}: choose one as it enters.`
       : `${cardName(s, pending.card)}: choose ${pending.options.join(' or ')} as it enters.`;
     const myriadLabel = (option: string) => (pending.myriad && option === 'Attack the player' ? `Attack ${pending.myriad.opponent}` : option);
-    buttons = pending.options.map((option) => ({ label: pending.forResolution === 'counterKind' ? `${option} counter` : myriadLabel(option), onClick: () => p.submit([{ type: 'ChooseOption', player: ME, option }]) }));
+    // Before anything is typed, the creature types of your own cards in hand, on the battlefield and in your graveyard.
+    const yours = longOptions ? ['hand', 'battlefield', 'graveyard'].flatMap((z) => s.players[ME]![z as 'hand']).map((id) => s.cards[id] && defOf(s.cards[id]!.defId))
+      .filter((d) => !!d && d.types.includes('creature')).flatMap((d) => d!.subtypes ?? []) : [];
+    if (longOptions) text = `${text} Type to search${yours.length ? ', or pick one of your creature types' : ''}.`;
+    buttons = (longOptions ? matchingOptions(pending.options, optionQuery, yours) : pending.options).map((option) => ({ label: pending.forResolution === 'counterKind' ? `${option} counter` : myriadLabel(option), onClick: () => p.submit([{ type: 'ChooseOption', player: ME, option }]) }));
   } else if (pending.kind === 'orderTriggers') {
     // Rule 603.3b: click your triggers in the order they should resolve.
     const n = pending.count;
@@ -2552,6 +2562,7 @@ function PromptBar(p: PromptProps) {
             <span>{label}</span>
           </label>)}
       </fieldset>}
+      {p.yourMove && longOptions && <input className="option-search" type="search" aria-label="Search the options" placeholder="Search…" value={optionQuery} onChange={(e) => setOptionQuery(e.target.value)} />}
       <div className="prompt-buttons">
         {buttons.map((b, i) => (
           // Labels can repeat (two copies of the same trigger), so the key includes the position.

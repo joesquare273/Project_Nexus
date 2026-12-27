@@ -19,9 +19,10 @@
 // Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
 // Group BLB8f part 2: nine more multicolor and colorless cards (Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic, Tangle Tumbler).
 // Group BLB8f part 3: the last five multicolor cards (Alania, Glarb, Hugs, The Infamous Cruelclaw, Ral).
+// Group BLB9: the nine Special Guests (Ledger Shredder, Rat Colony, Relentless Rats, Kindred Charge, Sylvan Tutor, Toski, Frogmite, Sword of Fire and Ice, Secluded Courtyard).
 
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleLibraryTop, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, colorsOf, CONSTRUCTED_DUEL, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, validateDeck, visibleLibraryTop, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
@@ -3509,6 +3510,7 @@ describe('BLB8b part 2: blue', () => {
 // Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
 // Group BLB8f part 2: nine more multicolor and colorless cards (Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic, Tangle Tumbler).
 // Group BLB8f part 3: the last five multicolor cards (Alania, Glarb, Hugs, The Infamous Cruelclaw, Ral).
+// Group BLB9: the nine Special Guests (Ledger Shredder, Rat Colony, Relentless Rats, Kindred Charge, Sylvan Tutor, Toski, Frogmite, Sword of Fire and Ice, Secluded Courtyard).
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -5771,5 +5773,298 @@ describe('BLB8f part 3: card text', () => {
     expect(rulesSummary(d['the-infamous-cruelclaw']!)).toBe('3/3 Menace. When this deals combat damage to a player, exile cards from the top of your library until you exile a nonland card. You may cast that card by discarding a card rather than paying its mana cost.');
     expect(rulesSummary(d['ral-crackling-wit']!)).toBe('Whenever you cast a noncreature spell, put a loyalty counter on this card.');
     expect(activatedText(d['ral-crackling-wit']!.activated![2]!)).toBe('−10: draw 3 cards and you get an emblem with "Instant and sorcery spells you cast have storm."');
+  });
+});
+
+describe('BLB9: the Special Guests', () => {
+  const stats = (s: GameState, id: string) => [powerOf(s, s.cards[id]!), toughnessOf(s, s.cards[id]!)];
+  const discarding = (s: GameState) => (s.pending.kind === 'chooseCards' && s.pending.purpose === 'discard' ? s.pending : undefined);
+  /** A Rat and a Bear with "{B}: You gain 1 life", for Secluded Courtyard's "activate an ability of a creature source of the chosen type". */
+  const healer = (subtype: string): CardDefinition => ({ id: `test-${subtype.toLowerCase()}-healer`, name: `Test ${subtype} Healer`, types: ['creature'], subtypes: [subtype], manaCost: '{B}', power: 1, toughness: 1, colorIdentity: [], activated: [{ cost: { mana: '{B}' }, effects: [{ effect: 'GainLife', amount: 1, target: 'You' }] }] });
+  const withHealers = (s: GameState) => {
+    s.cardDefs = { ...s.cardDefs, ...Object.fromEntries([healer('Rat'), healer('Bear')].map((d) => [d.id, d])) };
+    return s;
+  };
+
+  it("Ledger Shredder connives whenever a player casts their second spell each turn, an opponent's included", () => {
+    let s = game();
+    const shredder = put(s, 'P1', 'ledger-shredder');
+    s = { ...s, activePlayer: 'P2', pending: { kind: 'priority', player: 'P2', passes: 0 } };
+    const a = put(s, 'P2', 'playful-shove', 'hand');
+    const b = put(s, 'P2', 'playful-shove', 'hand');
+    mana(s, 'P2', { R: 2, C: 2 });
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    const hand = s.players.P1!.hand.length;
+    // Their first spell: nothing.
+    s = settle(act(s, { type: 'CastSpell', player: 'P2', card: a, targets: [player('P1')] })).state;
+    expect(discarding(s)).toBeUndefined();
+    expect(s.players.P1!.hand.length).toBe(hand);
+    // Their second: P1 draws, then discards; a nonland card puts a +1/+1 counter on it.
+    s = settle(act(s, { type: 'CastSpell', player: 'P2', card: b, targets: [player('P1')] })).state;
+    expect(discarding(s)).toMatchObject({ player: 'P1' });
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [bear] })).state;
+    expect(zone(s, bear)).toBe('graveyard');
+    expect(plusOnes(s, shredder)).toBe(1);
+    expect(stats(s, shredder)).toEqual([2, 4]);
+  });
+
+  it('Ledger Shredder: a land discarded puts no counter on it, and one that left still connives (its controller draws and discards)', () => {
+    let s = game();
+    const shredder = put(s, 'P1', 'ledger-shredder');
+    s = goTo(s, 'main1');
+    const [a, b, c] = [0, 1, 2].map(() => put(s, 'P1', 'playful-shove', 'hand'));
+    mana(s, 'P1', { R: 3, C: 3 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: a!, targets: [player('P2')] }).state;
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: b!, targets: [player('P2')] })).state;
+    const land = discarding(s)!.cards.find((id) => s.cards[id]!.defId === 'island')!;
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: [land] })).state;
+    expect(zone(s, land)).toBe('graveyard');
+    expect(plusOnes(s, shredder)).toBe(0);
+    // Next turn's second spell, with the Shredder gone before its ability resolves.
+    let t = game();
+    const gone = put(t, 'P1', 'ledger-shredder');
+    t = goTo(t, 'main1');
+    const [d, e] = [0, 1].map(() => put(t, 'P1', 'playful-shove', 'hand'));
+    const bear = put(t, 'P1', 'test-bear', 'hand');
+    mana(t, 'P1', { R: 2, C: 2 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: d!, targets: [player('P2')] }).state;
+    t = act(t, { type: 'CastSpell', player: 'P1', card: e!, targets: [player('P2')] });
+    expect(t.stack.some((i) => i.kind === 'ability' && i.source === gone)).toBe(true);
+    moveCard({ s: t, ev: [] }, gone, 'graveyard');
+    t = settle(t).state;
+    expect(discarding(t)).toMatchObject({ player: 'P1' });
+    t = settle(act(t, { type: 'ChooseCards', player: 'P1', cards: [bear] })).state;
+    expect(zone(t, bear)).toBe('graveyard');
+    expect(countersOf(t.cards[gone]!, '+1/+1')).toBe(0);
+    void c;
+  });
+
+  it('Rat Colony gets +1/+0 for each other Rat you control; Relentless Rats +1/+1 for each other Relentless Rats on the battlefield', () => {
+    const s = game();
+    const colony = put(s, 'P1', 'rat-colony');
+    put(s, 'P1', 'rat-colony');
+    put(s, 'P1', 'test-rat');
+    put(s, 'P1', 'test-changeling');
+    put(s, 'P1', 'test-bear');
+    put(s, 'P2', 'test-rat');
+    // The other Colony, the Rat and the changeling; not the Bear or the opponent's Rat.
+    expect(stats(s, colony)).toEqual([5, 1]);
+    const rats = put(s, 'P1', 'relentless-rats');
+    expect(stats(s, rats)).toEqual([2, 2]);
+    // An opponent's Relentless Rats counts too ("on the battlefield"); the Colony counts only its own controller's.
+    put(s, 'P2', 'relentless-rats');
+    put(s, 'P1', 'relentless-rats');
+    expect(stats(s, rats)).toEqual([4, 4]);
+    expect(stats(s, colony)).toEqual([7, 1]);
+  });
+
+  it('a deck can have any number of Rat Colony and Relentless Rats, but not of other cards', () => {
+    const d = game().cardDefs;
+    expect(validateDeck([...Array(30).fill('rat-colony'), ...Array(30).fill('relentless-rats')], d, CONSTRUCTED_DUEL)).toEqual([]);
+    expect(validateDeck([...Array(5).fill('ledger-shredder'), ...Array(55).fill('island')], d, CONSTRUCTED_DUEL)).not.toEqual([]);
+  });
+
+  it('Kindred Charge: a hasty token copy of each creature you control of the chosen type, exiled at the next end step', () => {
+    let s = game();
+    const charge = put(s, 'P1', 'kindred-charge', 'hand');
+    const originals = [put(s, 'P1', 'test-rat'), put(s, 'P1', 'rat-colony'), put(s, 'P1', 'test-changeling')];
+    put(s, 'P1', 'test-bear');
+    put(s, 'P2', 'test-rat');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { R: 2, C: 4 });
+    s = settle(act(s, { type: 'CastSpell', player: 'P1', card: charge, targets: [] })).state;
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1', forResolution: 'creatureType' });
+    s = settle(act(s, { type: 'ChooseOption', player: 'P1', option: 'Rat' })).state;
+    const tokens = s.players.P1!.battlefield.filter((id) => s.cards[id]!.isToken);
+    // The Rat, Rat Colony and the changeling; not the Bear or the opponent's Rat.
+    expect(tokens.map((id) => currentDefinition(s, s.cards[id]!).name).sort()).toEqual(['Rat Colony', 'Test Changeling', 'Test Rat']);
+    expect(tokens.every((id) => hasKeyword(s, s.cards[id]!, 'Haste'))).toBe(true);
+    s = goTo(s, 'end');
+    s = settle(s).state;
+    expect(tokens.every((id) => s.cards[id]!.zone !== 'battlefield')).toBe(true);
+    expect(originals.every((id) => zone(s, id) === 'battlefield')).toBe(true);
+  });
+
+  it('Sylvan Tutor: search for a creature card, reveal it, then shuffle and put it on top', () => {
+    let s = game();
+    const tutor = put(s, 'P1', 'sylvan-tutor', 'hand');
+    const bear = put(s, 'P1', 'test-bear', 'library');
+    put(s, 'P1', 'three-tree-city', 'library');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { G: 1 });
+    s = untilAsked(act(s, { type: 'CastSpell', player: 'P1', card: tutor, targets: [] }));
+    expect(choosing(s)).toMatchObject({ purpose: 'search' });
+    expect(choosing(s)!.cards).toEqual([bear]);
+    const r = actWithEvents(s, { type: 'ChooseCards', player: 'P1', cards: [bear] });
+    s = settle(r.state).state;
+    expect(s.players.P1!.library[0]).toBe(bear);
+    expect(r.events.some((e) => e.type === 'CardRevealed' && e.card === bear && !e.lookedAt)).toBe(true);
+  });
+
+  it("Toski can't be countered", () => {
+    let s = game();
+    const toski = put(s, 'P1', 'toski-bearer-of-secrets', 'hand');
+    const cs = put(s, 'P2', 'counterspell', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { G: 1, C: 3 });
+    mana(s, 'P2', { U: 2 });
+    s = act(s, { type: 'CastSpell', player: 'P1', card: toski, targets: [] });
+    s = act(s, { type: 'PassPriority', player: 'P1' });
+    s = act(s, { type: 'CastSpell', player: 'P2', card: cs, targets: [card(toski)] });
+    s = settle(s).state;
+    expect(zone(s, toski)).toBe('battlefield');
+    expect(zone(s, cs)).toBe('graveyard');
+    expect(hasKeyword(s, s.cards[toski]!, 'Indestructible')).toBe(true);
+  });
+
+  it('Toski attacks each combat if able, and you draw a card whenever a creature you control deals combat damage to a player', () => {
+    let s = game();
+    const toski = put(s, 'P1', 'toski-bearer-of-secrets');
+    const bear = put(s, 'P1', 'test-bear');
+    const at = goTo(s, 'declareAttackers');
+    expect(rejected(at, { type: 'DeclareAttackers', player: 'P1', attacks: [{ attacker: bear, defender: 'P2' }] })).toMatch(/required to attack/);
+    expect(rejected(at, { type: 'DeclareAttackers', player: 'P1', attacks: [] })).toMatch(/required to attack/);
+    const hand = s.players.P1!.hand.length;
+    s = fight(s, [{ attacker: toski, defender: 'P2' }, { attacker: bear, defender: 'P2' }]).state;
+    expect(s.players.P2!.life).toBe(18);
+    expect(s.players.P1!.hand.length).toBe(hand + 2);
+    // Tapped, it can't attack, so it isn't required to.
+    let t = game();
+    const tk = put(t, 'P1', 'toski-bearer-of-secrets');
+    t = goTo(t, 'declareAttackers');
+    t.cards[tk]!.tapped = true;
+    expect(() => act(t, { type: 'DeclareAttackers', player: 'P1', attacks: [] })).not.toThrow();
+  });
+
+  it('Frogmite costs {1} less for each artifact you control', () => {
+    let s = game();
+    const frog = put(s, 'P1', 'frogmite', 'hand');
+    put(s, 'P1', 'frogmite');
+    put(s, 'P1', 'sword-of-fire-and-ice');
+    put(s, 'P2', 'sword-of-fire-and-ice');
+    s = goTo(s, 'main1');
+    // Two artifacts of its controller's: {2}. The opponent's Sword doesn't count.
+    mana(s, 'P1', { C: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: frog, targets: [] })).toBeTruthy();
+    mana(s, 'P1', { C: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: frog, targets: [] }).state;
+    expect(zone(s, frog)).toBe('battlefield');
+    expect(s.players.P1!.manaPool.C).toBe(0);
+  });
+
+  it('Sword of Fire and Ice: +2/+2 and protection from red and from blue; combat damage to a player: 2 damage to any target and you draw a card', () => {
+    let s = game();
+    const sword = put(s, 'P1', 'sword-of-fire-and-ice');
+    const bear = put(s, 'P1', 'test-bear');
+    const frog = put(s, 'P2', 'test-frog');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 2 });
+    const equip = getLegalActions(s).find((a) => a.type === 'ActivateAbility' && a.card === sword && JSON.stringify(a.targets) === JSON.stringify([card(bear)]))!;
+    s = cast(s, equip).state;
+    expect(s.cards[sword]!.attachedTo).toBe(bear);
+    expect(stats(s, bear)).toEqual([3, 3]);
+    expect(['ProtectionFromRed', 'ProtectionFromBlue'].every((k) => hasKeyword(s, s.cards[bear]!, k as 'ProtectionFromRed'))).toBe(true);
+    const hand = s.players.P1!.hand.length;
+    s = fight(s, [{ attacker: bear, defender: 'P2' }], {}, { targets: (options) => options.find((o) => o[0]?.kind === 'card' && o[0].card === frog)! }).state;
+    expect(s.players.P2!.life).toBe(17);
+    expect(zone(s, frog)).not.toBe('battlefield');
+    expect(s.players.P1!.hand.length).toBe(hand + 1);
+  });
+
+  it('Secluded Courtyard: choose a creature type as it enters; {C}, or any color only for creature spells of that type', () => {
+    let s = game();
+    const yard = put(s, 'P1', 'secluded-courtyard', 'hand');
+    s = goTo(s, 'main1');
+    s = act(s, { type: 'PlayLand', player: 'P1', card: yard });
+    // Any creature type, not only those on cards in play (none is a Rat yet).
+    expect(s.pending).toMatchObject({ kind: 'chooseOption', player: 'P1' });
+    const options = (s.pending as { options: string[] }).options;
+    expect(options.length).toBeGreaterThan(300);
+    expect(['Rat', 'Otter', 'Squirrel', 'Advisor'].every((t) => options.includes(t))).toBe(true);
+    expect(options).toEqual([...options].sort());
+    s = act(s, { type: 'ChooseOption', player: 'P1', option: 'Rat' });
+    expect(s.cards[yard]!.chosenOption).toBe('Rat');
+    const ways = manaWays(s, yard);
+    expect(ways.map((a) => [a.mana, a.output])).toEqual([['C', undefined], ['W', 0], ['U', 1], ['B', 2], ['R', 3], ['G', 4]]);
+    s = act(s, ways.find((a) => a.output === 1)!);
+    expect(s.players.P1!.restrictedMana?.['creatureType:Rat']?.U).toBe(1);
+    expect(s.players.P1!.manaPool.U).toBe(0);
+    // A Frog can't spend it; a Rat can, and so can a changeling (every creature type).
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: put(s, 'P1', 'test-frog', 'hand') })).toBeTruthy();
+    const rat = put(s, 'P1', 'test-rat', 'hand');
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: rat }).state;
+    expect(zone(s, rat)).toBe('battlefield');
+    expect(s.players.P1!.restrictedMana?.['creatureType:Rat']?.U ?? 0).toBe(0);
+    s.cards[yard]!.tapped = false;
+    s = act(s, manaWays(s, yard).find((a) => a.output === 1)!);
+    const changeling = put(s, 'P1', 'test-changeling', 'hand');
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: changeling }).state;
+    expect(zone(s, changeling)).toBe('battlefield');
+    // A noncreature spell can't spend it either.
+    s.cards[yard]!.tapped = false;
+    s = act(s, manaWays(s, yard).find((a) => a.output === 0)!);
+    const shove = put(s, 'P1', 'playful-shove', 'hand');
+    mana(s, 'P1', { R: 1 });
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: shove, targets: [player('P2')] })).toBeTruthy();
+  });
+
+  it("Secluded Courtyard's colored mana pays for abilities of creatures of the chosen type, and not of other creatures", () => {
+    let s = withHealers(game());
+    const yard = put(s, 'P1', 'secluded-courtyard', 'battlefield', { chosenOption: 'Rat' });
+    const rat = put(s, 'P1', 'test-rat-healer');
+    const bear = put(s, 'P1', 'test-bear-healer');
+    s = goTo(s, 'main1');
+    s = act(s, manaWays(s, yard).find((a) => a.mana === 'B')!);
+    expect(s.players.P1!.restrictedMana?.['creatureType:Rat']?.B).toBe(1);
+    expect(rejected(s, { type: 'ActivateAbility', player: 'P1', card: bear, ability: 0 })).toBeTruthy();
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: rat, ability: 0 }).state;
+    expect(s.players.P1!.life).toBe(21);
+  });
+
+  it("the computer names the creature type most of its own creature cards have as Secluded Courtyard enters", () => {
+    let s = game();
+    const yard = put(s, 'P1', 'secluded-courtyard', 'hand');
+    for (let i = 0; i < 3; i++) put(s, 'P1', 'test-squirrel', 'library');
+    put(s, 'P1', 'test-rat', 'hand');
+    put(s, 'P2', 'test-frog');
+    put(s, 'P2', 'test-frog');
+    s = goTo(s, 'main1');
+    s = act(s, { type: 'PlayLand', player: 'P1', card: yard });
+    const choice = basicAi(1)(s, getLegalActions(s));
+    expect(choice).toMatchObject({ type: 'ChooseOption', option: 'Squirrel' });
+  });
+
+  it('the computer pays a Rat spell with Secluded Courtyard colored mana, and never anything else', () => {
+    let s = game();
+    const yard = put(s, 'P1', 'secluded-courtyard', 'battlefield', { chosenOption: 'Rat' });
+    s = goTo(s, 'main1');
+    expect(planTaps(s, 'P1', '{U}', { creatureTypes: ['Rat'] })).toEqual([{ card: yard, mana: 'U', output: 1, payWith: 0 }]);
+    expect(planTaps(s, 'P1', '{U}', { creatureTypes: ['Frog'] })).toBeNull();
+    expect(planTaps(s, 'P1', '{U}', { forCreatureSpell: true })).toBeNull();
+    expect(planTaps(s, 'P1', '{1}', {})).toEqual([{ card: yard, mana: 'C' }]);
+    const rat = put(s, 'P1', 'test-rat', 'hand');
+    const bot = basicAi(1);
+    for (let i = 0; i < 10 && s.cards[rat]!.zone === 'hand'; i++) {
+      const action = bot(s, getLegalActions(s));
+      if (action.type === 'PassPriority' && s.stack.length === 0) break;
+      s = settle(act(s, action)).state;
+    }
+    expect(zone(s, rat)).toBe('battlefield');
+    expect(s.cards[yard]!.tapped).toBe(true);
+  });
+});
+
+describe('BLB9: card text', () => {
+  it('reads as the Oracle text does', () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d['ledger-shredder']!)).toBe('1/3 Flying. Whenever a player casts their second spell each turn, this creature connives.');
+    expect(rulesSummary(d['rat-colony']!)).toBe('2/1 This creature gets +1/+0 for each other Rat you control.');
+    expect(rulesSummary(d['relentless-rats']!)).toBe('2/2 This creature gets +1/+1 for each other creature on the battlefield named Relentless Rats.');
+    expect(rulesSummary(d['kindred-charge']!)).toBe("Choose a creature type. For each creature you control of the chosen type, create a token that's a copy of that creature. Exile those tokens at the beginning of the next end step. Those tokens gain haste.");
+    expect(rulesSummary(d['sylvan-tutor']!)).toBe('Search your library for a creature card, reveal it, then shuffle and put that card on top.');
+    expect(rulesSummary(d['toski-bearer-of-secrets']!)).toBe('1/1 Indestructible. This creature attacks each combat if able. Whenever this or another creature you control deals combat damage to a player, draw a card.');
+    expect(rulesSummary(d['frogmite']!)).toBe('2/2 This spell costs {1} less to cast for each artifact you control.');
+    expect(rulesSummary(d['sword-of-fire-and-ice']!)).toBe('Equipped creature gets +2/+2 and has protection from red and protection from blue. Whenever equipped creature deals combat damage to a player, deal 2 damage to any target and draw a card. Equip {2}.');
   });
 });

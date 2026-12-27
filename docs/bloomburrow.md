@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8f part 3, 2026-12-27: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB9, 2026-12-27: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's, BLB8d's, BLB8e's or BLB8f's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's, BLB8d's, BLB8e's, BLB8f's or BLB9's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -175,7 +175,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
 | BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, done 2026-12-27: 19 in part 1, then Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic and Tangle Tumbler in part 2, and Alania, Glarb, Hugs, The Infamous Cruelclaw and Ral in part 3) | 153 (done 2026-12-27) |
-| BLB9 | The Special Guests | 9 |
+| BLB9 | The Special Guests (SPG 55-63): Ledger Shredder, Rat Colony, Relentless Rats, Kindred Charge, Sylvan Tutor, Toski, Frogmite, Sword of Fire and Ice, Secluded Courtyard | 9 (done 2026-12-27) |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
@@ -1632,3 +1632,75 @@ Nothing in this part is simplified.
 Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8f part 3: the last
 multicolor cards" (10 tests, an online check of Cruelclaw's discard among
 them) and "BLB8f part 3: card text".
+
+## BLB9: the Special Guests (built 2026-12-27)
+
+The nine Special Guests that Bloomburrow's Play Boosters can hold (SPG 55-63).
+With them every card in the set's packs is built; the Commander decks' cards
+are left. None of the nine are in the Commander decks.
+
+New in the engine:
+
+- **Mana only for one creature type** (Secluded Courtyard): the mana
+  ability's restriction `chosenCreatureType` sends the mana to a pool named for
+  the type the land chose as it entered (`restrictedMana['creatureType:Rat']`).
+  A creature spell can spend it if it has that type (a changeling has every
+  type), and so can an activated ability of a creature source of that type
+  (a creature card's abilities from your hand too). The computer's mana planner
+  uses it for those (`creatureTypes`), and the board names the pool "Only for
+  Rat creature spells and abilities of Rat creatures".
+- **"As this enters, choose a creature type" offers every creature type**
+  (rule 205.3m), not only the types of cards in public zones (and Human when
+  there were none). The list is fixed and alphabetical, so it reveals nothing.
+  This also fixes Three Tree City and Patchwork Banner, which couldn't name a
+  type not yet in play. On the board a list this long gets a search box, with
+  your own creature types as quick picks; the terminal takes a name or a
+  number; the computer names the type most of its own creature cards have.
+- **"Attacks each combat if able"** as a card's own ability
+  (`attacksEachCombat`, Toski): an attack requirement like a `mustAttack`
+  effect's, and the board shows it.
+- **Token copies of each creature of the chosen type** (Kindred Charge):
+  `CreateTokenCopy` with `ofChosenCreatureType` copies only the permanents of
+  the type chosen earlier in the resolution. `GrantKeywords` with
+  `indefinitely` grants a keyword with no duration ("Those tokens gain haste").
+- **Connive by last known information** (Ledger Shredder, rule 701.50c): a
+  creature that left the battlefield before its "this creature connives"
+  resolves still connives; its controller draws and discards, with no counter.
+- Narration: "Whenever equipped creature" (or "enchanted creature" on an Aura)
+  for Equipment and Aura triggers, which read "this or another permanent"
+  (Sword of Truth and Justice, Angelic Destiny and others); "+1/+1 for each
+  other creature on the battlefield named Relentless Rats"; "this creature
+  attacks each combat if able"; Kindred Charge's copies.
+
+The cards:
+
+- **Ledger Shredder** {1}{U}, 1/3 Bird Advisor, flying: whenever a player
+  casts their second spell each turn, it connives.
+- **Rat Colony** {1}{B}, 2/1 Rat: +1/+0 for each other Rat you control. A deck
+  can have any number of cards named Rat Colony.
+- **Relentless Rats** {1}{B}{B}, 2/2 Rat: +1/+1 for each other creature on the
+  battlefield named Relentless Rats (any player's). Any number in a deck.
+- **Kindred Charge** {4}{R}{R} sorcery: choose a creature type. For each
+  creature you control of that type, create a token that's a copy of it. They
+  gain haste; exile them at the beginning of the next end step.
+- **Sylvan Tutor** {G} sorcery: search your library for a creature card,
+  reveal it, then shuffle and put it on top.
+- **Toski, Bearer of Secrets** {3}{G}, 1/1 legendary Squirrel: can't be
+  countered; indestructible; attacks each combat if able; whenever a creature
+  you control deals combat damage to a player, draw a card.
+- **Frogmite** {4}, 2/2 artifact Frog: affinity for artifacts.
+- **Sword of Fire and Ice** {3} Equipment: equipped creature gets +2/+2 and
+  has protection from red and from blue. Whenever it deals combat damage to a
+  player, the Sword deals 2 damage to any target and you draw a card. Equip {2}.
+- **Secluded Courtyard** land: as it enters, choose a creature type. {T}: Add
+  {C}. {T}: Add one mana of any color, only for creature spells of the chosen
+  type and abilities of creature sources of that type.
+
+Nothing in this part is simplified. Kindred Charge's own "choose a creature
+type" (the effect, as for Kindred Judgment) still lists the types among
+creatures on the battlefield and "Another type"; any other type would copy
+nothing, so the choice loses nothing.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB9: the Special
+Guests" (15 tests) and "BLB9: card text"; `packages/client/test/option-search.test.ts`
+(the search box's matches).

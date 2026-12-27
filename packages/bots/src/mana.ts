@@ -31,9 +31,9 @@ export function optionTapPlanner(s: GameState, playerId: PlayerId, reserve: read
   return (o) => {
     // `reserve`: mana sources kept untapped for something else (a combat trick).
     const exclude = [...reserve, ...(o.action.type === 'CastSpell' ? [...(o.action.improvise ?? []), ...(o.action.convoke ?? []), ...(o.action.tapCreatures ?? [])] : [])].sort();
-    const forCreatureSpell = !!o.restricted?.includes('creatureSpell');
-    const key = JSON.stringify([o.cost, o.forEquipment, o.forNoncreatureSpell, o.forArtifact, forCreatureSpell, exclude]);
-    if (!plans.has(key)) plans.set(key, planTaps(s, playerId, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, forCreatureSpell, exclude }));
+    const restricted = restrictedTapOptions(o.restricted);
+    const key = JSON.stringify([o.cost, o.forEquipment, o.forNoncreatureSpell, o.forArtifact, restricted, exclude]);
+    if (!plans.has(key)) plans.set(key, planTaps(s, playerId, o.cost, { forEquipment: o.forEquipment, forNoncreatureSpell: o.forNoncreatureSpell ?? false, forArtifact: o.forArtifact ?? false, ...restricted, exclude }));
     return plans.get(key)!;
   };
 }
@@ -64,6 +64,18 @@ export interface TapOptions {
   forArtifact?: boolean;
   /** The mana is for a creature spell, so creature-only mana counts (Lilypad Village's "{T}: Add {U}. Spend this mana only to cast a creature spell"). */
   forCreatureSpell?: boolean;
+  /**
+   * The mana is for a creature spell, or an ability of a creature source, of these creature types, so Secluded
+   * Courtyard's chosen-type mana counts ("Spend this mana only to cast a creature spell of the chosen type or
+   * activate an ability of a creature source of the chosen type").
+   */
+  creatureTypes?: string[];
+}
+
+/** The planner options for the restricted mana a legal action's cost may spend (its `restricted` list). */
+export function restrictedTapOptions(restricted: readonly string[] | undefined): { forCreatureSpell: boolean; creatureTypes?: string[] } {
+  const creatureTypes = (restricted ?? []).filter((k) => k.startsWith('creatureType:')).map((k) => k.slice('creatureType:'.length));
+  return { forCreatureSpell: !!restricted?.includes('creatureSpell'), ...(creatureTypes.length ? { creatureTypes } : {}) };
 }
 
 /** Untapped permanents this player can tap for mana right now. */
@@ -126,9 +138,11 @@ function sourceTap(s: GameState, src: TapSource, mana: ManaType): ManaTap {
   return src.manaVia ? { card: src.manaVia, mana, tapCreature: src.id } : { card: src.id, mana, ...(src.grantedBy ? { grantedBy: src.grantedBy } : {}) };
 }
 /** A land's free creature-spell-only mana ability: the one mana type each output makes. */
-function creatureOnlyOutputs(s: GameState, c: CardInstance): ManaType[] | undefined {
+function creatureOnlyOutputs(s: GameState, c: CardInstance, opts: TapOptions): ManaType[] | undefined {
   const ability = currentDefinition(s, c).manaAbility;
-  if (ability?.paidRestricted !== 'creatureSpell' || !ability.paid || ability.paid.costs.some((cost) => cost !== '{0}') || paidManaTimes(s, c) !== 1) return undefined;
+  // Secluded Courtyard: its any-color mana, for the type it chose.
+  const usable = ability?.paidRestricted === 'creatureSpell' ? opts.forCreatureSpell : ability?.paidRestricted === 'chosenCreatureType' && !!c.chosenOption && !!opts.creatureTypes?.includes(c.chosenOption);
+  if (!usable || !ability?.paid || ability.paid.costs.some((cost) => cost !== '{0}') || paidManaTimes(s, c) !== 1) return undefined;
   const outputs = ability.paid.outputs.map((o) => parseManaCost(o));
   const single = outputs.map((m) => MANA_TYPES.filter((t) => (m[t] ?? 0) > 0));
   if (outputs.some((m, i) => single[i]!.length !== 1 || m[single[i]![0]!] !== 1 || m.generic)) return undefined;
@@ -184,8 +198,9 @@ export function planTaps(
   if (opts.forArtifact && p.artifactMana) for (const t of MANA_TYPES) pool[t] += p.artifactMana[t];
   const creaturePool = opts.forCreatureSpell ? p.restrictedMana?.creatureSpell : undefined;
   if (creaturePool) for (const t of MANA_TYPES) pool[t] += creaturePool[t];
+  for (const type of opts.creatureTypes ?? []) for (const t of MANA_TYPES) pool[t] += p.restrictedMana?.[`creatureType:${type}`]?.[t] ?? 0;
   const plain = manaSources(s, playerId, opts).map((c): TapSource => {
-    const only = opts.forCreatureSpell ? creatureOnlyOutputs(s, c) : undefined;
+    const only = opts.forCreatureSpell || opts.creatureTypes ? creatureOnlyOutputs(s, c, opts) : undefined;
     return only && !c.tapped ? { ...c, creatureOnly: only } : c;
   });
   const sources: TapSource[] = [...plain, ...legendarySources(s, playerId, opts), ...grantedSources(s, playerId, opts)].sort((a, b) => reluctance(s, a) - reluctance(s, b));

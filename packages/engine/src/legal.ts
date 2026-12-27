@@ -7,7 +7,7 @@ import type { ManaRestriction } from './types.ts';
 // menace attackers, and "everything at one player", which keeps the list
 // small in pods.
 
-import { currentDefinition, spellDefinition } from './cardface.ts';
+import { currentDefinition, definitionHasSubtype, spellDefinition } from './cardface.ts';
 import { readOnly } from './querycache.ts';
 import { canAttackPlayer, hasAttackRequirements, completeRequiredAttacks, attackRequirementProblem } from './combat.ts';
 import { isEquipment, totalCounters } from './characteristics.ts';
@@ -25,6 +25,7 @@ import {
   activationProblem,
   alternativeCostProblem,
   spellManaRestrictions,
+  creatureTypeRestrictions,
   exileFromHandChoices,
   returnToHandChoices,
   encounterChoices,
@@ -352,7 +353,7 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
                 forEquipment: isEquipment(s, c),
                 forNoncreatureSpell: !def.types.includes('creature'),
                 forArtifact: def.types.includes('artifact'),
-                restricted: spellManaRestrictions(def, from),
+                restricted: [...spellManaRestrictions(def, from), ...creatureTypeRestrictions(s, playerId, def.types.includes('creature') ? (t) => definitionHasSubtype(def, t) : undefined)],
               });
             }
           }

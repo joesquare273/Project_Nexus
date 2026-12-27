@@ -791,6 +791,14 @@ button.big {
   gap: 8px;
   flex: none;
 }
+/* Searching a long "choose one" list (every creature type). */
+.option-search {
+  flex: none;
+  width: 160px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+}
 
 /* ---------- Your bar and hand ---------- */
 

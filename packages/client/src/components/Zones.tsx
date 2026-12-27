@@ -437,6 +437,13 @@ function Battlefield({
 /** What restricted mana can be spent on, by kind (the pool's tooltip, and a paid mana ability's menu line). */
 export const RESTRICTED_TITLES: Record<string, string> = { artifactSpell: 'Only for artifact spells', artifactAbility: 'Only for abilities of artifacts', notFromHand: 'Only for spells cast from anywhere other than your hand', planeswalkerSpell: 'Only for planeswalker spells', instantOrSorcerySpell: 'Only for instant and sorcery spells', bigOrXSpell: 'Only for spells with mana value 5 or greater or with {X} in their costs', xCost: 'Only for costs that contain {X}', creatureSpell: 'Only for creature spells', bigOrXCreatureSpell: 'Only for creature spells with mana value 4 or greater or with {X} in their costs' };
 
+/** A restricted pool's title; Secluded Courtyard's pools are named by creature type ("creatureType:Rat"). */
+export function restrictedTitle(kind: string, chosenType?: string): string | undefined {
+  const type = kind === 'chosenCreatureType' ? chosenType : kind.startsWith('creatureType:') ? kind.slice('creatureType:'.length) : undefined;
+  if (type) return `Only for ${type} creature spells and abilities of ${type} creatures`;
+  return RESTRICTED_TITLES[kind];
+}
+
 function ManaPool({ pool, equipment, noncreature, artifact, others }: { pool: GameView['players'][string]['manaPool']; equipment: GameView['players'][string]['manaPool']; noncreature?: GameView['players'][string]['manaPool']; artifact?: GameView['players'][string]['manaPool']; others?: NonNullable<GameView['players'][string]['restrictedMana']> }) {
   const symbols = (p: typeof pool) => Object.entries(p).flatMap(([t, n]) => Array.from({ length: n }, () => `{${t}}`));
   const normal = symbols(pool);
@@ -449,7 +456,7 @@ function ManaPool({ pool, equipment, noncreature, artifact, others }: { pool: Ga
     <span className="pool" title="Mana pool">
       <ManaCost cost={normal.join('')} size={13} />
       {extra.map((e) => (
-        <span key={e.kind} className="pool-restricted" title={RESTRICTED_TITLES[e.kind] ?? 'Restricted mana'}>
+        <span key={e.kind} className="pool-restricted" title={restrictedTitle(e.kind) ?? 'Restricted mana'}>
           <ManaCost cost={e.list.join('')} size={13} />
         </span>
       ))}

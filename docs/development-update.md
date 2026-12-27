@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB9: the nine Special Guests (2026-12-27)
+
+Ledger Shredder, Rat Colony, Relentless Rats, Kindred Charge, Sylvan Tutor,
+Toski, Bearer of Secrets, Frogmite, Sword of Fire and Ice and Secluded
+Courtyard (SPG 55-63; docs/bloomburrow.md, "BLB9"). Every card in
+Bloomburrow's packs is now built; the Commander decks' cards are next.
+
+- Secluded Courtyard's mana restriction `chosenCreatureType`: pools named by
+  creature type (`restrictedMana['creatureType:Rat']`) that creature spells and
+  creature sources' abilities of that type can spend (`creatureTypeRestrictions`
+  in stack.ts, used by the spell and ability payments and the legal actions);
+  the computer's planner option `creatureTypes` (`restrictedTapOptions` in
+  bots/src/mana.ts); the client's `restrictedTitle`.
+- "As this enters, choose a creature type" offers all 360 creature types
+  (sba.ts `ALL_CREATURE_TYPES`), not only those of cards in public zones. This
+  fixes Three Tree City and Patchwork Banner, which couldn't name a type not
+  yet in play. The board searches a list this long (`matchingOptions`,
+  `LONG_OPTION_LIST` in client/src/game/choices.ts), the terminal takes a typed
+  name, and the computer names its deck's most common creature type.
+- `CardDefinition.attacksEachCombat` (Toski) joins the attack requirements;
+  `EffectSpec.ofChosenCreatureType` and `indefinitely` (Kindred Charge); a
+  creature that left before its "this creature connives" resolved still
+  connives (rule 701.50c).
+- Narration: Equipment and Aura triggers read "Whenever equipped (enchanted)
+  creature ..." instead of "this or another permanent".
+
+Tests: blb-set-cards.test.ts "BLB9: the Special Guests" (15) and "BLB9: card
+text"; client option-search.test.ts (3).
+
 ### Bloomburrow group BLB8f part 3: the last five multicolor cards (2026-12-27)
 
 Alania, Divergent Storm; Glarb, Calamity's Augur; Hugs, Grisly Guardian; The

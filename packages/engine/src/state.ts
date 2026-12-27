@@ -1532,7 +1532,8 @@ function gainControlWhileAttached(ctx: Ctx, aura: CardInstance, id: InstanceId):
 /** Adds one mana; `restricted` mana goes to its own pool and can only pay for what it says. */
 export function addMana(ctx: Ctx, playerId: PlayerId, mana: ManaType, source: InstanceId, restricted?: 'equipment' | 'noncreatureSpell' | 'artifact' | ManaRestriction): void {
   const p = player(ctx.s, playerId);
-  if (restricted === 'artifactSpell' || restricted === 'artifactAbility' || restricted === 'notFromHand' || restricted === 'planeswalkerSpell' || restricted === 'instantOrSorcerySpell' || restricted === 'bigOrXSpell' || restricted === 'xCost' || restricted === 'creatureSpell' || restricted === 'bigOrXCreatureSpell') ((p.restrictedMana ??= {})[restricted] ??= emptyManaPool())[mana] += 1;
+  // Every ManaRestriction has its own pool (Secluded Courtyard's by creature type, "creatureType:Rat").
+  if (restricted && restricted !== 'equipment' && restricted !== 'artifact' && restricted !== 'noncreatureSpell' && restricted !== 'chosenCreatureType') ((p.restrictedMana ??= {})[restricted] ??= emptyManaPool())[mana] += 1;
   else if (restricted === 'equipment') p.equipmentMana[mana] += 1;
   else if (restricted === 'artifact') (p.artifactMana ??= emptyManaPool())[mana] += 1;
   else if (restricted === 'noncreatureSpell') p.noncreatureSpellMana[mana] += 1;

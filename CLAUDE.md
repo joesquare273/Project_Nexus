@@ -80,8 +80,8 @@ this repo, not only in local memory.
   (2026-12-26): part 1 (17 cards) and part 2 (the last four). BLB8f,
   multicolor and colorless (33), is built in three parts: part 1 (19
   cards) and part 2 (nine cards) on 2026-12-26, and part 3 (the last
-  five) on 2026-12-27. The main set (1-281) is fully built; BLB9, the
-  Special Guests, is next.
+  five) on 2026-12-27. The main set (1-281) is fully built, and so is BLB9,
+  the nine Special Guests (2026-12-27); the Commander decks' cards are next.
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

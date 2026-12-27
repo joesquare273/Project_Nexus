@@ -113,7 +113,12 @@ export function hasGoad(s: GameState): boolean {
 }
 
 export function hasAttackRequirements(s: GameState): boolean {
-  return hasGoad(s) || s.temporaryEffects.some(e=>e.flags?.includes('mustAttack')) || battlefield(s).some((c) => mustAttackPlayerNow(s, c) !== undefined);
+  return hasGoad(s) || s.temporaryEffects.some(e=>e.flags?.includes('mustAttack')) || battlefield(s).some((c) => mustAttackPlayerNow(s, c) !== undefined || (!c.phasedOut && !!currentDefinition(s, c).attacksEachCombat));
+}
+
+/** "Attacks each combat if able": until end of turn (a `mustAttack` effect), or always (Toski, Bearer of Secrets). */
+export function mustAttackEachCombat(s: GameState, c: CardInstance): boolean {
+  return hasFlag(s, c, 'mustAttack') || !!currentDefinition(s, c).attacksEachCombat;
 }
 
 /** Encore: the opponent this token must attack this turn if able. */
@@ -147,7 +152,7 @@ export function requiredAttackDefenders(s: GameState, c: CardInstance): PlayerId
   // Encore: "attacks that opponent this turn if able".
   const encore = mustAttackPlayerNow(s, c);
   if (encore && canAttack(s, c, c.controller) && canAttackPlayer(s, c, encore) && attackTaxFor(s, encore, c) === 0) return [encore];
-  if ((!goaders.length && !hasFlag(s,c,'mustAttack')) || !canAttack(s,c,c.controller)) return [];
+  if ((!goaders.length && !mustAttackEachCombat(s, c)) || !canAttack(s,c,c.controller)) return [];
   const free = alivePlayers(s).filter(p=>p!==c.controller && canAttackPlayer(s,c,p) && attackTaxFor(s,p,c)===0);
   const best = Math.max(0,...free.map(p=>goadScore(goaders,p)));
   return free.filter(p=>goadScore(goaders,p)===best);

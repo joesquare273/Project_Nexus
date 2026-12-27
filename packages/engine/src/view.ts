@@ -5,7 +5,7 @@ import type { ManaRestriction } from './types.ts';
 // player only what they are allowed to know. Nothing here assumes a single
 // opponent: the filter takes a viewer and treats everyone else the same.
 
-import { goadedBy } from './combat.ts';
+import { goadedBy, mustAttackEachCombat } from './combat.ts';
 import { currentDefinition, isEveryCreatureType } from './cardface.ts';
 import { CREATURE_SUBTYPES } from './subtypes.ts';
 import { colorsOf } from './typerules.ts';
@@ -167,7 +167,7 @@ export function viewFor(s: GameState, viewer: PlayerId): GameView {
       stats[c.id] = {
         // What it is now when that isn't its printed front face: a copy, or a transformed or melded permanent's back face.
         ...(c.copy || c.transformed ? {definition: currentDefinition(s,c)} : {}),
-        mustAttack: hasFlag(s,c,'mustAttack'),
+        mustAttack: mustAttackEachCombat(s, c),
         types: [...currentDefinition(s,c).types],
         colors: colorsOf(currentDefinition(s,c)),
         goadedBy: goadedBy(s,c),

@@ -1054,6 +1054,17 @@ export function payMana(ctx: Ctx, playerId: PlayerId, cost: ManaCost, use: ManaU
 
 /** Whether the pool can pay a cost (counting restricted mana that's allowed to pay for it). */
 /** The restricted mana that can pay for a spell: artifact-spell mana, creature-spell mana, and mana for spells cast from anywhere other than your hand. */
+/**
+ * Secluded Courtyard: the chosen-type pools ("creatureType:Rat") this player has or can make that a creature spell
+ * or a creature source with these types can spend. `has` says whether the spell or source has a creature type.
+ */
+export function creatureTypeRestrictions(s: GameState, playerId: PlayerId, has: ((type: string) => boolean) | undefined): ManaRestriction[] {
+  if (!has) return [];
+  const types = new Set(Object.keys(s.players[playerId]?.restrictedMana ?? {}).filter((k) => k.startsWith('creatureType:')).map((k) => k.slice('creatureType:'.length)));
+  for (const c of battlefield(s)) if (c.controller === playerId && c.chosenOption && defOf(s, c).manaAbility?.paidRestricted === 'chosenCreatureType') types.add(c.chosenOption);
+  return [...types].filter(has).map((t) => `creatureType:${t}` as const);
+}
+
 export function spellManaRestrictions(def: CardDefinition, from: string): ManaRestriction[] {
   return [...(def.types.includes('artifact') ? ['artifactSpell' as const] : []), ...(def.types.includes('creature') ? ['creatureSpell' as const] : []), ...(def.types.includes('planeswalker') ? ['planeswalkerSpell' as const] : []), ...(def.types.includes('instant') || def.types.includes('sorcery') ? ['instantOrSorcerySpell' as const] : []), ...(from !== 'hand' ? ['notFromHand' as const] : []),
     // Troyan: "spells with mana value 5 or greater or spells with {X} in their mana costs".
@@ -1101,7 +1112,10 @@ function activatePaidManaAbility(ctx: Ctx, playerId: PlayerId, c: CardInstance, 
     ctx.s.delayedTriggers = [...(ctx.s.delayedTriggers ?? []), { source: c.id, sourceObject: c.zoneChanges ?? 0, controller: playerId, turn: ctx.s.turnNumber, next: true, spec: structuredClone(ability.paidNextSpell) }];
   }
   const made = parseManaCost(out);
-  for (let n = 0; n < times; n++) for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id, defOf(ctx.s, c).manaAbility?.paidRestricted);
+  // Secluded Courtyard: mana only for the type it chose as it entered.
+  const paidRestricted = defOf(ctx.s, c).manaAbility?.paidRestricted;
+  const restrictedTo = paidRestricted === 'chosenCreatureType' ? `creatureType:${c.chosenOption ?? ''}` as const : paidRestricted;
+  for (let n = 0; n < times; n++) for (const t of MANA_TYPES) for (let i = 0; i < (made[t] ?? 0); i++) addMana(ctx, playerId, t, c.id, restrictedTo);
   const firstMade = MANA_TYPES.find((t) => (made[t] ?? 0) > 0);
   if (firstMade) kinnanBonus(ctx, playerId, c, firstMade);
 }
@@ -1961,7 +1975,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     cost = { ...cost, generic: cost.generic - delved.length };
   }
   const spentScryMana: CreatureScryMana[] = [];
-  const use: ManaUse = { equipment: isEquipment(s, c), noncreatureSpell: !def.types.includes('creature'), artifact: def.types.includes('artifact'), restricted: spellManaRestrictions(def, from), spentOut: {}, ...(choice.lifeForB !== undefined ? { lifeForB: choice.lifeForB } : {}), ...(choice.lifeForPhyrexian ? { lifeForPhyrexian: choice.lifeForPhyrexian } : {}) };
+  const use: ManaUse = { equipment: isEquipment(s, c), noncreatureSpell: !def.types.includes('creature'), artifact: def.types.includes('artifact'), restricted: [...spellManaRestrictions(def, from), ...creatureTypeRestrictions(s, playerId, def.types.includes('creature') ? (t) => definitionHasSubtype(def, t) : undefined)], spentOut: {}, ...(choice.lifeForB !== undefined ? { lifeForB: choice.lifeForB } : {}), ...(choice.lifeForPhyrexian ? { lifeForPhyrexian: choice.lifeForPhyrexian } : {}) };
   // Sunburst granted to this spell: Lux Artillery (artifact creature spells), Solar Array (your next artifact spell this turn).
   const grantedSunburst = !def.sunburst && (
     battlefield(s).some((src) => src.controller === playerId && !src.phasedOut && (defOf(s, src).statics ?? []).some((st) => st.grantSunburst && matchesObject(s, st.grantSunburst, c, { controller: playerId, source: src.id }, playerId, def)))
@@ -2175,7 +2189,9 @@ export function foretellProblem(s: GameState, playerId: PlayerId, c: CardInstanc
 
 /** The restricted mana an activated ability's cost may use: artifact-ability mana, and mana for costs containing {X} (Elementalist's Palette). */
 export function abilityRestrictions(s: GameState, c: CardInstance, spec: ActivatedSpec): ManaRestriction[] {
-  return [...(hasType(s, c, 'artifact') ? ['artifactAbility' as const] : []), ...((parseManaCost(spec.cost.mana).x ?? 0) > 0 ? ['xCost' as const] : [])];
+  return [...(hasType(s, c, 'artifact') ? ['artifactAbility' as const] : []), ...((parseManaCost(spec.cost.mana).x ?? 0) > 0 ? ['xCost' as const] : []),
+    // Secluded Courtyard: "or activate an ability of a creature source of the chosen type".
+    ...creatureTypeRestrictions(s, c.controller, hasType(s, c, 'creature') ? (t) => subtypesOf(s, c).includes(t) : undefined)];
 }
 
 /** Dividing N among targets (Grove's Bounty, Magma Opus): each target gets at least one, so no more targets than N. */
@@ -5032,8 +5048,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
     case 'Connive': {
       // Lethal Scheme: "Each creature that convoked this spell connives." Each connives in turn (rule 701.50e), even
       // one that has left the battlefield: its controller as it last was there draws and discards, without the counter.
-      const convoked = effect.target === 'ConvokedCreatures' && item.kind === 'spell' ? item.convoked ?? [] : onBattlefield;
-      const objects = effect.target === 'ConvokedCreatures' && item.kind === 'spell' ? item.convokedObjects ?? [] : [];
+      // Ledger Shredder: "this creature connives" even if it has left, by its last known information (rule 701.50c).
+      const self = effect.target === 'This' && item.kind === 'ability';
+      const convoked = effect.target === 'ConvokedCreatures' && item.kind === 'spell' ? item.convoked ?? [] : self ? [source] : onBattlefield;
+      const objects = effect.target === 'ConvokedCreatures' && item.kind === 'spell' ? item.convokedObjects ?? [] : self ? [item.sourceObject ?? 0] : [];
       r.conniving = convoked.map((id, i) => {
         const c = s.cards[id]!, object = objects[i] ?? c.zoneChanges ?? 0;
         const same = c.zone === 'battlefield' && (c.zoneChanges ?? 0) === object;
@@ -5341,6 +5359,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       }
       // "For each creature target player controls, create a token that's a copy of that creature" (Face Yourself).
       for (const id of effect.copyOfCard ? cards : effect.eachCreatureOfTarget ? battlefield(s).filter((c) => !c.phasedOut && targetPlayers(targets).includes(c.controller) && isCreatureOnBattlefield(s, c)).map((c) => c.id) : onBattlefield) {
+        // Kindred Charge: "For each creature you control of the chosen type".
+        if (effect.ofChosenCreatureType && !(r.chosenCreatureType && subtypesOf(s, s.cards[id]!).includes(r.chosenCreatureType))) continue;
         for (let i = 0; i < (effect.amount === undefined ? 1 : amount); i++) {
           // "Target player creates a token that's a copy of ..." (Echocasting Symposium): the player chosen for target `from`.
           const fromPlayer = effect.from !== undefined ? item.targets[effect.from] : undefined;
@@ -5427,6 +5447,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
           ...(effect.flags ? { flags: [...effect.flags] } : {}),
           ...(effect.whileYouControlSource ? { whileControlledBy: item.controller } : {}),
           ...(effect.untilYourNextTurn ? { untilNextTurnOf: item.controller } : {}),
+          ...(effect.indefinitely ? { indefinite: true } : {}),
         });
       }
       return;
