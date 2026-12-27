@@ -18,9 +18,10 @@
 // Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
 // Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
 // Group BLB8f part 2: nine more multicolor and colorless cards (Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic, Tangle Tumbler).
+// Group BLB8f part 3: the last five multicolor cards (Alania, Glarb, Hugs, The Infamous Cruelclaw, Ral).
 
 import { describe, expect, it } from 'vitest';
-import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
+import { AliasBook, applyAction, colorsOf, countersOf, currentDefinition, getLegalActions, hasKeyword, manaProduced, parseManaCost, playerUpdate, powerOf, resolveAction, toughnessOf, visibleLibraryTop, wardInstances, type Action, type CardDefinition, type GameState } from '@nexus/engine';
 import { planTaps } from '../src/mana.ts';
 import { basicAi } from '../src/ai.ts';
 import { playableCards } from '../src/human.ts';
@@ -3507,6 +3508,7 @@ describe('BLB8b part 2: blue', () => {
 // Group BLB8e part 2: the last four green cards (For the Common Good, Innkeeper's Talent, Keen-Eyed Curator, Mistbreath Elder).
 // Group BLB8f part 1: 19 of the set's 33 multicolor and colorless cards (the five Mentors, the hybrid-cost cards, Three Tree Mascot's untapped mana ability).
 // Group BLB8f part 2: nine more multicolor and colorless cards (Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic, Tangle Tumbler).
+// Group BLB8f part 3: the last five multicolor cards (Alania, Glarb, Hugs, The Infamous Cruelclaw, Ral).
 // ---------------------------------------------------------------------------
 
 const lifeTotals = (s: GameState) => s.turnOrder.map((pid) => s.players[pid]!.life);
@@ -5543,5 +5545,231 @@ describe('BLB8f part 2: card text', () => {
     expect(rulesSummary(d['helga-skittish-seer']!)).toBe('1/3 Whenever you cast a creature spell with mana value 4 or greater, draw a card and you gain 1 life and put a +1/+1 counter on this card.');
     expect(rulesSummary(d['vren-the-relentless']!)).toBe("3/4 If a creature an opponent controls would die, exile it instead. At the beginning of each end step, create X (the number of creatures exiled under your opponents' control this turn) rat tokens. Ward {2}.");
     expect(rulesSummary(d['kastral-the-windcrested']!)).toContain('you may put a Bird creature card from your hand or graveyard onto the battlefield with a finality counter on it');
+  });
+});
+
+describe('BLB8f part 3: the last multicolor cards', () => {
+  type Cast = Extract<Action, { type: 'CastSpell' }>;
+  const spell = (id: string, type: 'instant' | 'sorcery'): CardDefinition => ({ id, name: id, types: [type], manaCost: '{U}', colorIdentity: [], effects: [{ effect: 'DrawCards', amount: 1, target: 'You' }] });
+  /** A game with plain draw-a-card instants and sorceries and a 1/1 Otter. */
+  const spells = (players = 2) => {
+    const s = game(players);
+    s.cardDefs = { ...s.cardDefs, 'test-instant': spell('test-instant', 'instant'), 'test-sorcery': spell('test-sorcery', 'sorcery'), 'test-otter': critter('Otter') };
+    return s;
+  };
+  const castsOf = (s: GameState, id: string) => getLegalActions(s).filter((a): a is Cast => a.type === 'CastSpell' && a.card === id);
+  const otters = (s: GameState) => Object.values(s.cards).filter((c) => c.zone === 'battlefield' && c.defId === 'test-otter' && c.controller === 'P1');
+
+  it("Alania: the first instant and the first sorcery you cast this turn: you may have target opponent draw a card; if you do, copy that spell", () => {
+    let s = spells();
+    put(s, 'P1', 'alania-divergent-storm');
+    const [i1, i2, so] = [put(s, 'P1', 'test-instant', 'hand'), put(s, 'P1', 'test-instant', 'hand'), put(s, 'P1', 'test-sorcery', 'hand')];
+    s = goTo(s, 'main1');
+    const [mine, theirs] = [s.players.P1!.hand.length, s.players.P2!.hand.length];
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: i1 }).state;
+    // The opponent drew; the copy and the instant each drew a card.
+    expect([s.players.P2!.hand.length, s.players.P1!.hand.length]).toEqual([theirs + 1, mine - 1 + 2]);
+    // The second instant this turn: no trigger.
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: i2 }).state;
+    expect([s.players.P2!.hand.length, s.players.P1!.hand.length]).toEqual([theirs + 1, mine - 2 + 3]);
+    // The first sorcery: copied too.
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: so }).state;
+    expect([s.players.P2!.hand.length, s.players.P1!.hand.length]).toEqual([theirs + 2, mine - 3 + 5]);
+  });
+
+  it('Alania: declining the draw copies nothing; a creature spell that is no Otter never triggers it', () => {
+    let s = spells();
+    put(s, 'P1', 'alania-divergent-storm');
+    const instant = put(s, 'P1', 'test-instant', 'hand');
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    s = goTo(s, 'main1');
+    const [mine, theirs] = [s.players.P1!.hand.length, s.players.P2!.hand.length];
+    mana(s, 'P1', { U: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    expect(s.stack).toHaveLength(0);
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: instant }, { accept: false }).state;
+    expect([s.players.P2!.hand.length, s.players.P1!.hand.length]).toEqual([theirs, mine - 2 + 1]);
+  });
+
+  it('Alania: the first Otter spell other than Alania is copied (the copy becomes a token); Alania itself doesn’t count, an earlier Otter does', () => {
+    let s = spells();
+    const alania = put(s, 'P1', 'alania-divergent-storm', 'hand');
+    const [o1, o2] = [put(s, 'P1', 'test-otter', 'hand'), put(s, 'P1', 'test-otter', 'hand')];
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { C: 3, U: 1, R: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: alania }).state;
+    expect(zone(s, alania)).toBe('battlefield');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: o1 }).state;
+    expect([otters(s).length, otters(s).filter((c) => c.isToken).length]).toEqual([2, 1]);
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: o2 }).state;
+    expect(otters(s)).toHaveLength(3);
+    // Another game: an Otter cast before Alania was already the first.
+    let t = spells();
+    const [early, later] = [put(t, 'P1', 'test-otter', 'hand'), put(t, 'P1', 'test-otter', 'hand')];
+    const a2 = put(t, 'P1', 'alania-divergent-storm', 'hand');
+    t = goTo(t, 'main1');
+    mana(t, 'P1', { U: 2, C: 3, R: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: early }).state;
+    mana(t, 'P1', { U: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: a2 }).state;
+    mana(t, 'P1', { U: 1 });
+    t = cast(t, { type: 'CastSpell', player: 'P1', card: later }).state;
+    expect(otters(t)).toHaveLength(2);
+    expect(t.players.P1!.spellKindsThisTurn?.map((e) => e.subtypes.includes('Otter'))).toEqual([true, true, true]);
+  });
+
+  it('Glarb: you see the top card of your library; you may play a land or cast a spell with mana value 4 or greater from there, not a smaller spell; {T}: surveil 2', () => {
+    let s = game();
+    const glarb = put(s, 'P1', 'glarb-calamitys-augur');
+    const vren = put(s, 'P1', 'vren-the-relentless', 'library');
+    s = goTo(s, 'main1');
+    // Glarb's controller sees the top card; the opponent doesn't.
+    expect([visibleLibraryTop(s, 'P1'), visibleLibraryTop(s, 'P2')]).toEqual([vren, undefined]);
+    mana(s, 'P1', { C: 2, U: 1, B: 1 });
+    expect(castsOf(s, vren).length).toBeGreaterThan(0);
+    s = cast(s, castsOf(s, vren)[0]!).state;
+    expect(zone(s, vren)).toBe('battlefield');
+    const bear = put(s, 'P1', 'test-bear', 'library');
+    mana(s, 'P1', { U: 1 });
+    expect(castsOf(s, bear)).toHaveLength(0);
+    expect(rejected(s, { type: 'CastSpell', player: 'P1', card: bear })).toBeTruthy();
+    const forest = put(s, 'P1', 'forest', 'library');
+    s = act(s, { type: 'PlayLand', player: 'P1', card: forest });
+    expect(zone(s, forest)).toBe('battlefield');
+    // {T}: surveil 2 (Glarb isn't summoning sick here).
+    const top = s.players.P1!.library.slice(0, 2);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: glarb, ability: 0, targets: [] }, { surveilToGraveyard: true }).state;
+    expect([s.cards[glarb]!.tapped, top.every((k) => zone(s, k) === 'graveyard')]).toEqual([true, true]);
+  });
+
+  it('Hugs: as it enters, exile the top X cards of your library; you may play them until the end of your next turn; you may play an additional land on each of your turns', () => {
+    let s = game();
+    const hugs = put(s, 'P1', 'hugs-grisly-guardian', 'hand');
+    const vren = put(s, 'P1', 'vren-the-relentless', 'library');
+    const forest = put(s, 'P1', 'forest', 'library');
+    const lands = [put(s, 'P1', 'mountain', 'hand'), put(s, 'P1', 'mountain', 'hand')];
+    s = goTo(s, 'main1');
+    // Two lands in one turn.
+    s = act(s, { type: 'PlayLand', player: 'P1', card: lands[0]! });
+    mana(s, 'P1', { C: 2, R: 2, G: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: hugs, x: 2 }).state;
+    expect([zone(s, hugs), zone(s, forest), zone(s, vren)]).toEqual(['battlefield', 'exile', 'exile']);
+    s = act(s, { type: 'PlayLand', player: 'P1', card: lands[1]! });
+    expect(rejected(s, { type: 'PlayLand', player: 'P1', card: forest })).toBeTruthy();
+    // Next turn (P2's), then P1's own turn: Vren and the Forest can still be played.
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect(s.activePlayer).toBe('P2');
+    s = goTo(goTo(s, 'end'), 'main1');
+    expect(s.activePlayer).toBe('P1');
+    s = act(s, { type: 'PlayLand', player: 'P1', card: forest });
+    mana(s, 'P1', { C: 2, U: 1, B: 1 });
+    expect(castsOf(s, vren).length).toBeGreaterThan(0);
+    // After that turn ends, not any more.
+    s = goTo(goTo(s, 'end'), 'main1');
+    s = goTo(goTo(s, 'end'), 'main1');
+    mana(s, 'P1', { C: 2, U: 1, B: 1 });
+    expect(castsOf(s, vren)).toHaveLength(0);
+  });
+
+  it('The Infamous Cruelclaw: combat damage to a player exiles cards until a nonland card; you may cast it by discarding a card rather than paying its mana cost', () => {
+    let s = game();
+    const claw = put(s, 'P1', 'the-infamous-cruelclaw');
+    const vren = put(s, 'P1', 'vren-the-relentless', 'library');
+    const passed = [put(s, 'P1', 'forest', 'library'), put(s, 'P1', 'forest', 'library')];
+    const hand = [put(s, 'P1', 'test-bear', 'hand'), put(s, 'P1', 'mountain', 'hand')];
+    s = goTo(s, 'main1');
+    s = fight(s, [{ attacker: claw, defender: 'P2' }]).state;
+    expect([zone(s, vren), ...passed.map((k) => zone(s, k)), s.players.P2!.life]).toEqual(['exile', 'exile', 'exile', 17]);
+    // One way for each card in hand, with no mana needed.
+    const ways = castsOf(s, vren);
+    expect(ways.map((a) => a.costCards).sort()).toEqual(hand.map((k) => [k]).sort());
+    expect(rejected(s, { ...ways[0]!, costCards: [] })).toBeTruthy();
+    s = cast(s, { ...ways[0]!, costCards: [hand[1]!] }).state;
+    expect([zone(s, vren), zone(s, hand[1]!), zone(s, hand[0]!), ...passed.map((k) => zone(s, k))]).toEqual(['battlefield', 'graveyard', 'hand', 'exile', 'exile']);
+  });
+
+  it('The Infamous Cruelclaw: with no card in hand it can’t be cast, and the chance passes; online the discard maps back to the real card', () => {
+    let s = game();
+    const claw = put(s, 'P1', 'the-infamous-cruelclaw');
+    const vren = put(s, 'P1', 'vren-the-relentless', 'library');
+    s = goTo(s, 'main1');
+    s = fight(s, [{ attacker: claw, defender: 'P2' }]).state;
+    expect(castsOf(s, vren)).toHaveLength(0);
+    let t = game();
+    const claw2 = put(t, 'P1', 'the-infamous-cruelclaw');
+    const v2 = put(t, 'P1', 'vren-the-relentless', 'library');
+    const keep = put(t, 'P1', 'test-bear', 'hand');
+    t = goTo(t, 'main1');
+    t = fight(t, [{ attacker: claw2, defender: 'P2' }]).state;
+    let n = 0;
+    const book = new AliasBook(() => `a${n++}`);
+    const offered = playerUpdate(t, 'P1', book).legal.find((a): a is Cast => a.type === 'CastSpell' && !!a.costCards?.length)!;
+    expect(offered.costCards?.[0]).not.toBe(keep);
+    const real = resolveAction(offered, book) as Cast;
+    expect([real.card, real.costCards]).toEqual([v2, [keep]]);
+    expect(applyAction(t, real).ok).toBe(true);
+    // Passing instead: the card stays in exile.
+    t = act(t, { type: 'PassPriority', player: 'P1' });
+    expect([zone(t, v2), castsOf(t, v2)]).toEqual(['exile', []]);
+  });
+
+  it('Ral: a noncreature spell adds a loyalty counter; +1 makes a 1/1 Otter with prowess; −3 draws three, then you discard two', () => {
+    let s = spells();
+    const ral = put(s, 'P1', 'ral-crackling-wit', 'battlefield', { namedCounters: { loyalty: 4 } });
+    put(s, 'P1', 'test-instant', 'hand');
+    s = goTo(s, 'main1');
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: s.players.P1!.hand.find((k) => s.cards[k]!.defId === 'test-instant')! }).state;
+    expect(countersOf(s.cards[ral]!, 'loyalty')).toBe(5);
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: ral, ability: 0, targets: [] }).state;
+    const otter = tokensOf(s, 'P1', 'otter-token-blb');
+    expect([otter.length, countersOf(s.cards[ral]!, 'loyalty'), hasKeyword(s, s.cards[otter[0]!]!, 'Prowess'), colorsOf(currentDefinition(s, s.cards[otter[0]!]!)).sort()]).toEqual([1, 6, true, ['R', 'U']]);
+    // Next turn: −3.
+    s = goTo(goTo(goTo(goTo(s, 'end'), 'main1'), 'end'), 'main1');
+    const hand = s.players.P1!.hand.length;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: ral, ability: 1, targets: [] }).state;
+    expect([choosing(s)?.purpose, choosing(s)?.min, countersOf(s.cards[ral]!, 'loyalty')]).toEqual(['discard', 2, 3]);
+    s = settle(act(s, { type: 'ChooseCards', player: 'P1', cards: s.players.P1!.hand.slice(0, 2) })).state;
+    expect(s.players.P1!.hand.length).toBe(hand + 3 - 2);
+  });
+
+  it('Ral: −10 draws three and gives you an emblem: instant and sorcery spells you cast have storm', () => {
+    let s = spells(3);
+    const ral = put(s, 'P1', 'ral-crackling-wit', 'battlefield', { namedCounters: { loyalty: 10 } });
+    const [a, b] = [put(s, 'P1', 'test-sorcery', 'hand'), put(s, 'P1', 'test-instant', 'hand')];
+    const bear = put(s, 'P1', 'test-bear', 'hand');
+    s = goTo(s, 'main1');
+    const before = s.players.P1!.hand.length;
+    s = cast(s, { type: 'ActivateAbility', player: 'P1', card: ral, ability: 2, targets: [] }).state;
+    expect([s.players.P1!.hand.length, zone(s, ral), s.emblemStatics?.map((e) => e.controller)]).toEqual([before + 3, 'graveyard', ['P1']]);
+    // The first spell this turn: no copies. A creature spell isn't copied; the third spell has two copies.
+    mana(s, 'P1', { U: 1 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: a }).state;
+    const afterFirst = s.players.P1!.hand.length;
+    expect(afterFirst).toBe(before + 3 - 1 + 1);
+    mana(s, 'P1', { U: 2 });
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: bear }).state;
+    s = cast(s, { type: 'CastSpell', player: 'P1', card: b }).state;
+    expect(s.players.P1!.hand.length).toBe(afterFirst - 2 + 3);
+    // Not for an opponent's spells.
+    expect(s.emblemStatics?.every((e) => e.controller === 'P1')).toBe(true);
+  });
+});
+
+describe('BLB8f part 3: card text', () => {
+  it('reads as the Oracle text does', () => {
+    const d = newGame().cardDefs;
+    expect(rulesSummary(d['alania-divergent-storm']!)).toBe("3/5 Whenever you cast a spell, if it's the first instant spell, the first sorcery spell, or the first Otter spell other than this creature you've cast this turn, you may have target opponent draw a card. If you do, copy that spell. You may choose new targets for the copy.");
+    expect(rulesSummary(d['glarb-calamitys-augur']!)).toBe('2/4 Deathtouch. You may look at the top card of your library any time. You may play lands and cast spells with mana value 4 or greater from the top of your library.');
+    expect(activatedText(d['glarb-calamitys-augur']!.activated![0]!)).toBe('{T}: surveil 2');
+    expect(rulesSummary(d['hugs-grisly-guardian']!)).toBe('5/5 Trample. You may play an additional land on each of your turns. When this enters, exile the top X cards of your library; until the end of your next turn, you may play them.');
+    expect(rulesSummary(d['the-infamous-cruelclaw']!)).toBe('3/3 Menace. When this deals combat damage to a player, exile cards from the top of your library until you exile a nonland card. You may cast that card by discarding a card rather than paying its mana cost.');
+    expect(rulesSummary(d['ral-crackling-wit']!)).toBe('Whenever you cast a noncreature spell, put a loyalty counter on this card.');
+    expect(activatedText(d['ral-crackling-wit']!.activated![2]!)).toBe('−10: draw 3 cards and you get an emblem with "Instant and sorcery spells you cast have storm."');
   });
 });

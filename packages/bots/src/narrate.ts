@@ -115,6 +115,8 @@ function amountText(a: Amount | undefined): string {
     // Wick, the Whorled Mind; Susur Secundi: "equal to the sacrificed creature's power".
     if (a.of === 'sacrificedPower') return "the sacrificed creature's power";
     if (a.of === 'chosenCardTypes') return 'the number of card types among the discarded cards';
+    // Hugs, Grisly Guardian: "exile the top X cards of your library".
+    if (a.of === 'x') return 'X';
     return 'the number of permanents destroyed this way';
   }
   // Valley Rotcaller: "X, where X is the number of other Squirrels, Bats, Lizards, and Rats you control".
@@ -741,8 +743,14 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return 'until end of turn, a delayed triggered ability';
     case 'ExileAndCopyToCast':
       return `exile ${who}; you may cast a copy of it${e.castCost ? ` by paying ${e.castCost}` : ''}`;
-    case 'ExileUntilFound':
-      return `${who} exiles cards from the top of their library until they exile a ${subjectText({ ...e.filter, controller: undefined }, 'card')}; you may cast it without paying its mana cost`;
+    case 'ExileUntilFound': {
+      const found = subjectText({ ...e.filter, controller: undefined }, 'card');
+      // The Infamous Cruelclaw: "You may cast that card by discarding a card rather than paying its mana cost."
+      const cast = e.castByDiscarding ? 'you may cast that card by discarding a card rather than paying its mana cost' : 'you may cast it without paying its mana cost';
+      return you
+        ? `exile cards from the top of your library until you exile ${aOrAn(found)}. ${capitalize(cast)}`
+        : `${who} exiles cards from the top of their library until they exile a ${found}; ${cast}`;
+    }
     case 'ExileRandomFromOpponentGraveyards':
       return "exile a card at random from each opponent's graveyard; you may cast spells among them without paying their mana costs";
     case 'DigForLands':
@@ -1327,7 +1335,12 @@ export function triggerText(t: TriggerSpec): string {
     ? `choose one at random: ${t.randomModes.map((m) => effectTexts(m).join(' and ')).join('; or ')}`
     : t.modes ? `choose one${t.bothIfCommander ? ' or both if you control a commander' : ''}: ${t.modes.map((m) => effectTexts(m).join(' and ')).join('; or ')}`
     : effectTexts(t.effects).join(t.effects.some(e => e.effect === 'AddCounters' && e.optional) ? '. Then ' : ' and ');
-  const body = t.cost
+  // Alania, Divergent Storm: "you may have target opponent draw a card. If you do, copy that spell."
+  const drawFirst = t.optional && !t.cost && !t.modes && t.effects.length > 1 && t.effects[0]!.effect === 'DrawCards' && t.effects[0]!.target === 'TargetOpponent';
+  const drawn = drawFirst ? Number(t.effects[0]!.amount ?? 1) : 0;
+  const body = drawFirst
+    ? `you may have target opponent draw ${drawn === 1 ? 'a card' : `${SLOT_WORDS[drawn] ?? drawn} cards`}. If you do, ${effectTexts(t.effects.slice(1)).join(' and ')}${t.effects.slice(1).some((e) => e.effect === 'CopySpell') ? '. You may choose new targets for the copy' : ''}`
+    : t.cost
     ? `you may pay ${[t.cost.mana, t.cost.life && `${t.cost.life} life`, t.cost.lifeOf && "life equal to that spell's mana value", t.cost.discard && `discard ${t.cost.discard} card${t.cost.discard === 1 ? '' : 's'}`].filter(Boolean).join(' and ')}. ${t.effects[0]?.effect === 'ReflexiveTrigger' && !t.modes ? capitalize(effects) : `If you do, ${effects}`}`
     : t.optional
       ? `you may ${effects}`
@@ -1346,7 +1359,10 @@ export function triggerText(t: TriggerSpec): string {
   const theirHand = t.ifActivePlayerHandAtMost !== undefined ? `, if that player has ${SLOT_WORDS[t.ifActivePlayerHandAtMost] ?? t.ifActivePlayerHandAtMost} or fewer cards in hand` : '';
   // A Class's level ability (rule 716.2): "Level 2 — Whenever ...".
   const level = t.ifClassLevelAtLeast !== undefined ? `Level ${t.ifClassLevelAtLeast} — ` : '';
-  return `${level}${triggerCondition(t)}${yourTurn}${control}${threshold}${life}${entered}${theirHand}, ${body}.${where}${once}`;
+  // Alania: "if it's the first instant spell, the first sorcery spell, or the first Otter spell other than Alania you've cast this turn".
+  const kinds = (t.ifFirstOfKindThisTurn ?? []).map((k) => `the first ${k.type ?? k.subtype} spell${k.otherThanSource ? ' other than this creature' : ''}`);
+  const firstKind = kinds.length ? `, if it's ${kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')}, or ${kinds[kinds.length - 1]}` : kinds[0]} you've cast this turn` : '';
+  return `${level}${triggerCondition(t)}${yourTurn}${control}${threshold}${life}${entered}${theirHand}${firstKind}, ${body}.${where}${once}`;
 }
 
 /** "Gift a card", "Gift a tapped Fish" (rule 702.174). */
@@ -1369,6 +1385,17 @@ const PT_COUNT_TEXT: Record<string, [string, string]> = {
   LandCardsInYourGraveyard: ['land cards in your graveyard', 'land card in your graveyard'],
   CardsYouOwnInExile: ['cards you own in exile', 'card you own in exile'],
 };
+
+/** "play lands and cast spells with mana value 4 or greater" (Glarb), "play lands and cast Bird spells" (Traveling Chocobo). */
+function libraryTopText(f: ObjectFilter): string {
+  const one = (k: ObjectFilter): string => {
+    if (k.types?.length === 1 && k.types[0] === 'land' && Object.keys(k).length === 1) return 'play lands';
+    if (k.manaValueAtLeast !== undefined && Object.keys(k).length === 1) return `cast spells with mana value ${k.manaValueAtLeast} or greater`;
+    if (Object.keys(k).every((key) => key === 'types' || key === 'subtypes' || key === 'nonTypes')) return `cast ${[...(k.subtypes ?? []), ...(k.types ?? [])].join(' ')} spells`;
+    return `play ${subjectText(k, 'card', true)}`;
+  };
+  return (f.anyOf?.length && Object.keys(f).length === 1 ? f.anyOf : [f]).map(one).join(' and ');
+}
 
 /** "You may have this creature enter as a copy of any creature on the battlefield" and its exceptions; '' otherwise. */
 function entersAsCopyText(def: CardDefinition): string {
@@ -1412,6 +1439,10 @@ export function rulesSummary(def: CardDefinition): string {
   if (def.entersTappedUnless?.yourTurn) parts.push("This creature enters tapped if it's not your turn");
   const reduction = costReductionText(def);
   if (reduction) parts.push(reduction);
+  // Glarb, Calamity's Augur: "You may look at the top card of your library any time. You may play lands and cast spells with mana value 4 or greater from the top of your library."
+  if (def.lookAtLibraryTop) parts.push('You may look at the top card of your library any time');
+  if (def.revealLibraryTop) parts.push('Play with the top card of your library revealed');
+  if (def.playFromLibraryTop) parts.push(`You may ${libraryTopText(def.playFromLibraryTop)} from the top of your library`);
   const copy = entersAsCopyText(def);
   if (copy) parts.push(copy);
   // Eluge: "power and toughness are each equal to the number of Islands you control"; Multani: "gets +1/+1 for each ...".
@@ -1432,6 +1463,8 @@ export function rulesSummary(def: CardDefinition): string {
       parts.push(`During your turn, you may cast ${cfg.filter.types.join(' and ')} spells from your graveyard by paying ${cfg.payLife} life in addition to their other costs`);
     }
     if (st.exileInsteadOfYourGraveyard) parts.push('If a card or token would be put into your graveyard from anywhere, exile it instead');
+    // Hugs, Grisly Guardian; Oracle of Mul Daya: "You may play an additional land on each of your turns."
+    if (st.additionalLands) parts.push(`You may play ${st.additionalLands === 1 ? 'an additional land' : `${SLOT_WORDS[st.additionalLands] ?? st.additionalLands} additional lands`} on each of your turns`);
     // Vren, the Relentless; Garruk, Veiled Butcher.
     if (st.opponentCreaturesExiledInsteadOfDying) parts.push('If a creature an opponent controls would die, exile it instead');
     // Gev, Scaled Scorch: "Other creatures you control enter with an additional +1/+1 counter on them for each opponent who lost life this turn."
@@ -1826,6 +1859,8 @@ export function describe(s: GameState, e: GameEvent, viewer?: string): string | 
 /** An emblem's static ability, in words ("Creatures you control get +2/+2 and have flying."). */
 function emblemText(st: EffectSpec['emblemStatic']): string {
   if (!st) return '';
+  // Ral, Crackling Wit: "Instant and sorcery spells you cast have storm."
+  if (st.yourInstantsAndSorceriesHave) return `Instant and sorcery spells you cast have ${st.yourInstantsAndSorceriesHave.keywords.map((k) => k.toLowerCase()).join(' and ')}.`;
   const p = typeof st.power === 'number' ? st.power : 0, t = typeof st.toughness === 'number' ? st.toughness : 0;
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   const parts = [p || t ? `get ${sign(p)}/${sign(t)}` : '', st.keywords?.length ? `have ${st.keywords.map((k) => k.toLowerCase()).join(' and ')}` : ''].filter(Boolean);

@@ -66,10 +66,10 @@ printing (BLC 1-4).
 | Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
 | Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
 
-(Built counts as of BLB8f part 2, 2026-12-26: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLB8f part 3, 2026-12-27: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's, BLB8d's, BLB8e's or BLB8f parts 1 and 2's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+2's, BLB8c's, BLB8d's, BLB8e's or BLB8f's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
@@ -174,7 +174,7 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB5 | Forage and Food, in two parts: forage itself and 13 cards in part 1 (Bushy Bodyguard among them); Sugar-Coat, Ygra, Eater of All, Scavenger's Talent, Osteomancer Adept and Bonecache Overseer in part 2 | 18 (done 2026-12-22) |
 | BLB6 | Expend: the set's ten expend cards, plus the decks' Pyreswipe Hawk and Trailtracker Scout | 12 (done 2026-12-22) |
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
-| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, in three parts: 19 in part 1, then Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic and Tangle Tumbler in part 2, 2026-12-26) | 153 (5 left) |
+| BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, done 2026-12-27: 19 in part 1, then Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic and Tangle Tumbler in part 2, and Alania, Glarb, Hugs, The Infamous Cruelclaw and Ral in part 3) | 153 (done 2026-12-27) |
 | BLB9 | The Special Guests | 9 |
 | BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
 
@@ -1566,3 +1566,69 @@ Nothing in this part is simplified.
 Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8f part 2:
 multicolor and colorless" (14 tests, an online check of the new pools among
 them) and "BLB8f part 2: card text".
+
+## BLB8f: multicolor and colorless, part 3 (built 2026-12-27)
+
+The last five multicolor cards. With them the main set (BLB 1-281) is fully
+built; the Special Guests (BLB9) and the Commander decks' cards are left.
+None of the five are in the Commander decks.
+
+New in the engine:
+
+- **The kinds of spells cast this turn** (Alania): `PlayerState.spellKindsThisTurn`
+  records each spell a player casts, with its card types and subtypes as it
+  was cast (redacted as `refs`, cleared each turn). The SpellCast condition
+  `ifFirstOfKindThisTurn` lists kinds (a type or a subtype); the spell must be
+  the first of one of them its caster cast this turn. `otherThanSource` leaves
+  out spells that were this card, so casting Alania itself doesn't use up
+  "the first Otter spell".
+- **Casting by discarding a card rather than paying its mana cost** (The
+  Infamous Cruelclaw): `ExileUntilFound` with `castByDiscarding` gives the
+  found card a free, immediate cast permission with `discardCost: 1`. The
+  discarded card goes last in the action's `costCards`, after any the spell's
+  own costs take; the legal actions offer each other card in your hand. X is
+  0, as with any cast without paying the mana cost. With no card in hand it
+  can't be cast. On the board, choosing it asks which card to discard, and
+  the exiled card says so.
+- **Storm from an emblem** (Ral's −10): an emblem's `yourInstantsAndSorceriesHave`
+  gives its owner's instant and sorcery spells the keyword, as Prismari's
+  static ability does.
+- Narration: amounts of `{of: 'x'}` read "X" (they read "the number of
+  permanents destroyed this way"); Cruelclaw's "exile cards from the top of
+  your library until you exile a nonland card"; the look-at-the-top and
+  play-from-the-top statics (Glarb, and Augur of Autumn, Oracle of Mul Daya,
+  Mm'menon and Traveling Chocobo, which didn't show them before); "you may
+  play an additional land on each of your turns".
+
+The cards:
+
+- **Alania, Divergent Storm** {3}{U}{R}, 3/5 legendary Otter Wizard: whenever
+  you cast a spell, if it's the first instant spell, the first sorcery spell,
+  or the first Otter spell other than Alania you've cast this turn, you may
+  have target opponent draw a card. If you do, copy that spell (a copied
+  Otter creature spell becomes a token). You may choose new targets for the
+  copy.
+- **Glarb, Calamity's Augur** {B}{G}{U}, 2/4 legendary Frog Wizard Noble,
+  deathtouch: you may look at the top card of your library any time, and play
+  lands and cast spells with mana value 4 or greater from there. {T}:
+  Surveil 2.
+- **Hugs, Grisly Guardian** {X}{R}{R}{G}{G}, 5/5 legendary Badger Warrior,
+  trample: when Hugs enters, exile the top X cards of your library; until the
+  end of your next turn, you may play them. You may play an additional land
+  on each of your turns.
+- **The Infamous Cruelclaw** {1}{B}{R}, 3/3 legendary Weasel Mercenary,
+  menace: whenever it deals combat damage to a player, exile cards from the
+  top of your library until you exile a nonland card. You may cast that card
+  by discarding a card rather than paying its mana cost. The other exiled
+  cards stay in exile.
+- **Ral, Crackling Wit** {2}{U}{R}, legendary planeswalker, loyalty 4:
+  whenever you cast a noncreature spell, put a loyalty counter on Ral. +1:
+  create a 1/1 blue and red Otter creature token with prowess (TBLB 25). −3:
+  draw three cards, then discard two cards. −10: draw three cards; you get an
+  emblem with "Instant and sorcery spells you cast have storm."
+
+Nothing in this part is simplified.
+
+Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB8f part 3: the last
+multicolor cards" (10 tests, an online check of Cruelclaw's discard among
+them) and "BLB8f part 3: card text".

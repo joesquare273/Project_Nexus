@@ -874,7 +874,10 @@ export function ExileList({
     if (castable.has(id)) {
       const until = c.playableFromExile?.untilTurn;
       const note =
-        c.castPermission?.turn === view.turnNumber && c.castPermission.genericReduction !== undefined
+        // The Infamous Cruelclaw: "You may cast that card by discarding a card rather than paying its mana cost."
+        c.castPermission?.turn === view.turnNumber && c.castPermission.discardCost
+          ? `You may cast it now by discarding ${c.castPermission.discardCost === 1 ? 'a card' : `${c.castPermission.discardCost} cards`} rather than paying its mana cost`
+          : c.castPermission?.turn === view.turnNumber && c.castPermission.genericReduction !== undefined
           ? 'Playable until end of turn; spells cost {' + c.castPermission.genericReduction + '} less'
           : c.foretoldTurn !== undefined
           ? `Foretold: you may cast it for ${foretell}`

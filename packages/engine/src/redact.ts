@@ -389,6 +389,7 @@ const PLAYER_FIELDS = {
   nonartifactSpellsThisTurn: 'copy',
   nextCreatureHasteTurn: 'copy',
   spellsCastThisTurn: 'copy',
+  spellKindsThisTurn: 'refs',
   manaSpentOnSpellsThisTurn: 'copy',
   colorsCastThisTurn: 'copy',
   spellsUncounterableTurn: 'copy',

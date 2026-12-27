@@ -18,6 +18,35 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow group BLB8f part 3: the last five multicolor cards (2026-12-27)
+
+Alania, Divergent Storm; Glarb, Calamity's Augur; Hugs, Grisly Guardian; The
+Infamous Cruelclaw; Ral, Crackling Wit (docs/bloomburrow.md, "BLB8f:
+multicolor and colorless, part 3"). None are in the Commander decks. The
+Bloomburrow main set (1-281) is now fully built; BLB9, the Special Guests,
+is next.
+
+- `PlayerState.spellKindsThisTurn` (the spells cast this turn, with their
+  types and subtypes; `refs`, cleared each turn) and the SpellCast condition
+  `ifFirstOfKindThisTurn` with `otherThanSource` (Alania).
+- `ExileUntilFound.castByDiscarding` and `castPermission.discardCost`
+  (Cruelclaw): a free cast whose discard is the last of the action's
+  `costCards`; the legal actions offer each other card in hand. The board's
+  discard menu and the exiled card's note say "rather than paying its mana
+  cost".
+- Storm granted by an emblem (`grantedSpellKeywords` reads emblems; Ral's
+  −10).
+- Narration: `{of: 'x'}` amounts read "X"; "exile cards from the top of your
+  library until you exile ..."; look-at-the-top and play-from-the-top
+  statics; additional land drops; Alania's "you may have target opponent draw
+  a card. If you do, copy that spell" and its first-of-a-kind condition; the
+  storm emblem.
+- Noticed, not changed: the "first legendary creature spell each turn" count
+  (Serah Farron's discount) also counts legendary noncreature spells and
+  skips legendary creature spells with {X} (`castSpell`, `stack.ts`).
+- Tests: `blb-set-cards.test.ts`, "BLB8f part 3: the last multicolor cards"
+  (10 tests) and "BLB8f part 3: card text".
+
 ### Bloomburrow group BLB8f part 2: nine multicolor and colorless cards (2026-12-26)
 
 Baylen, the Haymaker; Clement, the Worrywort; Gev, Scaled Scorch; Helga,

@@ -553,6 +553,7 @@ function triggersOn(spec: TriggerSpec, o: Occurrence, s: GameState, source: Inst
   if (spec.nthSpellThisTurn !== undefined && o.spellNumber !== spec.nthSpellThisTurn) return false;
   if (spec.nthNoncreatureSpellThisTurn !== undefined && o.noncreatureSpellNumber !== spec.nthNoncreatureSpellThisTurn) return false;
   if (spec.firstXSpellThisTurn && (o.when !== 'SpellCast' || o.copied || o.xSpellNumber !== 1)) return false;
+  if (spec.ifFirstOfKindThisTurn && !firstOfKindThisTurn(s, spec.ifFirstOfKindThisTurn, o, source)) return false;
   // Intervening "if" (rule 603.4).
   if (spec.ifManaSpentAtLeast !== undefined && (o.manaSpent ?? 0) < spec.ifManaSpentAtLeast) return false;
   if (o.when === 'SpellCast' && o.copied && !spec.orCopied) return false;
@@ -1075,4 +1076,18 @@ function isPrime(n: number): boolean {
   if (n < 2) return false;
   for (let d = 2; d * d <= n; d++) if (n % d === 0) return false;
   return true;
+}
+
+/**
+ * Alania, Divergent Storm: "if it's the first instant spell, the first sorcery spell, or the first Otter spell other
+ * than Alania you've cast this turn": the spell is of one of these kinds, and no spell of that kind its caster cast
+ * earlier this turn (not counting this card, with `otherThanSource`).
+ */
+function firstOfKindThisTurn(s: GameState, kinds: NonNullable<TriggerSpec['ifFirstOfKindThisTurn']>, o: Occurrence, source: InstanceId): boolean {
+  if (o.when !== 'SpellCast' || o.copied || !o.subject || !o.subjectController) return false;
+  const log = s.players[o.subjectController]?.spellKindsThisTurn ?? [];
+  const at = log.map((e) => e.card).lastIndexOf(o.subject);
+  if (at < 0) return false;
+  const is = (e: (typeof log)[number], k: (typeof kinds)[number]) => (!k.type || e.types.includes(k.type)) && (!k.subtype || e.subtypes.includes(k.subtype)) && !(k.otherThanSource && e.card === source);
+  return kinds.some((k) => is(log[at]!, k) && !log.slice(0, at).some((e) => is(e, k)));
 }

@@ -179,6 +179,11 @@ function grantedSpellKeywords(s: GameState, c: CardInstance, def: CardDefinition
       if (g && (!g.fromHandOnly || item.castFrom === 'hand')) out.push(...g.keywords);
     }
   }
+  // Ral, Crackling Wit's emblem: "Instant and sorcery spells you cast have storm."
+  for (const emblem of s.emblemStatics ?? []) {
+    const g = emblem.spec.yourInstantsAndSorceriesHave;
+    if (g && emblem.controller === item.controller && !s.players[emblem.controller]?.eliminated && (!g.fromHandOnly || item.castFrom === 'hand')) out.push(...g.keywords);
+  }
   return out;
 }
 

@@ -1514,6 +1514,11 @@ export interface EffectSpec {
   demonstrate?: boolean;
   /** ExileUntilFound: the found card may be cast free right away, as this resolves (Creative Technique). */
   castNow?: boolean;
+  /**
+   * ExileUntilFound: "You may cast that card by discarding a card rather than paying its mana cost" (The Infamous
+   * Cruelclaw): cast right away, with a discard in place of its mana cost (`castPermission.discardCost`).
+   */
+  castByDiscarding?: boolean;
   /** CreateDelayedTrigger: it waits for the next turn ("at the beginning of the next turn's upkeep": Arcane Denial). */
   nextTurn?: boolean;
   /** CreateDelayedTrigger: the delayed trigger is controlled by the previous target's controller (Arcane Denial: "Its controller may draw"). */
@@ -2304,6 +2309,12 @@ export interface TriggerSpec {
   nthNoncreatureSpellThisTurn?: number;
   /** SpellCast: only for the controller's first spell with {X} in its mana cost this turn (Zimone, Owlin Spiralmancer). */
   firstXSpellThisTurn?: boolean;
+  /**
+   * SpellCast, intervening "if": the spell is the first of at least one of these kinds that its caster cast this turn
+   * (Alania, Divergent Storm: "if it's the first instant spell, the first sorcery spell, or the first Otter spell other
+   * than Alania you've cast this turn"). `otherThanSource`: spells that were this card don't count.
+   */
+  ifFirstOfKindThisTurn?: { type?: CardType; subtype?: string; otherThanSource?: boolean }[];
   /** YouAttack: an opponent attacked, with at least `attackingYouAtLeast` creatures attacking you; BecomesTarget: only a spell or ability an opponent controls. */
   byOpponent?: boolean;
   /** BecomesTarget: only when a spell targets it, not an ability (Goldspan Dragon). */
@@ -3770,6 +3781,11 @@ export interface CardInstance {
     orBottom?: number;
     /** Chandra, Torch of Defiance: not cast right away, the source deals this much damage to each opponent. */
     orDamage?: { source: InstanceId; amount: number };
+    /**
+     * With `free`: "by discarding a card rather than paying its mana cost" (The Infamous Cruelclaw). The discarded
+     * cards are the last ones in the action's `costCards`, after any the spell's own costs take.
+     */
+    discardCost?: number;
   };
   /** Phased out (rule 702.26): off the battlefield list until its controller's next untap step, keeping its state. */
   phasedOut?: boolean;
@@ -3983,6 +3999,8 @@ export interface PlayerState {
   nonartifactSpellsThisTurn?: number;
   /** Spells this player cast this turn. Reset as each turn begins. */
   spellsCastThisTurn?: number;
+  /** The spells this player cast this turn, in order, with their card types and subtypes as they were cast (Alania). Reset as each turn begins. */
+  spellKindsThisTurn?: { card: InstanceId; types: CardType[]; subtypes: string[] }[];
   /** Expend: the total mana this player spent to cast spells this turn (not abilities). Reset as each turn begins. */
   manaSpentOnSpellsThisTurn?: number;
   /** The colors of the spells this player cast this turn (Veil of Summer). Reset as each turn begins. */

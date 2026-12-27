@@ -329,20 +329,25 @@ export function spellOptions(s: GameState, playerId: PlayerId): CostedOption[] {
           : def.additionalCost?.sacrifice || def.kickerSacrifice
             ? spellSacrificeChoices(s, playerId, def, c.id, kicks)
             : discard > 0 ? [...subsets(discardCandidates(s, playerId, c.id, retrace ? RETRACE_DISCARD : undefined), discard, discard), ...(def.additionalCost?.orLife !== undefined && s.players[playerId]!.life >= def.additionalCost.orLife ? [[]] : [])] : [[]];
+        // The Infamous Cruelclaw: cast by discarding a card rather than paying its mana cost: any other card in your hand, after the spell's own cost cards.
+        const permissionDiscard = free && !permission.freeCastSource ? c.castPermission?.discardCost ?? 0 : 0;
+        const costWays = permissionDiscard > 0
+          ? discards.flatMap((own) => subsets(discardCandidates(s, playerId, c.id).filter((k) => !own.includes(k)), permissionDiscard, permissionDiscard).map((more) => ({ own, all: [...own, ...more] })))
+          : discards.map((own) => ({ own, all: own }));
         for (const count of targetCountChoices(s, def, choice, playerId, c.id)) {
         const found = targetCombosWithSlots(s, spellEffects(def, choice, count), playerId, c.id, x);
         for (const targets of found.combos) {
           if (divideProblem(def, choice, targets)) continue;
           const baseCost = spellCost(s, def, from, targets, c, alternative, x ?? 0, { kicks, ...(offspring ? { offspring: true } : {}), player: playerId, ...permission, ...(adventure ? { adventure: true } : {}), ...(modes.mode !== undefined ? { mode: modes.mode } : {}), ...(modes.modes ? { modes: modes.modes } : {}) });
-          for (const costCards of discards) {
+          for (const { own: ownCards, all: costCards } of costWays) {
             // "Or pay {2}": the extra mana when nothing is sacrificed.
-            const extra = additionalManaFor(def, costCards);
+            const extra = additionalManaFor(def, ownCards);
             const cost = extra ? addCosts(baseCost, parseManaCost(extra)) : baseCost;
             const paymentKey = JSON.stringify([cost, tapCreatures]);
             if (!payments.has(paymentKey)) payments.set(paymentKey, helpedPayments(s, playerId, def, c, cost, tapCreatures));
             for (const pay of payments.get(paymentKey)!) {
               out.push({
-                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...casualtyPoolFor(casualtyAll, costCards), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...((def.additionalCost?.forage || permission.forageCast) && costCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId, c.id) } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
+                action: { type: 'CastSpell', player: playerId, card: c.id, targets, ...choice, ...(costCards.length ? { costCards } : {}), ...casualtyPoolFor(casualtyAll, costCards), ...(escapePool && poolNeed > 0 && costCards.length > 0 ? { costPool: escapePool } : {}), ...((def.additionalCost?.forage || permission.forageCast) && ownCards.length === FORAGE_EXILE ? { costPool: forageGraveyard(s, playerId, c.id) } : {}), ...pay.extra, ...(found.slots ? { targetSlots: found.slots } : {}) },
                 cost: pay.cost,
                 forEquipment: isEquipment(s, c),
                 forNoncreatureSpell: !def.types.includes('creature'),

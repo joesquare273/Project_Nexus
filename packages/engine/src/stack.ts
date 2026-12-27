@@ -1827,7 +1827,17 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   checkTargets(s, spellEffects(def, choice, targets.length), targets, playerId, id, choice.x !== undefined ? { x: choice.x } : {});
   // "Divided as you choose among any number of targets": announced with the targets (rule 601.2d).
   const division = announceDivision(s, spellEffects(def, choice, targets.length), targets, choice.x, choice.division);
-  const costCards = choice.costCards ?? [];
+  // The Infamous Cruelclaw: "by discarding a card rather than paying its mana cost": the last cost cards.
+  const permissionDiscardCount = permission?.free ? permission.discardCost ?? 0 : 0;
+  const allCostCards = choice.costCards ?? [];
+  const permissionDiscards = permissionDiscardCount > 0 ? allCostCards.slice(-permissionDiscardCount) : [];
+  const costCards = permissionDiscardCount > 0 ? allCostCards.slice(0, -permissionDiscardCount) : allCostCards;
+  if (permissionDiscardCount > 0) {
+    const hand = player(s, playerId).hand;
+    if (permissionDiscards.length !== permissionDiscardCount || new Set(permissionDiscards).size !== permissionDiscardCount || permissionDiscards.some((k) => k === id || !hand.includes(k) || costCards.includes(k))) {
+      reject(`Choose ${permissionDiscardCount === 1 ? 'a card' : `${permissionDiscardCount} cards`} in your hand to discard rather than paying ${def.name}'s mana cost.`);
+    }
+  }
   const exileCost = alternative && !!def.alternativeCost?.exileFromHand;
   const returnCost = alternative && !!def.alternativeCost?.returnToHand;
   if (choice.forageCast) {
@@ -1993,6 +2003,7 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
     else if (sacrificing) sacrifice(ctx, paid);
     else discard(ctx, paid, true);
   }
+  for (const paid of permissionDiscards) discard(ctx, paid, true);
   if (casualty !== undefined) sacrifice(ctx, casualty);
   for (const k of convoked) tap(ctx, k);
   for (const k of escalated) tap(ctx, k);
@@ -2045,6 +2056,8 @@ export function castSpell(ctx: Ctx, playerId: PlayerId, id: InstanceId, targets:
   // Storm: the spells every player cast before this one this turn.
   const spellsCastBefore = s.turnOrder.reduce((n, pid) => n + (s.players[pid]!.spellsCastThisTurn ?? 0), 0);
   caster.spellsCastThisTurn = (caster.spellsCastThisTurn ?? 0) + 1;
+  // Alania: the kinds of spells cast this turn, as they were cast.
+  caster.spellKindsThisTurn = [...(caster.spellKindsThisTurn ?? []), { card: id, types: [...def.types], subtypes: [...subtypesOf(s, c)] }];
   // Expend: the mana spent to cast spells this turn, before and with this one.
   const spentBefore = caster.manaSpentOnSpellsThisTurn ?? 0;
   if (manaSpent > 0) caster.manaSpentOnSpellsThisTurn = spentBefore + manaSpent;
@@ -5645,7 +5658,9 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
             ...(effect.payCost ? {} : { free: true }),
             ...(effect.hasteSacrifice ? { hasteSacrifice: true } : {}),
             // Jodah: cast as the trigger resolves, so timing doesn't apply, and only right away.
-            ...((effect.lesserThanSubject && !effect.castThisTurn) || effect.discover || effect.castNow ? { ignoreTiming: true, immediate: true } : {}),
+            ...((effect.lesserThanSubject && !effect.castThisTurn) || effect.discover || effect.castNow || effect.castByDiscarding ? { ignoreTiming: true, immediate: true } : {}),
+            // The Infamous Cruelclaw: a discard instead of its mana cost.
+            ...(effect.castByDiscarding ? { discardCost: 1 } : {}),
             // Discover: or put it into your hand.
             ...(effect.discover ? { orHand: true } : {}),
             // Cascade, Jodah: or on the bottom with the rest.
