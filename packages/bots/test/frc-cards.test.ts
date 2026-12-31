@@ -34,7 +34,8 @@ describe('R1: lands and mana', () => {
     expect(manaFrom(s, reflecting)).toEqual([]);
     put(s, 'P1', 'plains');
     put(s, 'P1', 'mystic-gate');
-    expect(manaFrom(s, reflecting)).toEqual(['C', 'W']);
+    // "Could produce" ignores costs (rule 106.7): Mystic Gate's {W/U} filter ability makes {W} and {U} too.
+    expect(manaFrom(s, reflecting)).toEqual(['C', 'U', 'W']);
   });
 
   it('the Turbulent lands enter tapped unless your opponents control eight or more lands', () => {

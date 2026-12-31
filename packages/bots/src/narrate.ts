@@ -358,6 +358,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `deal ${n} damage to ${who}`;
     case 'Destroy':
       if (e.ofChosenCardType) return 'destroy all permanents of the chosen type';
+      // Putrefy: "It can't be regenerated."
+      if (e.noRegenerate) return `destroy ${who}. ${several || e.target === 'AllPermanents' ? 'They' : 'It'} can't be regenerated`;
       return `destroy ${who}`;
     case 'Exile':
       // Ennis, Salvation Swan: "Return it to the battlefield under its owner's control with a flying counter on it at the beginning of the next end step".
@@ -761,6 +763,8 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
       return `look at the top ${amountText(e.amount)} cards of your library; you may put one into your hand, then put any lands among them onto the battlefield tapped and the rest into your graveyard`;
     case 'Hideaway':
       return `hideaway ${n}`;
+    case 'Regenerate':
+      return `regenerate ${who}`;
     case 'ExileNamedToSearch':
       return `you may exile this spell and ${n} cards with the same name from your graveyard. If you do, search your library for a ${subjectText({ ...e.filter, controller: undefined }, 'card')}, put it onto the battlefield, then shuffle`;
     case 'ChooseCreatureType':
@@ -994,7 +998,9 @@ function effectText(e: EffectSpec, read: Reading = {}): string {
     case 'ChoosePermanent':
       if (e.choiceThen === 'link') return 'choose a creature';
       if ((e.choiceThen ?? 'bounce') === 'bounce') {
-        const what = e.filter?.self ? 'this creature' : e.filter?.other && Object.keys(e.filter).every((k) => ['types', 'controller', 'other'].includes(k)) ? `another ${subjectText({ ...e.filter, other: undefined }, 'permanent')}` : 'a permanent';
+        const plain = !!e.filter && Object.keys(e.filter).every((k) => ['types', 'controller', 'other'].includes(k));
+        // Golgari Rot Farm: "return a land you control to its owner's hand".
+        const what = e.filter?.self ? 'this creature' : e.filter?.other && plain ? `another ${subjectText({ ...e.filter, other: undefined }, 'permanent')}` : plain && e.filter?.types?.length ? `a ${subjectText(e.filter!, 'permanent')}` : 'a permanent';
         return `${e.optional ? 'you may ' : ''}return ${what} to its owner's hand`;
       }
       return `${e.optional ? 'you may ' : ''}return a permanent to its owner's hand`;
@@ -1442,6 +1448,14 @@ export function rulesSummary(def: CardDefinition): string {
   if (def.entersTapped) parts.push('Enters tapped');
   // Eddymurk Crab: "This creature enters tapped if it's not your turn."
   if (def.entersTappedUnless?.yourTurn) parts.push("This creature enters tapped if it's not your turn");
+  // Copperline Gorge: "This land enters tapped unless you control two or fewer other lands."
+  const fast = def.entersTappedUnless?.otherLandsAtMost;
+  if (fast !== undefined) parts.push(`This land enters tapped unless you control ${SLOT_WORDS[fast] ?? fast} or fewer other lands`);
+  // Castle Ardenvale: "This land enters tapped unless you control a Plains."
+  const check = def.entersTappedUnless?.controlsSubtypes;
+  if (check?.length && Object.keys(def.entersTappedUnless!).length === 1) parts.push(`This land enters tapped unless you control ${check.map((t) => `${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t}`).join(' or ')}`);
+  // Thriving Bluff: "As it enters, choose a color other than red."
+  if (def.chooseColorAsEnters && def.chooseColorOtherThan) parts.push(`As it enters, choose a color other than ${COLOR_NAMES[def.chooseColorOtherThan]}`);
   const reduction = costReductionText(def);
   if (reduction) parts.push(reduction);
   // Glarb, Calamity's Augur: "You may look at the top card of your library any time. You may play lands and cast spells with mana value 4 or greater from the top of your library."
@@ -1483,6 +1497,10 @@ export function rulesSummary(def: CardDefinition): string {
     if (st.affects === 'EachMatching' && st.grantsMana && st.filter && !st.grantsManaToChosenName) {
       const only = st.grantsManaRestricted === 'creatureSpell' ? '. Spend this mana only to cast a creature spell' : st.grantsManaRestricted ? ` (${st.grantsManaRestricted} only)` : '';
       parts.push(`${capitalize(subjectText(st.filter, 'permanent', true))} have "{T}: Add ${st.grantsMana.length === 5 ? 'one mana of any color' : st.grantsMana.map((m) => `{${m}}`).join(' or ')}${only}"`);
+    }
+    // Bootlegger's Stash: 'Lands you control have "{T}: Create a Treasure token."'
+    if (st.affects === 'EachMatching' && st.grantsActivated?.length && st.filter) {
+      parts.push(`${capitalize(subjectText(st.filter, 'permanent', true))} have ${st.grantsActivated.map((a) => `"${capitalize(activatedText(a))}"`).join(' and ')}`);
     }
     const staticLevel = st.ifClassLevelAtLeast !== undefined ? `Level ${st.ifClassLevelAtLeast} — ` : '';
     // Sunspine Lynx.
@@ -1851,6 +1869,8 @@ export function describe(s: GameState, e: GameEvent, viewer?: string): string | 
       return `  ${cardName(s, e.card)} dies.`;
     case 'PermanentDestroyed':
       return `  ${cardName(s, e.card)} is destroyed.`;
+    case 'Regenerated':
+      return `  ${cardName(s, e.card)} regenerates.`;
     case 'LifeChanged':
       return `  ${who(e.player)}: ${e.from} -> ${e.to} life.`;
     case 'PlayerEliminated':

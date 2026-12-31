@@ -824,12 +824,21 @@ aren't recorded again.
   same step gets a single floating Opal mana (the first one cast does);
   tapping Opal Palace while paying for the other one sends it there.
 
-## 2026-11-25: Regeneration (not in the engine)
+## 2026-11-25: Regeneration (fixed 2026-12-31)
 
-The engine has no regeneration shields yet (rule 701.19), so "can't be
-regenerated" changes nothing (Winds of Rath, Damn, Pongify, Putrefy, Rapid
-Hybridization, Snuff Out). No built card makes a regeneration shield; when
-one does, these clauses need building with it.
+Fixed 2026-12-31 (Bloomburrow Commander group BLC1, Swarmyard): regeneration
+shields (rule 701.19a). The next time a permanent with one would be destroyed
+this turn, by an effect or by lethal damage, it's tapped, all damage is
+removed from it, and it's removed from combat instead; shields end in the
+cleanup step. "Can't be regenerated" (`noRegenerate`) is built on Winds of
+Rath, Damn (both modes), Pongify, Putrefy, Rapid Hybridization and Snuff Out.
+
+One simplification remains: a permanent with both a shield counter and a
+regeneration shield uses the regeneration shield first. Both replace the
+destruction, so its controller should choose which applies (rule 616.1);
+the regeneration shield ends this turn anyway, so using it first is nearly
+always the better choice. Where it isn't (an attacker the regeneration would
+remove from combat), the player isn't asked.
 
 ## 2026-11-25: Eldrazi Conscription's annihilator (annihilator fixed 2026-12-13, Kindred 2026-12-15)
 

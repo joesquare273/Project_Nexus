@@ -328,6 +328,8 @@ export function cleanupDamage(ctx: Ctx): void {
     // Ancient Adamantoise: "Damage isn't removed from this creature during cleanup steps."
     if (!defOf(ctx.s, c).keepsDamage) c.damage = 0;
     c.deathtouched = false;
+    // Regeneration shields last only "this turn" (rule 514.2).
+    delete c.regenerationShields;
   }
   // "Until end of turn" effects end at the same time (rule 514.2); "for as long as" effects go on.
   ctx.s.temporaryEffects = ctx.s.temporaryEffects.filter((e) => (e.whileControlledBy && effectLasts(ctx.s, e)) || e.untilNextTurnOf || e.indefinite);

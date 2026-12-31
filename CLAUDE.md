@@ -81,7 +81,9 @@ this repo, not only in local memory.
   multicolor and colorless (33), is built in three parts: part 1 (19
   cards) and part 2 (nine cards) on 2026-12-26, and part 3 (the last
   five) on 2026-12-27. The main set (1-281) is fully built, and so is BLB9,
-  the nine Special Guests (2026-12-27); the Commander decks' cards are next.
+  the nine Special Guests (2026-12-27). The Commander decks' cards are
+  planned in groups BLC1-BLC7 (docs/bloomburrow.md); BLC1, the decks' 22
+  lands and mana artifacts, is built (2026-12-31).
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

@@ -18,6 +18,47 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow Commander group BLC1: lands and mana artifacts (2026-12-31)
+
+The Commander decks' 164 unbuilt cards are planned in seven groups by
+mechanic, BLC1-BLC7 (docs/bloomburrow.md). BLC1 builds the 22 lands and mana
+artifacts: Copperline Gorge, Razorverge Thicket, Seachrome Coast, Golgari Rot
+Farm, Gruul Turf, Jungle Hollow, the four Thriving lands, Castle Ardenvale,
+Raging Ravine, Tainted Wood, Swarmyard, Mosswort Bridge, the Boros, Golgari
+and Gruul Signets, Thran Dynamo, Hedron Archive, Burnished Hart and
+Bootlegger's Stash. 142 cards are left.
+
+- Regeneration (rule 701.19): the `Regenerate` effect, regeneration shields
+  on `CardInstance.regenerationShields` (redacted as `copy`, cleared at
+  cleanup), used in `destroy()` for effects and lethal damage alike, and the
+  `Regenerated` event. `EffectSpec.noRegenerate` ("can't be regenerated") on
+  Putrefy, Snuff Out, Rapid Hybridization, Pongify, Winds of Rath and Damn
+  (docs/decisions.md, "Regeneration", now fixed). The inspector shows the
+  shield; a token with one leaves its stack. The computer scores a shield
+  like "indestructible until end of turn", so it regenerates in answer to
+  removal or lethal combat damage.
+- `entersTappedUnless.otherLandsAtMost` (fast lands); `chooseColorOtherThan`
+  (Thriving lands: the engine's `colorChoices` and the legal actions leave
+  the land's own color out; the board and the computer follow them);
+  `manaAbility.colorsIfControls` (Tainted Wood).
+- "Could produce" (rule 106.7) for Exotic Orchard, Reflecting Pool and Fellwar
+  Stone includes paid mana abilities' output and conditional colors. The R1
+  test "Reflecting Pool makes any type a land you control could make" now
+  expects {U} as well as {C} and {W} beside a Plains and Mystic Gate (its
+  {W/U} filter ability; costs don't count).
+- `grantsActivated` on `EachMatching` statics (Bootlegger's Stash: "Lands you
+  control have '{T}: Create a Treasure token.'"). The computer uses a land's
+  Treasure ability only in an end step.
+- Token `human-token-blc` (TBLC 6), moved from `pending-tokens.json` into
+  `tokens.json` and `scryfall.json`.
+- Narration: fast lands', Castle Ardenvale's and the Thriving lands' entry
+  text, "return a land you control" (Zell Dincht too), granted activated
+  abilities, regeneration.
+- Not done here (a wider gap): the computer never animates a land that can
+  become a creature (Raging Ravine, and the earlier Restless lands) to attack
+  or block.
+- Tests: `packages/bots/test/blc-cards.test.ts` (21).
+
 ### Bloomburrow group BLB9: the nine Special Guests (2026-12-27)
 
 Ledger Shredder, Rat Colony, Relentless Rats, Kindred Charge, Sylvan Tutor,

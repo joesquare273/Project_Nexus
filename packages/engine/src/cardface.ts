@@ -3,6 +3,7 @@
 import { ARTIFACT_SUBTYPES, CREATURE_SUBTYPES, ENCHANTMENT_SUBTYPES, LAND_SUBTYPES } from './subtypes.ts';
 import type { Animation, CardDefId, CardType, Color, CardDefinition, CardInstance, GameState, Keyword, StaticSpec, TriggerSpec } from './types.ts';
 import { cachedDefinition } from './querycache.ts';
+import { matchesObject } from './filters.ts';
 
 export function spellDefinition(def: CardDefinition, adventure = false): CardDefinition {
   if (!adventure || !def.adventure) return def;
@@ -233,6 +234,18 @@ function computeCurrentDefinition(s: GameState, c: CardInstance): CardDefinition
     // The Dominion Bracelet: "{15}, Exile The Dominion Bracelet: ..." names the Equipment that gives it.
     const granted = giving.flatMap(({ src, statics }) => statics.flatMap((st) => (st.grantsActivated ?? []).map((a) => (a.cost.exileGranter ? { ...a, grantedBy: src.id } : a))));
     if (granted.length) out = { ...out, activated: [...(out.activated ?? []), ...granted] };
+    // Bootlegger's Stash: "Lands you control have '{T}: Create a Treasure token.'" (layer 6, by timestamp, rule 613.7).
+    // The filter is matched against the characteristics computed so far, so this never asks for itself.
+    const each = granters.filter((src) => src.zone === 'battlefield' && !src.phasedOut && (copiableDefinition(s, src).statics ?? []).some((st) => st.affects === 'EachMatching' && st.grantsActivated));
+    if (each.length) {
+      const lostAt = lostAllAbilitiesAt(s, c);
+      const current = out;
+      const matching = each
+        .filter((src) => objectTimestamp(src) >= lostAt)
+        .flatMap((src) => (copiableDefinition(s, src).statics ?? []).filter((st) => st.affects === 'EachMatching' && st.grantsActivated && (!st.conditions?.includes('yourTurn') || s.activePlayer === src.controller) && matchesObject(s, st.filter, c, { controller: src.controller, source: src.id }, c.controller, current)));
+      const more = matching.flatMap((st) => st.grantsActivated ?? []);
+      if (more.length) out = { ...out, activated: [...(out.activated ?? []), ...more] };
+    }
     // Blade of Selves: "Equipped creature has myriad": the keyword's trigger, once for each Equipment that grants it.
     const myriad = grants.filter((st) => st.keywords?.includes('Myriad')).length;
     if (myriad) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(myriad).fill(MYRIAD_TRIGGER)] };

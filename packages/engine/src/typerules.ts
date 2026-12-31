@@ -18,6 +18,7 @@ import {
   type CardType,
   type Color,
   type GameState,
+  type InstanceId,
   type ManaType,
 } from './types.ts';
 
@@ -100,6 +101,27 @@ export function manaProduced(def: CardDefinition): ManaType[] {
     if (mana && def.types.includes('land')) made.add(mana);
   }
   return MANA_TYPES.filter((m) => made.has(m));
+}
+
+/**
+ * The mana a land "could produce" (rule 106.7: what its mana abilities would make, ignoring costs): its printed mana
+ * plus what its paid abilities add (Golgari Rot Farm's "{T}: Add {B}{G}", a filter land's) and Tainted Wood's
+ * conditional colors.
+ */
+function landCouldProduce(def: CardDefinition): ManaType[] {
+  const made = new Set<ManaType>(manaProduced(def));
+  for (const output of def.manaAbility?.paid?.outputs ?? []) {
+    const m = parseManaCost(output);
+    for (const t of MANA_TYPES) if ((m[t] ?? 0) > 0) made.add(t);
+  }
+  for (const m of def.manaAbility?.colorsIfControls?.colors ?? []) made.add(m);
+  return MANA_TYPES.filter((m) => made.has(m));
+}
+
+/** The colors a permanent's "as this enters, choose a color" allows: any but the Thriving lands' own ("a color other than red"). */
+export function colorChoices(s: GameState, card: InstanceId): Color[] {
+  const other = currentDefinition(s, s.cards[card]!).chooseColorOtherThan;
+  return (['W', 'U', 'B', 'R', 'G'] as const).filter((c) => c !== other);
 }
 
 export function isLegendary(def: CardDefinition): boolean {
@@ -190,10 +212,16 @@ export function manaChoices(s: GameState, c: CardInstance): ManaType[] {
   // "Activate only if you control five or more lands."
   if (ability?.ifLandsAtLeast && yours().filter((x) => currentDefinition(s, x).types.includes('land')).length < ability.ifLandsAtLeast) return [];
   // "Add one mana of the chosen color" (Crossroads Village): nothing until a color is chosen.
-  if (def.chooseColorAsEnters) return c.chosenColor ? [c.chosenColor] : [];
+  // Thriving lands: "Add {R} or one mana of the chosen color".
+  if (def.chooseColorAsEnters) return MANA_TYPES.filter((m) => m === def.chooseColorOtherThan || m === c.chosenColor);
   const made = new Set<ManaType>(manaProduced(def));
   if (ability?.anyColorIfControls && yours().some((x) => matchesObject(s, ability.anyColorIfControls, x, { controller: c.controller }))) {
     for (const m of ['W', 'U', 'B', 'R', 'G'] as const) made.add(m);
+  }
+  // Tainted Wood: "{T}: Add {B} or {G}. Activate only if you control a Swamp."
+  const extra = ability?.colorsIfControls;
+  if (extra && yours().some((x) => !x.phasedOut && matchesObject(s, extra.filter, x, { controller: c.controller, source: c.id }))) {
+    for (const m of extra.colors) made.add(m);
   }
   if (def.manaAbility?.commanderIdentity) {
     for (const card of Object.values(s.cards)) {
@@ -205,7 +233,7 @@ export function manaChoices(s: GameState, c: CardInstance): ManaType[] {
   if (def.manaAbility?.yourLandColors) {
     for (const id of s.players[c.controller]!.battlefield) {
       const land = currentDefinition(s, s.cards[id]!);
-      if (land.types.includes('land')) for (const m of manaProduced(land)) made.add(m);
+      if (land.types.includes('land')) for (const m of landCouldProduce(land)) made.add(m);
     }
   }
   if (def.manaAbility?.opponentLandColors) {
@@ -213,7 +241,7 @@ export function manaChoices(s: GameState, c: CardInstance): ManaType[] {
       if (pid === c.controller) continue;
       for (const id of s.players[pid]!.battlefield) {
         const land = currentDefinition(s, s.cards[id]!);
-        if (land.types.includes('land')) for (const m of manaProduced(land)) if (m !== 'C') made.add(m);
+        if (land.types.includes('land')) for (const m of landCouldProduce(land)) if (m !== 'C') made.add(m);
       }
     }
   }
@@ -276,6 +304,8 @@ export function entersTapped(s: GameState, c: CardInstance, reveal?: boolean): b
   }
   if (unless.revealSubtypes && reveal !== false && canReveal(s, c)) return false;
   if (unless.otherLands !== undefined && mine.filter((x) => !x.phasedOut && defOf(x).types.includes('land')).length >= unless.otherLands) return false;
+  // Fast lands: "unless you control two or fewer other lands".
+  if (unless.otherLandsAtMost !== undefined && mine.filter((x) => !x.phasedOut && defOf(x).types.includes('land')).length <= unless.otherLandsAtMost) return false;
   if (unless.planeswalker && mine.some((x) => !x.phasedOut && defOf(x).types.includes('planeswalker'))) return false;
   // Behold: a permanent of that subtype you control counts by itself; otherwise reveal one from your hand.
   if (unless.beholdSubtype) {

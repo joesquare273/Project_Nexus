@@ -2267,9 +2267,14 @@ function PromptBar(p: PromptProps) {
       primary: true,
     }));
   } else if (pending.kind === 'chooseColor') {
-    text = `${cardName(s, pending.card)}: choose a color as it enters. It adds one mana of that color.`;
     const names = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' } as const;
-    buttons = (['W', 'U', 'B', 'R', 'G'] as const).map((color) => ({ label: names[color], onClick: () => p.submit([{ type: 'ChooseColor', player: ME, color }]) }));
+    // Thriving lands: "choose a color other than red ... Add {R} or one mana of the chosen color".
+    const fixed = defOf(s.cards[pending.card]!.defId).chooseColorOtherThan;
+    text = fixed
+      ? `${cardName(s, pending.card)}: choose a color other than ${names[fixed].toLowerCase()} as it enters. It adds {${fixed}} or one mana of that color.`
+      : `${cardName(s, pending.card)}: choose a color as it enters. It adds one mana of that color.`;
+    const colors = p.session.legal().flatMap((a) => (a.type === 'ChooseColor' && a.player === ME ? [a.color] : []));
+    buttons = colors.map((color) => ({ label: names[color], onClick: () => p.submit([{ type: 'ChooseColor', player: ME, color }]) }));
   } else if (pending.kind === 'chooseCardType') {
     text = `${cardName(s, pending.card)}: choose a card type as it enters.`;
     buttons = pending.options.map((cardType) => ({ label: cardType[0]!.toUpperCase() + cardType.slice(1), onClick: () => p.submit([{ type: 'ChooseCardType', player: ME, cardType }]) }));

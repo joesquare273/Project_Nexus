@@ -92,7 +92,7 @@ import {
 import { battlefield, alivePlayers, hasKeyword, hasType, staticRule } from './state.ts';
 import { cardsToBottom } from './mulligan.ts';
 import { differentPlayersProblem, triggerModeOptions, triggerTargetOptions } from './triggers.ts';
-import { canReveal, isPermanentCard, manaAbilityAmount, manaCounters, manaMixes, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, manaTapPermanentsPool, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
+import { canReveal, colorChoices, isPermanentCard, manaAbilityAmount, manaCounters, manaMixes, paidManaTimes, grantedManaAbilities, legendaryManaCreatures, manaChoices, manaTapPermanentsPool, tapFreeManaAbility, tapOtherManaTypes } from './typerules.ts';
 import { COLORS, MANA_TYPES, PHYREXIAN_COLORS, type PhyrexianColor, type Action, type ActivatedSpec, type Block, type CardDefinition, type CardInstance, type EffectSpec, type GameState, type InstanceId, type ManaCost, type PlayerId, type Target } from './types.ts';
 
 const MAX_TARGET_COMBOS = 96;
@@ -830,7 +830,7 @@ function legalActions(s: GameState): Action[] {
       ];
 
     case 'chooseColor':
-      return (['W', 'U', 'B', 'R', 'G'] as const).map((color): Action => ({ type: 'ChooseColor', player: pending.player, color }));
+      return colorChoices(s, pending.card).map((color): Action => ({ type: 'ChooseColor', player: pending.player, color }));
     case 'chooseCardType':
       return pending.options.map((cardType): Action => ({ type: 'ChooseCardType', player: pending.player, cardType }));
     case 'chooseOption':

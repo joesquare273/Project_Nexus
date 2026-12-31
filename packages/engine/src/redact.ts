@@ -181,6 +181,7 @@ const CARD_FIELDS = {
   summoningSick: 'copy',
   damage: 'copy',
   deathtouched: 'copy',
+  regenerationShields: 'copy',
   controlWhile: 'refs',
   copy: 'refs',
   lastDefinition: 'refs',

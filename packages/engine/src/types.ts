@@ -511,6 +511,11 @@ export const EFFECT_KINDS = [
    */
   'Hideaway',
   /**
+   * Regenerate (rule 701.19): "The next time [it] would be destroyed this turn, instead tap it, remove all damage from
+   * it, and remove it from combat" (Swarmyard): a regeneration shield on each target (`regenerationShields`).
+   */
+  'Regenerate',
+  /**
    * Look at the top `amount` cards: you may put one into your hand, then put
    * any number of land cards from among them onto the battlefield tapped and
    * the rest into your graveyard (Choco, Seeker of Paradise).
@@ -1622,6 +1627,8 @@ export interface EffectSpec {
   chooseEach?: boolean;
   /** Only if (or with `not`, unless) a count is at least `atLeast` ("if seven or more land cards are in your graveyard"). */
   ifCount?: { count: CountKind; atLeast: number; not?: boolean };
+  /** Destroy: "It can't be regenerated" (rule 701.19c): regeneration shields don't replace this destruction (Putrefy). */
+  noRegenerate?: boolean;
   /** LookAtTopPutMatching: where the chosen cards go, and whether any number may be chosen (otherwise up to one). */
   lookTo?: 'hand' | 'battlefield' | 'landsToBattlefield' | 'exile';
   /** PutTopCardIfLand: "Otherwise, put it into your hand" (Fecund Greenshell): a card that isn't a land goes to your hand. */
@@ -3099,6 +3106,8 @@ export interface CardDefinition {
     sacrificeFilter?: ObjectFilter;
     /** Spire of Industry: "Add one mana of any color. Activate only if you control an artifact." */
     anyColorIfControls?: ObjectFilter;
+    /** Tainted Wood: "{T}: Add {B} or {G}. Activate only if you control a Swamp": these colors, while you control a permanent matching `filter`. */
+    colorsIfControls?: { filter: ObjectFilter; colors: ManaType[] };
     /** Producing one of these costs 1 life ("{T}, Pay 1 life: Add one mana of any color"). */
     lifeFor?: ManaType[];
     /** The mana paid for with life is restricted ("Spend this mana only to cast an instant or sorcery spell": Great Hall of the Biblioplex); it's never tapped for automatically. */
@@ -3143,6 +3152,8 @@ export interface CardDefinition {
     basicLands?: number;
     /** "unless you control two or more other lands" (the portal view lands). */
     otherLands?: number;
+    /** "unless you control two or fewer other lands" (the fast lands: Copperline Gorge). */
+    otherLandsAtMost?: number;
     /** "unless you control a planeswalker" (Reality Fracture's Commons and Annexes). */
     planeswalker?: boolean;
     /** "As this land enters, you may behold a [subtype]. If you don't, it enters tapped": choose one you control, or reveal one from your hand (chosen with PlayLand's `reveal`). */
@@ -3377,6 +3388,11 @@ export interface CardDefinition {
   winOnEmptyDraw?: boolean;
   /** "As this enters, choose a color"; its mana ability makes only that color (Crossroads Village). */
   chooseColorAsEnters?: boolean;
+  /**
+   * With `chooseColorAsEnters`: "As it enters, choose a color other than red. {T}: Add {R} or one mana of the chosen
+   * color" (the Thriving lands): that color can't be chosen, and the land always makes it too.
+   */
+  chooseColorOtherThan?: Color;
   /** "As this artifact enters, choose artifact, creature, enchantment, instant, or sorcery" (Cloud Key): the types to choose from. */
   chooseCardTypeAsEnters?: CardType[];
   /** "As this enters, choose Mardu or Jeskai" (a Siege): the options, by name. */
@@ -3582,6 +3598,8 @@ export interface CardInstance {
   damage: number;
   /** Was dealt damage by a source with deathtouch this turn. */
   deathtouched: boolean;
+  /** Regeneration shields (rule 701.19a, Swarmyard): each replaces the next destruction this turn; all end at cleanup (rule 514.2). */
+  regenerationShields?: number;
   /** +1/+1 counters. */
   counters?: number;
   /** Other kinds of counters. Replace the object rather than changing it: state clones are shallow. */
@@ -5126,6 +5144,8 @@ export type GameEvent =
   /** `grantedTriggers`: "when this creature dies" abilities it was given until end of turn (Galuf's Final Act). */
   | { type: 'CreatureDied'; card: InstanceId; defId: CardDefId; owner: PlayerId; controller?: PlayerId; grantedTriggers?: TriggerSpec[] }
   | { type: 'PermanentDestroyed'; card: InstanceId; defId: CardDefId; owner: PlayerId }
+  /** A regeneration shield replaced its destruction: tapped, damage removed, out of combat (rule 701.19a). */
+  | { type: 'Regenerated'; card: InstanceId; defId: CardDefId }
   | { type: 'LifeChanged'; player: PlayerId; from: number; to: number }
   | { type: 'StepChanged'; step: Step; activePlayer: PlayerId }
   | { type: 'TurnChanged'; activePlayer: PlayerId; turnNumber: number }

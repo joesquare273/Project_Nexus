@@ -11,7 +11,7 @@ import { characteristics, type GameState, type InstanceId } from '@nexus/engine'
 export function tokenStackKey(s: GameState, id: InstanceId): string | null {
   const c = s.cards[id];
   if (!c?.isToken || c.zone !== 'battlefield' || c.phasedOut || c.faceDown) return null;
-  if (c.damage || c.deathtouched || c.copy || c.monstrous || c.blitzed || c.unearthed || c.attachedTo || c.isCommander || c.vowTo?.length || c.goadedForever?.length || c.prepared) return null;
+  if (c.damage || c.deathtouched || c.regenerationShields || c.copy || c.monstrous || c.blitzed || c.unearthed || c.attachedTo || c.isCommander || c.vowTo?.length || c.goadedForever?.length || c.prepared) return null;
   if ((c.counters ?? 0) > 0 || Object.values(c.namedCounters ?? {}).some((n) => n > 0)) return null;
   if (s.temporaryEffects.some((e) => e.affected === id)) return null;
   if (Object.values(s.cards).some((x) => x.zone === 'battlefield' && x.attachedTo === id)) return null;

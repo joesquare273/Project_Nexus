@@ -61,16 +61,19 @@ printing (BLC 1-4).
 
 | Deck | Commander | Colors | Built |
 |---|---|---|---|
-| Animated Army | Bello, Bard of the Brambles | RG | 60/100 |
-| Family Matters | Zinnia, Valley's Voice | URW | 56/100 |
-| Peace Offering | Ms. Bumbleflower | GWU | 60/100 |
-| Squirreled Away | Hazel of the Rootbloom | BG | 56/100 |
+| Animated Army | Bello, Bard of the Brambles | RG | 69/100 |
+| Family Matters | Zinnia, Valley's Voice | URW | 62/100 |
+| Peace Offering | Ms. Bumbleflower | GWU | 65/100 |
+| Squirreled Away | Hazel of the Rootbloom | BG | 62/100 |
 
-(Built counts as of BLB9, 2026-12-27: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLC1, 2026-12-31: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
-Family Matters; none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
-2's, BLB8c's, BLB8d's, BLB8e's, BLB8f's or BLB9's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
-Wandertale Mentor are in Animated Army.
+Family Matters; BLB9's Toski, Bearer of Secrets is in Squirreled Away (BLB9's
+count missed it); none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
+2's, BLB8c's, BLB8d's, BLB8e's or BLB8f's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
+Wandertale Mentor are in Animated Army. BLC1's 22 lands and mana artifacts
+added 9 cards to Animated Army, 6 to Family Matters and 5 each to Peace
+Offering and Squirreled Away.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
 missed, and Perch Protection and Octomancer.)
@@ -176,7 +179,21 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
 | BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, done 2026-12-27: 19 in part 1, then Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic and Tangle Tumbler in part 2, and Alania, Glarb, Hugs, The Infamous Cruelclaw and Ral in part 3) | 153 (done 2026-12-27) |
 | BLB9 | The Special Guests (SPG 55-63): Ledger Shredder, Rat Colony, Relentless Rats, Kindred Charge, Sylvan Tutor, Toski, Frogmite, Sword of Fire and Ice, Secluded Courtyard | 9 (done 2026-12-27) |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks) | 165 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks), 164 after BLB9 built Toski; then grouped by mechanic as BLC1-BLC7 (below), 142 after BLC1 | 142 |
+
+The Commander decks' cards, by mechanic (planned 2026-12-31, 164 cards):
+
+| Group | Cards | Count |
+|---|---|---|
+| BLC1 | Lands and mana artifacts: Copperline Gorge, Razorverge Thicket, Seachrome Coast, Golgari Rot Farm, Gruul Turf, Jungle Hollow, the Thriving Bluff, Grove, Heath and Isle, Castle Ardenvale, Raging Ravine, Tainted Wood, Swarmyard, Mosswort Bridge, the Boros, Golgari and Gruul Signets, Thran Dynamo, Hedron Archive, Burnished Hart, Bootlegger's Stash | 22 (done 2026-12-31) |
+| BLC2 | Enters and leaves the battlefield: Aether Channeler, Blade Splicer, Circuit Mender, Cloudblazer, Inspiring Overseer, Spirited Companion, Sphinx of Enlightenment, Hanged Executioner, Siege-Gang Commander, Chittering Witch, Thopter Engineer, Coiling Oracle, Loyal Warhound, Prosperous Innkeeper, Deep Forest Hermit, Restoration Angel, Plaguecrafter, Skyfisher Spider, Spine of Ish Sah, End-Raze Forerunners, Nested Shambler, Inferno Titan, Shield Broker | 23 |
+| BLC3 | Instants and sorceries: Aetherize, Broken Wings, Generous Gift, Maelstrom Pulse, Decree of Pain, Starstorm, Dusk // Dawn, Time Wipe, Saw in Half, Stolen by the Fae, Storm of Souls, Chart a Course, Explore, Rowdy Research, Riot Control, Intellectual Offering, Tempt with Discovery, Realm-Cloaked Giant, Illusionist's Gambit, Calamity of Cinders, Tempt with Bunnies, Rootcast Apprenticeship, Swarmyard Massacre, Chatterstorm | 24 |
+| BLC4 | Tokens and Squirrels: The Odd Acorn Gang, Academy Manufactor, Chatterfang, Chitterspitter, Squirrel Nest, Squirrel Sovereign, Second Harvest, Idol of Oblivion, Nadier's Nightblade, Ogre Slumlord, Poison-Tip Archer, Ravenous Squirrel, Junk Winder, Tireless Provisioner, Maskwood Nexus, Esika's Chariot, Helm of the Host, Arasta of the Endless Web, Wolfwillow Haven, Scurry of Squirrels | 20 |
+| BLC5 | Power, attacks and big creatures: Garruk's Packleader, Garruk's Uprising, Goreclaw, Ghalta, Gratuitous Violence, Berserkers' Onslaught, Unnatural Growth, Warstorm Surge, Grumgully, Kodama of the East Tree, Lotus Cobra, Primeval Bounty, Etali, Sunbird's Invocation, Rain of Riches, Outpost Siege, Grothama, Kalonian Hydra, Managorger Hydra, Llanowar Loamspeaker, Greater Good, Beastmaster Ascension | 22 |
+| BLC6 | Cards in hand, drawing and alliance: Body of Knowledge, Psychosis Crawler, Hoofprints of the Stag, Jolrael, Rites of Flourishing, Ghirapur Orrery, Triskaidekaphile, Tenuous Truce, Selvala, Illusory Ambusher, Faeburrow Elder, Rishkar, Simic Ascendancy, Spore Frog, Baird, Boss's Chauffeur, Devilish Valet, Rose Room Treasurer, Combat Celebrant, Jazal Goldmane, Bident of Thassa | 21 |
+| BLC7 | The decks' Bloomburrow cards (the four commanders, the Classes and the new cards): Alchemist's Talent, Fisher's Talent, Fortune Teller's Talent, Gourmand's Talent, Wizard Class, Bello, Zinnia, Ms. Bumbleflower, Hazel, Arthur, Bloodroot Apothecary, Brightcap Badger, Communal Brewing, Domri, Echoing Assault, Evercoat Ursine, Garruk, Cursed Huntsman, Hazel's Brewmaster, Insatiable Frugivore, Jacked Rabbit, Kwain, Moonstone Eulogist, Mr. Foxglove, Murmuration, Pollywog Prodigy, Rapid Augmenter, Rolling Hamsphere, Sword of the Squeak, Tamiyo, Field Researcher, Thickest in the Thicket, Twenty-Toed Toad, Wildsear | 32 |
+
+Groups this big are built in parts where needed.
 
 Counts are the cards not built yet (2026-12-18; BLB2, BLB4 and BLB5 recounted
 2026-12-21, when Flowerfoot Swordmaster and Bushy Bodyguard moved out of BLB2).
@@ -1637,7 +1654,8 @@ them) and "BLB8f part 3: card text".
 
 The nine Special Guests that Bloomburrow's Play Boosters can hold (SPG 55-63).
 With them every card in the set's packs is built; the Commander decks' cards
-are left. None of the nine are in the Commander decks.
+are left. Toski is in Squirreled Away; the other eight aren't in the
+Commander decks (corrected 2026-12-31).
 
 New in the engine:
 
@@ -1704,3 +1722,89 @@ nothing, so the choice loses nothing.
 Tests: `packages/bots/test/blb-set-cards.test.ts`, "BLB9: the Special
 Guests" (15 tests) and "BLB9: card text"; `packages/client/test/option-search.test.ts`
 (the search box's matches).
+
+## BLC1: the decks' lands and mana artifacts (built 2026-12-31)
+
+The first Commander group: the four decks' 22 lands and mana artifacts.
+Animated Army gained 9 of them, Family Matters 6, and Peace Offering and
+Squirreled Away 5 each.
+
+New in the engine:
+
+- **Regeneration** (rule 701.19, Swarmyard): the `Regenerate` effect gives
+  each target a regeneration shield (`regenerationShields`). The next time it
+  would be destroyed this turn, by an effect or by lethal damage, it is
+  instead tapped, all damage is removed from it, and it is removed from
+  combat (a `Regenerated` event: "Test Squirrel regenerates"). Shields end in
+  the cleanup step. The inspector shows "Regeneration shield (this turn)",
+  and a token with one leaves its stack. The computer uses Swarmyard when a
+  destroy spell or lethal damage is coming, the same way it uses an
+  "indestructible until end of turn" effect.
+- **"It can't be regenerated"** (`noRegenerate` on `Destroy`): Putrefy, Snuff
+  Out, Rapid Hybridization, Pongify, Winds of Rath and both of Damn's modes
+  ignore regeneration shields, which they couldn't do before the engine had
+  them.
+- **Fast lands**: `entersTappedUnless.otherLandsAtMost` ("unless you control
+  two or fewer other lands").
+- **Thriving lands**: `chooseColorOtherThan` with `chooseColorAsEnters` ("As
+  it enters, choose a color other than red. {T}: Add {R} or one mana of the
+  chosen color"). The land's own color isn't offered or accepted; the board
+  says which color is fixed, and the computer picks its cards' main other
+  color.
+- **Mana only while you control something** (Tainted Wood):
+  `manaAbility.colorsIfControls` adds {B} or {G} while you control a Swamp.
+- **What a land "could produce"** (rule 106.7, for Exotic Orchard, Reflecting
+  Pool and Fellwar Stone) now includes its paid mana abilities' output (a
+  karoo's {B}{G}, a filter land's) and Tainted Wood's conditional colors.
+- **"Lands you control have '...'"** (Bootlegger's Stash): `grantsActivated`
+  on an `EachMatching` static gives each matching permanent the activated
+  abilities, by timestamp like the Aura and Equipment grants. The computer
+  makes those Treasures only in an end step, when the lands' mana would
+  otherwise go unused.
+- The 1/1 white Human token Castle Ardenvale makes (`human-token-blc`, TBLC 6)
+  is in `tokens.json` and the Scryfall cache.
+- Narration: fast lands and Castle Ardenvale's "enters tapped unless", the
+  Thriving lands' color choice, "return a land you control to its owner's
+  hand" (also Zell Dincht's), granted activated abilities, "regenerate ...",
+  and "It/They can't be regenerated".
+
+The cards:
+
+- **Copperline Gorge**, **Razorverge Thicket**, **Seachrome Coast**: enter
+  tapped unless you control two or fewer other lands; {T}: Add one of two
+  colors.
+- **Golgari Rot Farm**, **Gruul Turf**: enter tapped; when they enter, return
+  a land you control (the karoo itself is allowed) to its owner's hand;
+  {T}: Add {B}{G} or {R}{G}.
+- **Jungle Hollow**: enters tapped; you gain 1 life; {T}: Add {B} or {G}.
+- **Thriving Bluff**, **Grove**, **Heath**, **Isle**: enter tapped; choose a
+  color other than the land's own; {T}: Add the land's color or the chosen
+  one.
+- **Castle Ardenvale**: enters tapped unless you control a Plains; {T}: Add
+  {W}; {2}{W}{W}, {T}: Create a 1/1 white Human.
+- **Raging Ravine**: enters tapped; {T}: Add {R} or {G}; {2}{R}{G}: until end
+  of turn, a 3/3 red and green Elemental creature with "Whenever this
+  creature attacks, put a +1/+1 counter on it". It's still a land, and its
+  counters stay.
+- **Tainted Wood**: {T}: Add {C}; {T}: Add {B} or {G} only if you control a
+  Swamp.
+- **Swarmyard**: {T}: Add {C}; {T}: Regenerate target Insect, Rat, Spider, or
+  Squirrel.
+- **Mosswort Bridge**: hideaway 4; enters tapped; {T}: Add {G}; {G}, {T}: you
+  may play the exiled card without paying its mana cost if creatures you
+  control have total power 10 or greater.
+- **Boros**, **Golgari** and **Gruul Signet**: {1}, {T}: Add two colors.
+- **Thran Dynamo**: {T}: Add {C}{C}{C}.
+- **Hedron Archive**: {T}: Add {C}{C}; {2}, {T}, sacrifice it: draw two cards.
+- **Burnished Hart**: 2/2 artifact Elk; {3}, sacrifice it: search for up to
+  two basic lands, put them onto the battlefield tapped, then shuffle.
+- **Bootlegger's Stash**: lands you control have "{T}: Create a Treasure
+  token."
+
+Simplified (recorded in docs/decisions.md): a permanent with both a shield
+counter and a regeneration shield uses the regeneration shield first; the
+rules let its controller choose the order (rule 616.1).
+
+Tests: `packages/bots/test/blc-cards.test.ts`, "BLC1: lands", "BLC1:
+Swarmyard and regeneration", "BLC1: mana artifacts" and "BLC1: card text"
+(21 tests).

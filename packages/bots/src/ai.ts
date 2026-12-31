@@ -707,6 +707,12 @@ function scoreOption(s: GameState, me: PlayerId, o: CostedOption, targetScores: 
       return canUse ? 0.25 : -1;
     }
     if (effects.some((e) => e.effect === 'Attach')) return scoreEquip(s, me, card, targets[0]);
+    // Bootlegger's Stash: a land's "{T}: Create a Treasure token" saves this turn's mana for later. That's worth it only
+    // once the land's mana would go unused: in an end step (its own lands untap next; an opponent's turn is ending).
+    const spec = activatedAbilities(d)[a.ability];
+    if (d.types.includes('land') && spec?.cost.tap && !spec.cost.mana && effects.length > 0 && effects.every((e) => e.effect === 'CreateToken' && !!e.token && !!s.cardDefs[e.token]?.subtypes?.includes('Treasure'))) {
+      return s.step === 'end' ? 1 : -1;
+    }
     if (effects.some((e) => e.effect === 'SearchLibraryToHand')) return needsLand(s, me) ? 3 : -1;
     // Fetch lands (Evolving Wilds, Fabled Passage): crack them while the library still has a land they can find.
     const fetch = effects.find((e) => e.effect === 'SearchLibraryToBattlefield');
@@ -2022,7 +2028,9 @@ export function basicAi(seed = 0): Bot {
         const cost = parseManaCost(def(s, s.cards[id]!).manaCost);
         for (const k of ['W', 'U', 'B', 'R', 'G'] as const) counts.set(k, (counts.get(k) ?? 0) + (cost[k] ?? 0));
       }
-      const best = [...counts].sort((a, b) => b[1] - a[1])[0];
+      // Only the colors it may choose (a Thriving land's own color isn't one).
+      const allowed = new Set(legal.flatMap((a) => (a.type === 'ChooseColor' ? [a.color as string] : [])));
+      const best = [...counts].filter(([k]) => allowed.has(k)).sort((a, b) => b[1] - a[1])[0];
       return legal.find((a) => a.type === 'ChooseColor' && a.color === best?.[0]) ?? legal[0]!;
     }
     // "Choose a card type" (Cloud Key): the type most of its cards in hand and library are.

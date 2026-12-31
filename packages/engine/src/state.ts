@@ -1221,10 +1221,25 @@ export function putIntoGraveyard(ctx: Ctx, id: InstanceId, sacrificed = false): 
   }
 }
 
-/** Destroys a permanent unless it is indestructible. Returns whether it was destroyed. */
-export function destroy(ctx: Ctx, id: InstanceId): boolean {
+/**
+ * Destroys a permanent unless it is indestructible. Returns whether it was destroyed. `noRegenerate`: "it can't be
+ * regenerated" (Putrefy).
+ */
+export function destroy(ctx: Ctx, id: InstanceId, noRegenerate = false): boolean {
   const c = ctx.s.cards[id]!;
   if (c.zone !== 'battlefield' || hasKeyword(ctx.s, c, 'Indestructible')) return false;
+  // Regeneration (rule 701.19a): "instead tap it, remove all damage from it, and remove it from combat". When it also
+  // has a shield counter, its controller would choose the order (rule 616.1); the regeneration shield, which ends this
+  // turn anyway, is used first.
+  if (!noRegenerate && (c.regenerationShields ?? 0) > 0) {
+    c.regenerationShields! -= 1;
+    c.tapped = true;
+    c.damage = 0;
+    c.deathtouched = false;
+    removeFromCombat(ctx.s, id);
+    ctx.ev.push({ type: 'Regenerated', card: id, defId: c.defId });
+    return false;
+  }
   // A shield counter is removed instead (rule 122.1c).
   if (countersOf(c, 'shield') > 0) {
     removeCounters(ctx, id, 'shield', 1);

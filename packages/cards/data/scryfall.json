@@ -50661,5 +50661,32 @@
     "colors": [
       "B"
     ]
+  },
+  "human-token-blc": {
+    "name": "Human",
+    "typeLine": "Token Creature — Human",
+    "oracleText": "",
+    "set": "tblc",
+    "number": "6",
+    "artist": "Ben Maier",
+    "image": {
+      "small": "https://cards.scryfall.io/small/front/6/0/602f3817-fde4-4982-822d-0a2953561118.jpg?1783909761",
+      "normal": "https://cards.scryfall.io/normal/front/6/0/602f3817-fde4-4982-822d-0a2953561118.jpg?1783909761",
+      "large": "https://cards.scryfall.io/large/front/6/0/602f3817-fde4-4982-822d-0a2953561118.jpg?1783909761",
+      "artCrop": "https://cards.scryfall.io/art_crop/front/6/0/602f3817-fde4-4982-822d-0a2953561118.jpg?1783909761"
+    },
+    "scryfallUri": "https://scryfall.com/card/tblc/6/human?utm_source=api",
+    "scryfallId": "602f3817-fde4-4982-822d-0a2953561118",
+    "relatedTokens": [
+      {
+        "name": "Human",
+        "scryfallId": "602f3817-fde4-4982-822d-0a2953561118"
+      }
+    ],
+    "power": "1",
+    "toughness": "1",
+    "colors": [
+      "W"
+    ]
   }
 }

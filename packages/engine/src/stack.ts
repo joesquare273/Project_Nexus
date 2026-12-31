@@ -3823,7 +3823,7 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         if (effect.ofChosenCardType && (!r.chosenCardType || !hasType(s, s.cards[id]!, r.chosenCardType))) continue;
         const attacking = !!s.combat?.attacks.some((a) => a.attacker === id);
         const controller = s.cards[id]!.controller;
-        if (destroy(ctx, id)) { r.destroyedCount = (r.destroyedCount ?? 0) + 1; r.destroyedCards = [...(r.destroyedCards ?? []), id]; }
+        if (destroy(ctx, id, effect.noRegenerate)) { r.destroyedCount = (r.destroyedCount ?? 0) + 1; r.destroyedCards = [...(r.destroyedCards ?? []), id]; }
         // Prophesied End: "If it wasn't attacking, its controller draws a card."
         if (effect.drawIfNotAttacking && !attacking && !s.players[controller]!.eliminated) drawCards(ctx, controller, 1);
       }
@@ -5938,6 +5938,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       else if (looked.length === 2) r.choiceQueue = [...(r.choiceQueue ?? []), { player: item.controller, purpose: 'manifestDread', cards: looked, min: 1, max: 1 }];
       return;
     }
+    case 'Regenerate':
+      // Swarmyard: a regeneration shield on each target still on the battlefield (rule 701.19a).
+      for (const id of onBattlefield) s.cards[id]!.regenerationShields = (s.cards[id]!.regenerationShields ?? 0) + 1;
+      return;
     case 'Hideaway': {
       const looked = topOfLibrary(s, item.controller, amount);
       if (looked.length > 0) {

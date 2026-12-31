@@ -32,7 +32,7 @@ import {
   type Ctx,
 } from './state.ts';
 import { shuffleInPlace } from './rng.ts';
-import { isLegendary } from './typerules.ts';
+import { colorChoices, isLegendary } from './typerules.ts';
 import { resumeResolving } from './stack.ts';
 import type { CardDefinition, CardType, Color, EliminationReason, GameEvent, GameState, PlayerId } from './types.ts';
 
@@ -507,7 +507,7 @@ export function chooseColor(ctx: Ctx, playerId: PlayerId, color: Color): void {
   const s = ctx.s;
   const pending = s.pending;
   if (pending.kind !== 'chooseColor' || pending.player !== playerId) reject('You are not choosing a color right now.');
-  if (!['W', 'U', 'B', 'R', 'G'].includes(color)) reject('Choose white, blue, black, red or green.');
+  if (!colorChoices(s, pending.card).includes(color)) reject(`Choose one of: ${colorChoices(s, pending.card).join(', ')}.`);
   s.cards[pending.card]!.chosenColor = color;
   s.pending = pending.resume;
 }

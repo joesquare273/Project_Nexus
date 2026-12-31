@@ -83,6 +83,7 @@ export {
   manaTapPermanentsPool,
   objectManaValue,
   colorsOf,
+  colorChoices,
 } from './typerules.ts';
 
 export { controlledBy, decisionMaker, maximumHandSize } from './turn.ts';

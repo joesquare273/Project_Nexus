@@ -50,6 +50,7 @@ export function Inspector({ view, id, hovering = false }: { view: GameView; id: 
     stats?.mustAttack && 'Must attack this turn if able',
     c.zone === 'battlefield' && c.tapped && 'Tapped',
     c.zone === 'battlefield' && c.damage > 0 && `${c.damage} damage`,
+    c.zone === 'battlefield' && (c.regenerationShields ?? 0) > 0 && (c.regenerationShields === 1 ? 'Regeneration shield (this turn)' : `${c.regenerationShields} regeneration shields (this turn)`),
     c.zone === 'battlefield' && c.summoningSick && creature && 'Summoning sick',
     stats?.goadedBy?.length && 'Goaded by ' + stats.goadedBy.join(', '),
   ].filter(Boolean);
