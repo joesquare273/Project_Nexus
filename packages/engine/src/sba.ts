@@ -9,7 +9,7 @@ import { isMulliganing, repairMulligans } from './mulligan.ts';
 import { nextBlockerDecision, resumeCombatDamage } from './combat.ts';
 import { detectTriggers, placeTriggers } from './triggers.ts';
 import { cleanupWithoutActivePlayer, enterStep, givePriority, startNextTurn } from './turn.ts';
-import { toughnessOf } from './characteristics.ts';
+import { countersOf, toughnessOf } from './characteristics.ts';
 import {
   aliveFromActive,
   alivePlayers,
@@ -114,7 +114,9 @@ export function applyStateBasedActions(ctx: Ctx, unscanned: readonly GameEvent[]
     for (const c of battlefield(s)) {
       const w = c.controlWhile;
       if (!w) continue;
-      const source = s.cards[w.source];
+      // Shield Broker: "for as long as it has a shield counter on it", whatever happens to the source.
+      if (w.counter && countersOf(c, w.counter) > 0 && c.controller === w.controller) continue;
+      const source = w.counter ? undefined : s.cards[w.source];
       // A phased-out source is treated as though it doesn't exist: the effect can't see it and ends (rule 702.26f).
       const stillThere = source?.zone === 'battlefield' && !source.phasedOut && (source.zoneChanges ?? 0) === w.sourceObject && (!w.attached || source.attachedTo === c.id);
       if (stillThere && source.controller === w.controller && c.controller === w.controller) continue;

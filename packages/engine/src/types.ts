@@ -1964,7 +1964,7 @@ export interface EffectSpec {
   eachPlayerTokenOfExiledPower?: CardDefId;
   /** DivideDamage with `amongTargets`: +1/+1 counters are divided instead of damage (Grove's Bounty). */
   divideCounters?: boolean;
-  /** ReturnToBattlefield: under your control instead of its owner's. */
+  /** ReturnToBattlefield, ExileAndReturn: under your control instead of its owner's (Restoration Angel). */
   underYourControl?: boolean;
   /** ReturnToBattlefield, ExileAndReturn: the card enters with its back face up ("return it to the battlefield transformed"). */
   transformed?: boolean;
@@ -1992,6 +1992,12 @@ export interface EffectSpec {
   entireHand?: boolean;
   /** GrantKeywords: for as long as you control the source, not until end of turn (Thancred Waters). */
   whileYouControlSource?: boolean;
+  /** GainControl: "for as long as it has a shield counter on it" (Shield Broker): control lasts while the permanent has a counter of this kind. */
+  whileCounter?: CounterKind;
+  /** Sacrifice: "Each player who can't discards a card" (Plaguecrafter): a player with nothing matching to sacrifice discards a card instead. */
+  orDiscard?: boolean;
+  /** RevealTopLandOrDraw: the land enters untapped and any other card is put into your hand, not drawn (Coiling Oracle). */
+  orToHand?: boolean;
   /** AttachEquipmentTo: which chosen target (by index) is the Equipment. */
   from?: number;
 }
@@ -2446,6 +2452,8 @@ export interface TriggerSpec {
   ifSourceUntapped?: boolean;
   ifEchoDue?: boolean;
   ifOpponentHasMoreLands?: boolean;
+  /** Intervening "if there is a [kind] counter on this permanent" (vanishing's upkeep trigger, rule 702.63a). */
+  ifSourceHasCounter?: CounterKind;
   /** Where the card must be for the ability to work. Defaults to the battlefield. */
   /** `stack`: "When you cast this spell" (SpellCast only), from the spell itself. */
   zone?: 'battlefield' | 'graveyard' | 'stack' | 'exile';
@@ -3410,6 +3418,12 @@ export interface CardDefinition {
    * when this creature enters, create a 1/1 token copy of it." The engine adds the triggered ability (cardface.ts).
    */
   offspring?: string;
+  /**
+   * Vanishing N (rule 702.63a): "This permanent enters with N time counters on it", "At the beginning of your upkeep,
+   * if there is a time counter on this permanent, remove a time counter from it" and "When the last time counter is
+   * removed from this permanent, sacrifice it" (Deep Forest Hermit). The engine adds the two triggers (cardface.ts).
+   */
+  vanishing?: number;
   /** Offspring: the card's own printed 1/1 token, whose image the token copy shows (Intrepid Rabbit: TBLB 2). */
   offspringToken?: CardDefId;
   /**
@@ -3546,7 +3560,8 @@ export interface BattlefieldCopy {
 export interface CardInstance {
   /** "For as long as you control [source]": control returns to `previous` once that ends (Yuffie). */
   /** `attached`: only while that source (an Aura with `controlAffected`) is attached to this permanent (Kitnap). */
-  controlWhile?: { source: InstanceId; sourceObject: number; controller: PlayerId; previous: PlayerId; attached?: true };
+  /** `counter`: only while this permanent has a counter of that kind; the source doesn't matter (Shield Broker). */
+  controlWhile?: { source: InstanceId; sourceObject: number; controller: PlayerId; previous: PlayerId; attached?: true; counter?: CounterKind };
   /** Control gained until end of turn: who gets it back at cleanup. */
   controlUntilEndOfTurn?: { previous: PlayerId };
   /** Equipment attached "until the next end step" (Unexpected Request): unattached at cleanup. */

@@ -1059,6 +1059,16 @@ an emblem's static ability, and a defined power or toughness
 (`powerFromCount`, `ptPlusCounts`). A new card that needs one needs its order
 built first.
 
+## 2027-01-01: Plaguecrafter's discard (known simplification)
+
+Plaguecrafter says "Each player sacrifices a creature or planeswalker of
+their choice. Each player who can't discards a card." The engine asks every
+player in turn order, then performs the sacrifices and the discards at the
+same time; by the card's text the discards come just after the sacrifices.
+The same players discard either way (whoever controls no creature or
+planeswalker as it resolves), and every trigger from both waits until the
+ability has resolved, so nothing a player sees changes.
+
 ## 2026-12-26: Innkeeper's Talent's doubling (known simplification)
 
 Innkeeper's Talent's level 3 doubles the counters its controller puts on a

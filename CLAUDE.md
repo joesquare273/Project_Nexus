@@ -83,7 +83,8 @@ this repo, not only in local memory.
   five) on 2026-12-27. The main set (1-281) is fully built, and so is BLB9,
   the nine Special Guests (2026-12-27). The Commander decks' cards are
   planned in groups BLC1-BLC7 (docs/bloomburrow.md); BLC1, the decks' 22
-  lands and mana artifacts, is built (2026-12-31).
+  lands and mana artifacts, is built (2026-12-31), and so is BLC2, the 23
+  enters-and-leaves-the-battlefield cards (2027-01-01).
 - **The tutorial uses the Starter Kits** (`packages/client/src/tutorial/`);
   keep it working when engine behavior changes (its test walks the lesson).
 - **Tokens come from Scryfall too**, matched by the exact token printing each

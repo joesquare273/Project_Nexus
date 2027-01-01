@@ -3253,6 +3253,12 @@ function queueEachPlayerChoices(s: GameState, effect: EffectSpec, r: Resolving, 
     const cards = battlefield(s)
       .filter((c) => c.controller === pid && matchesObject(s, effect.filter, c, { controller: pid, source }) && (!shared || defOf(s, c).types.some((t) => shared.has(t))))
       .map((c) => c.id);
+    // Plaguecrafter: "Each player who can't discards a card": chosen with the others, done at the same time.
+    if (cards.length === 0 && effect.effect === 'Sacrifice' && effect.orDiscard) {
+      const hand = s.players[pid]!.hand;
+      if (hand.length) r.choiceQueue = [...(r.choiceQueue ?? []), { player: pid, purpose: 'discard', cards: [...hand], min: 1, max: 1 }];
+      continue;
+    }
     if (cards.length === 0) continue;
     // Scavenger's Talent: "you may sacrifice three other nonland permanents": three or none, and none when there aren't three.
     if (effect.effect === 'Sacrifice' && effect.optional && effect.exactly !== undefined) {
@@ -3770,8 +3776,10 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       ctx.ev.push({ type: 'CardRevealed', player: item.controller, card: top, defId: s.cards[top]!.defId });
       if (defOf(s, s.cards[top]!).types.includes('land')) {
         moveCard(ctx, top, 'battlefield');
-        s.cards[top]!.tapped = true;
-      } else drawCards(ctx, item.controller, 1);
+        // Coiling Oracle: the land enters untapped.
+        if (!effect.orToHand) s.cards[top]!.tapped = true;
+      } else if (effect.orToHand) moveCard(ctx, top, 'hand');
+      else drawCards(ctx, item.controller, 1);
       return;
     }
     case 'PayHalfLifeToCounter': {
@@ -4351,12 +4359,16 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
       for (const id of onBattlefield) {
         const c = s.cards[id]!;
         if (c.controller === receiver) continue;
+        // Shield Broker: with no shield counter on it, the control effect would end at once, so nothing changes.
+        if (effect.whileCounter && countersOf(c, effect.whileCounter) === 0) continue;
         const previous = c.controller;
         c.controller = receiver;
         c.summoningSick = true;
         if (c.attachedTo) delete c.attachedTo;
         if (effect.untilEndOfTurn) c.controlUntilEndOfTurn = { previous: c.controlUntilEndOfTurn?.previous ?? previous };
         if (effect.whileYouControlSource) c.controlWhile = { source, sourceObject: item.kind === 'spell' ? 0 : ((item.kind === 'ability' ? item.sourceObject : undefined) ?? 0), controller: receiver, previous };
+        // Shield Broker: "for as long as it has a shield counter on it".
+        if (effect.whileCounter) c.controlWhile = { source, sourceObject: 0, controller: receiver, previous, counter: effect.whileCounter };
         ctx.ev.push({ type: 'ControlChanged', card: id, controller: receiver, from: previous });
         r.controlChanged = true;
       }
@@ -5199,7 +5211,8 @@ function applyEffect(ctx: Ctx, effect: EffectSpec, r: Resolving, targets: Target
         moveCard(ctx, id, 'exile');
         // A token ceases to exist in exile; a card returns as a new object.
         if (c.zone !== 'exile') continue;
-        moveCard(ctx, id, 'battlefield', { controller: c.owner, transformed: effect.transformed ?? false });
+        // Restoration Angel: "return that card to the battlefield under your control".
+        moveCard(ctx, id, 'battlefield', { controller: effect.underYourControl ? item.controller : c.owner, transformed: effect.transformed ?? false });
         c.summoningSick = true;
         if (entersTapped(s, c)) c.tapped = true;
         // Daydream: "with a +1/+1 counter on it".

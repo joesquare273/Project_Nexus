@@ -61,19 +61,21 @@ printing (BLC 1-4).
 
 | Deck | Commander | Colors | Built |
 |---|---|---|---|
-| Animated Army | Bello, Bard of the Brambles | RG | 69/100 |
-| Family Matters | Zinnia, Valley's Voice | URW | 62/100 |
-| Peace Offering | Ms. Bumbleflower | GWU | 65/100 |
-| Squirreled Away | Hazel of the Rootbloom | BG | 62/100 |
+| Animated Army | Bello, Bard of the Brambles | RG | 70/100 |
+| Family Matters | Zinnia, Valley's Voice | URW | 75/100 |
+| Peace Offering | Ms. Bumbleflower | GWU | 67/100 |
+| Squirreled Away | Hazel of the Rootbloom | BG | 69/100 |
 
-(Built counts as of BLC1, 2026-12-31: BLB5 part 1's Cache Grab and Honored
+(Built counts as of BLC2, 2027-01-01: BLB5 part 1's Cache Grab and Honored
 Dreyleader are in Squirreled Away; BLB8b part 1's Plumecreed Escort is in
 Family Matters; BLB9's Toski, Bearer of Secrets is in Squirreled Away (BLB9's
 count missed it); none of BLB4's, BLB5 part 2's, BLB7's, BLB8a's, BLB8b part
 2's, BLB8c's, BLB8d's, BLB8e's or BLB8f's cards are in the decks; BLB6's Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and
 Wandertale Mentor are in Animated Army. BLC1's 22 lands and mana artifacts
 added 9 cards to Animated Army, 6 to Family Matters and 5 each to Peace
-Offering and Squirreled Away.
+Offering and Squirreled Away. BLC2's 23 enters-and-leaves cards added 1 to
+Animated Army, 13 to Family Matters, 2 to Peace Offering and 7 to Squirreled
+Away.
 Peace Offering holds six Gift cards: Wear Down, Peerless Recycling, Jolly
 Gerbils and Long River's Pull from BLB3 part 1, which that part's count
 missed, and Perch Protection and Octomancer.)
@@ -179,14 +181,14 @@ Grouped by shared mechanic first, so one engine change finishes several cards.
 | BLB7 | Threshold and the Season pawprint spells | 12 (done 2026-12-23) |
 | BLB8a-f | The rest by color: white 22 (BLB8a, done 2026-12-23), blue 28 (BLB8b, done 2026-12-23: 22 in part 1, then Dour Port-Mage, Eluge, Long River Lurker, Mockingbird, Portent of Calamity and Wishing Well in part 2), black 24 (BLB8c, done 2026-12-23), red 25 (BLB8d, done 2026-12-25: 19 in part 1, then Artist's Talent; Blacksmith's Talent; Dragonhawk, Fate's Tempest; Reptilian Recruiter; Sunspine Lynx; and Valley Flamecaller in part 2), green 21 (BLB8e, done 2026-12-26: 17 in part 1, then For the Common Good, Innkeeper's Talent, Keen-Eyed Curator and Mistbreath Elder in part 2), multicolor and colorless 33 (BLB8f, done 2026-12-27: 19 in part 1, then Baylen, Clement, Gev, Helga, Kastral, Vren, Zoraline, Heirloom Epic and Tangle Tumbler in part 2, and Alania, Glarb, Hugs, The Infamous Cruelclaw and Ral in part 3) | 153 (done 2026-12-27) |
 | BLB9 | The Special Guests (SPG 55-63): Ledger Shredder, Rat Colony, Relentless Rats, Kindred Charge, Sylvan Tutor, Toski, Frogmite, Sword of Fire and Ice, Secluded Courtyard | 9 (done 2026-12-27) |
-| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks), 164 after BLB9 built Toski; then grouped by mechanic as BLC1-BLC7 (below), 142 after BLC1 | 142 |
+| BLC | The Commander decks' cards: 181 distinct at import (126 in `blc.json`, 55 in `blb-set.json`), grouped by mechanic once the set's groups are done; 178 after BLB2 built three of them, 172 after BLB3 built six more (four in part 1, Perch Protection and Octomancer in part 2), 170 after BLB5 part 1 built Cache Grab and Honored Dreyleader, 166 after BLB6 built Pyreswipe Hawk, Trailtracker Scout, Teapot Slinger and Wandertale Mentor (BLB7's and BLB8a's cards aren't in the decks), 165 after BLB8b part 1 built Plumecreed Escort (BLB8b part 2's and BLB8c's cards aren't in the decks), 164 after BLB9 built Toski; then grouped by mechanic as BLC1-BLC7 (below), 142 after BLC1, 119 after BLC2 | 119 |
 
 The Commander decks' cards, by mechanic (planned 2026-12-31, 164 cards):
 
 | Group | Cards | Count |
 |---|---|---|
 | BLC1 | Lands and mana artifacts: Copperline Gorge, Razorverge Thicket, Seachrome Coast, Golgari Rot Farm, Gruul Turf, Jungle Hollow, the Thriving Bluff, Grove, Heath and Isle, Castle Ardenvale, Raging Ravine, Tainted Wood, Swarmyard, Mosswort Bridge, the Boros, Golgari and Gruul Signets, Thran Dynamo, Hedron Archive, Burnished Hart, Bootlegger's Stash | 22 (done 2026-12-31) |
-| BLC2 | Enters and leaves the battlefield: Aether Channeler, Blade Splicer, Circuit Mender, Cloudblazer, Inspiring Overseer, Spirited Companion, Sphinx of Enlightenment, Hanged Executioner, Siege-Gang Commander, Chittering Witch, Thopter Engineer, Coiling Oracle, Loyal Warhound, Prosperous Innkeeper, Deep Forest Hermit, Restoration Angel, Plaguecrafter, Skyfisher Spider, Spine of Ish Sah, End-Raze Forerunners, Nested Shambler, Inferno Titan, Shield Broker | 23 |
+| BLC2 | Enters and leaves the battlefield: Aether Channeler, Blade Splicer, Circuit Mender, Cloudblazer, Inspiring Overseer, Spirited Companion, Sphinx of Enlightenment, Hanged Executioner, Siege-Gang Commander, Chittering Witch, Thopter Engineer, Coiling Oracle, Loyal Warhound, Prosperous Innkeeper, Deep Forest Hermit, Restoration Angel, Plaguecrafter, Skyfisher Spider, Spine of Ish Sah, End-Raze Forerunners, Nested Shambler, Inferno Titan, Shield Broker | 23 (done 2027-01-01) |
 | BLC3 | Instants and sorceries: Aetherize, Broken Wings, Generous Gift, Maelstrom Pulse, Decree of Pain, Starstorm, Dusk // Dawn, Time Wipe, Saw in Half, Stolen by the Fae, Storm of Souls, Chart a Course, Explore, Rowdy Research, Riot Control, Intellectual Offering, Tempt with Discovery, Realm-Cloaked Giant, Illusionist's Gambit, Calamity of Cinders, Tempt with Bunnies, Rootcast Apprenticeship, Swarmyard Massacre, Chatterstorm | 24 |
 | BLC4 | Tokens and Squirrels: The Odd Acorn Gang, Academy Manufactor, Chatterfang, Chitterspitter, Squirrel Nest, Squirrel Sovereign, Second Harvest, Idol of Oblivion, Nadier's Nightblade, Ogre Slumlord, Poison-Tip Archer, Ravenous Squirrel, Junk Winder, Tireless Provisioner, Maskwood Nexus, Esika's Chariot, Helm of the Host, Arasta of the Endless Web, Wolfwillow Haven, Scurry of Squirrels | 20 |
 | BLC5 | Power, attacks and big creatures: Garruk's Packleader, Garruk's Uprising, Goreclaw, Ghalta, Gratuitous Violence, Berserkers' Onslaught, Unnatural Growth, Warstorm Surge, Grumgully, Kodama of the East Tree, Lotus Cobra, Primeval Bounty, Etali, Sunbird's Invocation, Rain of Riches, Outpost Siege, Grothama, Kalonian Hydra, Managorger Hydra, Llanowar Loamspeaker, Greater Good, Beastmaster Ascension | 22 |
@@ -1808,3 +1810,98 @@ rules let its controller choose the order (rule 616.1).
 Tests: `packages/bots/test/blc-cards.test.ts`, "BLC1: lands", "BLC1:
 Swarmyard and regeneration", "BLC1: mana artifacts" and "BLC1: card text"
 (21 tests).
+
+## BLC2: the decks' enters and leaves the battlefield cards (built 2027-01-01)
+
+The second Commander group: 22 creatures and one artifact whose abilities
+happen as they enter or leave the battlefield. Family Matters gained 13 of
+them, Squirreled Away 7, Peace Offering 2 and Animated Army 1.
+
+New in the engine:
+
+- **Vanishing** (rule 702.63, Deep Forest Hermit): `vanishing: N` on a card.
+  It enters with N time counters; at the beginning of your upkeep, if it has
+  a time counter, one comes off (an intervening "if", the new trigger
+  condition `ifSourceHasCounter`); when the last one comes off, by vanishing
+  or anything else, it's sacrificed. The last-time-counter trigger suspend
+  already used now also works on the battlefield.
+- **"Each player who can't discards a card"** (`orDiscard` on `Sacrifice`,
+  Plaguecrafter): a player with no creature or planeswalker discards a card
+  instead. Everyone chooses in turn order, and it all happens at once.
+- **Control for as long as a counter stays** (`whileCounter` on
+  `GainControl`, Shield Broker): the stolen creature goes back once its
+  shield counter is gone (damage or destruction removes it), whatever happens
+  to the Broker. With no shield counter on it, control doesn't change at all.
+- **A flicker that returns the card under your control** (`underYourControl`
+  on `ExileAndReturn`, Restoration Angel): a creature you control but don't
+  own comes back as yours, a new object.
+- **Coiling Oracle's reveal** (`orToHand` on `RevealTopLandOrDraw`): a land
+  goes onto the battlefield untapped, and anything else is put into your
+  hand, which isn't a draw.
+- Six tokens from the decks' own printings are in `tokens.json` and the
+  Scryfall cache: the 1/1 white Bird with flying (TBLC 3), the 3/3 Phyrexian
+  Golem artifact (TBLC 38), the 1/1 white Spirit with flying (TBLC 9), the 1/1
+  red Goblin (TBLC 21), the 1/1 black Rat (TBLC 19) and the 1/1 Thopter
+  artifact with flying (TBLC 39).
+- Narration: divided damage reads "3 damage divided as you choose among one,
+  two, or three targets" (Inferno Titan; Fury and Magma Opus read "any number
+  of"); "target non-Angel creature you control", "under your control", "target
+  noncommander creature", "for as long as it has a shield counter on it",
+  "Each player who can't discards a card", "a basic Plains card", "if an
+  opponent controls more lands than you", "When this is put into a graveyard
+  from the battlefield", "other creatures you control get", "create X tapped
+  squirrel tokens, where X is this creature's power", "Artifact creatures you
+  control have haste" (also Alibou's and Cyberdrive Awakener's "other
+  artifact creatures") and Vanishing. "You may you gain" is now "you may
+  gain".
+
+The cards:
+
+- **Aether Channeler**: as it enters, choose one: a 1/1 white Bird with
+  flying; return another target nonland permanent to its owner's hand; or
+  draw a card.
+- **Blade Splicer**: a 3/3 Phyrexian Golem artifact creature; Golems you
+  control have first strike.
+- **Circuit Mender**: gain 2 life as it enters; draw a card as it leaves.
+- **Cloudblazer** (gain 2, draw 2), **Inspiring Overseer** (gain 1, draw 1),
+  **Spirited Companion** (draw 1).
+- **Sphinx of Enlightenment**: target opponent draws a card and you draw
+  three.
+- **Hanged Executioner**: a 1/1 white Spirit with flying; {3}{W}, exile it:
+  exile target creature.
+- **Siege-Gang Commander**: three 1/1 red Goblins; {1}{R}, sacrifice a
+  Goblin: 2 damage to any target.
+- **Chittering Witch**: a 1/1 black Rat for each opponent; {1}{B}, sacrifice
+  a creature: target creature gets -2/-2 until end of turn.
+- **Thopter Engineer**: a 1/1 Thopter artifact with flying; artifact
+  creatures you control have haste.
+- **Coiling Oracle**: reveal the top card; a land goes onto the battlefield,
+  anything else into your hand.
+- **Loyal Warhound**: if an opponent controls more lands than you, a basic
+  Plains from your library onto the battlefield tapped.
+- **Prosperous Innkeeper**: a Treasure; you gain 1 life whenever another
+  creature you control enters.
+- **Deep Forest Hermit**: vanishing 3; four 1/1 green Squirrels; Squirrels
+  you control get +1/+1.
+- **Restoration Angel**: flash, flying; you may exile target non-Angel
+  creature you control, then return it under your control.
+- **Plaguecrafter**: each player sacrifices a creature or planeswalker; each
+  player who can't discards a card.
+- **Skyfisher Spider**: reach; you may sacrifice another creature, and when
+  you do, destroy target nonland permanent; when it dies, you may gain 1 life
+  for each creature card in your graveyard, and if you do, exile it.
+- **Spine of Ish Sah**: destroy target permanent; when it's put into a
+  graveyard from the battlefield, it returns to its owner's hand.
+- **End-Raze Forerunners**: vigilance, trample, haste; other creatures you
+  control get +2/+2 and gain vigilance and trample until end of turn.
+- **Nested Shambler**: when it dies, X tapped 1/1 green Squirrels, X its power
+  as it last existed.
+- **Inferno Titan**: {R}: +1/+0; as it enters and whenever it attacks, 3
+  damage divided among one, two, or three targets.
+- **Shield Broker**: a shield counter on target noncommander creature an
+  opponent controls, and you control it for as long as it has a shield
+  counter.
+
+Tests: `packages/bots/test/blc-cards.test.ts`, "BLC2: enters-the-battlefield
+creatures", "BLC2: vanishing, flicker and control", "BLC2: sacrifice, destroy
+and leave the battlefield" and "BLC2: card text" (27 tests).

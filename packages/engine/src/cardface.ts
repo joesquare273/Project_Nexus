@@ -156,6 +156,15 @@ const SUSPEND_TRIGGERS: TriggerSpec[] = [
   { when: 'LastTimeCounterRemoved', zone: 'exile', what: { self: true }, effects: [{ effect: 'CastSuspendedFree', target: 'You' }] },
 ];
 
+/**
+ * Vanishing (rule 702.63a): "At the beginning of your upkeep, if there is a time counter on this permanent, remove a
+ * time counter from it" and "When the last time counter is removed from this permanent, sacrifice it."
+ */
+const VANISHING_TRIGGERS: TriggerSpec[] = [
+  { when: 'Upkeep', ifSourceHasCounter: 'time', effects: [{ effect: 'RemoveCounters', counter: 'time', amount: 1, target: 'This', sameObject: true }] },
+  { when: 'LastTimeCounterRemoved', what: { self: true }, effects: [{ effect: 'SacrificeIt', target: 'This', sameObject: true }] },
+];
+
 /** Replicate (rule 702.56a): "When you cast this spell, copy it for each time you paid its replicate cost." */
 const REPLICATE_TRIGGER: TriggerSpec = { when: 'SpellCast', zone: 'stack', what: { self: true }, effects: [{ effect: 'CopySpell', target: 'You', amount: { of: 'subjectKicks' } }] };
 
@@ -259,6 +268,7 @@ function computeCurrentDefinition(s: GameState, c: CardInstance): CardDefinition
   if (increment) out = { ...out, triggers: [...(out.triggers ?? []), ...Array<TriggerSpec>(increment).fill(INCREMENT_TRIGGER)] };
   if (out.keywords?.includes('Decayed')) out = { ...out, triggers: [...(out.triggers ?? []), DECAYED_TRIGGER] };
   if (out.offspring) out = { ...out, triggers: [...(out.triggers ?? []), OFFSPRING_TRIGGER] };
+  if (out.vanishing) out = { ...out, triggers: [...(out.triggers ?? []), ...VANISHING_TRIGGERS] };
   if (out.gift && !out.types.includes('instant') && !out.types.includes('sorcery')) out = { ...out, triggers: [...(out.triggers ?? []), GIFT_TRIGGER] };
   // Myriad: each instance triggers separately (rule 702.116b).
   const myriad = out.keywords?.filter((k) => k === 'Myriad').length ?? 0;

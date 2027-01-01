@@ -1396,6 +1396,8 @@ export function applyCastEntryRules(ctx: Ctx, c: CardInstance, d: CardDefinition
   if (d.convergeCounters && cast.colorsSpent) addCounters(ctx, c.id, cast.colorsSpent, by);
   if ((d.sunburst || cast.sunburst) && cast.colorsSpent) addCounters(ctx, c.id, cast.colorsSpent, by, hasType(s, c, 'creature') ? undefined : 'charge');
   if (d.entersWithCountersPerKick) addCounters(ctx, c.id, cast.kicks ?? 0, by, d.entersWithCountersPerKick);
+  // Vanishing N (rule 702.63a): "This permanent enters with N time counters on it."
+  if (d.vanishing) addCounters(ctx, c.id, d.vanishing, by, 'time');
 }
 
 export function createToken(ctx: Ctx, defId: CardDefId, controller: PlayerId, copy?: CardInstance['copy'], doubled = false, cast?: EntryCast): InstanceId {

@@ -254,8 +254,8 @@ function occurrencesIn(s: GameState, events: readonly GameEvent[]): Occurrence[]
         out.push({ when: 'LandPlayed', at, subject: e.card, subjectController: e.player, from: e.from });
         break;
       case 'CountersRemoved':
-        // Suspend: the last time counter came off an exiled card.
-        if (e.counter === 'time' && s.cards[e.card]?.zone === 'exile' && countersOf(s.cards[e.card]!, 'time') === 0) out.push({ when: 'LastTimeCounterRemoved', at, subject: e.card });
+        // Suspend: the last time counter came off an exiled card. Vanishing: off a permanent (rule 702.63a).
+        if (e.counter === 'time' && (s.cards[e.card]?.zone === 'exile' || s.cards[e.card]?.zone === 'battlefield') && countersOf(s.cards[e.card]!, 'time') === 0) out.push({ when: 'LastTimeCounterRemoved', at, subject: e.card });
         break;
       case 'SpellCopied':
         // Magecraft: "whenever you cast or copy an instant or sorcery spell".
@@ -406,6 +406,8 @@ function conditionsHold(spec: TriggerSpec, s: GameState, source: InstanceId, con
   if (spec.duringYourTurn && s.activePlayer !== controller) return false;
   if (spec.ifSourceUntapped && s.cards[source]?.tapped) return false;
   if (spec.ifModifiedCreatureDiedThisTurn && p.modifiedCreatureDiedTurn !== s.turnNumber) return false;
+  // Vanishing: "if there is a time counter on this permanent".
+  if (spec.ifSourceHasCounter && countersOf(s.cards[source]!, spec.ifSourceHasCounter) === 0) return false;
   // "If an opponent controls more lands than you" (Land Tax, Sunstar Expansionist).
   if (spec.ifOpponentHasMoreLands) {
     const lands = (pid: PlayerId) => battlefield(s).filter((c) => c.controller === pid && defOf(s, c).types.includes('land')).length;

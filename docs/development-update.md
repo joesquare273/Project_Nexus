@@ -18,6 +18,45 @@ offer basic lands only; Sprouting Goblin, Nature's Lore, Skyshroud Claim and
 Farseek offer any land with the named basic land type, as their Oracle text
 says.
 
+### Bloomburrow Commander group BLC2: enters and leaves the battlefield (2027-01-01)
+
+BLC2 builds the Commander decks' 23 cards whose abilities happen as they enter
+or leave the battlefield: Aether Channeler, Blade Splicer, Circuit Mender,
+Cloudblazer, Inspiring Overseer, Spirited Companion, Sphinx of Enlightenment,
+Hanged Executioner, Siege-Gang Commander, Chittering Witch, Thopter Engineer,
+Coiling Oracle, Loyal Warhound, Prosperous Innkeeper, Deep Forest Hermit,
+Restoration Angel, Plaguecrafter, Skyfisher Spider, Spine of Ish Sah,
+End-Raze Forerunners, Nested Shambler, Inferno Titan and Shield Broker. 119
+cards are left; the decks stand at 70, 75, 67 and 69 of 100.
+
+- Vanishing (rule 702.63): `CardDefinition.vanishing`, the time counters it
+  enters with (`applyCastEntryRules`), and the two triggers the engine adds
+  (cardface.ts): the upkeep one with the new intervening "if"
+  `TriggerSpec.ifSourceHasCounter`, and the last-time-counter one, which now
+  also fires on the battlefield (triggers.ts).
+- `EffectSpec.orDiscard` on `Sacrifice` (Plaguecrafter): a player with nothing
+  to sacrifice gets a discard choice, held with the others (rule 101.4).
+- `EffectSpec.whileCounter` on `GainControl` and `controlWhile.counter`
+  (Shield Broker): sba.ts ends the control once the counter is gone; no
+  counter, no change of control. `controlWhile` stays `refs` in redact.ts (the
+  counter name isn't a card id, so it's sent as is).
+- `underYourControl` now works on `ExileAndReturn` (Restoration Angel), and
+  `orToHand` on `RevealTopLandOrDraw` (Coiling Oracle).
+- Six TBLC tokens moved from `pending-tokens.json` to `tokens.json` and the
+  Scryfall cache: `bird-1-1-token-blc`, `phyrexian-golem-token-blc`,
+  `spirit-token-blc`, `goblin-token-blc`, `rat-token-blc`,
+  `thopter-token-blc`.
+- Narration (narrate.ts): divided damage over a group of target slots ("among
+  one, two, or three targets"), non-Angel and noncommander targets, "under
+  your control", "for as long as it has a shield counter on it", Plaguecrafter's
+  discard, "a basic Plains card", "if an opponent controls more lands than
+  you", Spine of Ish Sah's "put into a graveyard from the battlefield", "other
+  creatures you control get/gain" (and "each other creature" for counters),
+  Nested Shambler's X, "artifact creatures you control have ...", Vanishing,
+  and "you may gain" for an optional life-gain trigger.
+- Tests: `packages/bots/test/blc-cards.test.ts`, four new BLC2 blocks (27
+  tests).
+
 ### Bloomburrow Commander group BLC1: lands and mana artifacts (2026-12-31)
 
 The Commander decks' 164 unbuilt cards are planned in seven groups by

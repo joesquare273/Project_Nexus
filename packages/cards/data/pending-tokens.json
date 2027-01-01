@@ -3647,33 +3647,6 @@
       "R"
     ]
   },
-  "d32015d8-9441-4ba6-a59d-a2b6d9f0979c": {
-    "name": "Rat",
-    "typeLine": "Token Creature — Rat",
-    "oracleText": "",
-    "set": "tblc",
-    "number": "19",
-    "artist": "Mike Bierek",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756",
-      "normal": "https://cards.scryfall.io/normal/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756",
-      "large": "https://cards.scryfall.io/large/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/d/3/d32015d8-9441-4ba6-a59d-a2b6d9f0979c.jpg?1783909756"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/19/rat?utm_source=api",
-    "scryfallId": "d32015d8-9441-4ba6-a59d-a2b6d9f0979c",
-    "relatedTokens": [
-      {
-        "name": "Rat",
-        "scryfallId": "d32015d8-9441-4ba6-a59d-a2b6d9f0979c"
-      }
-    ],
-    "power": "1",
-    "toughness": "1",
-    "colors": [
-      "B"
-    ]
-  },
   "98d54f5e-1584-48e7-bb8e-5bb1520c2d93": {
     "name": "Insect",
     "typeLine": "Token Creature — Insect",
@@ -3699,33 +3672,6 @@
     "toughness": "1",
     "colors": [
       "G"
-    ]
-  },
-  "5e981782-d6ca-4d84-a69c-7571df51e9f3": {
-    "name": "Spirit",
-    "typeLine": "Token Creature — Spirit",
-    "oracleText": "Flying",
-    "set": "tblc",
-    "number": "9",
-    "artist": "Jason A. Engle",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760",
-      "normal": "https://cards.scryfall.io/normal/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760",
-      "large": "https://cards.scryfall.io/large/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/5/e/5e981782-d6ca-4d84-a69c-7571df51e9f3.jpg?1783909760"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/9/spirit?utm_source=api",
-    "scryfallId": "5e981782-d6ca-4d84-a69c-7571df51e9f3",
-    "relatedTokens": [
-      {
-        "name": "Spirit",
-        "scryfallId": "5e981782-d6ca-4d84-a69c-7571df51e9f3"
-      }
-    ],
-    "power": "1",
-    "toughness": "1",
-    "colors": [
-      "W"
     ]
   },
   "61ea0e0e-13cf-4de3-80bf-89e66fa9b200": {
@@ -3810,31 +3756,6 @@
       "G"
     ]
   },
-  "46161339-7173-4265-9691-106be5536b2d": {
-    "name": "Phyrexian Golem",
-    "typeLine": "Token Artifact Creature — Phyrexian Golem",
-    "oracleText": "",
-    "set": "tblc",
-    "number": "38",
-    "artist": "Volkan Baǵa",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/4/6/46161339-7173-4265-9691-106be5536b2d.jpg?1783909748",
-      "normal": "https://cards.scryfall.io/normal/front/4/6/46161339-7173-4265-9691-106be5536b2d.jpg?1783909748",
-      "large": "https://cards.scryfall.io/large/front/4/6/46161339-7173-4265-9691-106be5536b2d.jpg?1783909748",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/4/6/46161339-7173-4265-9691-106be5536b2d.jpg?1783909748"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/38/phyrexian-golem?utm_source=api",
-    "scryfallId": "46161339-7173-4265-9691-106be5536b2d",
-    "relatedTokens": [
-      {
-        "name": "Phyrexian Golem",
-        "scryfallId": "46161339-7173-4265-9691-106be5536b2d"
-      }
-    ],
-    "power": "3",
-    "toughness": "3",
-    "colors": []
-  },
   "f801903a-5db6-4566-ad33-2c1de8ac4287": {
     "name": "Citizen",
     "typeLine": "Token Creature — Citizen",
@@ -3860,33 +3781,6 @@
     "toughness": "1",
     "colors": [
       "G",
-      "W"
-    ]
-  },
-  "72328455-560b-4ead-98bb-3c71b1e8baac": {
-    "name": "Bird",
-    "typeLine": "Token Creature — Bird",
-    "oracleText": "Flying",
-    "set": "tblc",
-    "number": "3",
-    "artist": "Allen Douglas",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/7/2/72328455-560b-4ead-98bb-3c71b1e8baac.jpg?1783909762",
-      "normal": "https://cards.scryfall.io/normal/front/7/2/72328455-560b-4ead-98bb-3c71b1e8baac.jpg?1783909762",
-      "large": "https://cards.scryfall.io/large/front/7/2/72328455-560b-4ead-98bb-3c71b1e8baac.jpg?1783909762",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/7/2/72328455-560b-4ead-98bb-3c71b1e8baac.jpg?1783909762"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/3/bird?utm_source=api",
-    "scryfallId": "72328455-560b-4ead-98bb-3c71b1e8baac",
-    "relatedTokens": [
-      {
-        "name": "Bird",
-        "scryfallId": "72328455-560b-4ead-98bb-3c71b1e8baac"
-      }
-    ],
-    "power": "1",
-    "toughness": "1",
-    "colors": [
       "W"
     ]
   },
@@ -3916,58 +3810,6 @@
     "colors": [
       "U"
     ]
-  },
-  "3186f5e2-8078-4fa3-b61e-866c2d4c495d": {
-    "name": "Goblin",
-    "typeLine": "Token Creature — Goblin",
-    "oracleText": "",
-    "set": "tblc",
-    "number": "21",
-    "artist": "Kev Walker",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/3/1/3186f5e2-8078-4fa3-b61e-866c2d4c495d.jpg?1783909755",
-      "normal": "https://cards.scryfall.io/normal/front/3/1/3186f5e2-8078-4fa3-b61e-866c2d4c495d.jpg?1783909755",
-      "large": "https://cards.scryfall.io/large/front/3/1/3186f5e2-8078-4fa3-b61e-866c2d4c495d.jpg?1783909755",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/3/1/3186f5e2-8078-4fa3-b61e-866c2d4c495d.jpg?1783909755"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/21/goblin?utm_source=api",
-    "scryfallId": "3186f5e2-8078-4fa3-b61e-866c2d4c495d",
-    "relatedTokens": [
-      {
-        "name": "Goblin",
-        "scryfallId": "3186f5e2-8078-4fa3-b61e-866c2d4c495d"
-      }
-    ],
-    "power": "1",
-    "toughness": "1",
-    "colors": [
-      "R"
-    ]
-  },
-  "0bb68ae3-e74c-416f-a393-c42ad3f0312e": {
-    "name": "Thopter",
-    "typeLine": "Token Artifact Creature — Thopter",
-    "oracleText": "Flying",
-    "set": "tblc",
-    "number": "39",
-    "artist": "Svetlin Velinov",
-    "image": {
-      "small": "https://cards.scryfall.io/small/front/0/b/0bb68ae3-e74c-416f-a393-c42ad3f0312e.jpg?1783909750",
-      "normal": "https://cards.scryfall.io/normal/front/0/b/0bb68ae3-e74c-416f-a393-c42ad3f0312e.jpg?1783909750",
-      "large": "https://cards.scryfall.io/large/front/0/b/0bb68ae3-e74c-416f-a393-c42ad3f0312e.jpg?1783909750",
-      "artCrop": "https://cards.scryfall.io/art_crop/front/0/b/0bb68ae3-e74c-416f-a393-c42ad3f0312e.jpg?1783909750"
-    },
-    "scryfallUri": "https://scryfall.com/card/tblc/39/thopter?utm_source=api",
-    "scryfallId": "0bb68ae3-e74c-416f-a393-c42ad3f0312e",
-    "relatedTokens": [
-      {
-        "name": "Thopter",
-        "scryfallId": "0bb68ae3-e74c-416f-a393-c42ad3f0312e"
-      }
-    ],
-    "power": "1",
-    "toughness": "1",
-    "colors": []
   },
   "6c6c62a5-dd1d-4d37-a2da-6e4e6b5bec40": {
     "name": "Elemental",
